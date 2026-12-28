@@ -19,6 +19,7 @@ import { Gaveta } from "../ui/gaveta";
 import { Campo, Entrada } from "../ui/entrada";
 import { Etiqueta } from "../ui/etiqueta";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
+import { useInterfaceGrade } from "../../estado/interface-grade";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { Professor } from "../../contratos/entidades";
 import {
@@ -572,16 +573,24 @@ export function TelaProfessores() {
     return projeto.entidades.professores.filter((p) => !termo || normalizarTexto(p.nome).includes(termo));
   }, [projeto, busca]);
 
+  const professorDestaque = useInterfaceGrade((s) => s.professorDestaqueDisponibilidade);
+  const professorDestaqueValido =
+    professorDestaque && projeto?.entidades.professores.some((p) => p.id === professorDestaque)
+      ? professorDestaque
+      : null;
+
   const selecionado = useMemo(() => {
     if (!projeto) return null;
+    const idAlvo = professorDestaqueValido ?? selecionadoId;
     return (
-      projeto.entidades.professores.find((p) => p.id === selecionadoId) ??
+      projeto.entidades.professores.find((p) => p.id === idAlvo) ??
       projeto.entidades.professores[0] ??
       null
     );
-  }, [projeto, selecionadoId]);
+  }, [projeto, selecionadoId, professorDestaqueValido]);
 
   if (!projeto || !prontidao) return null;
+  const gavetaAbertaEfetiva = gavetaAberta || Boolean(professorDestaqueValido && telaPequena);
 
   const saldoPorId = new Map(prontidao.professores.map((p) => [p.idProfessor, p]));
 
@@ -592,6 +601,7 @@ export function TelaProfessores() {
   };
 
   const selecionar = (id: string) => {
+    useInterfaceGrade.getState().definirProfessorDestaqueDisponibilidade(null);
     setSelecionadoId(id);
     if (telaPequena) setGavetaAberta(true);
   };
@@ -618,6 +628,7 @@ export function TelaProfessores() {
     aoAtualizar(copia, "Professor cadastrado. Edite os parâmetros ao lado.");
     setNovoNome("");
     setDialogoNovo(false);
+    useInterfaceGrade.getState().definirProfessorDestaqueDisponibilidade(null);
     setSelecionadoId(id);
   };
 
@@ -628,7 +639,10 @@ export function TelaProfessores() {
     }
     const copia = structuredClone(projeto);
     copia.entidades.professores = copia.entidades.professores.filter((p) => p.id !== professor.id);
-    if (selecionadoId === professor.id) setSelecionadoId(copia.entidades.professores[0]?.id ?? null);
+    if (selecionadoId === professor.id || professorDestaqueValido === professor.id) {
+      useInterfaceGrade.getState().definirProfessorDestaqueDisponibilidade(null);
+      setSelecionadoId(copia.entidades.professores[0]?.id ?? null);
+    }
     aoAtualizar(copia, `Professor "${professor.nome}" excluído.`);
   };
 
@@ -753,8 +767,13 @@ export function TelaProfessores() {
 
       {telaPequena ? (
         <Gaveta
-          aberto={gavetaAberta}
-          aoMudarAberto={setGavetaAberta}
+          aberto={gavetaAbertaEfetiva}
+          aoMudarAberto={(aberto) => {
+            setGavetaAberta(aberto);
+            if (!aberto) {
+              useInterfaceGrade.getState().definirProfessorDestaqueDisponibilidade(null);
+            }
+          }}
           titulo={selecionado?.nome ?? "Professor"}
           descricao="Disponibilidade e parâmetros contratuais"
         >
