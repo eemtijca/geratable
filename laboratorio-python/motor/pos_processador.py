@@ -227,7 +227,10 @@ class PosProcessador:
         soma_obrigatoria = 0
         soma_preferencial = 0
         for termo in self.mc.todos_os_termos():
-            viol = int(solver.Value(termo.violacoes_var))
+            if termo.avaliador is not None:
+                viol = int(termo.avaliador(solver))
+            else:
+                viol = int(solver.Value(termo.violacoes_var))
             if termo.penalidade_var is not None:
                 penalidade = int(solver.Value(termo.penalidade_var))
             else:

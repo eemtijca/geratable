@@ -20,6 +20,7 @@ class TermoRegra:
     penalidade_var: Any | None = None
     entra_objetivo: bool = False
     id_item: str = ""
+    avaliador: Any = None
 
     def id_auditoria(self) -> str:
         if self.id_item:
@@ -41,12 +42,20 @@ class ModeloConstruido:
         self.booleanas: list[Any] = []
         self.blocos: dict[tuple[str, int], list[tuple[Slot, Any]]] = {}
         self.vars_aula: dict[str, dict[Slot, Any]] = {}
+        # Mapas esparsos: apenas slots com alguma possibilidade de ocupacao sao
+        # armazenados; ausencia de chave equivale a zero.
         self.prof_occ: dict[tuple[str, int, str, int], Any] = {}
+        self.prof_turno_ativo: dict[tuple[str, int, str], Any] = {}
         self.prof_dia_ativo: dict[tuple[str, int], Any] = {}
+        self.prof_min_dias_efetivo: dict[str, int] = {}
         self.prof_unidade_occ: dict[tuple[str, str, int, str, int], Any] = {}
         self.turma_occ: dict[tuple[str, int, str, int], Any] = {}
         self.turma_disc_occ: dict[tuple[str, str, int, str, int], Any] = {}
-        self.janelas: dict[tuple[str, int, str, int], Any] = {}
+        # Expressao linear exata do total de janelas por professor/dia/turno.
+        self.janelas: dict[tuple[str, int, str], Any] = {}
+        self.janelas_prefixo: dict[tuple[str, int, str], list[Any]] = {}
+        self.janelas_sufixo: dict[tuple[str, int, str], list[Any]] = {}
+        self.janelas_ativo: dict[tuple[str, int, str], Any] = {}
         self.termos_regras: list[TermoRegra] = []
         self.termos_geminacao: list[TermoRegra] = []
         self.assuncoes: dict[str, Any] = {}

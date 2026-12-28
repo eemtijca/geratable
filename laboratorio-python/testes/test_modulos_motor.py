@@ -65,6 +65,44 @@ def test_construtor_modelo_gera_variaveis_esparsas_e_travas():
     assert mc.modelo_cp.Proto().variables
 
 
+def _status_modelo(req):
+    prob = PreProcessador().preparar(req)
+    mc = ConstrutorModelo(prob).construir()
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = 2.0
+    solver.parameters.num_search_workers = 1
+    return solver.Solve(mc.modelo_cp)
+
+
+def test_maximo_aulas_consecutivas_continua_exato_sem_automato():
+    from auxiliares import requisicao_minima
+
+    req = requisicao_minima(tres_tempos_manha=True)
+    req["entidades"]["professores"][0]["maximoAulasConsecutivas"] = 1
+    req["travas"] = [
+        {"id": "t1", "idEvento": "ev_a", "dia": 1, "idTurno": "manha", "indiceTempo": 0},
+        {"id": "t2", "idEvento": "ev_b", "dia": 1, "idTurno": "manha", "indiceTempo": 1},
+    ]
+    assert _status_modelo(req) == cp_model.INFEASIBLE
+
+
+def test_teto_diario_obrigatorio_de_janelas_continua_exato_sem_automato():
+    from auxiliares import requisicao_minima
+
+    req = requisicao_minima(tres_tempos_manha=True)
+    req["restricoes"]["globais"]["janelasProfessores"] = {
+        "ativa": True,
+        "rigor": "preferencial",
+        "peso": 1,
+        "limiteJanelasPorDia": 0,
+    }
+    req["travas"] = [
+        {"id": "t1", "idEvento": "ev_a", "dia": 1, "idTurno": "manha", "indiceTempo": 0},
+        {"id": "t2", "idEvento": "ev_b", "dia": 1, "idTurno": "manha", "indiceTempo": 2},
+    ]
+    assert _status_modelo(req) == cp_model.INFEASIBLE
+
+
 def test_restricoes_geminadas_preservam_contagem():
     projeto = carregar_cenario("01_escola_pequena_referencia.grade.json")
     prob = PreProcessador().preparar_projeto(projeto, "cenario_01_referencia")
@@ -76,11 +114,11 @@ def test_restricoes_geminadas_preservam_contagem():
     assert len(mc.blocos[(eid, 2)]) == len(prob.dominios[eid].candidatos_bloco[2])
 
 
-def test_automato_janelas_quatro_estados_e_janela_real():
+def test_automato_janelas_formulacao_linear_com_cortes_validos():
     projeto = carregar_cenario("01_escola_pequena_referencia.grade.json")
     prob = PreProcessador().preparar_projeto(projeto, "cenario_01_referencia")
     construtor = ConstrutorModelo(prob)
-    # Constrói somente infraestrutura necessária ao autômato.
+    # Constrói somente infraestrutura necessária à formulação de janelas.
     from motor.modelo_dados import ModeloConstruido
 
     construtor.modelo = cp_model.CpModel()
@@ -90,7 +128,14 @@ def test_automato_janelas_quatro_estados_e_janela_real():
     construtor._construir_ocupacao_turmas()
     construtor._construir_ocupacao_professores()
     AutomatoJanelas(construtor).construir()
-    assert any(chave[0] == "prof_portugues_1" for chave in construtor.mc.janelas)
+    chaves = [chave for chave in construtor.mc.janelas if chave[0] == "prof_portugues_1"]
+    assert chaves
+    chave = chaves[0]
+    assert len(chave) == 3
+    ativo = construtor.mc.janelas_ativo[chave]
+    assert construtor.mc.janelas_prefixo[chave][-1] is ativo
+    assert construtor.mc.janelas_sufixo[chave][0] is ativo
+    assert len(construtor.mc.janelas_prefixo[chave]) == len(construtor.mc.janelas_sufixo[chave])
 
 
 def test_quebra_simetria_e_compilador_executam_no_modelo():

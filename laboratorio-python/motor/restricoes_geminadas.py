@@ -40,8 +40,13 @@ class RestricoesGeminadas:
                         for inicio, var in mc.blocos[(eid, tamanho)]:
                             if slot in dom.cobertura_bloco[tamanho][inicio]:
                                 cobrindo.append(var)
-                    cob = self.c.nova_booleana(f"cob_{eid}_{slot[0]}_{slot[1]}_{slot[2]}")
-                    self.c.igualdade(cob, sum(cobrindo), nome=f"cob_def_{eid}_{slot[2]}")
+                    if not cobrindo:
+                        continue
+                    if len(cobrindo) == 1:
+                        cob = cobrindo[0]
+                    else:
+                        cob = self.c.nova_booleana(f"cob_{eid}_{slot[0]}_{slot[1]}_{slot[2]}")
+                        self.c.igualdade(cob, sum(cobrindo), nome=f"cob_def_{eid}_{slot[2]}")
                     mc.cobertura[(eid, slot)] = cob
                 if not dom.candidatos_bloco:
                     self.c.impossivel(f"sem_candidatos_{eid}")
@@ -90,17 +95,17 @@ class RestricoesGeminadas:
         bonds: list[Any] = []
         for indice, (a, b) in enumerate(pares):
             z = self.c.nova_booleana(f"bonus_gem_{eid}_{indice}")
+            # A preferencia maximiza bonus; os limites superiores bastam
+            # para a relaxacao e o avaliador reconstroi a contagem exata.
             self.c.inequacao(z <= a)
             self.c.inequacao(z <= b)
-            self.c.inequacao(z >= a + b - 1)
             bonds.append(z)
-        saldo = self.c.nova_inteira(f"saldo_gem_{eid}", -len(pares), desejados)
-        self.c.igualdade(saldo, desejados - (sum(bonds) if bonds else 0))
-        zero = self.c.nova_inteira(f"zero_gem_{eid}", 0, 0)
-        self.c.igualdade(zero, 0)
         faltantes = self.c.nova_inteira(f"falta_gem_{eid}", 0, desejados)
-        self.c.modelo.AddMaxEquality(faltantes, [zero, saldo])
-        self.c.mc.__dict__.setdefault("_faltantes_gem", []).append(faltantes)
+        bonds_expr: Any = sum(bonds) if bonds else 0
+        self.c.inequacao(faltantes >= desejados - bonds_expr)
+        self.c.mc.__dict__.setdefault("_faltantes_gem", []).append(
+            (faltantes, pares, desejados)
+        )
         self._faltantes_local = True
 
     def _proibido(self, eid: str, evento: dict[str, Any]) -> None:
@@ -146,8 +151,20 @@ class RestricoesGeminadas:
         faltantes = getattr(mc, "_faltantes_gem", [])
         if not faltantes:
             return
-        total_var = self.c.nova_inteira("violacoes_geminacao_preferencial", 0, len(faltantes) * 100)
-        self.c.igualdade(total_var, sum(faltantes), nome="soma_faltantes_gem")
+        total_expr = sum(item[0] for item in faltantes)
+
+        def avaliar_geminacao(solver: Any) -> int:
+            total = 0
+            for _var, pares, desejados in faltantes:
+                bonds = sum(
+                    1
+                    for a, b in pares
+                    if int(round(solver.Value(a))) == 1
+                    and int(round(solver.Value(b))) == 1
+                )
+                total += max(0, int(desejados) - bonds)
+            return total
+
         termo = TermoRegra(
             id_regra="geminacao_preferencial",
             origem="estrutural",
@@ -155,10 +172,11 @@ class RestricoesGeminadas:
             peso=1,
             descricao="Preferência estrutural de geminação: pares consecutivos desejados não formados.",
             tipo="estrutural_geminacao",
-            violacoes_var=total_var,
+            violacoes_var=total_expr,
             entra_objetivo=True,
             id_item="aud_estrutural_geminacao",
+            avaliador=avaliar_geminacao,
         )
         mc.termos_geminacao.append(termo)
         mc.obj_penalidades = getattr(mc, "obj_penalidades", [])
-        mc.obj_penalidades.append(total_var)
+        mc.obj_penalidades.append(total_expr)
