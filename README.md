@@ -68,12 +68,12 @@ As entregas são organizadas em MVP, V2 e V3 e executadas por fases sequenciais,
 | `benchmarks/` | Cenários sintéticos em `cenarios/` e gabaritos de referência em `gabaritos/`. |
 | `laboratorio-python/` | Pesquisa operacional pura com CP-SAT: `contrato/` (Python puro sem OR-Tools), `motor/`, `validador/` independente, `scripts/` e `testes/`. |
 | `api/` | Solução .NET 10 com projetos em `src/` (`ContratosCompartilhados`, `MotorOtimizacao`, `MotorCli`, `TrabalhadorOtimizacao`, `ApiWeb`) e testes em `tests/`. |
-| `web/` | Aplicação Next.js com exportação estática, domínio TypeScript puro, componentes Base UI e testes Vitest. |
+| `web/` | Aplicação Next.js com exportação estática, domínio TypeScript puro, componentes Base UI, testes Vitest e scripts E2E isolados em `web/e2e/`. |
 | `infra/` | Dockerfiles, proxy reverso, scripts de estresse e operação. |
 
 ## Stack tecnológica
 
-- **Web:** Next.js com exportação estática, TypeScript, Tailwind CSS, Base UI (`shadcn/ui`), PWA, Zustand, Immer, Zundo, Dexie.js, Zod, React Hook Form, TanStack, Recharts, PapaParse, ExcelJS e geração local de PDF.
+- **Web:** Next.js com exportação estática, TypeScript, Tailwind CSS, Base UI (`shadcn/ui`), PWA, Zustand, Immer, Zundo, Dexie.js, Zod, React Hook Form, TanStack Table/Virtual, `@dnd-kit/core`, gráfico de convergência SVG vetorial puro, PapaParse, ExcelJS (isolado em `/importar`) e geração local de PDF na Fase 7.
 - **API:** ASP.NET Core Minimal API no .NET 10, `System.Text.Json`, SSE nativo, rate limit e validação semântica.
 - **Fila e progresso:** Redis 7 exclusivamente em memória, sem persistência em disco, com TTL máximo de 15 minutos.
 - **Motor:** .NET 10 Worker Service, CLI descartável e `Google.OrTools` com CP-SAT, 4 threads, teto de 120 a 180 segundos e parada graciosa.
@@ -107,7 +107,7 @@ Validação estrutural disponível em todas as fases:
 docker run --rm -v "$PWD:/repo" -w /repo alpine/git sh .github/scripts/verificar-estrutura.sh
 ```
 
-Na Fase 5, o frontend é validado exclusivamente em contêiner Node 24 com pnpm:
+O frontend é validado exclusivamente em contêiner Node 24 com pnpm:
 
 ```bash
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo/web \
@@ -121,6 +121,14 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo/web \
     npx --yes pnpm@12.11.2 build
   '
 ```
+
+A bateria E2E real (Redis 7 em RAM, `ApiWeb`, `TrabalhadorOtimizacao`, `MotorCli`, build estático com proxy same-origin e Playwright em 1280×800 e 360×800) roda em contêineres descartáveis, depois do build:
+
+```bash
+web/e2e/executar-e2e.sh
+```
+
+O Playwright permanece fora de `web/package.json` e do lockfile: o módulo é usado apenas dentro da imagem oficial descartável, com `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`; relatórios, screenshots e traces são ignorados pelo Git. O job `Web` do CI continua rápido e determinístico (lint, TypeScript, Vitest e build estático).
 
 Os comandos de contrato C#/Zod estão em [CONTRIBUTING.md](CONTRIBUTING.md) e os comandos do laboratório Python e dos benchmarks em [laboratorio-python/README.md](laboratorio-python/README.md) e [benchmarks/README.md](benchmarks/README.md).
 
@@ -141,7 +149,7 @@ Os comandos de contrato C#/Zod estão em [CONTRIBUTING.md](CONTRIBUTING.md) e os
 
 ## Status do projeto
 
-O repositório está na **Fase 5 — Base Local-First, Domínio Puro em TypeScript, Cadastros e Importação**. Já existem os contratos compartilhados em C# e Zod, oito cenários sintéticos, o laboratório `laboratorio-python/` com nove módulos CP-SAT, o port C# em `api/src/MotorOtimizacao/`, o `MotorCli`, a `ApiWeb` stateless com SSE/Redis volátil e trabalhador, além da fundação web Next.js estática com Base UI + Tailwind v4, identidade visual em `#008241`, validador puro em `web/src/dominio/` com paridade comprovada contra o auditor C#, avaliador de viabilidade por slot, estado Zustand/Immer/Zundo com Dexie/IndexedDB, seis telas de cadastro, importação CSV/Excel em 4 etapas com ExcelJS carregado sob demanda, modelos prontos e escola de exemplo. A grade interativa, o Rule Builder, o painel SSE e a exportação PDF/Excel/PWA pertencem às fases 6 e 7; a infraestrutura de produção pertence à Fase 8. Cada fase seguinte só começa após o cumprimento dos critérios objetivos da fase anterior.
+O repositório está na **Fase 6 — Grade Interativa, Rule Builder, Cenários A/B, SSE e Conflict Debugger**. Já existem os contratos compartilhados em C# e Zod, oito cenários sintéticos, o laboratório `laboratorio-python/`, o port C# com `MotorCli`, a `ApiWeb` stateless com SSE/Redis volátil e o trabalhador; no frontend estão a fundação Local-First com cadastros e importação, o workspace da grade com quatro visões virtualizadas, arrastar-e-soltar e Pick & Place mobile, o construtor visual das seis diretrizes e oito templates com prévia em português, os cenários A/B com perturbação mínima, o cliente SSE seguro com recuperação mobile, o Conflict Debugger (IIS) com ações de um clique e o diff visual. A exportação PDF/Excel, File System Access, Web Share, PWA offline e a infraestrutura de produção pertencem às Fases 7 e 8. Cada fase seguinte só começa após o cumprimento dos critérios objetivos da fase anterior.
 
 ## Contribuição
 

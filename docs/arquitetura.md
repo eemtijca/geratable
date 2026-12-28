@@ -286,6 +286,31 @@ A importação decodifica UTF-8 com fallback para Windows-1252/ISO-8859-1, detec
 
 O estado em `web/src/estado/` usa Zustand + Immer + Zundo (operações em lote e importação inteira são uma única ação desfazível) e Dexie/IndexedDB (`web/src/servicos/`) para múltiplos projetos locais, auto-save com indicador, restauração do projeto ativo e abertura/exportação `.grade.json` com mensagens estruturadas. As rotas são estáticas fixas (`/`, `/importar`, `/projeto/cadastros/...`, `/projeto/regras`, `/projeto/grade`, `/projeto/cenarios`), sem segmentos dinâmicos, compatíveis com F5 no proxy estático. O outro contêiner estático é verificado no build (`web/out/`) sem chamadas a Google Fonts ou CDNs e com Public Sans WOFF2 + licença OFL versionadas localmente.
 
+### Grade interativa, Rule Builder, SSE e cenários (Fase 6)
+
+A Fase 6 entrega o workspace da grade (`/projeto/grade`), o construtor de regras (`/projeto/regras`), a gestão e comparação de cenários A/B (`/projeto/cenarios`), o cliente HTTP/SSE, o *Conflict Debugger* e o diff visual de perturbação, sem alterar `api/`, `laboratorio-python/`, `benchmarks/cenarios/` nem o contrato v1. As dependências novas são `@dnd-kit/core@6.3.1` para arrastar-e-soltar com `PointerSensor` e `@tanstack/react-virtual@3.15.4` para a Visão Geral virtualizada; o gráfico de convergência é um SVG vetorial puro carregado sob demanda no painel do otimizador (sem Recharts, com tabela alternativa acessível).
+
+O domínio puro em `web/src/dominio/` foi ampliado com:
+
+- `gradeBlocos.ts`: reconstrução determinística de blocos geminados a partir de `padraoBlocos` e derivação de blocos não alocados a partir de `aulasSemanais` (bancada sem campo extra no contrato);
+- `grade.ts`: mover bloco, troca atômica, alocação forçada com deslocamento de conflitantes, retirada/recolocação da bancada, travas individuais e em lote, mapa de viabilidade de bloco/sala e ressincronização de `auditoria`, `metricas` e `diferencaPerturbacao` após cada mutação, mantendo o projeto válido pelo schema v1 e desfazível em um único passo pelo Zundo;
+- `regras.ts`: prévias em português natural dos oito templates, degraus de prioridade (25/100/500/2000) com peso exato, modelos padrão, atualização de diretrizes globais e validação estrita;
+- `iis.ts`: derivação das ações de um clique a partir da estrutura real de `diagnosticoInviabilidade` (`regrasConflitantes`, `acoesSugeridas`, `idsRegras`, `entidades` e `travas`) e aplicação de relaxar, desativar, destravar ou navegar à disponibilidade docente;
+- `cenarios.ts`: criação/duplicação/exclusão de cenários, validação de opções e perturbação, comparação A/B com métricas auditadas e diff enriquecido com nomes, disciplinas e ids para salto;
+- `gradeAnalise.ts` e `gradeAuditoria.ts`: consultas de detalhe de alocação, inspeção de conflitos locais, resumo docente, visões e auditoria segura.
+
+O avaliador de viabilidade agora aceita sobreposição de sala e avalia blocos completos (`avaliarMapaViabilidadeBloco`), mantendo a meta de mapa abaixo de 10 ms no Cenário 05. O estado de interface não histórico fica em `web/src/estado/interface-grade.ts` e o cenário ativo por projeto é persistido em metadados do IndexedDB. A grade oferece quatro visões sincronizadas, Peek & Jump, travas em lote, bancada recolhível, drag-and-drop com mapa calculado uma única vez no início do arraste e Pick & Place por clique/teclado (WCAG 2.5.7) com gaveta inferior no mobile, Agenda do Dia com deslize e Semana Panorâmica.
+
+A integração com a `ApiWeb` fica em `web/src/servicos/cliente-otimizacao.ts` e em `web/src/estado/otimizacao.ts`:
+
+- o stream SSE é lido com `fetch()` + `ReadableStream` + `TextDecoder`, enviando o token exclusivamente em `X-Token-Otimizacao` e nunca em query string, com `Last-Event-ID` nas reconexões e `AbortController` para limpeza;
+- `POST /api/otimizacoes` usa `projetarRequisicaoOtimizacao` com teto local de 2 MB e trata `400`, `401`/`404`, `413`, `429` (com contagem regressiva de `Retry-After`) e falhas de rede;
+- o snapshot `GET /api/otimizacoes/{id}` e a parada graciosa `POST .../parar` usam o mesmo cabeçalho; a referência efêmera (`idOtimizacao`, token, último evento, projeto, cenário e expiração de 15 min) fica somente em `sessionStorage` e é removida ao concluir, cancelar ou expirar;
+- ao retornar a aba (`visibilitychange`) ou a rede (`online`), o snapshot é consultado: se o job terminou, o `ResultadoOtimizacao` é aplicado ao cenário; se ainda está ativo, o stream é reaberto com `Last-Event-ID`;
+- o coordenador global fica montado no shell do projeto e o resultado é incorporado ao cenário ativo como um passo desfazível.
+
+A validação E2E real fica isolada em `web/e2e/` e não entra no `package.json`, no lockfile nem no job `Web`: `executar-e2e.sh` sobe, em contêineres descartáveis, Redis 7 em RAM, `ApiWeb`, `TrabalhadorOtimizacao`, `MotorCli`, build estático servido por um proxy same-origin `/api/` e Playwright na imagem oficial, com `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` no momento do uso do módulo. A bateria cobre Desktop 1280×800 e Mobile 360×800 nos fluxos de edição/travas/regras, arrastar-e-soltar, SSE com parada graciosa, IIS real com correção de um clique e nova otimização, perturbação mínima com diff, Visão Geral virtualizada do Cenário 05 sem overflow e retomada mobile por `visibilitychange`. O build final usa `NEXT_PUBLIC_API_URL` vazio (mesma origem) e a saída `web/out/` é verificada para não conter URLs de localhost, internas ou externas.
+
 ## Evolução prevista
 
 - **MVP:** cadastros, importação, restrições rígidas e globais principais, solver assíncrono via SSE, diagnóstico IIS, edição com trava e exportação PDF/Excel.

@@ -1,6 +1,6 @@
 # Identidade visual e UX do GeraTable
 
-Este documento registra a pesquisa, as decisões de design e as regras de interface aplicadas na Fase 5. A identidade nasceu do verde institucional `#008241` e foi desenhada para parecer um **instrumento editorial de trabalho escolar**, não uma página promocional.
+Este documento registra a pesquisa, as decisões de design e as regras de interface aplicadas nas Fases 5 e 6. A identidade nasceu do verde institucional `#008241` e foi desenhada para parecer um **instrumento editorial de trabalho escolar**, não uma página promocional.
 
 ## 1. Fontes consultadas
 
@@ -123,7 +123,7 @@ Todas as rotas são estáticas fixas, compatíveis com `output: "export"` e com 
 - `/projeto/cadastros/turmas`
 - `/projeto/cadastros/professores`
 - `/projeto/cadastros/matriz`
-- `/projeto/regras`, `/projeto/grade` e `/projeto/cenarios` (telas de transição da Fase 6)
+- `/projeto/regras`, `/projeto/grade` e `/projeto/cenarios` (Rule Builder, grade interativa e cenários A/B)
 
 Nenhuma rota usa segmento dinâmico `[id]`: o projeto ativo é restaurado do IndexedDB no cliente. Com `trailingSlash: true`, cada rota gera `index.html` próprio dentro de `web/out/`.
 
@@ -137,3 +137,35 @@ Nenhuma rota usa segmento dinâmico `[id]`: o projeto ativo é restaurado do Ind
 4. ausência de gradientes, glassmorphism, paleta roxa, emojis e sombras difusas nas fontes de UI;
 5. presença das seis telas de cadastro, da home e do assistente;
 6. carregamento dinâmico e isolamento do módulo ExcelJS.
+
+## 9. Grade interativa, Rule Builder e SSE (Fase 6)
+
+As telas da Fase 6 continuam a mesma linguagem editorial: papel mineral `#F7F8F6`, painéis brancos planos com borda de 1px, tipografia Public Sans local com `tabular-nums` em horários, cargas, pontuações e percentuais, foco visível de 2px e `prefers-reduced-motion` respeitado. Nenhum gradiente decorativo, *glassmorphism*, paleta roxa/índigo, emoji ou sombra difusa foi adicionado; a única sombra continua sendo `shadow-overlay` em overlays.
+
+### 9.1 Workspace da grade
+
+- **Proporção desktop:** a grade ocupa 75–80% da largura útil e a coluna lateral de 300px reúne bancada de não alocadas, diff de perturbação e auditoria, com rolagem própria para não encostar no cabeçalho fixo.
+- **Cards de aula:** fundo branco, borda de 1px e faixa lateral de 4px na cor de tinta da disciplina (par pastel × tinta auditado no item 2.2); a sigla aparece em etiqueta pastel com contraste mínimo de 6,3:1. O cadeado é um ícone Lucide com `aria-label` “Aula travada”. O card é um botão: clique, toque ou Enter abrem a inspeção, sem exigir arraste.
+- **Estados de viabilidade do arraste:** usam os quatro pares semânticos já auditados, sempre combinando **cor + ícone + rótulo textual + padrão/contorno**, nunca só cor:
+  - Livre: `#0B6E4F` sobre `#E6F4EE`, ícone de confirmação e delta `0`;
+  - Aviso: `#8A5A00` sobre `#FBF1DD`, triângulo de atenção, rótulo “Aviso” e delta de pontuação com sinal (`+100`/`-200`);
+  - Troca direta: `#2C5875` sobre `#E9F0F5`, setas de troca e texto “Troca direta”;
+  - Bloqueado: `#A12A34` sobre `#FBEAEC`, cadeado, motivo objetivo em português e oferta consciente de “Forçar alocação”.
+- **Quatro visões:** Turma (dias × tempos, intervalos/almoço em linhas próprias e subgrupos vinculados), Professor (indisponibilidade, preferência, janela real marcada em célula vazia e painel de carga/dias/janelas), Sala (lotação `alunos / capacidade` com aviso textual de excesso) e Visão Geral virtualizada com cabeçalho e primeira coluna fixos.
+- **WCAG 2.2 SC 2.5.7 (Dragging Movements):** nenhuma movimentação depende exclusivamente de arraste. O painel de inspeção oferece “Mover ou trocar de horário” com uma lista de destinos rotulados e botões acionáveis por teclado, toque ou clique; o arraste por ponteiro é um atalho adicional no desktop. No celular, o *Pick & Place* abre uma gaveta inferior do Base UI com ações de altura mínima de 44px.
+- **Mobile:** Agenda do Dia com seletor de dias letivos e deslize horizontal, alternância para Semana Panorâmica compacta, gavetas inferiores para Peek/Pick & Place e navegação inferior preservada. O documento nunca ganha rolagem horizontal: tabelas e visão geral rolam dentro de seus próprios contêineres focáveis.
+- **Travas em lote:** travar/destravar turma, professor ou dia inteiro é um único passo desfazível no Zundo.
+
+### 9.2 Rule Builder
+
+- **Camada 1:** as seis diretrizes globais têm interruptor Base UI, rigor Obrigatória/Preferencial, quatro degraus humanos de prioridade (Baixa 25, Média 100, Alta 500, Crítica 2000) sincronizados com entrada numérica exata, limite opcional de janelas por dia e índice máximo de carga cognitiva.
+- **Camada 2:** o editor em quatro blocos — 1. Escopo, 2. Condição, 3. Parâmetros, 4. Natureza e prioridade — cobre os oito templates polimórficos e exibe uma **prévia viva** em português natural em região `aria-live="polite"`. A lista permite filtrar por tipo, rigor e busca textual; ativar, editar, duplicar e excluir são desfazíveis por `Ctrl+Z`.
+- **Gráfico de convergência:** componente SVG vetorial puro, carregado sob demanda somente no painel do otimizador, com `<title>`, `<desc>`, linhas em `#2C5875` (melhor solução) e `#0B6E4F` tracejada (limite), e uma tabela alternativa em `<details>` com os pontos em `tabular-nums`. Não foi usado Recharts: o SVG nativo evita dependências transitivas, tem *peer* limpo com React 19 e atende leitores de tela e teclado sem custo de bundle.
+- **Conflict Debugger (IIS):** painel acolhedor com resumo, núcleo de regras conflitantes, `minimalidadeVerificada` em etiqueta semântica e ações de um clique alinhadas à estrutura real de `diagnosticoInviabilidade` (`regrasConflitantes`, `acoesSugeridas`, `idsRegras`, `entidades` e `travas`).
+- **Diff de perturbação:** faixa de resumo com percentual preservado e contagens por severidade; interruptor “Destacar alterações” (também dentro do painel do diff no mobile); cards movidos exibem “De: Dia Tempo” e a lista filtrável leva ao horário de destino.
+
+### 9.3 Decisões técnicas de interação e bundle
+
+- **Arraste e soltura:** `@dnd-kit/core@6.3.1` com `PointerSensor` (distância mínima de 6px) no desktop. O mapa de viabilidade é calculado **uma única vez** em `onDragStart` por `web/src/dominio/` e armazenado em estado; nenhum evento `pointermove`/`dragover` recalcula o mapa. O mapa continua coberto pelo teste de média abaixo de 10 ms no Cenário 05.
+- **Virtualização:** `@tanstack/react-virtual@3.15.4` na Visão Geral, com `overscan` 4 e altura fixa de linha para suportar as 36 turmas/900 aulas do Cenário 05 sem renderizar todas as células.
+- **Pacotes E2E isolados:** Playwright não entra em `web/package.json`, não é baixado pelo `pnpm install --frozen-lockfile` do job `Web` e só é instalado no contêiner oficial descartável de E2E com `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`; relatórios, screenshots e traces ficam no `.gitignore`.
