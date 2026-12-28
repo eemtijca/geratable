@@ -5,9 +5,15 @@ import { immer } from "zustand/middleware/immer";
 import { temporal } from "zundo";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { dataHoraIsoLocal, gerarId } from "../dominio/utilidades";
-import { criarRepositorioLocal, type RepositorioLocal, type ResumoProjetoLocal } from "../servicos/banco-local";
+import {
+  criarRepositorioLocal,
+  type EstadoBackupLocal,
+  type RepositorioLocal,
+  type ResumoProjetoLocal,
+} from "../servicos/banco-local";
 
 export type EstadoSincronizacao = "ocioso" | "salvando" | "salvo" | "erro";
+export const LIMITE_EDICOES_BACKUP = 5;
 
 export interface EstadoArmazenamento {
   projetos: ResumoProjetoLocal[];
@@ -18,6 +24,10 @@ export interface EstadoArmazenamento {
   salvamento: EstadoSincronizacao;
   salvoEm: string | null;
   erroPersistencia: string | null;
+  edicoesSemBackup: number;
+  ultimoBackupNome: string | null;
+  ultimoBackupEm: string | null;
+  marcarBackupRealizado: (nomeArquivo: string) => Promise<void>;
   carregarInicial: () => Promise<void>;
   criarProjeto: (projeto: ProjetoGrade) => Promise<string>;
   abrirProjeto: (id: string) => Promise<boolean>;
@@ -51,6 +61,27 @@ export function criarArmazenamentoProjeto(
 ) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let promessaSalvamento: Promise<void> | null = null;
+  let timerBackup: ReturnType<typeof setTimeout> | null = null;
+  const backupPendente = new Map<string, EstadoBackupLocal>();
+
+  async function persistirBackupsPendentes(): Promise<void> {
+    if (timerBackup) {
+      clearTimeout(timerBackup);
+      timerBackup = null;
+    }
+    const itens = [...backupPendente.values()];
+    backupPendente.clear();
+    await Promise.all(itens.map((item) => repositorio.salvarEstadoBackup(item).catch(() => undefined)));
+  }
+
+  function agendarBackupPendente(estado: EstadoBackupLocal): void {
+    backupPendente.set(estado.idProjeto, estado);
+    if (timerBackup) clearTimeout(timerBackup);
+    timerBackup = setTimeout(() => {
+      timerBackup = null;
+      void persistirBackupsPendentes();
+    }, 350);
+  }
 
   const store = create<EstadoArmazenamento>()(
     temporal(
@@ -63,6 +94,29 @@ export function criarArmazenamentoProjeto(
         salvamento: "ocioso",
         salvoEm: null,
         erroPersistencia: null,
+        edicoesSemBackup: 0,
+        ultimoBackupNome: null,
+        ultimoBackupEm: null,
+
+        marcarBackupRealizado: async (nomeArquivo) => {
+          const estado = get();
+          const idProjeto = estado.idProjetoAtivo ?? estado.projetoAtivo?.projeto.id;
+          if (!idProjeto) return;
+          const agora = dataHoraIsoLocal();
+          set({
+            edicoesSemBackup: 0,
+            ultimoBackupNome: nomeArquivo,
+            ultimoBackupEm: agora,
+          });
+          const registro: EstadoBackupLocal = {
+            idProjeto,
+            edicoesDesdeBackup: 0,
+            ultimoBackupEm: agora,
+            nomeArquivo,
+          };
+          backupPendente.delete(idProjeto);
+          await repositorio.salvarEstadoBackup(registro).catch(() => undefined);
+        },
 
         carregarInicial: async () => {
           const temporalApi = store.temporal.getState();
@@ -78,6 +132,7 @@ export function criarArmazenamentoProjeto(
               idCenario = null;
             }
             if (!idCenario && projeto) idCenario = projeto.cenarios[0]?.id ?? null;
+            const backup = projeto ? await repositorio.obterEstadoBackup(projeto.projeto.id) : null;
             set({
               projetos,
               projetoAtivo: projeto,
@@ -87,6 +142,9 @@ export function criarArmazenamentoProjeto(
               salvamento: projeto ? "salvo" : "ocioso",
               salvoEm: projeto ? projeto.projeto.atualizadoEm : null,
               erroPersistencia: null,
+              edicoesSemBackup: backup?.edicoesDesdeBackup ?? 0,
+              ultimoBackupNome: backup?.nomeArquivo ?? null,
+              ultimoBackupEm: backup?.ultimoBackupEm ?? null,
             });
           } catch (erro) {
             set({
@@ -127,6 +185,9 @@ export function criarArmazenamentoProjeto(
             salvamento: "salvo",
             salvoEm: projeto.projeto.atualizadoEm,
             erroPersistencia: null,
+            edicoesSemBackup: 0,
+            ultimoBackupNome: null,
+            ultimoBackupEm: null,
           });
           return projeto.projeto.id;
         },
@@ -140,6 +201,7 @@ export function criarArmazenamentoProjeto(
           if (!idCenario || !projeto.cenarios.some((c) => c.id === idCenario)) {
             idCenario = projeto.cenarios[0]?.id ?? null;
           }
+          const backup = await repositorio.obterEstadoBackup(id);
           set({
             projetoAtivo: projeto,
             idProjetoAtivo: projeto.projeto.id,
@@ -147,6 +209,9 @@ export function criarArmazenamentoProjeto(
             salvamento: "salvo",
             salvoEm: projeto.projeto.atualizadoEm,
             erroPersistencia: null,
+            edicoesSemBackup: backup?.edicoesDesdeBackup ?? 0,
+            ultimoBackupNome: backup?.nomeArquivo ?? null,
+            ultimoBackupEm: backup?.ultimoBackupEm ?? null,
           });
           temporalApi.resume();
           store.temporal.getState().clear();
@@ -185,6 +250,9 @@ export function criarArmazenamentoProjeto(
               idCenarioAtivo: null,
               salvamento: "ocioso",
               salvoEm: null,
+              edicoesSemBackup: 0,
+              ultimoBackupNome: null,
+              ultimoBackupEm: null,
             });
             temporalApi.resume();
             store.temporal.getState().clear();
@@ -201,6 +269,7 @@ export function criarArmazenamentoProjeto(
             estado.projetoAtivo.projeto.nomeEscola = limpo;
             estado.projetoAtivo.projeto.atualizadoEm = dataHoraIsoLocal();
           });
+          registrarEdicaoBackup();
           agendarSalvamento();
         },
 
@@ -215,6 +284,7 @@ export function criarArmazenamentoProjeto(
               estado.idCenarioAtivo = estado.projetoAtivo.cenarios[0]?.id ?? null;
             }
           });
+          registrarEdicaoBackup();
           agendarSalvamento();
         },
 
@@ -231,6 +301,7 @@ export function criarArmazenamentoProjeto(
               estado.idCenarioAtivo = estado.projetoAtivo.cenarios[0]?.id ?? null;
             }
           });
+          registrarEdicaoBackup();
           agendarSalvamento();
         },
 
@@ -253,11 +324,13 @@ export function criarArmazenamentoProjeto(
 
         desfazer: () => {
           store.temporal.getState().undo();
+          registrarEdicaoBackup();
           agendarSalvamento();
         },
 
         refazer: () => {
           store.temporal.getState().redo();
+          registrarEdicaoBackup();
           agendarSalvamento();
         },
 
@@ -277,6 +350,7 @@ export function criarArmazenamentoProjeto(
           promessaSalvamento = executarSalvamento();
           await promessaSalvamento;
           promessaSalvamento = null;
+          await persistirBackupsPendentes();
         },
 
         descartarTimer: () => {
@@ -293,6 +367,20 @@ export function criarArmazenamentoProjeto(
       },
     ),
   );
+
+  function registrarEdicaoBackup(): void {
+    const estado = store.getState();
+    const idProjeto = estado.idProjetoAtivo ?? estado.projetoAtivo?.projeto.id;
+    if (!idProjeto) return;
+    const proximo = estado.edicoesSemBackup + 1;
+    store.setState({ edicoesSemBackup: proximo });
+    agendarBackupPendente({
+      idProjeto,
+      edicoesDesdeBackup: proximo,
+      ultimoBackupEm: estado.ultimoBackupEm,
+      nomeArquivo: estado.ultimoBackupNome,
+    });
+  }
 
   async function executarSalvamento(): Promise<void> {
     const estado = store.getState();
