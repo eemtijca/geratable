@@ -1,14 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  AlertTriangle,
   CalendarRange,
   Download,
+  FileText,
   GitCompareArrows,
   LayoutList,
+  Loader2,
   Redo2,
+  Save,
   SlidersHorizontal,
   Undo2,
 } from "lucide-react";
@@ -17,19 +21,22 @@ import { BotaoDica } from "./ui/dica";
 import { Botao } from "./ui/botao";
 import { cn } from "./ui/utilitarios";
 import {
+  LIMITE_EDICOES_BACKUP,
   useArmazenamentoProjeto,
   usePodeDesfazer,
   usePodeRefazer,
 } from "../estado/armazenamento";
-import { baixarProjetoGrade } from "../servicos/arquivo-grade";
+import { salvarBackupProjetoAtivo, type ResultadoBackupProjeto } from "../servicos/backup-projeto";
 import { ControladorOtimizacao } from "./otimizador/controlador-otimizacao";
 import { PainelOtimizacao } from "./otimizador/painel-otimizacao";
+import { IndicadorRede } from "./pwa";
 
 const AREAS = [
   { href: "/projeto/cadastros", rotulo: "Cadastros", Icone: LayoutList },
   { href: "/projeto/regras", rotulo: "Regras", Icone: SlidersHorizontal },
   { href: "/projeto/grade", rotulo: "Grade", Icone: CalendarRange },
   { href: "/projeto/cenarios", rotulo: "Cenários", Icone: GitCompareArrows },
+  { href: "/projeto/exportar", rotulo: "Exportar", Icone: FileText },
 ] as const;
 
 function areaAtiva(pathname: string, href: string): boolean {
@@ -44,8 +51,49 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
   const erroPersistencia = useArmazenamentoProjeto((s) => s.erroPersistencia);
   const podeDesfazer = usePodeDesfazer();
   const podeRefazer = usePodeRefazer();
+  const edicoesSemBackup = useArmazenamentoProjeto((s) => s.edicoesSemBackup);
   const [nomeLocal, setNomeLocal] = useState(projeto?.projeto.nomeEscola ?? "");
+  const [feedbackBackup, setFeedbackBackup] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(
+    null,
+  );
+  const [salvandoBackup, setSalvandoBackup] = useState(false);
   const ultimoId = useRef<string | null>(null);
+  const timerFeedback = useRef<number | null>(null);
+  const backupPendente = edicoesSemBackup >= LIMITE_EDICOES_BACKUP;
+
+  const tratarResultadoBackup = useCallback((resultado: ResultadoBackupProjeto) => {
+    if (resultado.tipo === "cancelado") return;
+    if (resultado.tipo === "erro") {
+      setFeedbackBackup({ tipo: "erro", texto: resultado.mensagem });
+    } else {
+      setFeedbackBackup({
+        tipo: "ok",
+        texto:
+          resultado.modo === "handle"
+            ? `Salvo em ${resultado.nomeArquivo}`
+            : `Backup baixado: ${resultado.nomeArquivo}`,
+      });
+    }
+    if (timerFeedback.current) window.clearTimeout(timerFeedback.current);
+    timerFeedback.current = window.setTimeout(() => setFeedbackBackup(null), 5000);
+  }, []);
+
+  const salvarBackupAtual = useCallback(async () => {
+    if (salvandoBackup) return;
+    setSalvandoBackup(true);
+    try {
+      const resultado = await salvarBackupProjetoAtivo();
+      tratarResultadoBackup(resultado);
+    } finally {
+      setSalvandoBackup(false);
+    }
+  }, [salvandoBackup, tratarResultadoBackup]);
+
+  useEffect(() => {
+    return () => {
+      if (timerFeedback.current) window.clearTimeout(timerFeedback.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!useArmazenamentoProjeto.getState().carregado) {
@@ -62,25 +110,37 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const tratador = (evento: KeyboardEvent) => {
+      const tecla = evento.key.toLowerCase();
+      const comando = evento.ctrlKey || evento.metaKey;
       const alvo = evento.target as HTMLElement | null;
       const editavel =
         alvo !== null &&
         (["INPUT", "TEXTAREA", "SELECT"].includes(alvo.tagName) || alvo.isContentEditable);
+      if (comando && tecla === "s") {
+        const estado = useArmazenamentoProjeto.getState();
+        if (!estado.projetoAtivo) return;
+        evento.preventDefault();
+        if (evento.repeat || salvandoBackup) return;
+        setSalvandoBackup(true);
+        void salvarBackupProjetoAtivo()
+          .then(tratarResultadoBackup)
+          .finally(() => setSalvandoBackup(false));
+        return;
+      }
       if (editavel) return;
-      const tecla = evento.key.toLowerCase();
-      if ((evento.ctrlKey || evento.metaKey) && tecla === "z") {
+      if (comando && tecla === "z") {
         evento.preventDefault();
         const estado = useArmazenamentoProjeto.getState();
         if (evento.shiftKey) estado.refazer();
         else estado.desfazer();
-      } else if ((evento.ctrlKey || evento.metaKey) && tecla === "y") {
+      } else if (comando && tecla === "y") {
         evento.preventDefault();
         useArmazenamentoProjeto.getState().refazer();
       }
     };
     window.addEventListener("keydown", tratador);
     return () => window.removeEventListener("keydown", tratador);
-  }, []);
+  }, [salvandoBackup, tratarResultadoBackup]);
 
   const textoSalvamento =
     salvamento === "salvando"
@@ -134,6 +194,35 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
             <span className="text-sm font-medium text-tinta-secundaria">Projetos locais</span>
           )}
           <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
+            <IndicadorRede className="inline-flex items-center gap-1 rounded-sm border border-atencao-texto/40 bg-atencao-fundo px-1.5 py-0.5 text-[11px] font-medium text-atencao-texto" />
+            {feedbackBackup ? (
+              <span
+                role={feedbackBackup.tipo === "erro" ? "alert" : "status"}
+                aria-live={feedbackBackup.tipo === "erro" ? "assertive" : "polite"}
+                title={feedbackBackup.texto}
+                className={cn(
+                  "sr-only max-w-[15rem] truncate text-xs font-medium xl:not-sr-only xl:inline",
+                  feedbackBackup.tipo === "erro" ? "text-erro-texto" : "text-valido-texto",
+                )}
+              >
+                {feedbackBackup.texto}
+              </span>
+            ) : null}
+            {backupPendente ? (
+              <button
+                type="button"
+                onClick={() => void salvarBackupAtual()}
+                disabled={salvandoBackup}
+                aria-label={`Backup .grade.json pendente: ${edicoesSemBackup} alterações desde o último backup. Salvar agora.`}
+                title={`Backup .grade.json pendente (${edicoesSemBackup} alterações). Salvar agora.`}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-atencao-texto/40 bg-atencao-fundo px-2 text-xs font-medium text-atencao-texto hover:bg-atencao-fundo/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco disabled:opacity-60"
+              >
+                <AlertTriangle aria-hidden="true" size={14} />
+                <span className="hidden 2xl:inline">
+                  Backup pendente <span className="tabular-nums">({edicoesSemBackup})</span>
+                </span>
+              </button>
+            ) : null}
             <span
               role="status"
               aria-live="polite"
@@ -178,18 +267,43 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
                 <Botao
                   variante="secundario"
                   tamanho="sm"
-                  className="hidden md:inline-flex"
-                  onClick={() => baixarProjetoGrade(projeto)}
+                  className={cn(
+                    "hidden md:inline-flex",
+                    backupPendente && "border-atencao-texto/50 bg-atencao-fundo text-atencao-texto",
+                  )}
+                  onClick={() => void salvarBackupAtual()}
+                  disabled={salvandoBackup}
+                  aria-label={
+                    backupPendente
+                      ? "Salvar backup .grade.json pendente (Ctrl+S)"
+                      : "Salvar backup .grade.json (Ctrl+S)"
+                  }
                 >
-                  <Download aria-hidden="true" size={15} />
-                  Baixar backup .grade.json
+                  {salvandoBackup ? (
+                    <Loader2 aria-hidden="true" size={15} className="animate-spin" />
+                  ) : (
+                    <Save aria-hidden="true" size={15} />
+                  )}
+                  Salvar backup .grade.json
                 </Botao>
                 <BotaoDica
-                  rotulo="Baixar backup .grade.json"
-                  className="md:hidden"
-                  onClick={() => baixarProjetoGrade(projeto)}
+                  rotulo={
+                    backupPendente
+                      ? "Backup .grade.json pendente — salvar agora"
+                      : "Salvar backup .grade.json"
+                  }
+                  className={cn(
+                    "md:hidden",
+                    backupPendente && "border-atencao-texto/50 bg-atencao-fundo text-atencao-texto",
+                  )}
+                  onClick={() => void salvarBackupAtual()}
+                  disabled={salvandoBackup}
                 >
-                  <Download aria-hidden="true" size={18} />
+                  {salvandoBackup ? (
+                    <Loader2 aria-hidden="true" size={18} className="animate-spin" />
+                  ) : (
+                    <Download aria-hidden="true" size={18} />
+                  )}
                 </BotaoDica>
               </>
             ) : null}
@@ -206,6 +320,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
                 <Link
                   key={href}
                   href={href}
+                  prefetch={false}
                   aria-current={ativo ? "page" : undefined}
                   className={cn(
                     "inline-flex h-10 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors",
@@ -240,6 +355,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
               <div className="mt-4">
                 <Link
                   href="/"
+                  prefetch={false}
                   className="inline-flex h-10 items-center rounded-md border border-marca bg-marca px-3 text-sm font-medium text-white hover:bg-marca-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
                 >
                   Ir para projetos locais
@@ -255,7 +371,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
       {projeto ? (
         <nav
           aria-label="Áreas principais no celular"
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-borda bg-painel md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-borda bg-painel md:hidden"
         >
           {AREAS.map(({ href, rotulo, Icone }) => {
             const ativo = areaAtiva(pathname, href);
@@ -263,6 +379,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
               <Link
                 key={href}
                 href={href}
+                prefetch={false}
                 aria-current={ativo ? "page" : undefined}
                 className={cn(
                   "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium",

@@ -1,6 +1,6 @@
 # Identidade visual e UX do GeraTable
 
-Este documento registra a pesquisa, as decisões de design e as regras de interface aplicadas nas Fases 5 e 6. A identidade nasceu do verde institucional `#008241` e foi desenhada para parecer um **instrumento editorial de trabalho escolar**, não uma página promocional.
+Este documento registra a pesquisa, as decisões de design e as regras de interface aplicadas nas Fases 5, 6 e 7. A identidade nasceu do verde institucional `#008241` e foi desenhada para parecer um **instrumento editorial de trabalho escolar**, não uma página promocional.
 
 ## 1. Fontes consultadas
 
@@ -100,7 +100,7 @@ No lugar, o GeraTable usa bordas de 1px, superfícies planas, tipografia com hie
 | **Formulários acessíveis** | Rótulos visíveis, `aria-invalid`, `aria-describedby` apontando para dica/erro, mensagens `role="alert"` e foco gerenciado por Base UI em diálogos/gavetas. |
 | **Base UI em vez de Radix** | Dialog, Drawer, Popover, Select, Tabs, Switch e Tooltip vêm de `@base-ui/react`; estilização por atributos `data-*` e componentes reutilizáveis em `web/src/componentes/ui/`. |
 | **Tailwind v4 CSS-first** | Tokens em `@theme`/`@theme inline`, paleta padrão de cores desativada (`--color-*: initial`) e raios reduzidos para impedir classes acidentais fora da identidade. |
-| **Estratégia de bundle** | O módulo `web/src/dominio/importacao/planilha.ts` é o único que importa `exceljs`; é carregado apenas por `await import(...)` no assistente de importação, nunca em barrel ou tela inicial/cadastros. |
+| **Estratégia de bundle** | `web/src/dominio/importacao/planilha.ts` e `web/src/servicos/exportacao/planilha.ts` isolam o `exceljs` (importação e exportação), e `web/src/servicos/exportacao/pdf.ts` isola `pdf-lib` + fontkit. Todos são carregados apenas por `await import(...)` sob demanda, nunca em HTMLs iniciais, cadastros, regras, cenários ou grade. |
 
 ## 6. Ergonomia para ferramentas escolares densas
 
@@ -123,7 +123,7 @@ Todas as rotas são estáticas fixas, compatíveis com `output: "export"` e com 
 - `/projeto/cadastros/turmas`
 - `/projeto/cadastros/professores`
 - `/projeto/cadastros/matriz`
-- `/projeto/regras`, `/projeto/grade` e `/projeto/cenarios` (Rule Builder, grade interativa e cenários A/B)
+- `/projeto/regras`, `/projeto/grade`, `/projeto/cenarios` e `/projeto/exportar` (Rule Builder, grade interativa, cenários A/B e Central de Exportação local)
 
 Nenhuma rota usa segmento dinâmico `[id]`: o projeto ativo é restaurado do IndexedDB no cliente. Com `trailingSlash: true`, cada rota gera `index.html` próprio dentro de `web/out/`.
 
@@ -136,7 +136,8 @@ Nenhuma rota usa segmento dinâmico `[id]`: o projeto ativo é restaurado do Ind
 3. os 12 pares de disciplinas com `≥ 4,5:1` e cores únicas;
 4. ausência de gradientes, glassmorphism, paleta roxa, emojis e sombras difusas nas fontes de UI;
 5. presença das seis telas de cadastro, da home e do assistente;
-6. carregamento dinâmico e isolamento do módulo ExcelJS.
+6. carregamento dinâmico e isolamento dos módulos ExcelJS, PDF e PWA;
+7. ausência de `eval`, `new Function` e scripts inline na Central de Exportação e no Service Worker, para compatibilidade com CSP estrita.
 
 ## 9. Grade interativa, Rule Builder e SSE (Fase 6)
 
@@ -168,4 +169,28 @@ As telas da Fase 6 continuam a mesma linguagem editorial: papel mineral `#F7F8F6
 
 - **Arraste e soltura:** `@dnd-kit/core@6.3.1` com `PointerSensor` (distância mínima de 6px) no desktop. O mapa de viabilidade é calculado **uma única vez** em `onDragStart` por `web/src/dominio/` e armazenado em estado; nenhum evento `pointermove`/`dragover` recalcula o mapa. O mapa continua coberto pelo teste de média abaixo de 10 ms no Cenário 05.
 - **Virtualização:** `@tanstack/react-virtual@3.15.4` na Visão Geral, com `overscan` 4 e altura fixa de linha para suportar as 36 turmas/900 aulas do Cenário 05 sem renderizar todas as células.
-- **Pacotes E2E isolados:** Playwright não entra em `web/package.json`, não é baixado pelo `pnpm install --frozen-lockfile` do job `Web` e só é instalado no contêiner oficial descartável de E2E com `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`; relatórios, screenshots e traces ficam no `.gitignore`.
+- **Pacotes E2E isolados:** Playwright não entra em `web/package.json`, não é baixado pelo `pnpm install --frozen-lockfile` do job `Web` e só é instalado no contêiner oficial descartável de E2E com `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`; relatórios, screenshots, downloads de validação e traces ficam no `.gitignore`. Os validadores `pdf-lib` e `exceljs` usados nos testes E2E também são instalados somente nesse contêiner efêmero.
+
+## 10. Central de Exportação, PWA e operação offline (Fase 7)
+
+### 10.1 Central de Exportação (`/projeto/exportar`)
+
+- **Layout:** no desktop, coluna de configurações com até 420px à esquerda e pré-visualização fiel à direita, com rolagem própria para páginas longas; no mobile, as mesmas seções viram uma coluna com abas de 44px, botões principais de altura mínima de 44px e nenhuma rolagem horizontal do documento. A barra superior da grade e a navegação inferior mobile (agora com cinco áreas) levam diretamente à Central.
+- **Abas de saída:** PDF, Excel e Backup `.grade.json`, com estados de foco, `role="status"` para mensagens e `role="alert"` para erros. Ações de download e compartilhamento ficam claras e separadas, sem menus escondidos.
+- **Cabeçalho e brasão:** nome da escola, ano letivo e subtítulo de vigência editáveis; upload de PNG/JPEG/WebP até 2 MB, com texto de ajuda explícito de que a imagem é normalizada para PNG de até 512px e guardada apenas no IndexedDB local. O brasão aparece na pré-visualização, é revogado com `URL.revokeObjectURL` ao trocar ou desmontar e nunca é enviado à API nem gravado no `.grade.json`.
+- **Estilo e detalhe:** alternância entre **Colorido Pastel** (pares pastel × tinta já auditados em 2.2) e **Modo Econômico P&B** (fundo branco, texto preto e hierarquia por bordas, hachuras e sombreamento leve de cabeçalhos/intervalos). Interruptores controlam nome completo ou sigla da disciplina, nome da sala, rodapé institucional e ocultação de professores. O rótulo de ocultação explica que ele vale para a pré-visualização e para os PDFs, enquanto as abas técnicas do Excel (`Base Plana (Dados)` e `Resumo e Lotação`) preservam os docentes completos para manter fórmulas e auditoria íntegras.
+- **Pré-visualização:** os mesmos modelos puros de página usados pelos geradores alimentam uma prévia HTML paginada, com seletor de página, sem gerar PDF/Excel a cada tecla e sem travar o navegador em cenários de 36 turmas. A página atual é renderizada em tabela semântica com `<caption>` oculto; o restante fica fora do DOM.
+- **Filtros:** turmas, professores, salas, turnos e tipos de espaço combináveis, com busca no seletor múltiplo e botões “Todos/Todas” para limpar seleções.
+
+### 10.2 Impressão, planilha e diretrizes visuais
+
+- **PDFs:** cinco layouts vetoriais — Mural de Turmas (A4 paisagem, 1 turma por página), Horário Individual de Professores (A4 retrato, 1 ou até 2 por página, janelas marcadas e linha de assinatura opcional), Ocupação de Salas e Laboratórios (A4 paisagem, 1 espaço por página), Quadro Mestre (A3 paisagem padrão por turno ou A4 paisagem com continuação identificada) e Relatório de Auditoria e Lotação (A4 retrato com cabeçalhos repetidos). Cabeçalho institucional em todas as páginas, rodapé opcional com data/hora, cenário e paginação.
+- **Excel:** abas `Resumo e Lotação`, `Quadro Geral - [Turno]`, `Turmas`, `Professores`, `Salas e Recursos` e `Base Plana (Dados)`. Cabeçalhos usam o verde institucional em `#008241`/texto branco no modo colorido e cinza/preto no modo P&B; disciplinas usam os mesmos pares pastel auditados; a Base Plana não tem células mescladas e usa filtro automático. As células de disciplina seguem a mesma regra de não depender apenas de cor, com texto escuro de contraste adequado.
+- **Contraste e acessibilidade:** a impressão P&B usa preto sobre branco e cinza apenas em cabeçalhos/intervalos; fontes mínimas dos layouts compactos são limitadas por cálculo de largura e os textos longos quebram linha ou recebem reticências, nunca cortando colunas silenciosamente. O PDF não usa fontes padrão WinAnsi: embute Public Sans Regular/Bold (TTF local com licença OFL) via `pdf-lib` + fontkit, com cobertura dos caracteres portugueses e ordinais.
+
+### 10.3 PWA, offline e atualização
+
+- **Manifesto e ícones:** `manifest.webmanifest` com `lang: "pt-BR"`, `display: "standalone"`, `theme_color: "#008241"`, `background_color: "#F7F8F6"` e descrição do GeraTable. Ícones PNG 192, 512, maskable 512 e apple-touch-icon 180 são gerados do monograma geométrico (grade, borda e célula central) com `#008241` e `#F7F8F6`; o maskable usa fundo verde e traço claro dentro da zona segura.
+- **Offline:** indicador discreto “Offline — dados locais” aparece na barra superior quando `navigator.onLine === false`, sem banner de alarme. Edição manual, `Ctrl+Z`, navegação entre rotas estáticas, abertura/salvamento de backup e geração de PDF/Excel continuam funcionando. Ao acionar **Otimizar** offline, o painel mostra mensagem explicativa de que a otimização automática precisa do servidor e que edição/exportação local seguem disponíveis.
+- **Atualização:** quando um novo Service Worker fica em espera, surge um aviso sóbrio “Nova versão disponível” com botão “Atualizar”; nada recarrega a página enquanto o coordenador edita. O botão envia `ATIVAR_ATUALIZACAO` e só então a página é recarregada pelo evento `controllerchange`.
+- **Sem *AI slop*:** a Central usa painéis planos, bordas de 1px, tipografia Public Sans local, `tabular-nums`, nenhum gradiente decorativo, *glassmorphism*, emoji, paleta roxa/índigo ou sombra difusa; o único overlay com sombra continua sendo `shadow-overlay` em diálogos/gavetas.

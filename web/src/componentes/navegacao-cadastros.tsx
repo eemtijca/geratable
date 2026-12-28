@@ -93,6 +93,7 @@ export function NavegacaoCadastros() {
               <Link
                 key={etapa.chave}
                 href={etapa.href}
+                prefetch={false}
                 aria-current={ativo ? "page" : undefined}
                 className={cn(
                   "flex min-h-12 min-w-[10.5rem] shrink-0 flex-col justify-center gap-0.5 rounded-md border px-2.5 py-1.5 text-xs",
@@ -157,6 +158,7 @@ export function NavegacaoCadastros() {
                 <Link
                   key={etapa.chave}
                   href={etapa.href}
+                  prefetch={false}
                   aria-current={ativo ? "page" : undefined}
                   className={cn(
                     "flex items-center gap-2 rounded-md px-2 py-2 text-sm transition-colors",

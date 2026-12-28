@@ -17,8 +17,10 @@ const MIMES = {
   ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
   ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
@@ -106,10 +108,15 @@ function servirEstatico(req, res) {
     return;
   }
   const ext = path.extname(arquivo).toLowerCase();
+  const nomeArquivo = path.basename(arquivo);
+  const semCache =
+    ext === ".html" ||
+    nomeArquivo === "sw.js" ||
+    nomeArquivo === "manifest.webmanifest";
   const cabecalhos = {
     "Content-Type": MIMES[ext] ?? "application/octet-stream",
     "Content-Length": fs.statSync(arquivo).size,
-    "Cache-Control": ext === ".html" ? "no-store" : "public, max-age=0, must-revalidate",
+    "Cache-Control": semCache ? "no-store" : "public, max-age=0, must-revalidate",
     "X-Content-Type-Options": "nosniff",
   };
   res.writeHead(200, cabecalhos);

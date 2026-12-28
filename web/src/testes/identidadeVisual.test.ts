@@ -137,6 +137,77 @@ describe("auditoria anti-AI slop das telas", () => {
     expect(fs.readFileSync(path.join(base, "grade", "painel-bancada.tsx"), "utf8")).toContain("Bancada de não alocadas");
   });
 
+  it("mantém a Central de Exportação, o PWA e as fontes locais em conformidade visual e de bundle", () => {
+    const base = path.join(RAIZ_REPOSITORIO, "web");
+    for (const arquivo of [
+      "src/app/projeto/exportar/page.tsx",
+      "src/componentes/exportacao/central-exportacao.tsx",
+      "src/componentes/exportacao/previa-exportacao.tsx",
+      "src/servicos/exportacao/pdf.ts",
+      "src/servicos/exportacao/planilha.ts",
+      "src/servicos/pwa.ts",
+      "src/servicos/compartilhamento.ts",
+      "src/servicos/brasao-local.ts",
+      "public/manifest.webmanifest",
+      "public/fontes/public-sans-regular.ttf",
+      "public/fontes/public-sans-bold.ttf",
+      "public/icones/icon-192.png",
+      "public/icones/icon-512.png",
+      "public/icones/icon-maskable-512.png",
+      "public/icones/apple-touch-icon.png",
+      "scripts/gerar-sw.mjs",
+    ]) {
+      expect(fs.existsSync(path.join(base, arquivo)), arquivo).toBe(true);
+    }
+    expect(fs.existsSync(path.join(base, "public", "sw.js"))).toBe(false);
+    const central = fs.readFileSync(
+      path.join(base, "src", "componentes", "exportacao", "central-exportacao.tsx"),
+      "utf8",
+    );
+    expect(central).toContain("Aplica-se à pré-visualização e aos layouts PDF");
+    expect(central).toContain("Base Plana (Dados)");
+    expect(central).toContain("Resumo e Lotação");
+    expect(central).not.toMatch(/import\s+[^;]*from\s+["'][^"']*servicos\/exportacao/);
+    expect(central).not.toMatch(/\beval\s*\(|new Function\s*\(/);
+    expect(central).not.toContain("dangerouslySetInnerHTML");
+    const pdf = fs.readFileSync(path.join(base, "src", "servicos", "exportacao", "pdf.ts"), "utf8");
+    expect(pdf).toContain("embedFont");
+    expect(pdf).toContain("registerFontkit");
+    expect(pdf).not.toMatch(/StandardFonts|WinAnsiEncoding/);
+    const xlsx = fs.readFileSync(
+      path.join(base, "src", "servicos", "exportacao", "planilha.ts"),
+      "utf8",
+    );
+    expect(xlsx).toContain("COUNTIF");
+    expect(xlsx).toContain("fullCalcOnLoad = true");
+    expect(xlsx).toContain('const ABA_BASE = "Base Plana (Dados)"');
+    expect(xlsx).toContain("'${ABA_BASE}'!");
+    const brasao = fs.readFileSync(
+      path.join(base, "src", "servicos", "brasao-local.ts"),
+      "utf8",
+    );
+    expect(brasao).toContain("2 * 1024 * 1024");
+    expect(brasao).toContain("BRASAO_DIMENSAO_MAXIMA_PNG = 512");
+    expect(brasao).toContain("URL.revokeObjectURL");
+    const shell = fs.readFileSync(
+      path.join(base, "src", "componentes", "shell-projeto.tsx"),
+      "utf8",
+    );
+    expect(shell).toContain("/projeto/exportar");
+    expect(shell).toContain('tecla === "s"');
+    expect(shell).toContain("evento.preventDefault()");
+    const grade = fs.readFileSync(
+      path.join(base, "src", "componentes", "grade", "workspace-grade.tsx"),
+      "utf8",
+    );
+    expect(grade).toContain('href="/projeto/exportar"');
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(base, "public", "manifest.webmanifest"), "utf8"),
+    ) as { theme_color: string; background_color: string };
+    expect(manifest.theme_color).toBe("#008241");
+    expect(manifest.background_color).toBe("#F7F8F6");
+  });
+
   it("isola o ExcelJS em importação dinâmica fora da home e dos cadastros", () => {
     const base = path.join(RAIZ_REPOSITORIO, "web", "src");
     const assistente = fs.readFileSync(

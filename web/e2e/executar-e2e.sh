@@ -143,11 +143,12 @@ docker run --rm --network host \
   -e E2E_BASE_URL="http://localhost:$PORTA_WEB" \
   -e E2E_REPO=/repo \
   -e ARTEFATOS_E2E=/artefatos \
+  -e E2E_FILTRO="${E2E_FILTRO:-}" \
   -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
   "$IMAGEM_PLAYWRIGHT" sh -c "
     set -eu
     mkdir -p /tmp/pw
     cd /tmp/pw
-    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-save --no-audit --no-fund @playwright/test@$VERSAO_PLAYWRIGHT >/dev/null
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-save --no-audit --no-fund @playwright/test@$VERSAO_PLAYWRIGHT pdf-lib@1.17.1 exceljs@4.4.0 >/dev/null
     NODE_PATH=/tmp/pw/node_modules node /repo/web/e2e/fluxos-e2e.cjs
   "

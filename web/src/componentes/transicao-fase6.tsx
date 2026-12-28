@@ -23,12 +23,14 @@ export function TransicaoFase6({
         <div className="mt-5 flex flex-wrap gap-2">
           <Link
             href="/projeto/cadastros"
+            prefetch={false}
             className="inline-flex h-10 items-center rounded-md border border-marca bg-marca px-3 text-sm font-medium text-white hover:bg-marca-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
           >
             Voltar aos cadastros
           </Link>
           <Link
             href="/"
+            prefetch={false}
             className="inline-flex h-10 items-center rounded-md border border-borda-controle bg-painel px-3 text-sm font-medium text-tinta hover:bg-secundaria focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
           >
             Ir para projetos locais

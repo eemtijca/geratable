@@ -1,0 +1,35 @@
+{
+  "id": "/",
+  "name": "GeraTable — Horários Escolares",
+  "short_name": "GeraTable",
+  "description": "Geração, auditoria e edição local de horários escolares, com exportação offline em PDF e Excel.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#008241",
+  "background_color": "#F7F8F6",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "/icones/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icones/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icones/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

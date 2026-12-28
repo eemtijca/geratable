@@ -1,6 +1,7 @@
 // Persistência local em IndexedDB via Dexie.js. Nenhum dado sai do dispositivo.
 import Dexie, { type Table } from "dexie";
 import { projetoGradeSchema, type ProjetoGrade } from "../contratos/projetoGrade";
+import type { BrasaoArmazenado, ConfiguracaoExportacao } from "../dominio/exportacao/tipos";
 
 export interface RegistroProjetoLocal {
   id: string;
@@ -22,15 +23,38 @@ interface RegistroMeta {
   valor: string;
 }
 
+export interface RegistroPreferenciasExportacao {
+  idProjeto: string;
+  configuracao: ConfiguracaoExportacao;
+  atualizadoEm: string;
+}
+
+export interface EstadoBackupLocal {
+  idProjeto: string;
+  edicoesDesdeBackup: number;
+  ultimoBackupEm: string | null;
+  nomeArquivo: string | null;
+}
+
 class BancoGeratable extends Dexie {
   projetos!: Table<RegistroProjetoLocal, string>;
   metadados!: Table<RegistroMeta, string>;
+  preferenciasExportacao!: Table<RegistroPreferenciasExportacao, string>;
+  brasoes!: Table<BrasaoArmazenado, string>;
+  backupLocal!: Table<EstadoBackupLocal, string>;
 
   constructor(nomeBanco: string) {
     super(nomeBanco);
     this.version(1).stores({
       projetos: "id, atualizadoEm",
       metadados: "chave",
+    });
+    this.version(2).stores({
+      projetos: "id, atualizadoEm",
+      metadados: "chave",
+      preferenciasExportacao: "idProjeto",
+      brasoes: "idProjeto",
+      backupLocal: "idProjeto",
     });
   }
 }
@@ -44,6 +68,13 @@ export interface RepositorioLocal {
   definirProjetoAtivoId(id: string | null): Promise<void>;
   obterCenarioAtivoId(idProjeto: string): Promise<string | null>;
   definirCenarioAtivoId(idProjeto: string, idCenario: string | null): Promise<void>;
+  obterPreferenciasExportacao(idProjeto: string): Promise<ConfiguracaoExportacao | null>;
+  salvarPreferenciasExportacao(idProjeto: string, configuracao: ConfiguracaoExportacao): Promise<void>;
+  obterBrasao(idProjeto: string): Promise<BrasaoArmazenado | null>;
+  salvarBrasao(braso: BrasaoArmazenado): Promise<void>;
+  removerBrasao(idProjeto: string): Promise<void>;
+  obterEstadoBackup(idProjeto: string): Promise<EstadoBackupLocal | null>;
+  salvarEstadoBackup(estado: EstadoBackupLocal): Promise<void>;
   fechar(): void;
 }
 
@@ -56,6 +87,12 @@ function resumir(registro: RegistroProjetoLocal): ResumoProjetoLocal {
     professores: registro.projeto.entidades.professores.length,
     atualizadoEm: registro.atualizadoEm,
   };
+}
+
+function copiarBytes(bytes: ArrayBuffer): ArrayBuffer {
+  const copia = new Uint8Array(bytes.byteLength);
+  copia.set(new Uint8Array(bytes));
+  return copia.buffer;
 }
 
 export function criarRepositorioLocal(nomeBanco = "geratable-local"): RepositorioLocal {
@@ -85,11 +122,20 @@ export function criarRepositorioLocal(nomeBanco = "geratable-local"): Repositori
     },
     async excluirProjeto(id: string) {
       const db = obterBanco();
-      await db.transaction("rw", db.projetos, db.metadados, async () => {
-        await db.projetos.delete(id);
-        const ativo = await db.metadados.get("projetoAtivoId");
-        if (ativo?.valor === id) await db.metadados.delete("projetoAtivoId");
-      });
+      await db.transaction(
+        "rw",
+        [db.projetos, db.metadados, db.preferenciasExportacao, db.brasoes, db.backupLocal],
+        async () => {
+          await db.projetos.delete(id);
+          await db.preferenciasExportacao.delete(id);
+          await db.brasoes.delete(id);
+          await db.backupLocal.delete(id);
+          const ativo = await db.metadados.get("projetoAtivoId");
+          if (ativo?.valor === id) await db.metadados.delete("projetoAtivoId");
+          await db.metadados.delete(`cenarioAtivo:${id}`);
+          await db.metadados.delete(`backup:${id}`);
+        },
+      );
     },
     async obterProjetoAtivoId() {
       const registro = await obterBanco().metadados.get("projetoAtivoId");
@@ -109,6 +155,41 @@ export function criarRepositorioLocal(nomeBanco = "geratable-local"): Repositori
       const chave = `cenarioAtivo:${idProjeto}`;
       if (idCenario === null) await db.metadados.delete(chave);
       else await db.metadados.put({ chave, valor: idCenario });
+    },
+    async obterPreferenciasExportacao(idProjeto: string) {
+      const registro = await obterBanco().preferenciasExportacao.get(idProjeto);
+      return registro ? structuredClone(registro.configuracao) : null;
+    },
+    async salvarPreferenciasExportacao(idProjeto: string, configuracao: ConfiguracaoExportacao) {
+      await obterBanco().preferenciasExportacao.put({
+        idProjeto,
+        configuracao: structuredClone(configuracao),
+        atualizadoEm: new Date().toISOString(),
+      });
+    },
+    async obterBrasao(idProjeto: string) {
+      const registro = await obterBanco().brasoes.get(idProjeto);
+      if (!registro) return null;
+      return {
+        ...registro,
+        bytes: copiarBytes(registro.bytes),
+      };
+    },
+    async salvarBrasao(braso: BrasaoArmazenado) {
+      await obterBanco().brasoes.put({
+        ...braso,
+        bytes: copiarBytes(braso.bytes),
+      });
+    },
+    async removerBrasao(idProjeto: string) {
+      await obterBanco().brasoes.delete(idProjeto);
+    },
+    async obterEstadoBackup(idProjeto: string) {
+      const registro = await obterBanco().backupLocal.get(idProjeto);
+      return registro ? { ...registro } : null;
+    },
+    async salvarEstadoBackup(estado: EstadoBackupLocal) {
+      await obterBanco().backupLocal.put({ ...estado });
     },
     fechar() {
       banco?.close();

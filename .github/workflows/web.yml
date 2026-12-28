@@ -39,10 +39,21 @@ jobs:
               npx --yes pnpm@12.11.2 build
               test -f out/index.html
               test -f out/404.html
-              for rota in importar projeto/cadastros projeto/cadastros/espacos projeto/cadastros/disciplinas projeto/cadastros/turmas projeto/cadastros/professores projeto/cadastros/matriz projeto/regras projeto/grade projeto/cenarios; do
+              for rota in importar projeto/cadastros projeto/cadastros/espacos projeto/cadastros/disciplinas projeto/cadastros/turmas projeto/cadastros/professores projeto/cadastros/matriz projeto/regras projeto/grade projeto/cenarios projeto/exportar; do
                 test -f "out/$rota/index.html"
               done
-              if grep -RIlE "fonts\.googleapis|fonts\.gstatic|cdn\." out --include="*.html" --include="*.css" --include="*.js"; then
+              test -f out/manifest.webmanifest
+              test -f out/sw.js
+              test -f out/icones/icon-192.png
+              test -f out/icones/icon-512.png
+              test -f out/icones/icon-maskable-512.png
+              test -f out/icones/apple-touch-icon.png
+              test -f out/fontes/public-sans-regular.ttf
+              test -f out/fontes/public-sans-bold.ttf
+              grep -q "#008241" out/manifest.webmanifest
+              grep -q "\"display\": \"standalone\"" out/manifest.webmanifest
+              grep -q "const PRECACHE" out/sw.js
+              if grep -RIlE "fonts\.googleapis|fonts\.gstatic|cdn\." out --include="*.html" --include="*.css" --include="*.js" --include="*.webmanifest"; then
                 echo "Referência externa de fonte/CDN encontrada na saída estática" >&2
                 exit 1
               fi
@@ -50,17 +61,21 @@ jobs:
                 echo "Script ou estilo externo encontrado na saída estática" >&2
                 exit 1
               fi
-              if grep -RIlE "https?://(localhost|127\\.0\\.0\\.1|api:|web:)" out --include="*.html" --include="*.css" --include="*.js"; then
+              if grep -RIlE "https?://(localhost|127\\.0\\.0\\.1|api:|web:)" out --include="*.html" --include="*.css" --include="*.js" --include="*.webmanifest"; then
                 echo "URL de teste ou interna embutida na saída estática" >&2
                 exit 1
               fi
               excel_chunk=$(grep -RIl "exceljs" out/_next/static/chunks | head -n 1)
               test -n "$excel_chunk"
-              for html in out/index.html out/projeto/cadastros/index.html out/projeto/cadastros/professores/index.html out/importar/index.html; do
-                if grep -Fq "$(basename "$excel_chunk")" "$html"; then
-                  echo "Chunk do ExcelJS carregado inicialmente em $html" >&2
-                  exit 1
-                fi
+              pdf_chunk=$(grep -RIl "PDFDocument" out/_next/static/chunks | head -n 1)
+              test -n "$pdf_chunk"
+              for html in $(find out -name "*.html"); do
+                for chunk in "$excel_chunk" "$pdf_chunk"; do
+                  if grep -Fq "$(basename "$chunk")" "$html"; then
+                    echo "Chunk de biblioteca de exportação carregado inicialmente em $html" >&2
+                    exit 1
+                  fi
+                done
               done
               test -f out/escola-exemplo.grade.json
             '

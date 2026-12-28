@@ -45,7 +45,9 @@ flowchart LR
 
 - **Sem contas:** não há cadastro, login ou perfis no servidor.
 - **Sem banco persistente:** o servidor não mantém cadastros escolares, grades ou arquivos.
-- **Portabilidade:** o arquivo `.grade.json` é a fonte portátil do projeto e pode ser aberto, editado e exportado localmente.
+- **Portabilidade:** o arquivo `.grade.json` é a fonte portátil do projeto e pode ser aberto, editado e exportado localmente; o `Ctrl+S` regrava o arquivo autorizado via File System Access API quando disponível.
+- **Exportação 100% local:** cinco layouts PDF vetoriais (Colorido Pastel ou Econômico P&B) e planilha `.xlsx` com fórmulas nativas são gerados no próprio navegador, sem chamar a VPS; preferências, brasão e controle de backup ficam no IndexedDB do dispositivo.
+- **PWA offline:** o build gera manifesto, ícones institucionais e um Service Worker determinístico que mantém rotas, fontes, chunks dinâmicos e exportações disponíveis em modo avião, sem cachear `/api`, `/saude` ou `/metricas`.
 - **Continuidade:** a descontinuidade da infraestrutura não apaga dados escolares, pois eles não dependem do servidor.
 
 ## Pilares funcionais
@@ -73,7 +75,7 @@ As entregas são organizadas em MVP, V2 e V3 e executadas por fases sequenciais,
 
 ## Stack tecnológica
 
-- **Web:** Next.js com exportação estática, TypeScript, Tailwind CSS, Base UI (`shadcn/ui`), PWA, Zustand, Immer, Zundo, Dexie.js, Zod, React Hook Form, TanStack Table/Virtual, `@dnd-kit/core`, gráfico de convergência SVG vetorial puro, PapaParse, ExcelJS (isolado em `/importar`) e geração local de PDF na Fase 7.
+- **Web:** Next.js com exportação estática, TypeScript, Tailwind CSS, Base UI (`shadcn/ui`), PWA offline com Service Worker próprio, Zustand, Immer, Zundo, Dexie.js, Zod, React Hook Form, TanStack Table/Virtual, `@dnd-kit/core`, gráfico de convergência SVG vetorial puro, PapaParse, ExcelJS (isolado em importação e exportação), `pdf-lib` + `@pdf-lib/fontkit` com Public Sans TTF local e APIs de File System Access e Web Share.
 - **API:** ASP.NET Core Minimal API no .NET 10, `System.Text.Json`, SSE nativo, rate limit e validação semântica.
 - **Fila e progresso:** Redis 7 exclusivamente em memória, sem persistência em disco, com TTL máximo de 15 minutos.
 - **Motor:** .NET 10 Worker Service, CLI descartável e `Google.OrTools` com CP-SAT, 4 threads, teto de 120 a 180 segundos e parada graciosa.
@@ -128,7 +130,7 @@ A bateria E2E real (Redis 7 em RAM, `ApiWeb`, `TrabalhadorOtimizacao`, `MotorCli
 web/e2e/executar-e2e.sh
 ```
 
-O Playwright permanece fora de `web/package.json` e do lockfile: o módulo é usado apenas dentro da imagem oficial descartável, com `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`; relatórios, screenshots e traces são ignorados pelo Git. O job `Web` do CI continua rápido e determinístico (lint, TypeScript, Vitest e build estático).
+O Playwright permanece fora de `web/package.json` e do lockfile: o módulo é usado apenas dentro da imagem oficial descartável, com `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`; relatórios, screenshots, arquivos de validação e traces são ignorados pelo Git. A bateria cobre as Fases 6 e 7, incluindo exportação local do Cenário 05 (36 turmas), validação real dos PDFs/Excel baixados, Web Share e o fluxo de modo avião com Service Worker e geração a frio offline. O job `Web` do CI continua rápido e determinístico (lint, TypeScript, Vitest, build estático com `sw.js` e auditoria de chunks/URLs).
 
 Os comandos de contrato C#/Zod estão em [CONTRIBUTING.md](CONTRIBUTING.md) e os comandos do laboratório Python e dos benchmarks em [laboratorio-python/README.md](laboratorio-python/README.md) e [benchmarks/README.md](benchmarks/README.md).
 
@@ -138,6 +140,7 @@ Os comandos de contrato C#/Zod estão em [CONTRIBUTING.md](CONTRIBUTING.md) e os
 - [Contrato `.grade.json` v1](docs/contrato-grade-json.md)
 - [Contrato HTTP, SSE e Redis](docs/contrato-api-sse-redis.md)
 - [Identidade visual e UX](docs/identidade-visual-e-ux.md)
+- [Arquitetura — Central de Exportação, File System Access e PWA offline](docs/arquitetura.md#central-de-exportação-100-local-file-system-access-e-pwa-offline-fase-7)
 - [Implantação na VPS](docs/implantacao-vps.md)
 - [Benchmarks e gabaritos](benchmarks/README.md)
 - [Laboratório Python](laboratorio-python/README.md)

@@ -330,6 +330,22 @@ export const useOtimizacao = create<EstadoOtimizacao>((set, get) => ({
       });
       return;
     }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      const erroOffline = {
+        tipo: "offline",
+        mensagem:
+          "A otimização automática precisa de conexão com o servidor. Sem internet, você pode continuar editando manualmente, desfazendo alterações e exportando PDF, Excel e backup localmente.",
+        problemas: [],
+      };
+      set({
+        estado: "erro",
+        erro: erroOffline,
+        terminal: "offline",
+        conexao: "offline",
+      });
+      useInterfaceGrade.getState().abrirPainelOtimizador(true);
+      return;
+    }
     const cenario = projeto.cenarios.find((c) => c.id === idCenario);
     set({
       estado: "criando",

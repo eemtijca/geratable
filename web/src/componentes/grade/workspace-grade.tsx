@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import {
   DndContext,
   DragOverlay,
@@ -14,6 +15,7 @@ import {
 import {
   Activity,
   ArrowRightLeft,
+  FileText,
   Inbox,
   LayoutGrid,
   Play,
@@ -483,6 +485,15 @@ export function WorkspaceGrade() {
               <Activity aria-hidden="true" size={14} />
               Otimizador
             </Botao>
+            <Link
+              href="/projeto/exportar"
+              prefetch={false}
+              aria-label="Exportar PDF, Excel ou backup .grade.json"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-borda-controle bg-painel px-2.5 text-xs font-medium text-tinta hover:bg-secundaria focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+            >
+              <FileText aria-hidden="true" size={14} />
+              Exportar
+            </Link>
             {temDiff ? (
               <label className="hidden items-center gap-1.5 text-xs font-medium text-tinta sm:inline-flex">
                 <Interruptor
