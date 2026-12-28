@@ -43,11 +43,12 @@ Descreva riscos, mudanças de contrato, migrações, variáveis de ambiente nova
 
 Aplique a etiqueta `versao:` correspondente quando o título indicar impacto: `versao: maior` para mudança incompatível, `versao: menor` para funcionalidade nova compatível e `versao: correcao` para correção compatível. Não aplique etiqueta de versão quando o título não tiver impacto de versão.
 
-## Contrato e fase
+## Contrato e qualidade
 
-- [ ] A mudança pertence à fase atual e não antecipa implementação de fase futura.
+- [ ] A mudança respeita as fronteiras de camadas e os invariantes operacionais documentados em `AGENTS.md`.
 - [ ] Se o contrato `.grade.json` mudou, atualizei os cinco pontos de sincronia e validei contra `benchmarks/`.
 - [ ] Se o contrato `.grade.json` não mudou, marque esta opção: não se aplica.
+- [ ] Mudanças de infraestrutura validaram `docker compose config`, Caddy e o smoke de produção aplicável.
 
 ## Uso de IA
 
@@ -62,4 +63,4 @@ Informe se houve apoio de ferramentas de IA e como o resultado foi revisado. A r
 - [ ] Executei as validações aplicáveis exclusivamente em contêineres Docker.
 - [ ] Atualizei a documentação correspondente e o `CHANGELOG.md`.
 - [ ] Não incluí segredos, credenciais nem dados reais de escolas, turmas, professores ou estudantes.
-- [ ] Não versionei `especificacao-geratable.md`.
+- [ ] Não versionei `.env` nem arquivos locais de ambiente ou certificados.

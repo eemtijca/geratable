@@ -82,23 +82,6 @@ body:
         - Apenas reporto a proposta
     validations:
       required: true
-  - type: dropdown
-    id: fase
-    attributes:
-      label: Fase relacionada
-      options:
-        - Fase 0 — Governança e CI
-        - Fase 1 — Contrato e benchmarks
-        - Fase 2 — Laboratório Python
-        - Fase 3 — Port verificado em C#
-        - Fase 4 — API stateless e fila
-        - Fase 5 — Base Local-First e cadastros
-        - Fase 6 — Grade, regras, SSE e mobile
-        - Fase 7 — Exportação e PWA
-        - Fase 8 — Empacotamento e VPS
-        - Não sei
-    validations:
-      required: true
   - type: textarea
     id: contexto
     attributes:

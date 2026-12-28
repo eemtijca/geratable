@@ -1,8 +1,25 @@
 # Atualizações de versão versionadas pelo Dependabot.
-# Fase 2: github-actions, NuGet em /api, npm/pnpm em /web e pip em /laboratorio-python.
-# Docker será adicionado quando infra/ tiver manifesto.
+# Ecossistemas: github-actions, NuGet em /api, npm/pnpm em /web, pip em
+# /laboratorio-python e Docker em /infra/docker.
 version: 2
 updates:
+  - package-ecosystem: "docker"
+    directory: "/infra/docker"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "deps"
+    groups:
+      docker:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
