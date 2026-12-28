@@ -55,6 +55,7 @@ for arquivo in \
   .github/workflows/etiquetas.yml \
   .github/workflows/contratos.yml \
   .github/workflows/laboratorio-python.yml \
+  .github/workflows/motor-dotnet.yml \
   laboratorio-python/pyproject.toml \
   laboratorio-python/requirements.txt \
   laboratorio-python/requirements.lock \
@@ -143,6 +144,18 @@ fi
 
 if ! grep -Eq '^    name: Laboratorio Python$' .github/workflows/laboratorio-python.yml; then
   falhar "laboratorio-python.yml deve declarar o job com nome 'Laboratorio Python'"
+fi
+
+if ! grep -Eq '^    name: Motor \.NET$' .github/workflows/motor-dotnet.yml; then
+  falhar "motor-dotnet.yml deve declarar o job com nome 'Motor .NET'"
+fi
+
+if [ -z "$(git ls-files -- 'api/tests/MotorOtimizacao.Testes/Auditoria/*.cs' | head -n 1)" ]; then
+  falhar "Auditoria independente C# ausente em api/tests/MotorOtimizacao.Testes/Auditoria"
+fi
+
+if grep -REq 'Google\.OrTools|MotorOtimizacao' api/tests/MotorOtimizacao.Testes/Auditoria; then
+  falhar "Auditor independente C# não pode referenciar Google.OrTools nem MotorOtimizacao"
 fi
 
 if [ -z "$(git ls-files -- 'benchmarks/gabaritos/*.json' | head -n 1)" ]; then

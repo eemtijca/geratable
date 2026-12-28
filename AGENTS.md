@@ -6,7 +6,7 @@ Guia técnico obrigatório para qualquer agente de IA ou pessoa que trabalhe no 
 
 - O repositório está em desenvolvimento sequencial por fases. **Não avance de fase sem cumprir todos os critérios objetivos de pronto da fase atual.**
 - A especificação executiva local `especificacao-geratable.md` existe apenas na máquina de referência, é ignorada pelo `.gitignore` e **jamais** pode ser adicionada ao índice do Git, commitada, copiada para `docs/` ou enviada ao remoto.
-- A Fase 0 entregou governança, estrutura de diretórios, documentação inicial e CI base. A Fase 1 adicionou o contrato `.grade.json` v1 em C# e Zod, testes de contrato e os oito cenários sintéticos. A Fase 2 adiciona o laboratório de pesquisa operacional em `laboratorio-python/` (incluindo `contrato/` sem OR-Tools), o auditor independente, os nove módulos do motor CP-SAT, os gabaritos em `benchmarks/gabaritos/` e o check `Laboratorio Python`. Não implemente o port C# do motor, endpoints, interface Next.js ou infraestrutura de produção antes da fase correspondente.
+- A Fase 0 entregou governança, estrutura de diretórios, documentação inicial e CI base. A Fase 1 adicionou o contrato `.grade.json` v1 em C# e Zod, testes de contrato e os oito cenários sintéticos. A Fase 2 adicionou o laboratório de pesquisa operacional em `laboratorio-python/` (incluindo `contrato/` sem OR-Tools), o auditor independente, os nove módulos do motor CP-SAT, os gabaritos em `benchmarks/gabaritos/` e o check `Laboratorio Python`. A Fase 3 adiciona o port verificado em C# (`MotorOtimizacao`, `MotorCli`, auditor independente e suíte `MotorOtimizacao.Testes`) e o check `Motor .NET`. Não implemente endpoints, fila/worker, interface Next.js ou infraestrutura de produção antes da fase correspondente.
 - Em caso de conflito entre hábitos locais e este guia, prevalecem os invariantes operacionais e os critérios de fase aqui registrados.
 
 ## Padrões herdados da `eemtijca`
@@ -190,16 +190,17 @@ Regras de avanço:
 - `higiene.yml` produz o check `Higiene e estrutura` em `push` na `main`, `pull_request` e execução manual.
 - `contratos.yml` produz os checks `Contratos .NET` e `Contratos Web` em `push` na `main`, `pull_request` e execução manual; o job web depende do artefato de round-trip emitido pelo job .NET.
 - `laboratorio-python.yml` produz o check `Laboratorio Python` em `push` na `main`, `pull_request` e execução manual, executando `pytest`, cenários rápidos e validação cruzada dos resultados Python contra C# e Zod; a bateria completa dos oito cenários é um job opcional por `workflow_dispatch`.
+- `motor-dotnet.yml` produz o check `Motor .NET` em `push` na `main`, `pull_request` e execução manual, executando build Release, testes do motor/auditor/CLI, protocolo NDJSON, parada graciosa e validação cruzada das saídas reais do `MotorCli` contra o Zod; a bateria completa dos oito cenários em C# é um job opcional por `workflow_dispatch`.
 - `validar.yml` produz o check obrigatório `validar` em `pull_request`, fora de rascunho, com permissões de leitura.
 - `etiquetas.yml` roda em `pull_request_target` apenas para classificar etiquetas, sem checkout de código do pull request.
-- O ruleset `Qualidade` exige os contextos `Higiene e estrutura`, `validar`, `Contratos .NET` e `Contratos Web` na `main`; o contexto `Laboratorio Python` só deve ser adicionado após o merge da Fase 2 e comprovação verde em todos os pull requests, mantendo status checks estritos, bloqueio de force-push e bloqueio de exclusão, sem bypass.
+- O ruleset `Qualidade` exige na `main` os contextos `Higiene e estrutura`, `validar`, `Contratos .NET`, `Contratos Web` e `Laboratorio Python` (adicionado após o merge da Fase 2); o contexto `Motor .NET` só deve ser adicionado após o merge da Fase 3 e comprovação verde em todos os pull requests, mantendo status checks estritos, bloqueio de force-push e bloqueio de exclusão, sem bypass.
 - O ruleset `Revisão` exige pull request, squash, uma aprovação, revisão de CODEOWNERS, resolução de conversas e bypass de `OrganizationAdmin` somente via pull request.
 - O ruleset `Tags de release` protege `refs/tags/v*` contra criação, alteração, exclusão e force-push, com bypass apenas de `OrganizationAdmin`.
 - Qualquer novo check obrigatório deve corresponder exatamente ao nome do job no workflow e ser adicionado ao ruleset somente depois de comprovadamente verde.
 
 ## Dependabot
 
-- Na Fase 2, `.github/dependabot.yml` monitora `github-actions`, `nuget` em `/api`, `npm` em `/web` (pnpm) e `pip` em `/laboratorio-python` (com `requirements.txt` e lockfile com hashes).
+- Na Fase 3, `.github/dependabot.yml` monitora `github-actions`, `nuget` em `/api` (incluindo `Google.OrTools` em `MotorOtimizacao`), `npm` em `/web` (pnpm) e `pip` em `/laboratorio-python` (com `requirements.txt` e lockfile com hashes).
 - Quando `infra/` criar Dockerfiles, adicione o ecossistema `docker` no mesmo pull request que introduzir o manifesto.
 - Mantenha o padrão da organização: atualização semanal, agrupamento por ecossistema, apenas minor e patch, prefixo de commit `deps` e etiqueta `dependencies`.
 

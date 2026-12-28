@@ -1,0 +1,136 @@
+# Motor .NET: build Release, testes do motor/auditor/CLI, parada graciosa e
+# validação cruzada dos resultados reais do MotorCli contra o Zod.
+name: Motor .NET
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      bateria_completa:
+        description: "Executar a bateria completa dos oito benchmarks em C#"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: motor-dotnet-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  motor-dotnet:
+    name: Motor .NET
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Compilar, testar e gerar saídas reais do MotorCli em contêiner
+        run: |
+          mkdir -p artifacts/csharp/projetos
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/repo" -w /repo \
+            -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e NUGET_PACKAGES=/tmp/nuget \
+            -e DOTNET_NOLOGO=1 \
+            mcr.microsoft.com/dotnet/sdk:10.0 sh -c '
+              set -eu
+              dotnet restore api/GeradorHorarios.slnx --nologo
+              dotnet build api/GeradorHorarios.slnx --configuration Release --no-restore --nologo
+              dotnet test api/tests/MotorOtimizacao.Testes/MotorOtimizacao.Testes.csproj \
+                --configuration Release --no-build --logger "console;verbosity=minimal"
+              cli=/repo/api/src/MotorCli/bin/Release/net10.0/MotorCli.dll
+              dotnet "$cli" --entrada /repo/benchmarks/cenarios/01_escola_pequena_referencia.grade.json \
+                --projeto-grade --cenario cenario_01_referencia --limite 20 \
+                --saida /repo/artifacts/csharp/resultado_01.json \
+                --saida-projeto /repo/artifacts/csharp/projetos/projeto_com_resultado_01.grade.json \
+                > /repo/artifacts/csharp/cli_01.ndjson
+              dotnet "$cli" --entrada /repo/benchmarks/cenarios/06_inviavel_iis_combinatorio.grade.json \
+                --projeto-grade --cenario cenario_06_iis --limite 15 \
+                --saida /repo/artifacts/csharp/resultado_06.json \
+                --saida-projeto /repo/artifacts/csharp/projetos/projeto_com_resultado_06.grade.json \
+                > /repo/artifacts/csharp/cli_06.ndjson
+              dotnet "$cli" --entrada /repo/benchmarks/cenarios/07_perturbacao_minima_meio_semestre.grade.json \
+                --projeto-grade --cenario cenario_07_perturbacao_abril --limite 8 \
+                --saida /repo/artifacts/csharp/resultado_07.json \
+                --saida-projeto /repo/artifacts/csharp/projetos/projeto_com_resultado_07.grade.json \
+                > /repo/artifacts/csharp/cli_07.ndjson
+              dotnet "$cli" --entrada /repo/benchmarks/cenarios/08_catalogo_completo_regras.grade.json \
+                --projeto-grade --cenario cenario_08_catalogo --limite 10 \
+                --saida /repo/artifacts/csharp/resultado_08.json \
+                --saida-projeto /repo/artifacts/csharp/projetos/projeto_com_resultado_08.grade.json \
+                > /repo/artifacts/csharp/cli_08.ndjson
+            '
+
+      - name: Validar saídas do MotorCli contra o Zod em contêiner
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/repo" -w /repo/web \
+            -e HOME=/tmp -e npm_config_cache=/tmp/npm \
+            -e GERATABLE_SAIDA_CSHARP=/repo/artifacts/csharp/projetos \
+            node:24-bookworm-slim sh -c '
+              set -eu
+              npx --yes pnpm@12.11.2 install --frozen-lockfile
+              npx --yes pnpm@12.11.2 exec tsc --noEmit
+              npx --yes pnpm@12.11.2 test
+            '
+
+      - name: Publicar resultados e telemetria do MotorCli
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: resultados-motor-dotnet
+          path: artifacts/csharp/
+          retention-days: 7
+
+  benchmarks:
+    name: Benchmarks Motor .NET
+    if: github.event_name == 'workflow_dispatch' && inputs.bateria_completa == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Executar os oito benchmarks em C# sob 4 vCPUs e 4 GB sem swap
+        run: |
+          mkdir -p artifacts/benchmarks-csharp
+          docker run --rm --user "$(id -u):$(id -g)" \
+            --cpus=4 --memory=4g --memory-swap=4g \
+            -v "$GITHUB_WORKSPACE:/repo" -w /repo \
+            -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e NUGET_PACKAGES=/tmp/nuget \
+            -e DOTNET_NOLOGO=1 \
+            -e GERATABLE_BATERIA_COMPLETA=1 \
+            -e GERATABLE_SAIDA_BENCHMARKS_CSHARP=/repo/artifacts/benchmarks-csharp \
+            mcr.microsoft.com/dotnet/sdk:10.0 sh -c '
+              set -eu
+              dotnet restore api/GeradorHorarios.slnx --nologo
+              dotnet build api/GeradorHorarios.slnx --configuration Release --no-restore --nologo
+              dotnet test api/tests/MotorOtimizacao.Testes/MotorOtimizacao.Testes.csproj \
+                --configuration Release --no-build \
+                --filter "FullyQualifiedName~BateriaCompletaDosOitoCenariosEmCSharp" \
+                --logger "console;verbosity=normal"
+            '
+
+      - name: Validar saídas da bateria completa C# contra o Zod
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/repo" -w /repo/web \
+            -e HOME=/tmp -e npm_config_cache=/tmp/npm \
+            -e GERATABLE_SAIDA_CSHARP=/repo/artifacts/benchmarks-csharp/projetos \
+            node:24-bookworm-slim sh -c '
+              set -eu
+              npx --yes pnpm@12.11.2 install --frozen-lockfile
+              npx --yes pnpm@12.11.2 test
+            '
+
+      - name: Publicar bateria completa em C#
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: benchmarks-csharp
+          path: artifacts/benchmarks-csharp/
+          retention-days: 7
