@@ -155,20 +155,24 @@ No Caddyfile principal do host (`/etc/caddy/Caddyfile`), inclua o bloco do GeraT
 import /opt/geratable/infra/proxy/Caddyfile.host
 ```
 
-- **Host que já define `log default`:** não importe `log-zero-pii.caddy`, pois um segundo bloco `log default` é rejeitado. Preserve `output`, `level`, `encode` e os filtros próprios do host e acrescente `request delete` e `resp_headers delete` ao filtro existente, mantendo essas regras ao final:
+- **Host que já define `log default`:** não importe `log-zero-pii.caddy`, pois um segundo bloco `log default` é rejeitado. Preserve `output`, `level`, o formato atual e os filtros próprios do host e acrescente `request delete` e `resp_headers delete` ao filtro existente, mantendo essas regras ao final:
 
 ```caddyfile
-log default {
-    # opções e filtros existentes do host...
-    format filter {
-        wrap json  # preserve o formato já usado pelo host
-        fields {
-            # regras próprias do host...
-            request delete
-            resp_headers delete
+{
+    # demais opções globais do host...
+    log default {
+        # output, level e filtros existentes do host...
+        format filter {
+            wrap json  # preserve o formato já usado pelo host
+            fields {
+                # regras próprias do host...
+                request delete
+                resp_headers delete
+            }
         }
     }
 }
+
 import /opt/geratable/infra/proxy/Caddyfile.host
 ```
 
