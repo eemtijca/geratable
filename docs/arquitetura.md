@@ -276,6 +276,16 @@ flowchart LR
 
 Os detalhes operacionais e o checklist completo estão em [implantacao-vps.md](implantacao-vps.md).
 
+### Fundação Local-First, domínio puro e cadastros (Fase 5)
+
+A Fase 5 entrega a fundação da interface em `web/`: Next.js 16 com exportação estática (`output: "export"`, `trailingSlash: true`, imagens não otimizadas), React 19, Base UI 1.10, Tailwind CSS v4 CSS-first, Lucide, TanStack Table, React Hook Form + Zod, Zustand + Immer + Zundo, Dexie.js, PapaParse e ExcelJS. As versões estão travadas no `web/pnpm-lock.yaml`. A identidade visual, a pesquisa de UX e as regras anti-*AI slop* estão em [identidade-visual-e-ux.md](identidade-visual-e-ux.md).
+
+O módulo `web/src/dominio/` é TypeScript puro, sem React, DOM, Zustand ou Dexie, e verificado por teste estático de fronteira. Ele contém o porte fiel do auditor independente C# (validado contra as oito saídas reais do `MotorCli` sem diferença), o avaliador rápido de viabilidade por slot (média abaixo de 10 ms no Cenário 05), o diff de perturbação, a prontidão das seis etapas com saldo docente e preenchimento das turmas, o motor de importação CSV/Excel, os modelos prontos (Fundamental, Médio Regular e Tempo Integral/EEEP) e a escola de exemplo em `web/public/`.
+
+A importação decodifica UTF-8 com fallback para Windows-1252/ISO-8859-1, detecta `,`/`;`, mapeia sinônimos escolares, gera o modelo `.xlsx` multi-aba e faz dry-run com Prontas/Ajustes/Erros, edição inline e mesclagem `adicionar`/`atualizar`/`substituir`. O módulo `web/src/dominio/importacao/planilha.ts` é o único que importa ExcelJS e é carregado exclusivamente por `import()` dinâmico dentro de `/importar`; um teste estático garante que home e cadastros não o importam.
+
+O estado em `web/src/estado/` usa Zustand + Immer + Zundo (operações em lote e importação inteira são uma única ação desfazível) e Dexie/IndexedDB (`web/src/servicos/`) para múltiplos projetos locais, auto-save com indicador, restauração do projeto ativo e abertura/exportação `.grade.json` com mensagens estruturadas. As rotas são estáticas fixas (`/`, `/importar`, `/projeto/cadastros/...`, `/projeto/regras`, `/projeto/grade`, `/projeto/cenarios`), sem segmentos dinâmicos, compatíveis com F5 no proxy estático. O outro contêiner estático é verificado no build (`web/out/`) sem chamadas a Google Fonts ou CDNs e com Public Sans WOFF2 + licença OFL versionadas localmente.
+
 ## Evolução prevista
 
 - **MVP:** cadastros, importação, restrições rígidas e globais principais, solver assíncrono via SSE, diagnóstico IIS, edição com trava e exportação PDF/Excel.
