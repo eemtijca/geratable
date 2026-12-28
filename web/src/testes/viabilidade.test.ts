@@ -17,7 +17,7 @@ function carregarCenario05() {
   const resultado = resultadoOtimizacaoSchema.parse(
     JSON.parse(
       fs.readFileSync(
-        path.join(RAIZ_REPOSITORIO, "web", "src", "testes", "fixtures", "resultados", "resultado_05.json"),
+        path.join(RAIZ_REPOSITORIO, "web", "src", "testes", "fixtures", "saidas-motor", "resultado_05.json"),
         "utf8",
       ),
     ),

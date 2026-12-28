@@ -7,7 +7,7 @@ import { auditarGrade, idAuditoriaSeguro } from "../dominio/auditor";
 import { projetarRequisicaoOtimizacao, resultadoOtimizacaoSchema } from "../contratos/indice";
 import { idSeguro } from "../dominio/hash";
 
-const DIR_FIXTURES = path.join(RAIZ_REPOSITORIO, "web", "src", "testes", "fixtures", "resultados");
+const DIR_FIXTURES = path.join(RAIZ_REPOSITORIO, "web", "src", "testes", "fixtures", "saidas-motor");
 const PARIDADE_CSHARP = JSON.parse(
   fs.readFileSync(path.join(RAIZ_REPOSITORIO, "web", "src", "testes", "fixtures", "paridade-auditoria.json"), "utf8"),
 ) as Array<{
