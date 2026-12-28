@@ -50,6 +50,10 @@ jobs:
                 echo "Script ou estilo externo encontrado na saída estática" >&2
                 exit 1
               fi
+              if grep -RIlE "https?://(localhost|127\\.0\\.0\\.1|api:|web:)" out --include="*.html" --include="*.css" --include="*.js"; then
+                echo "URL de teste ou interna embutida na saída estática" >&2
+                exit 1
+              fi
               excel_chunk=$(grep -RIl "exceljs" out/_next/static/chunks | head -n 1)
               test -n "$excel_chunk"
               for html in out/index.html out/projeto/cadastros/index.html out/projeto/cadastros/professores/index.html out/importar/index.html; do
