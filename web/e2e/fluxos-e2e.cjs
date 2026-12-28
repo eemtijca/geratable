@@ -1,9 +1,11 @@
-// Bateria E2E real da Fase 6 em Desktop (1280×800) e Mobile (360×800).
+// Bateria E2E real das Fases 6 e 7 em Desktop (1280×800) e Mobile (360×800).
 // Executa contra ApiWeb + TrabalhadorOtimizacao + MotorCli + Redis 7 e build estático com proxy same-origin.
 const fs = require("node:fs");
 const path = require("node:path");
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
+const { PDFDocument } = require("pdf-lib");
+const ExcelJS = require("exceljs");
 
 const BASE = (process.env.E2E_BASE_URL ?? "http://web:4173").replace(/\/+$/, "");
 const REPO = process.env.E2E_REPO ?? "/repo";
@@ -74,7 +76,11 @@ async function moverPrimeiroCardDisponivel(page) {
   const cards = page.locator('button[aria-label*="ações da aula"]:visible');
   const total = Math.min(await cards.count(), 10);
   for (let i = 0; i < total; i++) {
-    await cards.nth(i).click();
+    const card = cards.nth(i);
+    const chaveOrigem = await card.evaluate(
+      (el) => el.closest("[data-slot-chave]")?.getAttribute("data-slot-chave") ?? null,
+    );
+    await card.click();
     const botaoMover = page.getByRole("button", { name: "Mover ou trocar de horário", exact: true });
     await botaoMover.waitFor({ state: "visible", timeout: 10000 });
     await botaoMover.click();
@@ -82,8 +88,26 @@ async function moverPrimeiroCardDisponivel(page) {
       '[data-destino-estado="livre"] button:not([disabled]), [data-destino-estado="aviso"] button:not([disabled]), [data-destino-estado="troca"] button:not([disabled])',
     );
     await page.locator("[data-destino-estado]").first().waitFor({ state: "visible", timeout: 10000 });
-    if ((await destinos.count()) > 0) {
-      await destinos.first().click();
+    const totalDestinos = await destinos.count();
+    let destinoAlternativo = null;
+    let destinoEscolhido = null;
+    const diaOrigem = chaveOrigem?.split("|")[0] ?? null;
+    for (let j = 0; j < totalDestinos; j++) {
+      const candidato = destinos.nth(j);
+      const chave = await candidato
+        .locator("xpath=ancestor::li[1]")
+        .getAttribute("data-destino-chave");
+      if (chaveOrigem !== null && chave === chaveOrigem) continue;
+      if (!destinoAlternativo) destinoAlternativo = candidato;
+      const diaDestino = chave?.split("|")[0] ?? null;
+      if (diaOrigem !== null && diaDestino !== null && diaDestino !== diaOrigem) {
+        destinoEscolhido = candidato;
+        break;
+      }
+    }
+    if (!destinoEscolhido) destinoEscolhido = destinoAlternativo;
+    if (destinoEscolhido) {
+      await destinoEscolhido.click();
       await page.getByText(/Aula movida|Aulas trocadas/).first().waitFor({ timeout: 15000 });
       await esperarCardsDaGrade(page);
       return;
@@ -547,6 +571,484 @@ async function fluxo06RetomadaMobile(page, _contexto, _monitor) {
   assert.ok(tentativasSse >= 1, "O fluxo deve ter iniciado a tentativa de stream SSE antes da retomada");
 }
 
+async function configurarFileSystemAccessDesktop(page) {
+  await page.addInitScript(() => {
+    window.__arquivosSalvos = [];
+    const handle = {
+      name: "backup-e2e.grade.json",
+      async queryPermission() {
+        return "granted";
+      },
+      async requestPermission() {
+        return "granted";
+      },
+      async createWritable() {
+        let conteudo = "";
+        return {
+          async write(dados) {
+            if (typeof dados === "string") conteudo += dados;
+            else if (dados instanceof Blob) conteudo += await dados.text();
+            else if (dados instanceof Uint8Array) conteudo += new TextDecoder().decode(dados);
+          },
+          async close() {
+            window.__arquivosSalvos.push({ nome: handle.name, conteudo });
+          },
+        };
+      },
+    };
+    Object.defineProperty(window, "showSaveFilePicker", {
+      configurable: true,
+      value: async () => handle,
+    });
+    Object.defineProperty(window, "showOpenFilePicker", {
+      configurable: true,
+      value: async () => {
+        const erro = new Error("Cancelado");
+        erro.name = "AbortError";
+        throw erro;
+      },
+    });
+  });
+}
+
+async function configurarAmbienteMobile(page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "showSaveFilePicker", { configurable: true, value: undefined });
+    Object.defineProperty(window, "showOpenFilePicker", { configurable: true, value: undefined });
+    window.__compartilhado = [];
+    window.__tentativasCompartilhamento = 0;
+    window.__modoCompartilhamento = "ok";
+    Object.defineProperty(navigator, "canShare", {
+      configurable: true,
+      value: (dados) => Boolean(dados && Array.isArray(dados.files) && dados.files.length > 0),
+    });
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: async (dados) => {
+        window.__tentativasCompartilhamento += 1;
+        if (window.__modoCompartilhamento === "cancelar") {
+          throw new DOMException("Cancelado pelo usuário", "AbortError");
+        }
+        const arquivos = [];
+        for (const arquivo of dados.files ?? []) {
+          const bytes = new Uint8Array(await arquivo.arrayBuffer());
+          let assinatura = "";
+          for (let i = 0; i < Math.min(5, bytes.length); i++) assinatura += String.fromCharCode(bytes[i]);
+          arquivos.push({ nome: arquivo.name, tipo: arquivo.type, tamanho: arquivo.size, assinatura });
+        }
+        window.__compartilhado.push({
+          titulo: dados.title ?? null,
+          texto: dados.texto ?? null,
+          arquivos,
+        });
+      },
+    });
+  });
+}
+
+async function desabilitarFileSystemAccess(page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "showSaveFilePicker", { configurable: true, value: undefined });
+    Object.defineProperty(window, "showOpenFilePicker", { configurable: true, value: undefined });
+  });
+}
+
+async function abrirExportacaoPelaGrade(page) {
+  const link = page.locator('a[href^="/projeto/exportar"]:visible').first();
+  await link.waitFor({ state: "visible", timeout: 15000 });
+  await link.click();
+  await page.getByRole("heading", { name: "Central de Exportação" }).waitFor({ timeout: 15000 });
+}
+
+async function aguardarPreviaLayout(page, layout) {
+  await page.waitForFunction(
+    (esperado) => {
+      const el = document.querySelector('[aria-label="Pré-visualização da exportação"]');
+      return el && el.getAttribute("data-layout") === esperado;
+    },
+    layout,
+    { timeout: 30000 },
+  );
+}
+
+async function selecionarLayoutPdf(page, rotulo, layout) {
+  await page.locator("#exportacao-layout-pdf").click();
+  await page.getByRole("option", { name: rotulo, exact: true }).click();
+  await aguardarPreviaLayout(page, layout);
+}
+
+async function esperarDownload(page, acao, timeout = 90000) {
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout }),
+    acao(),
+  ]);
+  const caminho = await download.path();
+  assert.ok(caminho, `Download sem arquivo local: ${download.suggestedFilename()}`);
+  return {
+    nome: download.suggestedFilename(),
+    caminho,
+    buffer: fs.readFileSync(caminho),
+  };
+}
+
+async function baixarEValidarPdf(page, opcoes = {}) {
+  const { nome, caminho, buffer } = await esperarDownload(page, () =>
+    page.getByRole("button", { name: "Baixar PDF", exact: true }).click(),
+  );
+  assert.equal(nome.endsWith(".pdf"), true, `Nome de PDF inesperado: ${nome}`);
+  assert.equal(buffer.subarray(0, 5).toString("latin1"), "%PDF-");
+  assert.ok(buffer.byteLength > 2000, "PDF gerado é pequeno demais");
+  const documento = await PDFDocument.load(buffer);
+  const paginas = documento.getPageCount();
+  assert.ok(paginas > 0, "PDF deve ter ao menos uma página");
+  if (opcoes.paginasExatas !== undefined) {
+    assert.equal(paginas, opcoes.paginasExatas, `Páginas de ${nome}`);
+  }
+  if (opcoes.larguraPrimeira !== undefined) {
+    assert.ok(
+      Math.abs(documento.getPage(0).getWidth() - opcoes.larguraPrimeira) <= 2,
+      `Largura da primeira página inesperada em ${nome}`,
+    );
+  }
+  fs.copyFileSync(caminho, path.join(ARTEFATOS, nome));
+  return { nome, paginas, documento, buffer };
+}
+
+async function baixarEValidarExcel(page) {
+  const { nome, caminho, buffer } = await esperarDownload(page, () =>
+    page.getByRole("button", { name: "Baixar Excel (.xlsx)", exact: true }).click(),
+  );
+  assert.equal(nome.endsWith(".xlsx"), true, `Nome de planilha inesperado: ${nome}`);
+  assert.equal(buffer.subarray(0, 2).toString("latin1"), "PK");
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer);
+  const nomes = workbook.worksheets.map((sheet) => sheet.name);
+  assert.ok(nomes.includes("Resumo e Lotação"), `Abas: ${nomes.join(", ")}`);
+  assert.ok(nomes.includes("Base Plana (Dados)"), `Abas: ${nomes.join(", ")}`);
+  assert.ok(nomes.includes("Turmas"));
+  assert.ok(nomes.includes("Professores"));
+  assert.ok(nomes.some((aba) => aba.startsWith("Quadro Geral - ")));
+  const base = workbook.getWorksheet("Base Plana (Dados)");
+  assert.deepEqual(base.model.merges ?? [], [], "Base Plana não pode ter células mescladas");
+  assert.ok(base.rowCount > 2, "Base Plana deve conter linhas de aulas");
+  const resumo = workbook.getWorksheet("Resumo e Lotação");
+  let formulas = 0;
+  resumo.eachRow((row) => {
+    row.eachCell((cell) => {
+      const valor = cell.value;
+      if (valor && typeof valor === "object" && "formula" in valor) {
+        formulas += 1;
+        assert.equal(String(valor.formula).includes("CONT.SE"), false);
+        assert.equal(String(valor.formula).includes("SOMA("), false);
+      }
+    });
+  });
+  assert.ok(formulas >= 2, "Resumo deve conter fórmulas nativas em inglês");
+  fs.copyFileSync(caminho, path.join(ARTEFATOS, nome));
+  return { nome, workbook, nomes, linhasBase: base.rowCount - 1, formulas };
+}
+
+async function baixarBackupGrade(page, rotuloBotao = "Salvar Backup (.grade.json)") {
+  const { nome, caminho, buffer } = await esperarDownload(page, () =>
+    page.getByRole("button", { name: rotuloBotao, exact: true }).click(),
+  );
+  assert.equal(nome.endsWith(".grade.json"), true, `Nome de backup inesperado: ${nome}`);
+  const projeto = JSON.parse(buffer.toString("utf8"));
+  assert.equal(projeto.versaoEsquema, 1);
+  assert.ok(Array.isArray(projeto.cenarios) && projeto.cenarios.length >= 1);
+  fs.copyFileSync(caminho, path.join(ARTEFATOS, nome));
+  return { nome, projeto };
+}
+
+async function fluxo07ExportacaoLocal(page, _contexto, monitor) {
+  const viewport = page.viewportSize();
+  const desktop = (viewport?.width ?? 1280) >= 768;
+  if (desktop) await configurarFileSystemAccessDesktop(page);
+  else await configurarAmbienteMobile(page);
+  const projeto = lerResultado(5, 0);
+  const requisicoesAntes = monitor.requisicoes.length;
+  await importarProjeto(page, projeto, "escola-grande-exportacao.grade.json");
+  await abrirGrade(page);
+  await esperarCardsDaGrade(page, 30000);
+  await abrirExportacaoPelaGrade(page);
+
+  if (desktop) {
+    // 36 páginas no Mural (Cenário 05, 36 turmas / 900 aulas), em Colorido Pastel.
+    await aguardarPreviaLayout(page, "mural_turmas");
+    const inputBrasao = page.locator('input[type="file"][accept*="image/png"]');
+    await inputBrasao.setInputFiles(path.join(REPO, "web", "e2e", "fixtures", "brasao-teste.png"));
+    await page.getByText(/Brasão .* salvo somente neste dispositivo/).waitFor({ timeout: 15000 });
+    await page.locator('img[alt="Brasão da escola"]').first().waitFor({ state: "visible", timeout: 15000 });
+    const muralColorido = await baixarEValidarPdf(page, { paginasExatas: 36 });
+    assert.equal(muralColorido.paginas, 36);
+  } else {
+    await aguardarPreviaLayout(page, "mural_turmas");
+    const inputBrasao = page.locator('input[type="file"][accept*="image/png"]');
+    await inputBrasao.setInputFiles(path.join(REPO, "web", "e2e", "fixtures", "brasao-teste.png"));
+    await page.getByText(/Brasão .* salvo somente neste dispositivo/).waitFor({ timeout: 15000 });
+    const muralColorido = await baixarEValidarPdf(page);
+    assert.ok(muralColorido.paginas >= 8);
+  }
+
+  const botaoPb = page.getByRole("button", { name: /Econômico P&B/ });
+  await botaoPb.click();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[aria-label="Pré-visualização da exportação"]')
+        ?.getAttribute("data-estilo") === "monocromatico",
+    null,
+    { timeout: 20000 },
+  );
+  assert.equal(await botaoPb.getAttribute("aria-pressed"), "true");
+  await page.waitForTimeout(400);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: "Central de Exportação" }).waitFor({ timeout: 20000 });
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[aria-label="Pré-visualização da exportação"]')
+        ?.getAttribute("data-estilo") === "monocromatico",
+    null,
+    { timeout: 20000 },
+  );
+  await page.locator('img[alt="Brasão da escola"]').first().waitFor({ state: "visible", timeout: 15000 });
+  assert.equal(
+    await page.getByRole("button", { name: /Econômico P&B/ }).getAttribute("aria-pressed"),
+    "true",
+    "Preferência de estilo deve persistir no IndexedDB após recarregar",
+  );
+
+  const layouts = [
+    { rotulo: "Horários de Professores", layout: "professores" },
+    { rotulo: "Ocupação de Salas e Laboratórios", layout: "salas" },
+    { rotulo: "Quadro Mestre da Coordenação", layout: "quadro_mestre" },
+    { rotulo: "Relatório de Auditoria e Lotação", layout: "auditoria" },
+  ];
+  for (const item of layouts) {
+    await selecionarLayoutPdf(page, item.rotulo, item.layout);
+    const pdf = await baixarEValidarPdf(
+      page,
+      item.layout === "quadro_mestre" ? { larguraPrimeira: 1190.55 } : {},
+    );
+    assert.ok(pdf.paginas >= 1);
+  }
+
+  await page.getByRole("tab", { name: "Excel", exact: true }).click();
+  const excel = await baixarEValidarExcel(page);
+  assert.ok(excel.linhasBase >= 900);
+
+  if (!desktop) {
+    await page.getByRole("tab", { name: "PDF", exact: true }).click();
+    await selecionarLayoutPdf(page, "Relatório de Auditoria e Lotação", "auditoria");
+    const compartilhar = page.getByRole("button", { name: "Compartilhar", exact: true });
+    await compartilhar.waitFor({ state: "visible", timeout: 15000 });
+    await compartilhar.click();
+    await page.waitForFunction(() => (window.__compartilhado?.length ?? 0) >= 1, null, { timeout: 30000 });
+    const compartilhado = await page.evaluate(() => window.__compartilhado[0]);
+    assert.equal(compartilhado.arquivos[0].tipo, "application/pdf");
+    assert.equal(compartilhado.arquivos[0].assinatura, "%PDF-");
+    assert.ok(compartilhado.arquivos[0].tamanho > 2000);
+    await page.getByText(/Arquivo enviado ao menu de compartilhamento/).waitFor({ timeout: 10000 });
+    // Cancelamento (AbortError) permanece silencioso e não dispara download.
+    await page.evaluate(() => {
+      window.__modoCompartilhamento = "cancelar";
+    });
+    const downloadIndesejado = page
+      .waitForEvent("download", { timeout: 1500 })
+      .then(() => true)
+      .catch(() => false);
+    await compartilhar.click();
+    await page.waitForFunction(() => (window.__tentativasCompartilhamento ?? 0) >= 2, null, {
+      timeout: 30000,
+    });
+    assert.equal(await downloadIndesejado, false, "Cancelar Web Share não pode disparar download");
+    await page.getByRole("tab", { name: "Backup .grade.json", exact: true }).click();
+    const backup = await baixarBackupGrade(page);
+    assert.equal(backup.projeto.versaoEsquema, 1);
+  } else {
+    await page.getByRole("tab", { name: "Backup .grade.json", exact: true }).click();
+    await page.locator("#exportacao-nome-escola").waitFor({ state: "visible" });
+    // Ctrl+S deve salvar no handle via File System Access e impedir o salvamento nativo da página.
+    await page.locator("#exportacao-nome-escola").focus();
+    await page.keyboard.press("Control+s");
+    await page.waitForFunction(() => (window.__arquivosSalvos?.length ?? 0) >= 1, null, {
+      timeout: 15000,
+    });
+    const salvo = await page.evaluate(() => window.__arquivosSalvos[0]);
+    assert.equal(salvo.nome, "backup-e2e.grade.json");
+    const projetoSalvo = JSON.parse(salvo.conteudo);
+    assert.equal(projetoSalvo.versaoEsquema, 1);
+    assert.equal(projetoSalvo.entidades.turmas.length, 36);
+    await page.getByText(/Salvo em backup-e2e\.grade\.json/).waitFor({ state: "attached", timeout: 10000 });
+  }
+
+  const requisicoesExportacao = monitor.requisicoes.slice(requisicoesAntes);
+  assert.equal(
+    requisicoesExportacao.some((req) => new URL(req.url).pathname.startsWith("/api")),
+    false,
+    "Exportação local não pode chamar a API/VPS",
+  );
+}
+
+async function lerTravasSalvasNoIndexedDb(page) {
+  return page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const requisicao = indexedDB.open("geratable-local");
+        requisicao.onerror = () => reject(requisicao.error);
+        requisicao.onsuccess = () => {
+          const db = requisicao.result;
+          const txMeta = db.transaction("metadados", "readonly");
+          const pedidoMeta = txMeta.objectStore("metadados").get("projetoAtivoId");
+          pedidoMeta.onerror = () => reject(pedidoMeta.error);
+          pedidoMeta.onsuccess = () => {
+            const id = pedidoMeta.result?.valor;
+            if (!id) {
+              reject(new Error("Projeto ativo ausente no IndexedDB"));
+              return;
+            }
+            const txProj = db.transaction("projetos", "readonly");
+            const pedidoProj = txProj.objectStore("projetos").get(id);
+            pedidoProj.onerror = () => reject(pedidoProj.error);
+            pedidoProj.onsuccess = () => {
+              const projeto = pedidoProj.result?.projeto;
+              const cenarioAtivo =
+                projeto?.cenarios?.find((c) => c.id === "cenario_01_referencia") ?? projeto?.cenarios?.[0];
+              resolve(JSON.stringify(cenarioAtivo?.travas ?? []));
+            };
+          };
+        };
+      }),
+  );
+}
+
+async function aguardarTravasSalvas(page, referencia, deveSerIgual, timeout = 6000) {
+  const inicio = Date.now();
+  let ultima = "";
+  while (Date.now() - inicio < timeout) {
+    ultima = await lerTravasSalvasNoIndexedDb(page);
+    if (deveSerIgual ? ultima === referencia : ultima !== referencia) return ultima;
+    await page.waitForTimeout(80);
+  }
+  return ultima;
+}
+
+async function fluxo08ModoAviaoOffline(page, contexto, monitor) {
+  await desabilitarFileSystemAccess(page);
+  const projeto = lerResultado(1, 0);
+  await importarProjeto(page, projeto, "escola-pequena-offline.grade.json");
+  await abrirGrade(page);
+  await esperarCardsDaGrade(page, 30000);
+
+  const estadoSw = await page.evaluate(async () => {
+    const registro = await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) {
+      await new Promise((resolve) => {
+        navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true });
+        setTimeout(resolve, 10000);
+      });
+    }
+    const nomes = await caches.keys();
+    const urls = [];
+    for (const nome of nomes) {
+      const cache = await caches.open(nome);
+      for (const requisicao of await cache.keys()) urls.push(new URL(requisicao.url).pathname);
+    }
+    return {
+      ativo: Boolean(registro.active),
+      controlador: Boolean(navigator.serviceWorker.controller),
+      caches: nomes,
+      urls,
+    };
+  });
+  assert.equal(estadoSw.ativo, true, "Service Worker precisa estar ativo");
+  assert.equal(estadoSw.controlador, true, "Página precisa estar controlada pelo Service Worker");
+  assert.ok(estadoSw.caches.some((nome) => nome.startsWith("geratable-")));
+
+  const fonteSw = fs.readFileSync(path.join(REPO, "web", "out", "sw.js"), "utf8");
+  const encontroPrecache = fonteSw.match(/const PRECACHE = (\[[\s\S]*?\]);/);
+  assert.ok(encontroPrecache, "PRECACHE ausente em out/sw.js");
+  const precache = JSON.parse(encontroPrecache[1]);
+  assert.ok(precache.includes("/fontes/public-sans-regular.ttf"));
+  assert.ok(precache.includes("/fontes/public-sans-bold.ttf"));
+  assert.ok(precache.some((url) => url.startsWith("/_next/static/chunks/") && url.endsWith(".js")));
+  assert.equal(precache.some((url) => url === "/api" || url.startsWith("/api/")), false);
+  assert.equal(precache.includes("/saude"), false);
+  assert.equal(precache.includes("/metricas"), false);
+  for (const url of precache) {
+    assert.ok(estadoSw.urls.includes(url), `URL do precache ausente no Cache Storage: ${url}`);
+  }
+  assert.equal(
+    estadoSw.urls.some(
+      (url) => url === "/api" || url.startsWith("/api/") || url === "/saude" || url === "/metricas",
+    ),
+    false,
+    "Cache do Service Worker não pode conter API, saúde ou métricas",
+  );
+
+  await contexto.setOffline(true);
+  await page.waitForFunction(() => navigator.onLine === false, null, { timeout: 10000 });
+  await page
+    .locator('[role="status"]')
+    .filter({ hasText: /Offline/ })
+    .first()
+    .waitFor({ state: "visible", timeout: 10000 });
+
+  // F5 offline: HTML, chunks e dados do IndexedDB precisam funcionar sem rede.
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await esperarCardsDaGrade(page, 30000);
+  await page
+    .locator('[role="status"]')
+    .filter({ hasText: /Offline/ })
+    .first()
+    .waitFor({ state: "visible", timeout: 10000 });
+
+  // Edição manual offline (trava de aula pelo Peek) + Ctrl+Z.
+  await page.waitForTimeout(400);
+  const travasAntes = await lerTravasSalvasNoIndexedDb(page);
+  const cards = page.locator('button[aria-label*="ações da aula"]:visible');
+  await cards.first().click();
+  await page.getByRole("button", { name: "Travar aula", exact: true }).click();
+  await page.getByRole("button", { name: "Destravar aula", exact: true }).waitFor({ timeout: 10000 });
+  const travasDepois = await aguardarTravasSalvas(page, travasAntes, false);
+  assert.notEqual(travasDepois, travasAntes, "Trava manual offline deve alterar e autosalvar a grade");
+  await fecharPainelSeAberto(page);
+  await page.keyboard.press("Control+z");
+  const travasDesfeitas = await aguardarTravasSalvas(page, travasAntes, true);
+  assert.equal(travasDesfeitas, travasAntes, "Ctrl+Z offline deve restaurar a grade salva");
+
+  // Navegação offline para a Central de Exportação e primeira geração a frio de PDF e Excel.
+  await abrirExportacaoPelaGrade(page);
+  await aguardarPreviaLayout(page, "mural_turmas");
+  const pdfOffline = await baixarEValidarPdf(page);
+  assert.ok(pdfOffline.paginas >= 8, "Mural offline do Cenário 01 deve renderizar as turmas");
+  await page.getByRole("tab", { name: "Excel", exact: true }).click();
+  const excelOffline = await baixarEValidarExcel(page);
+  assert.ok(excelOffline.linhasBase > 0);
+  await page.getByRole("tab", { name: "Backup .grade.json", exact: true }).click();
+  const backupOffline = await baixarBackupGrade(page, "Baixar cópia (.grade.json)");
+  assert.equal(backupOffline.projeto.versaoEsquema, 1);
+
+  // Volta offline para a grade e tenta otimizar: mensagem clara, sem crash nem chamada à API.
+  await page.locator('a[href^="/projeto/grade"]:visible').first().click();
+  await esperarCardsDaGrade(page, 30000);
+  await page.getByRole("button", { name: "Otimizar", exact: true }).click();
+  await page
+    .getByText("A otimização automática precisa de conexão com o servidor.", { exact: false })
+    .first()
+    .waitFor({ state: "visible", timeout: 15000 });
+  await page
+    .getByText(/continuar editando manualmente, desfazendo alterações e exportando PDF, Excel e backup localmente/)
+    .first()
+    .waitFor({ state: "visible", timeout: 10000 });
+  assert.equal(
+    monitor.requisicoes.some((req) => new URL(req.url).pathname.startsWith("/api")),
+    false,
+    "Fluxo offline não pode chamar a API",
+  );
+}
+
 async function main() {
   fs.mkdirSync(ARTEFATOS, { recursive: true });
   const browser = await chromium.launch({
@@ -559,21 +1061,32 @@ async function main() {
   });
   const desktop = { width: 1280, height: 800 };
   const mobile = { width: 360, height: 800 };
+  const fluxos = [
+    ["fluxo01-edicao-regras", desktop, fluxo01EdicaoRegras],
+    ["fluxo01-edicao-regras", mobile, fluxo01EdicaoRegras],
+    ["fluxo01b-arrastar-soltar", desktop, fluxo01bArrastarSoltar],
+    ["fluxo02-sse-parada", desktop, fluxo02SseParada],
+    ["fluxo02-sse-parada", mobile, fluxo02SseParada],
+    ["fluxo03-iis-correcao", desktop, fluxo03IisCorrecao],
+    ["fluxo03-iis-correcao", mobile, fluxo03IisCorrecao],
+    ["fluxo04-perturbacao", desktop, fluxo04Perturbacao],
+    ["fluxo04-perturbacao", mobile, fluxo04Perturbacao],
+    ["fluxo05-visao-geral", desktop, fluxo05VisaoGeralVirtualizada],
+    ["fluxo05-visao-geral", mobile, fluxo05VisaoGeralVirtualizada],
+    ["fluxo06-retomada", desktop, fluxo06RetomadaMobile],
+    ["fluxo06-retomada", mobile, fluxo06RetomadaMobile],
+    ["fluxo07-exportacao-local", desktop, fluxo07ExportacaoLocal],
+    ["fluxo07-exportacao-local", mobile, fluxo07ExportacaoLocal],
+    ["fluxo08-modo-aviao-offline", desktop, fluxo08ModoAviaoOffline],
+    ["fluxo08-modo-aviao-offline", mobile, fluxo08ModoAviaoOffline],
+  ];
+  const filtro = process.env.E2E_FILTRO ?? "";
   const resultados = [];
   try {
-    resultados.push(await executarFluxo(browser, "fluxo01-edicao-regras", desktop, fluxo01EdicaoRegras));
-    resultados.push(await executarFluxo(browser, "fluxo01-edicao-regras", mobile, fluxo01EdicaoRegras));
-    resultados.push(await executarFluxo(browser, "fluxo01b-arrastar-soltar", desktop, fluxo01bArrastarSoltar));
-    resultados.push(await executarFluxo(browser, "fluxo02-sse-parada", desktop, fluxo02SseParada));
-    resultados.push(await executarFluxo(browser, "fluxo02-sse-parada", mobile, fluxo02SseParada));
-    resultados.push(await executarFluxo(browser, "fluxo03-iis-correcao", desktop, fluxo03IisCorrecao));
-    resultados.push(await executarFluxo(browser, "fluxo03-iis-correcao", mobile, fluxo03IisCorrecao));
-    resultados.push(await executarFluxo(browser, "fluxo04-perturbacao", desktop, fluxo04Perturbacao));
-    resultados.push(await executarFluxo(browser, "fluxo04-perturbacao", mobile, fluxo04Perturbacao));
-    resultados.push(await executarFluxo(browser, "fluxo05-visao-geral", desktop, fluxo05VisaoGeralVirtualizada));
-    resultados.push(await executarFluxo(browser, "fluxo05-visao-geral", mobile, fluxo05VisaoGeralVirtualizada));
-    resultados.push(await executarFluxo(browser, "fluxo06-retomada", desktop, fluxo06RetomadaMobile));
-    resultados.push(await executarFluxo(browser, "fluxo06-retomada", mobile, fluxo06RetomadaMobile));
+    for (const [nome, viewport, fluxo] of fluxos) {
+      if (filtro && !nome.includes(filtro)) continue;
+      resultados.push(await executarFluxo(browser, nome, viewport, fluxo));
+    }
   } finally {
     await browser.close();
   }
