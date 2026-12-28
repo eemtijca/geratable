@@ -5,36 +5,38 @@
   "statusEsperado": "viavel",
   "statusSolver": "feasible",
   "modelo": {
-    "variaveisAntesPresolve": 17712,
-    "restricoesAntesPresolve": 35147
+    "variaveisAntesPresolve": 8207,
+    "restricoesAntesPresolve": 15484
   },
   "metricasReferencia": {
-    "tempoMontagemMs": 159,
-    "tempoBuscaMs": 30023,
-    "picoMemoriaMb": 496.54,
-    "custoTotal": 3647,
+    "tempoMontagemMs": 113,
+    "tempoBuscaMs": 30013,
+    "picoMemoriaMb": 348.65,
+    "custoTotal": 2403,
     "penalidadeObrigatoria": 0,
-    "penalidadePreferencial": 3647,
+    "penalidadePreferencial": 2403,
     "otimoComprovado": false,
-    "folgaRelativa": 0.690156
+    "folgaRelativa": 0.03454
   },
-  "tempoMontagemMs": 159,
-  "tempoBuscaMs": 30023,
-  "primeiraSolucaoMs": 3920.7838349993835,
-  "picoMemoriaMb": 496.54,
+  "tempoMontagemMs": 113,
+  "tempoBuscaMs": 30013,
+  "tempoTotalMs": 30126,
+  "primeiraSolucaoMs": 510.293233000084,
+  "picoMemoriaMb": 348.65,
   "auditoria": {
     "valido": true,
     "erros": [],
-    "custoTotal": 3647,
+    "custoTotal": 2403,
     "itens": 5,
     "contagens": {
       "janelasTotais": 0,
       "janelasProfessores": 0,
-      "compactacaoDiasProfessores": 38,
-      "priorizarCargaCognitivaAltaInicio": 12,
+      "compactacaoDiasProfessores": 25,
+      "priorizarCargaCognitivaAltaInicio": 8,
       "regra:descanso_noturno_manha_04": 0
     }
   },
+  "auditoriaDiferencaZero": true,
   "metas": {
     "tempoBuscaMaxMs": 30000,
     "picoMemoriaMaxMb": null,

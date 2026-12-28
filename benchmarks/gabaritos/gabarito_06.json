@@ -5,23 +5,25 @@
   "statusEsperado": "inviavel",
   "statusSolver": "infeasible",
   "modelo": {
-    "variaveisAntesPresolve": 7513,
-    "restricoesAntesPresolve": 13124
+    "variaveisAntesPresolve": 3130,
+    "restricoesAntesPresolve": 2511
   },
   "metricasReferencia": {
-    "tempoMontagemMs": 63,
-    "tempoBuscaMs": 96,
-    "picoMemoriaMb": 150.16,
+    "tempoMontagemMs": 42,
+    "tempoBuscaMs": 37,
+    "picoMemoriaMb": 128.64,
     "custoTotal": 0,
     "penalidadeObrigatoria": 0,
     "penalidadePreferencial": 0,
     "otimoComprovado": false
   },
-  "tempoMontagemMs": 63,
-  "tempoBuscaMs": 96,
+  "tempoMontagemMs": 42,
+  "tempoBuscaMs": 37,
+  "tempoTotalMs": 79,
   "primeiraSolucaoMs": null,
-  "picoMemoriaMb": 150.16,
+  "picoMemoriaMb": 128.64,
   "auditoria": null,
+  "auditoriaDiferencaZero": null,
   "metas": {
     "tempoIisMaxMs": 15000,
     "minimalidadeVerificada": true,
@@ -42,7 +44,7 @@
     "picoMemoriaMargemSegurancaMb": null
   },
   "diagnosticoIis": {
-    "tempoCalculoMs": 6162,
+    "tempoCalculoMs": 5887,
     "minimalidadeVerificada": true,
     "regrasConflitantes": [
       "iis_restricao_lab_1",

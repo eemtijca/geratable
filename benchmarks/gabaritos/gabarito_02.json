@@ -5,35 +5,36 @@
   "statusEsperado": "viavel",
   "statusSolver": "feasible",
   "modelo": {
-    "variaveisAntesPresolve": 28785,
-    "restricoesAntesPresolve": 56109
+    "variaveisAntesPresolve": 12625,
+    "restricoesAntesPresolve": 23146
   },
   "metricasReferencia": {
-    "tempoMontagemMs": 279,
-    "tempoBuscaMs": 45074,
-    "picoMemoriaMb": 761.62,
-    "custoTotal": 12089,
+    "tempoMontagemMs": 230,
+    "tempoBuscaMs": 45016,
+    "picoMemoriaMb": 478.44,
+    "custoTotal": 9332,
     "penalidadeObrigatoria": 0,
-    "penalidadePreferencial": 12089,
+    "penalidadePreferencial": 9332,
     "otimoComprovado": false,
-    "folgaRelativa": 0.687071
+    "folgaRelativa": 0.478568
   },
-  "tempoMontagemMs": 279,
-  "tempoBuscaMs": 45074,
-  "primeiraSolucaoMs": 1655.2088819989876,
-  "picoMemoriaMb": 761.62,
+  "tempoMontagemMs": 230,
+  "tempoBuscaMs": 45016,
+  "tempoTotalMs": 45246,
+  "primeiraSolucaoMs": 932.1764880005503,
+  "picoMemoriaMb": 478.44,
   "auditoria": {
     "valido": true,
     "erros": [],
-    "custoTotal": 12089,
+    "custoTotal": 9332,
     "itens": 11,
     "contagens": {
-      "janelasTotais": 8,
-      "janelasProfessores": 8,
-      "compactacaoDiasProfessores": 56,
-      "evitarMesmaDisciplinaDiasConsecutivos": 20,
-      "priorizarCargaCognitivaAltaInicio": 80,
-      "proibirAulaIsoladaProfessor": 26,
+      "janelasTotais": 4,
+      "janelasProfessores": 4,
+      "compactacaoDiasProfessores": 42,
+      "evitarMesmaDisciplinaDiasConsecutivos": 16,
+      "priorizarCargaCognitivaAltaInicio": 66,
+      "proibirAulaIsoladaProfessor": 10,
       "respeitarPreferenciasProfessores": 0,
       "regra:02_descanso_obrigatorio": 0,
       "regra:02_max_dias": 0,
@@ -41,6 +42,7 @@
       "regra:02_faixa": 36
     }
   },
+  "auditoriaDiferencaZero": true,
   "metas": {
     "tempoPrimeiraSolucaoMaxMs": 5000,
     "tempoBuscaMaxMs": 45000,
@@ -58,9 +60,9 @@
     "picoMemoriaMargemSegurancaMb": 128
   },
   "testeParadaGraciosa": {
-    "tempoParadaMs": 65.439,
+    "tempoParadaMs": 20.58,
     "status": "cancelado",
     "auditoriaValida": true,
-    "tempoAtePrimeiraSolucaoMs": 1661.8594989995472
+    "tempoAtePrimeiraSolucaoMs": 1108.7917000004381
   }
 }

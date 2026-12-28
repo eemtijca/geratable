@@ -2,26 +2,27 @@
   "versaoGabarito": 1,
   "cenario": "cenario_07_perturbacao_abril",
   "arquivo": "07_perturbacao_minima_meio_semestre.grade.json",
-  "statusEsperado": "viavel",
-  "statusSolver": "feasible",
+  "statusEsperado": "otimo",
+  "statusSolver": "optimal",
   "modelo": {
-    "variaveisAntesPresolve": 38061,
-    "restricoesAntesPresolve": 55756
+    "variaveisAntesPresolve": 24469,
+    "restricoesAntesPresolve": 28550
   },
   "metricasReferencia": {
-    "tempoMontagemMs": 890,
-    "tempoBuscaMs": 44567,
-    "picoMemoriaMb": 863.47,
+    "tempoMontagemMs": 766,
+    "tempoBuscaMs": 27298,
+    "picoMemoriaMb": 489.07,
     "custoTotal": 28563,
     "penalidadeObrigatoria": 0,
     "penalidadePreferencial": 28563,
-    "otimoComprovado": false,
-    "folgaRelativa": 0.666849
+    "otimoComprovado": true,
+    "folgaRelativa": 0.0
   },
-  "tempoMontagemMs": 890,
-  "tempoBuscaMs": 44567,
-  "primeiraSolucaoMs": 2000.5576989993278,
-  "picoMemoriaMb": 863.47,
+  "tempoMontagemMs": 766,
+  "tempoBuscaMs": 27298,
+  "tempoTotalMs": 28064,
+  "primeiraSolucaoMs": 1207.2842489994,
+  "picoMemoriaMb": 489.07,
   "auditoria": {
     "valido": true,
     "erros": [],
@@ -43,6 +44,7 @@
       "perturbacaoAlteracoes": 12
     }
   },
+  "auditoriaDiferencaZero": true,
   "metas": {
     "tempoBuscaMaxMs": 45000,
     "percentualPreservadoMinimo": 90.0,

@@ -27,7 +27,8 @@ METAS = {
     "03": {
         "tempoBuscaMaxMs": 90000,
         "picoMemoriaMaxMb": None,
-        "janelasTotaisMax": 5,
+        "janelasTotaisMax": 8,
+        "janelasTotaisMinimoComprovado": 8,
         "errosGeminacaoRigida": 0,
         "statusAceitos": ["otimo", "viavel"],
     },
@@ -107,9 +108,16 @@ def main(argv: list[str] | None = None) -> int:
             "metricasReferencia": item.get("metricas"),
             "tempoMontagemMs": item["tempoMontagemMs"],
             "tempoBuscaMs": item["tempoBuscaMs"],
+            "tempoTotalMs": item["tempoMontagemMs"] + item["tempoBuscaMs"],
             "primeiraSolucaoMs": item.get("primeiraSolucaoMs"),
             "picoMemoriaMb": item["picoMemoriaMb"],
             "auditoria": item.get("auditoriaIndependente"),
+            "auditoriaDiferencaZero": (
+                (item.get("auditoriaIndependente") or {}).get("custoTotal")
+                == (item.get("metricas") or {}).get("custoTotal")
+            )
+            if item.get("auditoriaIndependente")
+            else None,
             "metas": METAS[prefixo],
             "margensAprovacao": {
                 "auditoriaIndependenteObrigatoria": True,

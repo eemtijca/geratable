@@ -21,6 +21,8 @@ def test_oito_gabaritos_congelados_com_metas_e_margens():
         assert "restricoesAntesPresolve" in dados["modelo"]
         assert dados["metas"]
         assert dados["margensAprovacao"]["auditoriaIndependenteObrigatoria"] is True
+        if dados["statusEsperado"] != "inviavel":
+            assert dados["auditoriaDiferencaZero"] is True
         if arquivo.name in ("gabarito_01.json", "gabarito_08.json"):
             assert "oraculoDeterministico" in dados
         if arquivo.name == "gabarito_06.json":

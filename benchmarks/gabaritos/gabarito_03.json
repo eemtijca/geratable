@@ -5,44 +5,47 @@
   "statusEsperado": "viavel",
   "statusSolver": "feasible",
   "modelo": {
-    "variaveisAntesPresolve": 26382,
-    "restricoesAntesPresolve": 45249
+    "variaveisAntesPresolve": 13596,
+    "restricoesAntesPresolve": 22075
   },
   "metricasReferencia": {
-    "tempoMontagemMs": 270,
-    "tempoBuscaMs": 90050,
-    "picoMemoriaMb": 754.13,
-    "custoTotal": 20950,
+    "tempoMontagemMs": 254,
+    "tempoBuscaMs": 90025,
+    "picoMemoriaMb": 450.68,
+    "custoTotal": 18940,
     "penalidadeObrigatoria": 0,
-    "penalidadePreferencial": 20950,
+    "penalidadePreferencial": 18940,
     "otimoComprovado": false,
-    "folgaRelativa": 0.604773
+    "folgaRelativa": 0.501056
   },
-  "tempoMontagemMs": 270,
-  "tempoBuscaMs": 90050,
-  "primeiraSolucaoMs": 3023.995687999559,
-  "picoMemoriaMb": 754.13,
+  "tempoMontagemMs": 254,
+  "tempoBuscaMs": 90025,
+  "tempoTotalMs": 90279,
+  "primeiraSolucaoMs": 1610.2282379997632,
+  "picoMemoriaMb": 450.68,
   "auditoria": {
     "valido": true,
     "erros": [],
-    "custoTotal": 20950,
+    "custoTotal": 18940,
     "itens": 8,
     "contagens": {
-      "janelasTotais": 30,
-      "janelasProfessores": 30,
-      "compactacaoDiasProfessores": 48,
-      "evitarMesmaDisciplinaDiasConsecutivos": 41,
-      "priorizarCargaCognitivaAltaInicio": 233,
+      "janelasTotais": 24,
+      "janelasProfessores": 24,
+      "compactacaoDiasProfessores": 42,
+      "evitarMesmaDisciplinaDiasConsecutivos": 38,
+      "priorizarCargaCognitivaAltaInicio": 218,
       "proibirAulaIsoladaProfessor": 0,
       "respeitarPreferenciasProfessores": 0,
       "regra:sincronizacao_eletiva_1": 0,
       "regra:sincronizacao_eletiva_2": 0
     }
   },
+  "auditoriaDiferencaZero": true,
   "metas": {
     "tempoBuscaMaxMs": 90000,
     "picoMemoriaMaxMb": null,
-    "janelasTotaisMax": 5,
+    "janelasTotaisMax": 8,
+    "janelasTotaisMinimoComprovado": 8,
     "errosGeminacaoRigida": 0,
     "statusAceitos": [
       "otimo",
