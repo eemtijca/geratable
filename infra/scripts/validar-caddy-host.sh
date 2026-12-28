@@ -56,7 +56,7 @@ docker run -d --name "$CONTEINER_CADDY" --network host \
   --tmpfs /config:rw,noexec,nosuid,nodev,size=32m,mode=1777 \
   --cap-drop ALL --security-opt no-new-privileges:true \
   -v "$REPO:/repo:ro" -v "$TMP/Caddyfile:/etc/caddy/Caddyfile:ro" \
-  -e DOMINIO=localhost \
+  -e GERATABLE_DOMINIO=localhost \
   -e GERATABLE_SITE_CADDY=/repo/infra/proxy/site.caddy \
   -e GERATABLE_WEB_DIR=/repo/web/out \
   -e GERATABLE_API_UPSTREAM="127.0.0.1:$PORTA_API" \

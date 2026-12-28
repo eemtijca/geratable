@@ -133,14 +133,18 @@ docker compose -f docker-compose.yml -f docker-compose.proxy-host.yml up -d --bu
 
 ```ini
 [Service]
-Environment=DOMINIO=geratable.escola.exemplo.br
+Environment=GERATABLE_DOMINIO=geratable.escola.exemplo.br
 Environment=GERATABLE_SITE_CADDY=/opt/geratable/infra/proxy/site.caddy
 Environment=GERATABLE_WEB_DIR=/opt/geratable/web/out
 Environment=GERATABLE_API_UPSTREAM=127.0.0.1:18081
 Environment=GERATABLE_SEGURANCA_CADDY=/opt/geratable/build/caddy/seguranca.caddy
 ```
 
-No Caddyfile principal do host (`/etc/caddy/Caddyfile`), inclua o bloco do GeraTable sem duplicar opções do site e importe o filtro de logs Zero-PII dentro do bloco global de opções:
+`GERATABLE_DOMINIO` é exclusiva do GeraTable: outros sites do mesmo Caddy podem continuar usando `DOMINIO` sem colisão. Em instalações existentes do modo B, acrescente `GERATABLE_DOMINIO` ao drop-in do serviço `caddy` com o domínio que antes era fornecido por `DOMINIO`, valide o Caddyfile e recarregue o serviço; preserve `DOMINIO` se outro site do host ainda o utilizar.
+
+No Caddyfile principal do host (`/etc/caddy/Caddyfile`), inclua o bloco do GeraTable sem duplicar opções do site e garanta o filtro Zero-PII no logger padrão. O Caddy aceita um único bloco `log default`:
+
+- **Host sem `log default`:** importe o filtro dentro do bloco global de opções.
 
 ```caddyfile
 {
@@ -150,6 +154,29 @@ No Caddyfile principal do host (`/etc/caddy/Caddyfile`), inclua o bloco do GeraT
 
 import /opt/geratable/infra/proxy/Caddyfile.host
 ```
+
+- **Host que já define `log default`:** não importe `log-zero-pii.caddy`, pois um segundo bloco `log default` é rejeitado. Preserve `output`, `level`, o formato atual e os filtros próprios do host e acrescente `request delete` e `resp_headers delete` ao filtro existente, mantendo essas regras ao final:
+
+```caddyfile
+{
+    # demais opções globais do host...
+    log default {
+        # output, level e filtros existentes do host...
+        format filter {
+            wrap json  # preserve o formato já usado pelo host
+            fields {
+                # regras próprias do host...
+                request delete
+                resp_headers delete
+            }
+        }
+    }
+}
+
+import /opt/geratable/infra/proxy/Caddyfile.host
+```
+
+Se o `log default` existente ainda não usa `format filter`, envolva o formato atual nesse filtro sem substituí-lo. Em instalações que antes importavam `log-zero-pii.caddy`, remova o import, incorpore as duas regras ao bloco existente, valide e recarregue o Caddy.
 
 O TLS do host continua sob responsabilidade do Caddy do systemd (ACME automático ou CA interna configurada no Caddyfile principal). O snippet `Caddyfile.host` não usa plugins customizados. Para conferir e recarregar:
 
@@ -174,7 +201,7 @@ O repositório inclui `infra/scripts/validar-caddy-host.sh`, que valida localmen
 
 | Variável | Obrigatória | Uso |
 | :--- | :---: | :--- |
-| `DOMINIO` | sim | Nome público/interno do site no Caddy |
+| `DOMINIO` | sim | Nome público/interno do site nos modos com Caddy em contêiner e origem oficial |
 | `ORIGENS_CORS_PERMITIDAS` | sim | Origem oficial única (sem `*`) aceita pela API |
 | `REDIS_SENHA` | sim | Senha forte do Redis volátil (`openssl rand -hex 32`) |
 | `REDIS_PREFIXO_CHAVES` | não | Prefixo das chaves Redis (padrão `geratable`) |
@@ -186,11 +213,12 @@ O repositório inclui `infra/scripts/validar-caddy-host.sh`, que valida localmen
 | `REDE_INTERNA_SUBREDE`, `REDE_BORDA_SUBREDE` | não | Sub-redes Docker (padrão `172.28.0.0/24` e `172.29.0.0/24`; use `/24` nos ensaios) |
 | `*_CPUS`, `*_MEMORIA`, `TRABALHADOR_CPU_SHARES`, `*_PIDS` | não | Tetos de recursos por serviço (ver presets) |
 | `LOG_MAX_SIZE`, `LOG_MAX_FILE` | não | Rotação de logs Docker (padrão `10m` × `3`) |
+| `GERATABLE_DOMINIO` | modo host | Endereço do site do GeraTable em `infra/proxy/Caddyfile.host`; não colide com `DOMINIO` de outros sites |
 | `GERATABLE_SITE_CADDY`, `GERATABLE_WEB_DIR`, `GERATABLE_API_UPSTREAM`, `GERATABLE_SEGURANCA_CADDY` | modo host | Caminhos/variáveis lidos por `infra/proxy/Caddyfile.host` no systemd |
 
 ## Operação, monitoramento e logs
 
-- Saúde: `curl -fsS https://DOMINIO/saude` (API verifica Redis) e healthchecks Docker de `redis`, `api` e `caddy`.
+- Saúde: `curl -fsS https://<domínio-configurado>/saude` (API verifica Redis; no modo host, use o valor de `GERATABLE_DOMINIO`) e healthchecks Docker de `redis`, `api` e `caddy`.
 - Métricas técnicas: acessíveis apenas de dentro da rede interna/loopback, por exemplo `docker compose ... exec api curl -fsS http://127.0.0.1:8080/metricas`; a borda pública responde `404`.
 - Logs da API e do trabalhador são linhas JSON com lista fechada de campos técnicos (`evento`, `nivel`, `idOtimizacao`, `situacao`, tempos, `picoMemoriaMb`, contagens, `codigoErro`, `ipHash`, `statusHttp`). Nunca registram nomes de escola, docente, turma, estudante, disciplina, rótulos de regra, payloads, tokens ou IP em texto claro.
 - O Redis é volátil: reinícios perdem jobs em andamento; o projeto continua no dispositivo do usuário e pode ser reenviado. Não há backup de dados escolares no servidor.
