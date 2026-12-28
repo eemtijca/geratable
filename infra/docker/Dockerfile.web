@@ -1,0 +1,32 @@
+# Build reproduzível do frontend estático (web/out) e da CSP gerada.
+# A imagem final é um artefato de exportação de arquivos; o Caddy (contêiner ou
+# systemd do host) serve web/out e importa build/caddy/seguranca.caddy.
+# Imagens base fixadas; atualizações vêm do Dependabot (ecossistema docker).
+
+FROM node:24-bookworm-slim AS compilacao
+
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+    HOME=/tmp
+
+RUN npm install --global pnpm@12.11.2
+
+WORKDIR /web
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+
+COPY web ./
+ENV NEXT_PUBLIC_API_URL=""
+RUN pnpm build \
+    && node scripts/gerar-csp.mjs \
+        --html out \
+        --saida /saida/caddy/seguranca.caddy \
+        --resumo /saida/caddy/seguranca.json
+
+FROM alpine:3.22 AS artefatos
+
+WORKDIR /exportacao
+COPY --from=compilacao /web/out /exportacao/out
+COPY --from=compilacao /saida/caddy /exportacao/caddy
+
+CMD ["true"]

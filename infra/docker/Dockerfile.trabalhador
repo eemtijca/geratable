@@ -1,0 +1,51 @@
+# TrabalhadorOtimizacao + MotorCli descartável em .NET 10 (Debian/glibc).
+# Base glibc obrigatória para as bibliotecas nativas C++ do OR-Tools.
+# Imagem base fixada; atualizações vêm do Dependabot (ecossistema docker).
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS compilacao
+
+WORKDIR /src
+COPY api/GeradorHorarios.slnx api/
+COPY api/src/ContratosCompartilhados/ContratosCompartilhados.csproj api/src/ContratosCompartilhados/
+COPY api/src/MotorOtimizacao/MotorOtimizacao.csproj api/src/MotorOtimizacao/
+COPY api/src/MotorCli/MotorCli.csproj api/src/MotorCli/
+COPY api/src/TrabalhadorOtimizacao/TrabalhadorOtimizacao.csproj api/src/TrabalhadorOtimizacao/
+RUN dotnet restore api/src/TrabalhadorOtimizacao/TrabalhadorOtimizacao.csproj --nologo \
+    && dotnet restore api/src/MotorCli/MotorCli.csproj --nologo
+
+COPY api/src/ContratosCompartilhados api/src/ContratosCompartilhados
+COPY api/src/MotorOtimizacao api/src/MotorOtimizacao
+COPY api/src/MotorCli api/src/MotorCli
+COPY api/src/TrabalhadorOtimizacao api/src/TrabalhadorOtimizacao
+COPY api/src/ApiWeb/Infraestrutura/Redis/Compartilhado api/src/ApiWeb/Infraestrutura/Redis/Compartilhado
+COPY api/src/ApiWeb/Servicos/RegistradorTecnico.cs api/src/ApiWeb/Servicos/RegistradorTecnico.cs
+COPY api/src/ApiWeb/Servicos/MemoriaProcesso.cs api/src/ApiWeb/Servicos/MemoriaProcesso.cs
+
+RUN dotnet publish api/src/TrabalhadorOtimizacao/TrabalhadorOtimizacao.csproj \
+    --configuration Release --no-restore --output /app/worker --nologo \
+    /p:UseAppHost=false /p:DebugType=None /p:DebugSymbols=false \
+    && dotnet publish api/src/MotorCli/MotorCli.csproj \
+    --configuration Release --no-restore --output /app/motor --nologo \
+    /p:UseAppHost=false /p:DebugType=None /p:DebugSymbols=false
+
+FROM mcr.microsoft.com/dotnet/runtime:10.0 AS execucao
+
+WORKDIR /app
+COPY --from=compilacao /app/worker /app/worker
+COPY --from=compilacao /app/motor /app/motor
+RUN chown -R 10001:10001 /app
+
+ENV DOTNET_EnableDiagnostics=0 \
+    DOTNET_gcServer=0 \
+    DOTNET_NOLOGO=1 \
+    DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+    HOME=/tmp \
+    TMPDIR=/tmp \
+    GERATABLE_Motor__Executavel=dotnet \
+    GERATABLE_Motor__CaminhoDll=/app/motor/MotorCli.dll \
+    GERATABLE_Motor__Threads=4 \
+    GERATABLE_Motor__LimiteTempoMaximoSegundos=180
+
+USER 10001:10001
+
+ENTRYPOINT ["dotnet", "/app/worker/TrabalhadorOtimizacao.dll"]

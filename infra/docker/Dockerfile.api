@@ -1,0 +1,49 @@
+# ApiWeb stateless em .NET 10 (Debian/glibc), sem MotorOtimizacao/OR-Tools.
+# Imagem base fixada; atualizações vêm do Dependabot (ecossistema docker).
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS compilacao
+
+WORKDIR /src
+COPY api/GeradorHorarios.slnx api/
+COPY api/src/ContratosCompartilhados/ContratosCompartilhados.csproj api/src/ContratosCompartilhados/
+COPY api/src/ApiWeb/ApiWeb.csproj api/src/ApiWeb/
+RUN dotnet restore api/src/ApiWeb/ApiWeb.csproj --nologo
+
+COPY api/src/ContratosCompartilhados api/src/ContratosCompartilhados
+COPY api/src/ApiWeb api/src/ApiWeb
+RUN dotnet publish api/src/ApiWeb/ApiWeb.csproj \
+    --configuration Release \
+    --no-restore \
+    --output /app \
+    --nologo \
+    /p:UseAppHost=false \
+    /p:ServerGarbageCollection=false \
+    /p:DebugType=None \
+    /p:DebugSymbols=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS execucao
+
+# curl é usado apenas pela sonda de saúde local do Compose.
+# hadolint ignore=DL3008
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY --from=compilacao /app .
+RUN chown -R 10001:10001 /app
+
+ENV ASPNETCORE_URLS=http://+:8080 \
+    ASPNETCORE_ENVIRONMENT=Production \
+    DOTNET_EnableDiagnostics=0 \
+    DOTNET_gcServer=0 \
+    DOTNET_NOLOGO=1 \
+    HOME=/tmp
+
+USER 10001:10001
+EXPOSE 8080
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+    CMD ["curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/saude"]
+
+ENTRYPOINT ["dotnet", "ApiWeb.dll"]
