@@ -1,0 +1,1870 @@
+{
+  "versaoEsquema": 1,
+  "projeto": {
+    "id": "projeto_08_catalogo_completo",
+    "nomeEscola": "Centro Educacional Aurora",
+    "anoLetivo": 2026,
+    "criadoEm": "2026-02-01T09:00:00-03:00",
+    "atualizadoEm": "2026-02-10T10:30:00-03:00"
+  },
+  "calendario": {
+    "diasLetivos": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "turnos": [
+      {
+        "id": "manha",
+        "nome": "Manhã",
+        "tempos": [
+          {
+            "indice": 0,
+            "rotulo": "1º tempo",
+            "inicioMinutos": 420,
+            "fimMinutos": 470,
+            "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 1,
+            "rotulo": "2º tempo",
+            "inicioMinutos": 470,
+            "fimMinutos": 520,
+            "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 2,
+            "rotulo": "3º tempo",
+            "inicioMinutos": 520,
+            "fimMinutos": 570,
+            "intervaloAposMinutos": 15
+          },
+          {
+            "indice": 3,
+            "rotulo": "4º tempo",
+            "inicioMinutos": 585,
+            "fimMinutos": 635,
+            "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 4,
+            "rotulo": "5º tempo",
+            "inicioMinutos": 635,
+            "fimMinutos": 685,
+            "intervaloAposMinutos": 0
+          }
+        ]
+      },
+      {
+        "id": "noite",
+        "nome": "Noite",
+        "tempos": [
+          {
+            "indice": 0,
+            "rotulo": "1º tempo",
+            "inicioMinutos": 1140,
+            "fimMinutos": 1190,
+            "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 1,
+            "rotulo": "2º tempo",
+            "inicioMinutos": 1190,
+            "fimMinutos": 1240,
+            "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 2,
+            "rotulo": "3º tempo",
+            "inicioMinutos": 1240,
+            "fimMinutos": 1290,
+            "intervaloAposMinutos": 15
+          },
+          {
+            "indice": 3,
+            "rotulo": "4º tempo",
+            "inicioMinutos": 1305,
+            "fimMinutos": 1355,
+            "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 4,
+            "rotulo": "5º tempo",
+            "inicioMinutos": 1355,
+            "fimMinutos": 1405,
+            "intervaloAposMinutos": 0
+          }
+        ]
+      }
+    ]
+  },
+  "entidades": {
+    "unidades": [
+      {
+        "id": "unidade_aurora",
+        "nome": "Unidade Aurora",
+        "deslocamentosMinutos": {}
+      }
+    ],
+    "disciplinas": [
+      {
+        "id": "portugues",
+        "sigla": "POR",
+        "nome": "Língua Portuguesa",
+        "corHex": "#3B82F6",
+        "cargaCognitiva": "alta"
+      },
+      {
+        "id": "matematica",
+        "sigla": "MAT",
+        "nome": "Matemática",
+        "corHex": "#EF4444",
+        "cargaCognitiva": "alta"
+      },
+      {
+        "id": "ciencias",
+        "sigla": "CIE",
+        "nome": "Ciências",
+        "corHex": "#10B981",
+        "cargaCognitiva": "media"
+      },
+      {
+        "id": "historia",
+        "sigla": "HIS",
+        "nome": "História",
+        "corHex": "#F59E0B",
+        "cargaCognitiva": "media"
+      },
+      {
+        "id": "geografia",
+        "sigla": "GEO",
+        "nome": "Geografia",
+        "corHex": "#8B5CF6",
+        "cargaCognitiva": "media"
+      },
+      {
+        "id": "ingles",
+        "sigla": "ING",
+        "nome": "Língua Inglesa",
+        "corHex": "#06B6D4",
+        "cargaCognitiva": "media"
+      },
+      {
+        "id": "arte",
+        "sigla": "ART",
+        "nome": "Arte",
+        "corHex": "#EC4899",
+        "cargaCognitiva": "baixa"
+      },
+      {
+        "id": "educacao_fisica",
+        "sigla": "EFI",
+        "nome": "Educação Física",
+        "corHex": "#84CC16",
+        "cargaCognitiva": "baixa"
+      }
+    ],
+    "gruposRecursos": [
+      {
+        "id": "grupo_labs_aurora",
+        "nome": "Laboratórios Aurora",
+        "idsSalas": [
+          "lab_aurora_1",
+          "lab_aurora_2"
+        ]
+      }
+    ],
+    "salas": [
+      {
+        "id": "sala_01",
+        "nome": "Sala 1",
+        "idUnidade": "unidade_aurora",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_02",
+        "nome": "Sala 2",
+        "idUnidade": "unidade_aurora",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_03",
+        "nome": "Sala 3",
+        "idUnidade": "unidade_aurora",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_04",
+        "nome": "Sala 4",
+        "idUnidade": "unidade_aurora",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_05",
+        "nome": "Sala 5",
+        "idUnidade": "unidade_aurora",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_06",
+        "nome": "Sala 6",
+        "idUnidade": "unidade_aurora",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "lab_aurora_1",
+        "nome": "Laboratório Aurora 1",
+        "idUnidade": "unidade_aurora",
+        "capacidade": 35,
+        "tipo": "laboratorio",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "lab_aurora_2",
+        "nome": "Laboratório Aurora 2",
+        "idUnidade": "unidade_aurora",
+        "capacidade": 35,
+        "tipo": "laboratorio",
+        "disciplinasExclusivas": []
+      }
+    ],
+    "turmas": [
+      {
+        "id": "turma_08_manha_1",
+        "nome": "Manhã 1",
+        "serie": "1ª série",
+        "segmento": "medio",
+        "idTurno": "manha",
+        "idUnidade": "unidade_aurora",
+        "quantidadeAlunos": 30,
+        "idSalaBase": "sala_01"
+      },
+      {
+        "id": "turma_08_manha_2",
+        "nome": "Manhã 2",
+        "serie": "2ª série",
+        "segmento": "medio",
+        "idTurno": "manha",
+        "idUnidade": "unidade_aurora",
+        "quantidadeAlunos": 31,
+        "idSalaBase": "sala_02"
+      },
+      {
+        "id": "turma_08_manha_3",
+        "nome": "Manhã 3",
+        "serie": "3ª série",
+        "segmento": "medio",
+        "idTurno": "manha",
+        "idUnidade": "unidade_aurora",
+        "quantidadeAlunos": 32,
+        "idSalaBase": "sala_03"
+      },
+      {
+        "id": "turma_08_noite_1",
+        "nome": "Noite 1",
+        "serie": "1ª série",
+        "segmento": "medio",
+        "idTurno": "noite",
+        "idUnidade": "unidade_aurora",
+        "quantidadeAlunos": 33,
+        "idSalaBase": "sala_04"
+      },
+      {
+        "id": "turma_08_noite_2",
+        "nome": "Noite 2",
+        "serie": "2ª série",
+        "segmento": "medio",
+        "idTurno": "noite",
+        "idUnidade": "unidade_aurora",
+        "quantidadeAlunos": 34,
+        "idSalaBase": "sala_05"
+      },
+      {
+        "id": "turma_08_noite_3",
+        "nome": "Noite 3",
+        "serie": "3ª série",
+        "segmento": "medio",
+        "idTurno": "noite",
+        "idUnidade": "unidade_aurora",
+        "quantidadeAlunos": 35,
+        "idSalaBase": "sala_06"
+      },
+      {
+        "id": "turma_08_manha_1_g1",
+        "nome": "Manhã 1 — Grupo 1",
+        "serie": "1ª série",
+        "segmento": "medio",
+        "idTurno": "manha",
+        "idUnidade": "unidade_aurora",
+        "quantidadeAlunos": 15,
+        "idTurmaPai": "turma_08_manha_1"
+      },
+      {
+        "id": "turma_08_manha_1_g2",
+        "nome": "Manhã 1 — Grupo 2",
+        "serie": "1ª série",
+        "segmento": "medio",
+        "idTurno": "manha",
+        "idUnidade": "unidade_aurora",
+        "quantidadeAlunos": 15,
+        "idTurmaPai": "turma_08_manha_1"
+      }
+    ],
+    "professores": [
+      {
+        "id": "prof_08_port_1",
+        "nome": "Aline Duarte",
+        "disciplinasHabilitadas": [
+          "portugues"
+        ],
+        "cargaSemanalMinima": 0,
+        "cargaSemanalMaxima": 30,
+        "maximoAulasDiarias": 8,
+        "maximoAulasConsecutivas": 6,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_08_port_2",
+        "nome": "Breno Tavares",
+        "disciplinasHabilitadas": [
+          "portugues"
+        ],
+        "cargaSemanalMinima": 0,
+        "cargaSemanalMaxima": 30,
+        "maximoAulasDiarias": 8,
+        "maximoAulasConsecutivas": 6,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_08_mat_1",
+        "nome": "Cíntia Prado",
+        "disciplinasHabilitadas": [
+          "matematica"
+        ],
+        "cargaSemanalMinima": 0,
+        "cargaSemanalMaxima": 30,
+        "maximoAulasDiarias": 8,
+        "maximoAulasConsecutivas": 6,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_08_mat_2",
+        "nome": "Danilo Freire",
+        "disciplinasHabilitadas": [
+          "matematica"
+        ],
+        "cargaSemanalMinima": 0,
+        "cargaSemanalMaxima": 30,
+        "maximoAulasDiarias": 8,
+        "maximoAulasConsecutivas": 6,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_08_cie_1",
+        "nome": "Eduarda Lopes",
+        "disciplinasHabilitadas": [
+          "ciencias"
+        ],
+        "cargaSemanalMinima": 0,
+        "cargaSemanalMaxima": 30,
+        "maximoAulasDiarias": 8,
+        "maximoAulasConsecutivas": 6,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_08_cie_2",
+        "nome": "Fernando Nunes",
+        "disciplinasHabilitadas": [
+          "ciencias"
+        ],
+        "cargaSemanalMinima": 0,
+        "cargaSemanalMaxima": 30,
+        "maximoAulasDiarias": 8,
+        "maximoAulasConsecutivas": 6,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_08_his_1",
+        "nome": "Gabriela Matos",
+        "disciplinasHabilitadas": [
+          "historia"
+        ],
+        "cargaSemanalMinima": 0,
+        "cargaSemanalMaxima": 30,
+        "maximoAulasDiarias": 8,
+        "maximoAulasConsecutivas": 6,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_08_geo_1",
+        "nome": "Henrique Sá",
+        "disciplinasHabilitadas": [
+          "geografia"
+        ],
+        "cargaSemanalMinima": 0,
+        "cargaSemanalMaxima": 30,
+        "maximoAulasDiarias": 8,
+        "maximoAulasConsecutivas": 6,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_08_ing_1",
+        "nome": "Isadora Campos",
+        "disciplinasHabilitadas": [
+          "ingles"
+        ],
+        "cargaSemanalMinima": 0,
+        "cargaSemanalMaxima": 30,
+        "maximoAulasDiarias": 8,
+        "maximoAulasConsecutivas": 6,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_08_art_1",
+        "nome": "Júlio César",
+        "disciplinasHabilitadas": [
+          "arte"
+        ],
+        "cargaSemanalMinima": 0,
+        "cargaSemanalMaxima": 30,
+        "maximoAulasDiarias": 8,
+        "maximoAulasConsecutivas": 6,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_08_ef_1",
+        "nome": "Karina Moura",
+        "disciplinasHabilitadas": [
+          "educacao_fisica"
+        ],
+        "cargaSemanalMinima": 0,
+        "cargaSemanalMaxima": 30,
+        "maximoAulasDiarias": 8,
+        "maximoAulasConsecutivas": 6,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      }
+    ]
+  },
+  "matrizCurricular": [
+    {
+      "id": "ev_08_001_turma_08_manha_1_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_08_manha_1"
+      ],
+      "idProfessores": [
+        "prof_08_port_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_002_turma_08_manha_1_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_08_manha_1"
+      ],
+      "idProfessores": [
+        "prof_08_mat_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_003_turma_08_manha_1_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_08_manha_1"
+      ],
+      "idProfessores": [
+        "prof_08_his_1"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        2,
+        1
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_004_turma_08_manha_1_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_08_manha_1"
+      ],
+      "idProfessores": [
+        "prof_08_geo_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_005_turma_08_manha_1_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_08_manha_1"
+      ],
+      "idProfessores": [
+        "prof_08_ing_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_006_turma_08_manha_1_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_08_manha_1"
+      ],
+      "idProfessores": [
+        "prof_08_art_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": true,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_007_turma_08_manha_1_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_08_manha_1"
+      ],
+      "idProfessores": [
+        "prof_08_ef_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_008_turma_08_manha_2_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_08_manha_2"
+      ],
+      "idProfessores": [
+        "prof_08_port_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_009_turma_08_manha_2_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_08_manha_2"
+      ],
+      "idProfessores": [
+        "prof_08_mat_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_010_turma_08_manha_2_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_08_manha_2"
+      ],
+      "idProfessores": [
+        "prof_08_his_1"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        2,
+        1
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_011_turma_08_manha_2_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_08_manha_2"
+      ],
+      "idProfessores": [
+        "prof_08_geo_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_012_turma_08_manha_2_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_08_manha_2"
+      ],
+      "idProfessores": [
+        "prof_08_ing_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_013_turma_08_manha_2_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_08_manha_2"
+      ],
+      "idProfessores": [
+        "prof_08_art_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": true,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_014_turma_08_manha_2_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_08_manha_2"
+      ],
+      "idProfessores": [
+        "prof_08_ef_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_015_turma_08_manha_2_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_08_manha_2"
+      ],
+      "idProfessores": [
+        "prof_08_cie_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_aurora"
+      }
+    },
+    {
+      "id": "ev_08_016_turma_08_manha_3_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_08_manha_3"
+      ],
+      "idProfessores": [
+        "prof_08_port_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_017_turma_08_manha_3_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_08_manha_3"
+      ],
+      "idProfessores": [
+        "prof_08_mat_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_018_turma_08_manha_3_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_08_manha_3"
+      ],
+      "idProfessores": [
+        "prof_08_his_1"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        2,
+        1
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_019_turma_08_manha_3_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_08_manha_3"
+      ],
+      "idProfessores": [
+        "prof_08_geo_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_020_turma_08_manha_3_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_08_manha_3"
+      ],
+      "idProfessores": [
+        "prof_08_ing_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_021_turma_08_manha_3_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_08_manha_3"
+      ],
+      "idProfessores": [
+        "prof_08_art_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": true,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_022_turma_08_manha_3_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_08_manha_3"
+      ],
+      "idProfessores": [
+        "prof_08_ef_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_023_turma_08_manha_3_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_08_manha_3"
+      ],
+      "idProfessores": [
+        "prof_08_cie_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_aurora"
+      }
+    },
+    {
+      "id": "ev_08_024_turma_08_noite_1_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_08_noite_1"
+      ],
+      "idProfessores": [
+        "prof_08_port_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_025_turma_08_noite_1_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_08_noite_1"
+      ],
+      "idProfessores": [
+        "prof_08_mat_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_026_turma_08_noite_1_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_08_noite_1"
+      ],
+      "idProfessores": [
+        "prof_08_his_1"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        2,
+        1
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_027_turma_08_noite_1_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_08_noite_1"
+      ],
+      "idProfessores": [
+        "prof_08_geo_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_028_turma_08_noite_1_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_08_noite_1"
+      ],
+      "idProfessores": [
+        "prof_08_ing_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_029_turma_08_noite_1_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_08_noite_1"
+      ],
+      "idProfessores": [
+        "prof_08_art_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": true,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_030_turma_08_noite_1_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_08_noite_1"
+      ],
+      "idProfessores": [
+        "prof_08_ef_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_031_turma_08_noite_1_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_08_noite_1"
+      ],
+      "idProfessores": [
+        "prof_08_cie_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_aurora"
+      }
+    },
+    {
+      "id": "ev_08_032_turma_08_noite_2_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_08_noite_2"
+      ],
+      "idProfessores": [
+        "prof_08_port_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_033_turma_08_noite_2_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_08_noite_2"
+      ],
+      "idProfessores": [
+        "prof_08_mat_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_034_turma_08_noite_2_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_08_noite_2"
+      ],
+      "idProfessores": [
+        "prof_08_his_1"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        2,
+        1
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_035_turma_08_noite_2_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_08_noite_2"
+      ],
+      "idProfessores": [
+        "prof_08_geo_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_036_turma_08_noite_2_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_08_noite_2"
+      ],
+      "idProfessores": [
+        "prof_08_ing_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_037_turma_08_noite_2_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_08_noite_2"
+      ],
+      "idProfessores": [
+        "prof_08_art_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": true,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_038_turma_08_noite_2_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_08_noite_2"
+      ],
+      "idProfessores": [
+        "prof_08_ef_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_039_turma_08_noite_2_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_08_noite_2"
+      ],
+      "idProfessores": [
+        "prof_08_cie_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_aurora"
+      }
+    },
+    {
+      "id": "ev_08_040_turma_08_noite_3_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_08_noite_3"
+      ],
+      "idProfessores": [
+        "prof_08_port_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_041_turma_08_noite_3_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_08_noite_3"
+      ],
+      "idProfessores": [
+        "prof_08_mat_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_042_turma_08_noite_3_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_08_noite_3"
+      ],
+      "idProfessores": [
+        "prof_08_his_1"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        2,
+        1
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_043_turma_08_noite_3_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_08_noite_3"
+      ],
+      "idProfessores": [
+        "prof_08_geo_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_044_turma_08_noite_3_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_08_noite_3"
+      ],
+      "idProfessores": [
+        "prof_08_ing_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_045_turma_08_noite_3_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_08_noite_3"
+      ],
+      "idProfessores": [
+        "prof_08_art_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": true,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_046_turma_08_noite_3_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_08_noite_3"
+      ],
+      "idProfessores": [
+        "prof_08_ef_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "preferencial",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_08_047_turma_08_noite_3_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_08_noite_3"
+      ],
+      "idProfessores": [
+        "prof_08_cie_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_aurora"
+      }
+    },
+    {
+      "id": "ev_08_048_turma_08_manha_1_g1_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_08_manha_1_g1"
+      ],
+      "idProfessores": [
+        "prof_08_cie_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_aurora"
+      }
+    },
+    {
+      "id": "ev_08_049_turma_08_manha_1_g2_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_08_manha_1_g2"
+      ],
+      "idProfessores": [
+        "prof_08_cie_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_aurora"
+      }
+    }
+  ],
+  "restricoes": {
+    "globais": {
+      "janelasProfessores": {
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 100,
+        "limiteJanelasPorDia": 5
+      },
+      "compactacaoDiasProfessores": {
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 80
+      },
+      "evitarMesmaDisciplinaDiasConsecutivos": {
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 60
+      },
+      "priorizarCargaCognitivaAltaInicio": {
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 50,
+        "indiceMaximoTempo": 1
+      },
+      "proibirAulaIsoladaProfessor": {
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 40
+      },
+      "respeitarPreferenciasProfessores": {
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 70
+      }
+    },
+    "regrasPersonalizadas": [
+      {
+        "id": "regra_08_01",
+        "tipo": "maximo_consecutivas",
+        "ativa": true,
+        "rigor": "obrigatoria",
+        "peso": 1000,
+        "rotulo": "Máximo de 5 tempos consecutivos nas primeiras turmas",
+        "tipoAlvo": "turma",
+        "idsAlvos": [
+          "turma_08_manha_1",
+          "turma_08_manha_2",
+          "turma_08_manha_3"
+        ],
+        "maximoTempos": 5
+      },
+      {
+        "id": "regra_08_02",
+        "tipo": "maximo_consecutivas",
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 100,
+        "rotulo": "Preferência de até 2 tempos consecutivos para docentes",
+        "tipoAlvo": "professor",
+        "idsAlvos": [
+          "prof_08_port_1",
+          "prof_08_mat_1"
+        ],
+        "maximoTempos": 2
+      },
+      {
+        "id": "regra_08_03",
+        "tipo": "maximo_dias_trabalho",
+        "ativa": true,
+        "rigor": "obrigatoria",
+        "peso": 1000,
+        "rotulo": "Máximo de 5 dias de trabalho",
+        "idsProfessores": [
+          "prof_08_port_1",
+          "prof_08_port_2",
+          "prof_08_mat_1",
+          "prof_08_mat_2",
+          "prof_08_cie_1",
+          "prof_08_cie_2",
+          "prof_08_his_1",
+          "prof_08_geo_1",
+          "prof_08_ing_1",
+          "prof_08_art_1",
+          "prof_08_ef_1"
+        ],
+        "maximoDias": 5
+      },
+      {
+        "id": "regra_08_04",
+        "tipo": "maximo_dias_trabalho",
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 90,
+        "rotulo": "Preferência de até 4 dias para docentes",
+        "idsProfessores": [
+          "prof_08_geo_1",
+          "prof_08_ing_1"
+        ],
+        "maximoDias": 4
+      },
+      {
+        "id": "regra_08_05",
+        "tipo": "evitar_apos_disciplina",
+        "ativa": true,
+        "rigor": "obrigatoria",
+        "peso": 1000,
+        "rotulo": "Evitar Educação Física imediatamente após Matemática",
+        "idsTurmas": [
+          "turma_08_manha_1",
+          "turma_08_manha_2",
+          "turma_08_manha_3"
+        ],
+        "idDisciplinaPrimeira": "matematica",
+        "idDisciplinaSegunda": "educacao_fisica",
+        "ignorarSeSeparadasPorIntervalo": true
+      },
+      {
+        "id": "regra_08_06",
+        "tipo": "evitar_apos_disciplina",
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 60,
+        "rotulo": "Preferir evitar Arte após Português",
+        "idsTurmas": [
+          "turma_08_noite_1",
+          "turma_08_noite_2",
+          "turma_08_noite_3"
+        ],
+        "idDisciplinaPrimeira": "portugues",
+        "idDisciplinaSegunda": "arte",
+        "ignorarSeSeparadasPorIntervalo": false
+      },
+      {
+        "id": "regra_08_07",
+        "tipo": "descanso_interjornada",
+        "ativa": true,
+        "rigor": "obrigatoria",
+        "peso": 1000,
+        "rotulo": "Descanso entre noite e manhã para docentes selecionados",
+        "idsProfessores": [
+          "prof_08_mat_1",
+          "prof_08_port_2"
+        ],
+        "idTurnoFinal": "noite",
+        "indicesTemposFinais": [
+          4
+        ],
+        "idTurnoInicial": "manha",
+        "indicesTemposIniciais": [
+          0
+        ]
+      },
+      {
+        "id": "regra_08_08",
+        "tipo": "descanso_interjornada",
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 80,
+        "rotulo": "Preferência de descanso entre noite e manhã",
+        "idsProfessores": [
+          "prof_08_port_1",
+          "prof_08_port_2",
+          "prof_08_mat_1",
+          "prof_08_mat_2",
+          "prof_08_cie_1",
+          "prof_08_cie_2",
+          "prof_08_his_1",
+          "prof_08_geo_1",
+          "prof_08_ing_1",
+          "prof_08_art_1",
+          "prof_08_ef_1"
+        ],
+        "idTurnoFinal": "noite",
+        "indicesTemposFinais": [
+          4
+        ],
+        "idTurnoInicial": "manha",
+        "indicesTemposIniciais": [
+          0
+        ]
+      },
+      {
+        "id": "regra_08_09",
+        "tipo": "eventos_sincronizados",
+        "ativa": true,
+        "rigor": "obrigatoria",
+        "peso": 1000,
+        "rotulo": "Sincronizar Ciências das duas primeiras turmas",
+        "idsEventos": [
+          "ev_08_015_turma_08_manha_2_ciencias",
+          "ev_08_023_turma_08_manha_3_ciencias"
+        ]
+      },
+      {
+        "id": "regra_08_10",
+        "tipo": "eventos_sincronizados",
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 70,
+        "rotulo": "Preferir sincronizar Português de duas turmas",
+        "idsEventos": [
+          "ev_08_001_turma_08_manha_1_portugues",
+          "ev_08_008_turma_08_manha_2_portugues"
+        ]
+      },
+      {
+        "id": "regra_08_11",
+        "tipo": "preferencia_faixa_horaria",
+        "ativa": true,
+        "rigor": "obrigatoria",
+        "peso": 1000,
+        "rotulo": "Proibir Educação Física no primeiro tempo da manhã",
+        "tipoAlvo": "professor",
+        "idsAlvos": [
+          "prof_08_ef_1"
+        ],
+        "acao": "proibir",
+        "horarios": [
+          {
+            "dia": 1,
+            "idTurno": "manha",
+            "indiceTempo": 0
+          },
+          {
+            "dia": 2,
+            "idTurno": "manha",
+            "indiceTempo": 0
+          },
+          {
+            "dia": 3,
+            "idTurno": "manha",
+            "indiceTempo": 0
+          },
+          {
+            "dia": 4,
+            "idTurno": "manha",
+            "indiceTempo": 0
+          },
+          {
+            "dia": 5,
+            "idTurno": "manha",
+            "indiceTempo": 0
+          }
+        ]
+      },
+      {
+        "id": "regra_08_12",
+        "tipo": "preferencia_faixa_horaria",
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 60,
+        "rotulo": "Preferir evitar último tempo para turmas noturnas",
+        "tipoAlvo": "turma",
+        "idsAlvos": [
+          "turma_08_noite_1",
+          "turma_08_noite_2",
+          "turma_08_noite_3"
+        ],
+        "acao": "evitar",
+        "horarios": [
+          {
+            "dia": 1,
+            "idTurno": "noite",
+            "indiceTempo": 4
+          },
+          {
+            "dia": 2,
+            "idTurno": "noite",
+            "indiceTempo": 4
+          },
+          {
+            "dia": 3,
+            "idTurno": "noite",
+            "indiceTempo": 4
+          },
+          {
+            "dia": 4,
+            "idTurno": "noite",
+            "indiceTempo": 4
+          },
+          {
+            "dia": 5,
+            "idTurno": "noite",
+            "indiceTempo": 4
+          }
+        ]
+      },
+      {
+        "id": "regra_08_13",
+        "tipo": "intervalo_minimo_dias",
+        "ativa": true,
+        "rigor": "obrigatoria",
+        "peso": 1000,
+        "rotulo": "Mínimo de 1 dia entre aulas de História",
+        "idsTurmas": [
+          "turma_08_manha_1",
+          "turma_08_manha_2",
+          "turma_08_manha_3"
+        ],
+        "idDisciplina": "historia",
+        "minimoDias": 1
+      },
+      {
+        "id": "regra_08_14",
+        "tipo": "intervalo_minimo_dias",
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 50,
+        "rotulo": "Preferência de 2 dias entre aulas de Arte",
+        "idsTurmas": [
+          "turma_08_noite_1",
+          "turma_08_noite_2",
+          "turma_08_noite_3"
+        ],
+        "idDisciplina": "arte",
+        "minimoDias": 2
+      },
+      {
+        "id": "regra_08_15",
+        "tipo": "maximo_aulas_dia_disciplina",
+        "ativa": true,
+        "rigor": "obrigatoria",
+        "peso": 1000,
+        "rotulo": "Máximo de 2 aulas de Matemática por dia",
+        "idsTurmas": [
+          "turma_08_manha_1",
+          "turma_08_manha_2",
+          "turma_08_manha_3"
+        ],
+        "idDisciplina": "matematica",
+        "maximoAulasPorDia": 2
+      },
+      {
+        "id": "regra_08_16",
+        "tipo": "maximo_aulas_dia_disciplina",
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 40,
+        "rotulo": "Preferência de 1 aula de Português por dia",
+        "idsTurmas": [
+          "turma_08_noite_1",
+          "turma_08_noite_2",
+          "turma_08_noite_3"
+        ],
+        "idDisciplina": "portugues",
+        "maximoAulasPorDia": 1
+      }
+    ]
+  },
+  "cenarios": [
+    {
+      "id": "cenario_08_catalogo",
+      "nome": "Catálogo completo com todas as diretrizes e templates",
+      "situacao": "rascunho",
+      "criadoEm": "2026-02-01T09:00:00-03:00",
+      "opcoesOtimizador": {
+        "limiteTempoSegundos": 10,
+        "limiteFolgaRelativa": 0.01,
+        "modo": "do_zero"
+      },
+      "travas": [],
+      "perturbacao": {
+        "ativa": false,
+        "pesos": {
+          "novoDiaProfessor": 1000,
+          "mudancaDiaTurma": 100,
+          "trocaHorarioMesmoDia": 10
+        }
+      }
+    }
+  ]
+}

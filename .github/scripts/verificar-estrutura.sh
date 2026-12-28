@@ -173,14 +173,15 @@ verificar_nome() {
 
   # Arquivos de governança e índice em maiúsculas permitidos explicitamente.
   case "$caminho" in
-    README.md|CONTRIBUTING.md|AGENTS.md|CODE_OF_CONDUCT.md|SECURITY.md|CHANGELOG.md|LICENSE|docs/README.md|.github/CODEOWNERS)
+    README.md|*/README.md|CONTRIBUTING.md|AGENTS.md|CODE_OF_CONDUCT.md|SECURITY.md|CHANGELOG.md|LICENSE|.github/CODEOWNERS)
       return
       ;;
   esac
 
   caminho_base=$caminho
 
-  # Diretórios de projeto .NET em PascalCase dentro de api/src e api/tests.
+  # Nomes idiomáticos .NET em PascalCase são permitidos em toda a árvore api/,
+  # mantendo a exigência de PascalCase nos diretórios de projeto de src e tests.
   case "$caminho" in
     api/src/*/*)
       resto=${caminho#api/src/}
@@ -188,7 +189,7 @@ verificar_nome() {
       if ! printf '%s\n' "$projeto" | LC_ALL=C grep -Eq '^[A-Z][A-Za-z0-9]*(\.[A-Z][A-Za-z0-9]*)*$'; then
         falhar "Diretório de projeto .NET fora do padrão PascalCase em api/src: $caminho"
       fi
-      caminho_base="api/src/${resto#*/}"
+      return
       ;;
     api/tests/*/*)
       resto=${caminho#api/tests/}
@@ -196,7 +197,18 @@ verificar_nome() {
       if ! printf '%s\n' "$projeto" | LC_ALL=C grep -Eq '^[A-Z][A-Za-z0-9]*(\.[A-Z][A-Za-z0-9]*)*$'; then
         falhar "Diretório de projeto .NET fora do padrão PascalCase em api/tests: $caminho"
       fi
-      caminho_base="api/tests/${resto#*/}"
+      return
+      ;;
+    api/*)
+      return
+      ;;
+  esac
+
+  # Arquivos TypeScript em camelCase ou PascalCase dentro de web/src/:
+  # apenas o nome do arquivo pode conter maiúsculas; diretórios seguem minúsculos.
+  case "$caminho" in
+    web/src/*.ts|web/src/*.tsx)
+      caminho_base=${caminho%/*}
       ;;
   esac
 

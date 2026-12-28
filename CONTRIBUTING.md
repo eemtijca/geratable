@@ -15,13 +15,26 @@ Guia de contribuição do GeraTable: como preparar o ambiente, abrir issues, pro
 
 O ambiente é exclusivamente baseado em **Docker**. Não instale SDKs, runtimes, gerenciadores de pacotes ou ferramentas globais na máquina host e não dependa de Node, Python, .NET ou OR-Tools instalados localmente. O host fornece apenas Git, Docker e GitHub CLI (`gh`).
 
-Na Fase 0, a única verificação local disponível é a de higiene estrutural:
+Verificação estrutural disponível em todas as fases:
 
 ```bash
 docker run --rm -v "$PWD:/repo" -w /repo alpine/git sh .github/scripts/verificar-estrutura.sh
 ```
 
-Os comandos de formatação, lint, build e teste de cada camada serão adicionados aos respectivos contêineres e documentados conforme as fases forem implementadas. Enquanto uma camada não existir, não crie manifestos, esquemas ou código antecipado apenas para satisfazer um comando futuro.
+Na Fase 1, as suítes de contrato rodam em contêineres .NET 10 e Node 24, com a verificação cruzada C# → Zod descrita em [benchmarks/README.md](benchmarks/README.md#verificação-local):
+
+```bash
+docker run --rm -v "$PWD:/repo" -w /repo \
+  -e GERATABLE_SAIDA_ROUNDTRIP=/repo/artifacts/roundtrip-csharp \
+  mcr.microsoft.com/dotnet/sdk:10.0 \
+  dotnet test api/GeradorHorarios.slnx --configuration Release
+
+docker run --rm -v "$PWD:/repo" -w /repo/web \
+  -e GERATABLE_ROUNDTRIP_CSHARP=/repo/artifacts/roundtrip-csharp \
+  node:24-bookworm-slim sh -c 'npx --yes pnpm@12.11.2 exec tsc --noEmit && npx --yes pnpm@12.11.2 test'
+```
+
+Os comandos de formatação, lint, build e teste das demais camadas serão adicionados aos respectivos contêineres e documentados conforme as fases forem implementadas. Enquanto uma camada não existir, não crie manifestos, esquemas ou código antecipado apenas para satisfazer um comando futuro.
 
 ## GitHub CLI
 
@@ -157,15 +170,16 @@ Todo pull request passa por revisão de um mantenedor do [.github/CODEOWNERS](.g
 | `higiene.yml` | `push`, `pull_request`, manual | `Higiene e estrutura` | Ativo na Fase 0 |
 | `validar.yml` | `pull_request` | `validar` | Ativo na Fase 0 |
 | `etiquetas.yml` | `pull_request_target` | `classificar` | Apenas classificação |
+| `contratos.yml` | `push`, `pull_request`, manual | `Contratos .NET` e `Contratos Web` | Ativos na Fase 1; adicionar ao ruleset após o merge |
 
-Os pipelines de contrato, laboratório Python, testes .NET e Vitest/web serão adicionados nas fases correspondentes. Cada novo check só será incluído no ruleset `Qualidade` depois de existir, rodar em todos os pull requests da fase e comprovar execução verde.
+Os pipelines de laboratório Python e das demais camadas serão adicionados nas fases correspondentes. Cada novo check só será incluído no ruleset `Qualidade` depois de existir, rodar em todos os pull requests da fase e comprovar execução verde.
 
 ## Documentação e código
 
 - Todo o repositório é escrito em português.
 - Pastas, arquivos, identificadores, chaves JSON e enums usam português sem acentos e sem cedilha, sem espaços, em `camelCase` ou `snake_case`.
 - Textos de interface, relatórios, documentação e mensagens usam português acentuado corretamente.
-- Arquivos de governança em maiúsculas (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md`, `LICENSE`, `CODEOWNERS`) e diretórios de projeto .NET em PascalCase dentro de `api/src/` e `api/tests/` são exceções deliberadas.
+- Arquivos de governança em maiúsculas (`README.md` em qualquer diretório, `CONTRIBUTING.md`, `AGENTS.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md`, `LICENSE`, `CODEOWNERS`), nomes idiomáticos .NET em PascalCase dentro de `api/` e arquivos TypeScript em camelCase/PascalCase dentro de `web/src/` são exceções deliberadas; diretórios de `web/src/` permanecem em minúsculas.
 - Cada arquivo próprio começa com um cabeçalho curto, de uma a duas linhas, descrevendo seu papel quando a linguagem permitir comentário.
 - Respeite as fronteiras de camadas descritas em [AGENTS.md](AGENTS.md#fronteiras-estritas-entre-camadas).
 

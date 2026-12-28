@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ContratosCompartilhados/ContratosCompartilhados.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Contratos.Testes/Contratos.Testes.csproj" />
+  </Folder>
+</Solution>
