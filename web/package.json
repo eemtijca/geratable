@@ -5,15 +5,44 @@
   "type": "module",
   "packageManager": "pnpm@12.11.2",
   "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint . --max-warnings=0",
     "tsc": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {
-    "zod": "4.6.7"
+    "@base-ui/react": "1.10.0",
+    "@hookform/resolvers": "7.0.37",
+    "@tanstack/react-table": "9.3.8",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "dexie": "4.4.7",
+    "exceljs": "4.4.0",
+    "immer": "11.2.26",
+    "lucide-react": "1.96.0",
+    "next": "16.5.3",
+    "papaparse": "5.7.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-hook-form": "7.94.0",
+    "tailwind-merge": "3.7.3",
+    "zod": "4.6.7",
+    "zustand": "5.1.1",
+    "zundo": "2.3.0"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
     "@types/node": "^24.0.0",
+    "@types/papaparse": "5.5.3",
+    "@types/react": "19.3.1",
+    "@types/react-dom": "19.3.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.5.3",
+    "fake-indexeddb": "6.2.9",
+    "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
   }

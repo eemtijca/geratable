@@ -1,6 +1,6 @@
 // Validação de integridade referencial e coerência do contrato .grade.json v1.
 import type { z } from "zod";
-import type { Calendario, TempoTurno, Turno } from "./calendario";
+import type { Calendario, TempoTurno } from "./calendario";
 import type { Entidades, Professor, Turma } from "./entidades";
 import type { EventoMatriz } from "./matrizCurricular";
 import type { RegraPersonalizada, Restricoes, RestricoesGlobais } from "./restricoes";
@@ -76,10 +76,6 @@ function idsDeEntidades(contexto: Contexto): Set<string> {
     ...contexto.professores,
     ...contexto.eventos,
   ]);
-}
-
-function exigir(condicao: boolean, mensagem: string, erros: string[]): void {
-  if (!condicao) erros.push(mensagem);
 }
 
 function idValido(valor: string | undefined): boolean {
