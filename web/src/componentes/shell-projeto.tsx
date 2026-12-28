@@ -22,6 +22,8 @@ import {
   usePodeRefazer,
 } from "../estado/armazenamento";
 import { baixarProjetoGrade } from "../servicos/arquivo-grade";
+import { ControladorOtimizacao } from "./otimizador/controlador-otimizacao";
+import { PainelOtimizacao } from "./otimizador/painel-otimizacao";
 
 const AREAS = [
   { href: "/projeto/cadastros", rotulo: "Cadastros", Icone: LayoutList },
@@ -274,6 +276,8 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
           })}
         </nav>
       ) : null}
+      <ControladorOtimizacao />
+      <PainelOtimizacao />
     </div>
   );
 }

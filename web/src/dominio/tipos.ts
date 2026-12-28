@@ -9,6 +9,7 @@ export interface SlotGrade {
   dia: number;
   idTurno: string;
   indiceTempo: number;
+  idSala?: string;
 }
 
 export type EstadoProntidao = "verde" | "ambar" | "vermelho";

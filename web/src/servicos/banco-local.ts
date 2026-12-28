@@ -42,6 +42,8 @@ export interface RepositorioLocal {
   excluirProjeto(id: string): Promise<void>;
   obterProjetoAtivoId(): Promise<string | null>;
   definirProjetoAtivoId(id: string | null): Promise<void>;
+  obterCenarioAtivoId(idProjeto: string): Promise<string | null>;
+  definirCenarioAtivoId(idProjeto: string, idCenario: string | null): Promise<void>;
   fechar(): void;
 }
 
@@ -97,6 +99,16 @@ export function criarRepositorioLocal(nomeBanco = "geratable-local"): Repositori
       const db = obterBanco();
       if (id === null) await db.metadados.delete("projetoAtivoId");
       else await db.metadados.put({ chave: "projetoAtivoId", valor: id });
+    },
+    async obterCenarioAtivoId(idProjeto: string) {
+      const registro = await obterBanco().metadados.get(`cenarioAtivo:${idProjeto}`);
+      return registro?.valor ?? null;
+    },
+    async definirCenarioAtivoId(idProjeto: string, idCenario: string | null) {
+      const db = obterBanco();
+      const chave = `cenarioAtivo:${idProjeto}`;
+      if (idCenario === null) await db.metadados.delete(chave);
+      else await db.metadados.put({ chave, valor: idCenario });
     },
     fechar() {
       banco?.close();

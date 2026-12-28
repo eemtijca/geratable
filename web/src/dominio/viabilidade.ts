@@ -191,7 +191,22 @@ export function prepararContextoViabilidade(
 
 function slotOriginal(ctx: ContextoViabilidade, idAlocacao: string): SlotGrade {
   const aloc = ctx.alocacoesPorId.get(idAlocacao)!;
-  return { dia: aloc.dia, idTurno: aloc.idTurno, indiceTempo: aloc.indiceTempo };
+  return {
+    dia: aloc.dia,
+    idTurno: aloc.idTurno,
+    indiceTempo: aloc.indiceTempo,
+    ...(aloc.idSala !== undefined ? { idSala: aloc.idSala } : {}),
+  };
+}
+
+function salaEfetiva(
+  ctx: ContextoViabilidade,
+  idAlocacao: string,
+  overrides: Map<string, SlotGrade>,
+): string | undefined {
+  const override = overrides.get(idAlocacao);
+  if (override?.idSala !== undefined) return override.idSala;
+  return ctx.alocacoesPorId.get(idAlocacao)?.idSala;
 }
 
 function slotComOverride(
@@ -210,15 +225,15 @@ function alocacoesDoEvento(
   const ids = ctx.alocacoesPorEvento.get(idEvento) ?? [];
   const resultado: AlocVirtual[] = [];
   for (const id of ids) {
-    const base = ctx.alocacoesPorId.get(id)!;
     const slot = slotComOverride(ctx, id, overrides);
+    const idSala = salaEfetiva(ctx, id, overrides);
     resultado.push({
       id,
       idEvento,
       dia: slot.dia,
       idTurno: slot.idTurno,
       indiceTempo: slot.indiceTempo,
-      ...(base.idSala !== undefined ? { idSala: base.idSala } : {}),
+      ...(idSala !== undefined ? { idSala } : {}),
     });
   }
   return resultado;
@@ -233,13 +248,14 @@ function alocacoesDoProfessor(
   return ids.map((id) => {
     const base = ctx.alocacoesPorId.get(id)!;
     const slot = slotComOverride(ctx, id, overrides);
+    const idSala = salaEfetiva(ctx, id, overrides);
     return {
       id,
       idEvento: base.idEvento,
       dia: slot.dia,
       idTurno: slot.idTurno,
       indiceTempo: slot.indiceTempo,
-      ...(base.idSala !== undefined ? { idSala: base.idSala } : {}),
+      ...(idSala !== undefined ? { idSala } : {}),
     };
   });
 }
@@ -253,13 +269,14 @@ function alocacoesDaTurma(
   return ids.map((id) => {
     const base = ctx.alocacoesPorId.get(id)!;
     const slot = slotComOverride(ctx, id, overrides);
+    const idSala = salaEfetiva(ctx, id, overrides);
     return {
       id,
       idEvento: base.idEvento,
       dia: slot.dia,
       idTurno: slot.idTurno,
       indiceTempo: slot.indiceTempo,
-      ...(base.idSala !== undefined ? { idSala: base.idSala } : {}),
+      ...(idSala !== undefined ? { idSala } : {}),
     };
   });
 }
@@ -434,6 +451,10 @@ function verificarEstrutura(
 ): string | null {
   const alterados = [...overrides.keys()].map((id) => ctx.alocacoesPorId.get(id)!).filter(Boolean);
   const eventosAfetados = new Set(alterados.map((a) => a.idEvento));
+  const idsAlocacoesAfetadas = new Set<string>();
+  for (const idEvento of eventosAfetados) {
+    for (const idAloc of ctx.alocacoesPorEvento.get(idEvento) ?? []) idsAlocacoesAfetadas.add(idAloc);
+  }
   for (const idAloc of overrides.keys()) {
     const base = ctx.alocacoesPorId.get(idAloc);
     if (!base) return "Alocação inexistente";
@@ -446,8 +467,21 @@ function verificarEstrutura(
     for (const trava of ctx.travas) {
       if (trava.idEvento === base.idEvento) {
         const slotsEvento = alocacoesDoEvento(ctx, base.idEvento, ctx.chaveVazia);
-        const travaSlot: SlotGrade = { dia: trava.dia, idTurno: trava.idTurno, indiceTempo: trava.indiceTempo };
-        if (mesmoSlot(slotOriginal(ctx, idAloc), travaSlot) && !mesmoSlot(slot, travaSlot)) {
+        const travaSlot: SlotGrade = {
+          dia: trava.dia,
+          idTurno: trava.idTurno,
+          indiceTempo: trava.indiceTempo,
+          ...(trava.idSala !== undefined ? { idSala: trava.idSala } : {}),
+        };
+        const original = slotOriginal(ctx, idAloc);
+        if (mesmoSlot(original, travaSlot) && !mesmoSlot(slot, travaSlot)) {
+          return "Alocação fixada por trava";
+        }
+        if (
+          mesmoSlot(original, travaSlot) &&
+          trava.idSala !== undefined &&
+          salaEfetiva(ctx, idAloc, overrides) !== trava.idSala
+        ) {
           return "Alocação fixada por trava";
         }
         if (!slotsEvento.some((a) => mesmoSlot(a, travaSlot))) return "Trava seria quebrada";
@@ -544,23 +578,29 @@ function verificarEstrutura(
           }
         }
       }
-      if (aloc.idSala !== undefined) {
-        const sala = ctx.salas.get(aloc.idSala);
+      const idSalaEfetiva = salaEfetiva(ctx, aloc.id, overrides);
+      if (idSalaEfetiva !== undefined) {
+        const sala = ctx.salas.get(idSalaEfetiva);
         if (!sala) return "Sala inexistente";
         if (sala.capacidade < alunos) return "Sala sem capacidade para os alunos";
-        if (req.modo === "sala_especifica" && req.idSala !== aloc.idSala) return "Sala diferente da exigida";
+        if (req.modo === "sala_especifica" && req.idSala !== idSalaEfetiva) return "Sala diferente da exigida";
         if (req.modo === "grupo_recursos") {
           const grupo = req.idGrupoRecursos ? ctx.grupos.get(req.idGrupoRecursos) : undefined;
-          if (!grupo || !grupo.idsSalas.includes(aloc.idSala)) return "Sala fora do grupo de recursos";
+          if (!grupo || !grupo.idsSalas.includes(idSalaEfetiva)) return "Sala fora do grupo de recursos";
         }
         if (req.modo === "sala_base") {
           for (const idTurma of evento.idTurmas) {
             const base = ctx.turmas.get(idTurma)?.idSalaBase;
-            if (base && base !== aloc.idSala) return "Sala diferente da sala base";
+            if (base && base !== idSalaEfetiva) return "Sala diferente da sala base";
           }
         }
-        for (const outroId of ctx.alocacoesPorSala.get(aloc.idSala) ?? []) {
+        const candidatosSala = new Set<string>([
+          ...(ctx.alocacoesPorSala.get(idSalaEfetiva) ?? []),
+          ...idsAlocacoesAfetadas,
+        ]);
+        for (const outroId of candidatosSala) {
           if (outroId === aloc.id) continue;
+          if (salaEfetiva(ctx, outroId, overrides) !== idSalaEfetiva) continue;
           const outroSlot = slotComOverride(ctx, outroId, overrides);
           if (sobrepoe(ctx, slot, outroSlot) || mesmoSlot(slot, outroSlot)) return "Sala ocupada neste horário";
         }
@@ -1182,12 +1222,10 @@ function calcularDeltaRegras(
   return { deltaPenalidade: delta, bloqueioObrigatorio: bloqueio, motivoJanelaLimite };
 }
 
-function avaliarCandidato(
+function avaliarOverrides(
   ctx: ContextoViabilidade,
-  idAlocacao: string,
-  alvo: SlotGrade,
+  overrides: Map<string, SlotGrade>,
 ): { estado: EstadoSlotViabilidade; motivo?: string; delta?: number } {
-  const overrides = new Map<string, SlotGrade>([[idAlocacao, alvo]]);
   const erroEstrutural = verificarEstrutura(ctx, overrides);
   if (erroEstrutural) return { estado: "bloqueado", motivo: erroEstrutural };
   const regras = calcularDeltaRegras(ctx, overrides);
@@ -1195,6 +1233,15 @@ function avaliarCandidato(
   const delta = regras.deltaPenalidade;
   if (delta > 0) return { estado: "aviso", delta };
   return { estado: "livre", delta };
+}
+
+function avaliarCandidato(
+  ctx: ContextoViabilidade,
+  idAlocacao: string,
+  alvo: SlotGrade,
+): { estado: EstadoSlotViabilidade; motivo?: string; delta?: number } {
+  const overrides = new Map<string, SlotGrade>([[idAlocacao, alvo]]);
+  return avaliarOverrides(ctx, overrides);
 }
 
 function candidatosEvento(ctx: ContextoViabilidade, evento: EventoMatriz): SlotGrade[] {
@@ -1306,4 +1353,85 @@ export function calcularMapaViabilidade(
   idAlocacao: string,
 ): ResultadoSlotViabilidade[] {
   return avaliarMapaViabilidade(prepararContextoViabilidade(requisicao, resultado), idAlocacao);
+}
+
+/** Avalia a movimentação conjunta de um bloco (ou troca de sala de uma alocação). */
+export function avaliarMapaViabilidadeBloco(
+  ctx: ContextoViabilidade,
+  idsAlocacoes: string[],
+  opcoes?: { idSalaAlvo?: string },
+): ResultadoSlotViabilidade[] {
+  if (idsAlocacoes.length === 0) return [];
+  if (idsAlocacoes.length === 1 && opcoes?.idSalaAlvo === undefined) {
+    return avaliarMapaViabilidade(ctx, idsAlocacoes[0]!);
+  }
+  const idAncora = idsAlocacoes[0]!;
+  const ancora = ctx.alocacoesPorId.get(idAncora);
+  if (!ancora) return [];
+  const evento = ctx.eventos.get(ancora.idEvento);
+  if (!evento) return [];
+  const relativos: { id: string; offset: number; salaOriginal?: string }[] = [];
+  for (const id of idsAlocacoes) {
+    const aloc = ctx.alocacoesPorId.get(id);
+    if (!aloc) return [];
+    relativos.push({
+      id,
+      offset: aloc.indiceTempo - ancora.indiceTempo,
+      ...(aloc.idSala !== undefined ? { salaOriginal: aloc.idSala } : {}),
+    });
+  }
+  const resultado: ResultadoSlotViabilidade[] = [];
+  for (const alvo of candidatosEvento(ctx, evento)) {
+    const chave = chaveSlot(alvo);
+    const overrides = new Map<string, SlotGrade>();
+    let invalido: string | null = null;
+    const temposOcupados = new Set<number>();
+    for (const rel of relativos) {
+      const indice = alvo.indiceTempo + rel.offset;
+      const temposTurno = ctx.tempos.get(alvo.idTurno) ?? [];
+      if (!temposTurno.some((t) => t.indice === indice)) {
+        invalido = "Bloco ultrapassa o fim do turno";
+        break;
+      }
+      if (temposOcupados.has(indice)) {
+        invalido = "Bloco com tempos sobrepostos";
+        break;
+      }
+      temposOcupados.add(indice);
+      const idSala = opcoes?.idSalaAlvo ?? rel.salaOriginal;
+      overrides.set(rel.id, {
+        dia: alvo.dia,
+        idTurno: alvo.idTurno,
+        indiceTempo: indice,
+        ...(idSala !== undefined ? { idSala } : {}),
+      });
+    }
+    if (invalido) {
+      resultado.push({ ...alvo, chave, estado: "bloqueado", motivo: invalido, deltaPontuacao: 0 });
+      continue;
+    }
+    const igualAoAtual = relativos.every((rel) => {
+      const original = ctx.alocacoesPorId.get(rel.id)!;
+      const novo = overrides.get(rel.id)!;
+      return (
+        original.dia === novo.dia &&
+        original.idTurno === novo.idTurno &&
+        original.indiceTempo === novo.indiceTempo &&
+        (opcoes?.idSalaAlvo === undefined || original.idSala === opcoes.idSalaAlvo)
+      );
+    });
+    if (igualAoAtual) {
+      resultado.push({ ...alvo, chave, estado: "livre", deltaPontuacao: 0 });
+      continue;
+    }
+    const avaliacao = avaliarOverrides(ctx, overrides);
+    resultado.push({
+      ...alvo,
+      chave,
+      estado: avaliacao.estado,
+      ...(avaliacao.motivo ? { motivo: avaliacao.motivo } : {}),
+      deltaPontuacao: avaliacao.delta ?? 0,
+    });
+  }
+  return resultado;
 }

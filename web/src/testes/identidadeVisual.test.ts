@@ -102,6 +102,41 @@ describe("auditoria anti-AI slop das telas", () => {
     }
   });
 
+  it("mantém os recursos da Fase 6 com alternativas acessíveis ao arraste e gráfico em SVG", () => {
+    const base = path.join(RAIZ_REPOSITORIO, "web", "src", "componentes");
+    for (const arquivo of [
+      "grade/workspace-grade.tsx",
+      "grade/agenda-mobile.tsx",
+      "grade/visao-geral.tsx",
+      "grade/painel-diff.tsx",
+      "regras/tela-regras.tsx",
+      "cenarios/tela-cenarios.tsx",
+      "otimizador/painel-otimizacao.tsx",
+      "otimizador/grafico-convergencia.tsx",
+      "otimizador/painel-conflito-iis.tsx",
+    ]) {
+      expect(fs.existsSync(path.join(base, arquivo)), arquivo).toBe(true);
+    }
+    const grafico = fs.readFileSync(path.join(base, "otimizador", "grafico-convergencia.tsx"), "utf8");
+    expect(grafico).toContain('role="img"');
+    expect(grafico).toContain("<details");
+    expect(grafico).not.toMatch(/recharts/i);
+    const inspecao = fs.readFileSync(path.join(base, "grade", "painel-inspecao.tsx"), "utf8");
+    expect(inspecao).toContain("Mover ou trocar de horário");
+    expect(inspecao).toContain("Travas em lote");
+    const workspace = fs.readFileSync(path.join(base, "grade", "workspace-grade.tsx"), "utf8");
+    expect(workspace).not.toContain("onPointerMove");
+    expect(workspace).not.toContain("onDragMove");
+    const identificadores = fs.readFileSync(path.join(base, "grade", "seletor-destino.tsx"), "utf8");
+    expect(identificadores).toContain("Forçar alocação");
+    expect(identificadores).toContain("data-destino-estado");
+    expect(fs.readFileSync(path.join(base, "otimizador", "controlador-otimizacao.tsx"), "utf8")).toContain("visibilitychange");
+    const sala = fs.readFileSync(path.join(base, "grade", "visao-sala.tsx"), "utf8");
+    expect(sala).toContain("alunos");
+    expect(fs.readFileSync(path.join(base, "grade", "visao-professor.tsx"), "utf8")).toContain("Janela real");
+    expect(fs.readFileSync(path.join(base, "grade", "painel-bancada.tsx"), "utf8")).toContain("Bancada de não alocadas");
+  });
+
   it("isola o ExcelJS em importação dinâmica fora da home e dos cadastros", () => {
     const base = path.join(RAIZ_REPOSITORIO, "web", "src");
     const assistente = fs.readFileSync(

@@ -107,6 +107,8 @@ for diretorio in \
   web/src/componentes/grade \
   web/src/componentes/regras \
   web/src/componentes/otimizador \
+  web/src/componentes/cenarios \
+  web/e2e \
   infra/docker \
   infra/proxy \
   infra/scripts
@@ -180,6 +182,22 @@ fi
 if ! grep -Eq '^out/$' .gitignore || ! grep -Eq '^\.next/$' .gitignore; then
   falhar ".gitignore deve manter .next/ e out/ ignorados"
 fi
+
+if ! grep -Fq 'web/e2e/artefatos/' .gitignore || ! grep -Fq 'playwright-report/' .gitignore || ! grep -Fq 'test-results/' .gitignore; then
+  falhar ".gitignore deve cobrir artefatos temporários do E2E (relatórios, screenshots, traces)"
+fi
+
+if grep -Eq '"(@playwright/test|playwright|playwright-core)"[[:space:]]*:' web/package.json; then
+  falhar "Playwright deve ficar isolado em web/e2e/ e fora das dependências do build web"
+fi
+
+for arquivo_e2e in \
+  web/e2e/fluxos-e2e.cjs \
+  web/e2e/servidor-proxy.mjs \
+  web/e2e/executar-e2e.sh
+do
+  verificar_arquivo "$arquivo_e2e"
+done
 
 if [ -z "$(git ls-files -- 'web/src/dominio/importacao/planilha.ts' | head -n 1)" ]; then
   falhar "Módulo isolado de ExcelJS ausente em web/src/dominio/importacao/planilha.ts"
