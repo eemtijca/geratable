@@ -6,7 +6,7 @@ Guia técnico obrigatório para qualquer agente de IA ou pessoa que trabalhe no 
 
 - O repositório está em desenvolvimento sequencial por fases. **Não avance de fase sem cumprir todos os critérios objetivos de pronto da fase atual.**
 - A especificação executiva local `especificacao-geratable.md` existe apenas na máquina de referência, é ignorada pelo `.gitignore` e **jamais** pode ser adicionada ao índice do Git, commitada, copiada para `docs/` ou enviada ao remoto.
-- A Fase 0 entregou governança, estrutura de diretórios, documentação inicial e CI base. A Fase 1 adiciona o contrato `.grade.json` v1 em C# e Zod, testes de contrato e os oito cenários sintéticos. Não implemente código Python do motor, motores C#, endpoints, interface Next.js ou infraestrutura de produção antes da fase correspondente.
+- A Fase 0 entregou governança, estrutura de diretórios, documentação inicial e CI base. A Fase 1 adicionou o contrato `.grade.json` v1 em C# e Zod, testes de contrato e os oito cenários sintéticos. A Fase 2 adiciona o laboratório de pesquisa operacional em `laboratorio-python/` (incluindo `contrato/` sem OR-Tools), o auditor independente, os nove módulos do motor CP-SAT, os gabaritos em `benchmarks/gabaritos/` e o check `Laboratorio Python`. Não implemente o port C# do motor, endpoints, interface Next.js ou infraestrutura de produção antes da fase correspondente.
 - Em caso de conflito entre hábitos locais e este guia, prevalecem os invariantes operacionais e os critérios de fase aqui registrados.
 
 ## Padrões herdados da `eemtijca`
@@ -84,7 +84,7 @@ docker run --rm -v "$PWD:/repo" -w /repo alpine/git sh .github/scripts/verificar
 
 | Caminho | Responsabilidade permitida | Proibições |
 | :--- | :--- | :--- |
-| `laboratorio-python/` | Pesquisa operacional pura com OR-Tools CP-SAT, auditor independente, scripts de benchmark e validação de gabaritos. | Proibido conter framework web, API, fila, Redis, worker, autenticação ou qualquer dependência de infraestrutura de produção. |
+| `laboratorio-python/` | Pesquisa operacional pura com OR-Tools CP-SAT, auditor independente, scripts de benchmark e validação de gabaritos. A subpasta `laboratorio-python/contrato/` implementa leitura, escrita e validação estrita do `.grade.json` v1 em Python puro, sem OR-Tools. | Proibido conter framework web, API, fila, Redis, worker, autenticação ou qualquer dependência de infraestrutura de produção. Proibido importar OR-Tools em `contrato/` ou `validador/`. |
 | `api/src/ContratosCompartilhados/` | Contratos C# com `System.Text.Json`, validação e modelos do `.grade.json` e de `RequisicaoOtimizacao`. | Não pode depender de ASP.NET, Redis, rede ou banco. |
 | `api/src/MotorOtimizacao/` | Motor C# puro com CP-SAT: pré-processamento, construção do modelo, restrições, autômato, regras, quebra de simetria, perturbação, IIS e pós-processamento. | Proibido acesso a rede, Redis, HTTP, disco de persistência ou infraestrutura de fila. |
 | `api/src/MotorCli/` | Executável descartável por tarefa, chamado pelo trabalhador para executar uma otimização e encerrar. | Não é serviço residente, não mantém estado entre jobs e não acessa Redis diretamente. |
@@ -187,19 +187,20 @@ Regras de avanço:
 
 ## CI, workflows e rulesets
 
-- `higiene.yml` produz o check `Higiene e estrutura` em `push`, `pull_request` e execução manual.
-- `contratos.yml` produz os checks `Contratos .NET` e `Contratos Web` em `push`, `pull_request` e execução manual; o job web depende do artefato de round-trip emitido pelo job .NET.
+- `higiene.yml` produz o check `Higiene e estrutura` em `push` na `main`, `pull_request` e execução manual.
+- `contratos.yml` produz os checks `Contratos .NET` e `Contratos Web` em `push` na `main`, `pull_request` e execução manual; o job web depende do artefato de round-trip emitido pelo job .NET.
+- `laboratorio-python.yml` produz o check `Laboratorio Python` em `push` na `main`, `pull_request` e execução manual, executando `pytest`, cenários rápidos e validação cruzada dos resultados Python contra C# e Zod; a bateria completa dos oito cenários é um job opcional por `workflow_dispatch`.
 - `validar.yml` produz o check obrigatório `validar` em `pull_request`, fora de rascunho, com permissões de leitura.
 - `etiquetas.yml` roda em `pull_request_target` apenas para classificar etiquetas, sem checkout de código do pull request.
-- O ruleset `Qualidade` exige exatamente os contextos `Higiene e estrutura` e `validar` na Fase 0, status checks estritos, bloqueio de force-push e bloqueio de exclusão, sem bypass.
+- O ruleset `Qualidade` exige os contextos `Higiene e estrutura`, `validar`, `Contratos .NET` e `Contratos Web` na `main`; o contexto `Laboratorio Python` só deve ser adicionado após o merge da Fase 2 e comprovação verde em todos os pull requests, mantendo status checks estritos, bloqueio de force-push e bloqueio de exclusão, sem bypass.
 - O ruleset `Revisão` exige pull request, squash, uma aprovação, revisão de CODEOWNERS, resolução de conversas e bypass de `OrganizationAdmin` somente via pull request.
 - O ruleset `Tags de release` protege `refs/tags/v*` contra criação, alteração, exclusão e force-push, com bypass apenas de `OrganizationAdmin`.
 - Qualquer novo check obrigatório deve corresponder exatamente ao nome do job no workflow e ser adicionado ao ruleset somente depois de comprovadamente verde.
 
 ## Dependabot
 
-- Na Fase 1, `.github/dependabot.yml` monitora `github-actions`, `nuget` em `/api` e `npm` em `/web` (pnpm), pois esses manifestos já existem.
-- Quando cada camada seguinte for criada, adicione o ecossistema correspondente no mesmo pull request que introduzir o manifesto: pip/uv para `laboratorio-python/` e Docker para `infra/`.
+- Na Fase 2, `.github/dependabot.yml` monitora `github-actions`, `nuget` em `/api`, `npm` em `/web` (pnpm) e `pip` em `/laboratorio-python` (com `requirements.txt` e lockfile com hashes).
+- Quando `infra/` criar Dockerfiles, adicione o ecossistema `docker` no mesmo pull request que introduzir o manifesto.
 - Mantenha o padrão da organização: atualização semanal, agrupamento por ecossistema, apenas minor e patch, prefixo de commit `deps` e etiqueta `dependencies`.
 
 ## Critério de conclusão para agentes

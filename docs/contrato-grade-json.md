@@ -2,7 +2,7 @@
 
 ## Status
 
-Contrato v1 implementado na Fase 1 em `web/src/contratos/` (Zod) e `api/src/ContratosCompartilhados/` (C# com `System.Text.Json`), com testes negativos, oito cenários sintéticos em `benchmarks/cenarios/` e verificação cruzada C# → Zod. A implementação Python do contrato em `laboratorio-python/` entrará na Fase 2; até lá a validação executável ocorre em C# e Zod.
+Contrato v1 implementado em `web/src/contratos/` (Zod), `api/src/ContratosCompartilhados/` (C# com `System.Text.Json`) e `laboratorio-python/contrato/` (Python puro, sem OR-Tools), com testes negativos, oito cenários sintéticos em `benchmarks/cenarios/`, gabaritos em `benchmarks/gabaritos/` e verificação cruzada C# → Zod e Python → C#/Zod. O esquema de campos, tipos, enums e regras de integridade não foi alterado na Fase 2; a semântica operacional das regras está detalhada em `laboratorio-python/README.md` e `docs/arquitetura.md`.
 
 ## Propósito e sincronia
 
@@ -321,3 +321,13 @@ Além dos tipos e faixas:
 - requisitos de sala respeitam o modo e os identificadores correspondentes;
 - disponibilidade e horários referenciam dias letivos, turnos e índices existentes sem duplicatas;
 - travas, alocações, auditoria, IIS e diferença referenciam entidades, regras, cenários e posições existentes segundo as regras acima.
+
+## Semântica operacional das regras (Fase 2)
+
+- Janela é cada tempo vago entre a primeira e a última aula no mesmo turno/dia do professor; janelas não atravessam turnos.
+- `limiteJanelasPorDia`, quando presente, é teto rígido por professor/dia/turno mesmo com rigor `preferencial`; as janelas dentro do teto continuam sendo minimizadas pelo peso.
+- `proibirAulaIsoladaProfessor` penaliza professor em turno/dia com exatamente uma única aula.
+- `intervalo_minimo_dias` usa a diferença mínima `|d2 - d1|` entre dias de aulas da disciplina na turma; por exemplo, `minimoDias = 2` proíbe mesmo dia (0) e dias consecutivos (1), permitindo segunda e quarta (2).
+- `descanso_interjornada` aplica-se somente entre dias de calendário consecutivos `d` e `d + 1` ambos em `diasLetivos`.
+- Intervalos com `intervaloAposMinutos > 0` quebram os segmentos contínuos para geminação rígida e para a contagem de aulas consecutivas.
+- Na perturbação mínima, `custoTotal` inclui o custo ponderado das alterações e a soma dos itens de `auditoria` coincide exatamente com as métricas e com o auditor independente.

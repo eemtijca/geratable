@@ -134,6 +134,8 @@ sequenceDiagram
 
 ## Modelagem matemática e motor CP-SAT
 
+O contrato Python fica em `laboratorio-python/contrato/` e opera sem OR-Tools, espelhando a validação estrita de C# e Zod e servindo tanto ao motor quanto ao auditor independente em `laboratorio-python/validador/`. O laboratório Python executa benchmarks sob 4 vCPUs e 4 GB de RAM (swap desativado) e congela os gabaritos em `benchmarks/gabaritos/`.
+
 O motor é dividido em 9 módulos equivalentes entre Python e C#:
 
 1. `PreProcessador`
@@ -150,10 +152,10 @@ Seis técnicas centrais sustentam o modelo:
 
 - **Variáveis esparsas e canalização:** variáveis booleanas apenas em slots válidos após poda estática por turno, disponibilidade e recurso; ocupação docente em variável única por slot para impor não choque; sobreposição por intervalos em minutos absolutos para turnos de durações incompatíveis ou deslocamento entre unidades.
 - **Aulas geminadas:** decomposição em subeventos de bloco fixo de 2 ou 3 tempos, proibidos de cruzar intervalos e almoço quando rígidas; linearização de pares adjacentes quando preferenciais.
-- **Janelas via autômato finito:** autômato determinístico de 4 estados (antes do expediente, em aula, em janela, após expediente) sobre variável composta por slot, com contagem exata de janelas e extensão para limites de aulas consecutivas e proibição de aula isolada.
+- **Janelas via autômato finito:** autômato determinístico de 4 estados (antes do expediente, em aula, em janela real, após expediente) sobre variável composta por slot, com contagem exata de janelas por turno/dia do professor (cada tempo vago entre a primeira e a última aula conta uma janela e não há janela fictícia entre turnos) e extensão para limites de aulas consecutivas e proibição de aula isolada (turno/dia com exatamente uma aula). Quando `limiteJanelasPorDia` está preenchido, ele atua como teto rígido por professor/dia/turno, inclusive no rigor preferencial; as janelas abaixo do teto continuam minimizadas na função objetivo. Intervalos com duração maior que zero quebram segmentos e reiniciam a contagem de aulas consecutivas.
 - **Quebra de simetria:** agrupamento de aulas idênticas, ordenação temporal estrita entre blocos geminados equivalentes e modelagem agregada por capacidade nos grupos de recursos, com atribuição de sala concreta no pós-processamento determinístico.
 - **Diagnóstico de inviabilidade (IIS):** o modelo principal roda sem variáveis de suposição para preservar o presolve. Em caso de inviabilidade, reconstrói as regras rígidas com uma variável de suposição por regra semântica e executa minimização (*shrink*/MUS), com recorte em 2 níveis em escolas grandes, devolvendo o núcleo mínimo em linguagem humana.
-- **Perturbação mínima:** injeta a grade vigente como dica inicial (*warm start*) e minimiza distância de Hamming em camadas hierárquicas: trava rígida acima de novo dia docente, acima de mudança de dia da turma e acima de troca de horário no mesmo dia. Executa reparo mínimo e depois polimento das preferências com folga controlada.
+- **Perturbação mínima:** injeta a grade vigente como dica inicial (*warm start*) e minimiza distância de Hamming em camadas hierárquicas: trava rígida acima de novo dia docente, acima de mudança de dia da turma e acima de troca de horário no mesmo dia. Executa reparo mínimo e depois polimento das preferências com folga controlada (padrão `0`, configurável por CLI/ambiente). O intervalo mínimo de dias corresponde à diferença mínima `|d2 - d1|` entre dias de aulas da disciplina; o descanso interjornada vale apenas entre dias de calendário consecutivos (`d` e `d+1`) ambos letivos.
 
 Parâmetros de produção: exatamente 4 threads, teto de tempo entre 120 e 180 segundos, parada automática com 1% de folga relativa de otimalidade, presolve ativo e linearização nível 2.
 
