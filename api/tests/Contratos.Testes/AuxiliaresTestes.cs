@@ -62,7 +62,7 @@ internal static class AuxiliaresTestes
         return new ResultadoOtimizacao
         {
             Status = StatusResultado.Inviavel,
-            VersaoMotor = "1.0.0-fase-1",
+            VersaoMotor = "1.0.0",
             ResolvidoEm = DateTimeOffset.Parse("2026-03-01T10:00:00-03:00"),
             Metricas = new MetricasResultado
             {
@@ -149,7 +149,7 @@ internal static class AuxiliaresTestes
         return new ResultadoOtimizacao
         {
             Status = StatusResultado.Viavel,
-            VersaoMotor = "1.0.0-fase-1",
+            VersaoMotor = "1.0.0",
             ResolvidoEm = DateTimeOffset.Parse("2026-04-10T12:00:00-03:00"),
             Metricas = new MetricasResultado
             {

@@ -5,7 +5,7 @@ import fontkit from "@pdf-lib/fontkit";
 import { PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { RAIZ_REPOSITORIO } from "./auxiliares";
-import { projetoComResultado } from "./fase6";
+import { projetoComResultado } from "./auxiliaresGrade";
 import { criarConfiguracaoPadrao } from "../dominio/exportacao/configuracao";
 import { prepararExportacao } from "../dominio/exportacao/preparacao";
 import type {

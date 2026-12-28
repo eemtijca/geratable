@@ -1,4 +1,4 @@
-// Avaliador rápido de viabilidade por slot, preparado para a Fase 6.
+// Avaliador rápido de viabilidade por slot para a grade interativa.
 import type { RequisicaoOtimizacao } from "../contratos/requisicaoOtimizacao";
 import type { Alocacao, ResultadoOtimizacao } from "../contratos/resultado";
 import type { Professor, Sala, Turma } from "../contratos/entidades";

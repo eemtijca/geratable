@@ -1,4 +1,4 @@
-// Ponto de extensão para barreira anti-bot sem login; provedor concreto fica fora desta fase.
+// Ponto de extensão para barreira anti-bot sem login; o provedor concreto é opcional e externo.
 namespace ApiWeb.Servicos;
 
 public sealed record ResultadoBarreiraAntiBot(bool Permitido, string? CodigoErro = null);

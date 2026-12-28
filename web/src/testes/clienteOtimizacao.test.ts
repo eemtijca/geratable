@@ -1,7 +1,7 @@
 // Testes do cliente HTTP/SSE seguro: cabeçalho, nunca query string, reconexão e retomada.
 import { describe, expect, it, vi } from "vitest";
 import { ARQUIVOS_CENARIOS, lerProjetoCenario } from "./auxiliares";
-import { lerResultadoMotor } from "./fase6";
+import { lerResultadoMotor } from "./auxiliaresGrade";
 import { projetarRequisicaoOtimizacao } from "../contratos/requisicaoOtimizacao";
 import {
   CHAVE_SESSAO_OTIMIZACAO,

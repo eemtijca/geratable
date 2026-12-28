@@ -2,7 +2,7 @@
 import ExcelJS from "exceljs";
 import { unzipSync, strFromU8 } from "fflate";
 import { describe, expect, it } from "vitest";
-import { projetoComResultado } from "./fase6";
+import { projetoComResultado } from "./auxiliaresGrade";
 import { criarConfiguracaoPadrao } from "../dominio/exportacao/configuracao";
 import { prepararExportacao } from "../dominio/exportacao/preparacao";
 import type { ConfiguracaoExportacao } from "../dominio/exportacao/tipos";

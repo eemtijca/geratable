@@ -1,4 +1,4 @@
-// Estado efêmero de navegação e seleção das telas da Fase 6 (fora do histórico do Zundo).
+// Estado efêmero de navegação e seleção das telas da grade (fora do histórico do Zundo).
 import { create } from "zustand";
 
 export type VisaoGrade = "turma" | "professor" | "sala" | "geral";

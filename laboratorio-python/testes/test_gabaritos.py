@@ -1,4 +1,4 @@
-"""Testes de consistencia dos gabaritos congelados da Fase 2."""
+"""Testes de consistencia dos gabaritos congelados."""
 
 from __future__ import annotations
 

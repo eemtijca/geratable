@@ -146,9 +146,10 @@ describe("contrato .grade.json v1", () => {
     }
   });
 
-  it("não deixa a especificação local entrar no repositório", () => {
+  it("protege arquivos locais de ambiente e mantém os cenários versionados", () => {
     const gitignore = fs.readFileSync(path.join(RAIZ_REPOSITORIO, ".gitignore"), "utf8");
-    expect(gitignore).toContain("/especificacao-geratable.md");
+    expect(gitignore).toContain(".env");
+    expect(fs.existsSync(path.join(RAIZ_REPOSITORIO, ".env.example"))).toBe(true);
     expect(fs.existsSync(caminhoCenario(ARQUIVOS_CENARIOS[0]))).toBe(true);
   });
 });

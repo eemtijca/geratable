@@ -1,4 +1,4 @@
-// Testes dos serviços locais da Fase 7: IndexedDB, brasão, File System Access, Web Share e backup.
+// Testes dos serviços locais: IndexedDB, brasão, File System Access, Web Share e backup.
 import "fake-indexeddb/auto";
 import fs from "node:fs";
 import path from "node:path";
@@ -36,7 +36,7 @@ import {
 } from "../servicos/compartilhamento";
 
 function bancoUnico(sufixo: string): string {
-  return `geratable-fase7-${sufixo}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return `geratable-exportacao-${sufixo}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 function arquivoPdf(): File {

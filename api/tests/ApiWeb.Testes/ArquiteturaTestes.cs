@@ -1,4 +1,4 @@
-// Verificações estáticas das fronteiras de dependência da Fase 4.
+// Verificações estáticas das fronteiras de dependência da API, do trabalhador e do Redis.
 namespace ApiWeb.Testes;
 
 public sealed class ArquiteturaTestes

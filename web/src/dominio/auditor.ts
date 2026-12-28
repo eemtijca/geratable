@@ -1,4 +1,4 @@
-// Auditor independente puro em TypeScript, com paridade com o auditor C# da Fase 3.
+// Auditor independente puro em TypeScript, com paridade com o auditor independente em C#.
 import type { Calendario, TempoTurno, Turno } from "../contratos/calendario";
 import type {
   Alocacao,

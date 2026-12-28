@@ -17,7 +17,7 @@ janelas negativas na relaxacao linear. Os pontos de borda coincidem com a
 mesma variavel ``A`` e ``A <= sum_i o_i`` limita a ativacao por cima.
 
 A classe preserva o nome historico ``AutomatoJanelas`` e o mapeamento 1-para-1
-dos nove modulos planejados para o port C# da Fase 3.
+dos nove modulos compartilhados com o motor C#.
 """
 
 from __future__ import annotations
