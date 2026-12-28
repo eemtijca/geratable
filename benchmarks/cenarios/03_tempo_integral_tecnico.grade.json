@@ -1,0 +1,4869 @@
+{
+  "versaoEsquema": 1,
+  "projeto": {
+    "id": "projeto_03_tempo_integral",
+    "nomeEscola": "Escola Técnica Estadual Nova Era",
+    "anoLetivo": 2026,
+    "criadoEm": "2026-02-01T09:00:00-03:00",
+    "atualizadoEm": "2026-02-10T10:30:00-03:00"
+  },
+  "calendario": {
+    "diasLetivos": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "turnos": [
+      {
+        "id": "integral",
+        "nome": "Turno Integral",
+        "tempos": [
+          {
+            "indice": 0,
+            "rotulo": "1º tempo",
+            "inicioMinutos": 420,
+            "fimMinutos": 470,
+            "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 1,
+            "rotulo": "2º tempo",
+            "inicioMinutos": 470,
+            "fimMinutos": 520,
+            "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 2,
+            "rotulo": "3º tempo",
+            "inicioMinutos": 520,
+            "fimMinutos": 570,
+            "intervaloAposMinutos": 20
+          },
+          {
+            "indice": 3,
+            "rotulo": "4º tempo",
+            "inicioMinutos": 590,
+            "fimMinutos": 640,
+            "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 4,
+            "rotulo": "5º tempo",
+            "inicioMinutos": 640,
+            "fimMinutos": 690,
+            "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 5,
+            "rotulo": "6º tempo",
+            "inicioMinutos": 690,
+            "fimMinutos": 740,
+            "intervaloAposMinutos": 80
+          },
+          {
+            "indice": 6,
+            "rotulo": "7º tempo",
+            "inicioMinutos": 820,
+            "fimMinutos": 870,
+            "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 7,
+            "rotulo": "8º tempo",
+            "inicioMinutos": 870,
+            "fimMinutos": 920,
+            "intervaloAposMinutos": 15
+          },
+          {
+            "indice": 8,
+            "rotulo": "9º tempo",
+            "inicioMinutos": 935,
+            "fimMinutos": 985,
+            "intervaloAposMinutos": 0
+          }
+        ]
+      }
+    ]
+  },
+  "entidades": {
+    "unidades": [
+      {
+        "id": "unidade_tecnica",
+        "nome": "Campus Técnico",
+        "deslocamentosMinutos": {}
+      }
+    ],
+    "disciplinas": [
+      {
+        "id": "portugues",
+        "sigla": "POR",
+        "nome": "Língua Portuguesa",
+        "corHex": "#3B82F6",
+        "cargaCognitiva": "alta"
+      },
+      {
+        "id": "matematica",
+        "sigla": "MAT",
+        "nome": "Matemática",
+        "corHex": "#3B82F6",
+        "cargaCognitiva": "alta"
+      },
+      {
+        "id": "ciencias",
+        "sigla": "CIE",
+        "nome": "Ciências da Natureza",
+        "corHex": "#3B82F6",
+        "cargaCognitiva": "media"
+      },
+      {
+        "id": "historia",
+        "sigla": "HIS",
+        "nome": "História",
+        "corHex": "#3B82F6",
+        "cargaCognitiva": "media"
+      },
+      {
+        "id": "geografia",
+        "sigla": "GEO",
+        "nome": "Geografia",
+        "corHex": "#3B82F6",
+        "cargaCognitiva": "media"
+      },
+      {
+        "id": "ingles",
+        "sigla": "ING",
+        "nome": "Língua Inglesa",
+        "corHex": "#3B82F6",
+        "cargaCognitiva": "media"
+      },
+      {
+        "id": "arte",
+        "sigla": "ART",
+        "nome": "Arte",
+        "corHex": "#3B82F6",
+        "cargaCognitiva": "baixa"
+      },
+      {
+        "id": "educacao_fisica",
+        "sigla": "EFI",
+        "nome": "Educação Física",
+        "corHex": "#3B82F6",
+        "cargaCognitiva": "baixa"
+      },
+      {
+        "id": "filosofia",
+        "sigla": "FIL",
+        "nome": "Filosofia",
+        "corHex": "#3B82F6",
+        "cargaCognitiva": "media"
+      },
+      {
+        "id": "sociologia",
+        "sigla": "SOC",
+        "nome": "Sociologia",
+        "corHex": "#3B82F6",
+        "cargaCognitiva": "media"
+      },
+      {
+        "id": "projeto_vida",
+        "sigla": "PVI",
+        "nome": "Projeto de Vida",
+        "corHex": "#3B82F6",
+        "cargaCognitiva": "baixa"
+      },
+      {
+        "id": "logica_programacao",
+        "sigla": "LPG",
+        "nome": "Lógica de Programação",
+        "corHex": "#10B981",
+        "cargaCognitiva": "alta"
+      },
+      {
+        "id": "banco_dados",
+        "sigla": "BDA",
+        "nome": "Banco de Dados",
+        "corHex": "#10B981",
+        "cargaCognitiva": "alta"
+      },
+      {
+        "id": "gestao_projetos",
+        "sigla": "GPR",
+        "nome": "Gestão de Projetos",
+        "corHex": "#10B981",
+        "cargaCognitiva": "alta"
+      },
+      {
+        "id": "marketing_digital",
+        "sigla": "MKD",
+        "nome": "Marketing Digital",
+        "corHex": "#10B981",
+        "cargaCognitiva": "alta"
+      },
+      {
+        "id": "anatomia",
+        "sigla": "ANA",
+        "nome": "Anatomia Humana",
+        "corHex": "#10B981",
+        "cargaCognitiva": "alta"
+      },
+      {
+        "id": "cuidados_pacientes",
+        "sigla": "CUP",
+        "nome": "Cuidados com Pacientes",
+        "corHex": "#10B981",
+        "cargaCognitiva": "alta"
+      },
+      {
+        "id": "desenho_tecnico",
+        "sigla": "DTC",
+        "nome": "Desenho Técnico",
+        "corHex": "#10B981",
+        "cargaCognitiva": "alta"
+      },
+      {
+        "id": "seguranca_trabalho",
+        "sigla": "SGT",
+        "nome": "Segurança do Trabalho",
+        "corHex": "#10B981",
+        "cargaCognitiva": "alta"
+      },
+      {
+        "id": "eletiva_robotica",
+        "sigla": "ERB",
+        "nome": "Eletiva de Robótica",
+        "corHex": "#8B5CF6",
+        "cargaCognitiva": "media"
+      },
+      {
+        "id": "eletiva_empreendedorismo",
+        "sigla": "EEM",
+        "nome": "Eletiva de Empreendedorismo",
+        "corHex": "#8B5CF6",
+        "cargaCognitiva": "media"
+      },
+      {
+        "id": "eletiva_comunicacao",
+        "sigla": "ECM",
+        "nome": "Eletiva de Comunicação",
+        "corHex": "#8B5CF6",
+        "cargaCognitiva": "media"
+      }
+    ],
+    "gruposRecursos": [
+      {
+        "id": "grupo_labs_informatica",
+        "nome": "Laboratórios de Informática",
+        "idsSalas": [
+          "lab_inf_1",
+          "lab_inf_2"
+        ]
+      },
+      {
+        "id": "grupo_labs_tecnicos",
+        "nome": "Laboratórios Técnicos",
+        "idsSalas": [
+          "lab_tec_1",
+          "lab_tec_2"
+        ]
+      }
+    ],
+    "salas": [
+      {
+        "id": "sala_01",
+        "nome": "Sala 1",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_02",
+        "nome": "Sala 2",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_03",
+        "nome": "Sala 3",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_04",
+        "nome": "Sala 4",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_05",
+        "nome": "Sala 5",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_06",
+        "nome": "Sala 6",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_07",
+        "nome": "Sala 7",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_08",
+        "nome": "Sala 8",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_09",
+        "nome": "Sala 9",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_10",
+        "nome": "Sala 10",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_11",
+        "nome": "Sala 11",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "sala_12",
+        "nome": "Sala 12",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "regular",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "lab_inf_1",
+        "nome": "Laboratório de Informática 1",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "laboratorio",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "lab_inf_2",
+        "nome": "Laboratório de Informática 2",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "laboratorio",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "lab_tec_1",
+        "nome": "Laboratório Técnico 1",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "laboratorio",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "lab_tec_2",
+        "nome": "Laboratório Técnico 2",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 35,
+        "tipo": "laboratorio",
+        "disciplinasExclusivas": []
+      },
+      {
+        "id": "quadra",
+        "nome": "Quadra Coberta",
+        "idUnidade": "unidade_tecnica",
+        "capacidade": 80,
+        "tipo": "quadra",
+        "disciplinasExclusivas": []
+      }
+    ],
+    "turmas": [
+      {
+        "id": "turma_informatica_1a",
+        "nome": "1ª Série Informática",
+        "serie": "1ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 32,
+        "idSalaBase": "sala_01"
+      },
+      {
+        "id": "turma_informatica_2a",
+        "nome": "2ª Série Informática",
+        "serie": "2ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 32,
+        "idSalaBase": "sala_02"
+      },
+      {
+        "id": "turma_informatica_3a",
+        "nome": "3ª Série Informática",
+        "serie": "3ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 32,
+        "idSalaBase": "sala_03"
+      },
+      {
+        "id": "turma_administracao_1a",
+        "nome": "1ª Série Administração",
+        "serie": "1ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 32,
+        "idSalaBase": "sala_04"
+      },
+      {
+        "id": "turma_administracao_2a",
+        "nome": "2ª Série Administração",
+        "serie": "2ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 32,
+        "idSalaBase": "sala_05"
+      },
+      {
+        "id": "turma_administracao_3a",
+        "nome": "3ª Série Administração",
+        "serie": "3ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 32,
+        "idSalaBase": "sala_06"
+      },
+      {
+        "id": "turma_enfermagem_1a",
+        "nome": "1ª Série Enfermagem",
+        "serie": "1ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 32,
+        "idSalaBase": "sala_07"
+      },
+      {
+        "id": "turma_enfermagem_2a",
+        "nome": "2ª Série Enfermagem",
+        "serie": "2ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 32,
+        "idSalaBase": "sala_08"
+      },
+      {
+        "id": "turma_enfermagem_3a",
+        "nome": "3ª Série Enfermagem",
+        "serie": "3ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 32,
+        "idSalaBase": "sala_09"
+      },
+      {
+        "id": "turma_edificacoes_1a",
+        "nome": "1ª Série Edificações",
+        "serie": "1ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 32,
+        "idSalaBase": "sala_10"
+      },
+      {
+        "id": "turma_edificacoes_2a",
+        "nome": "2ª Série Edificações",
+        "serie": "2ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 32,
+        "idSalaBase": "sala_11"
+      },
+      {
+        "id": "turma_edificacoes_3a",
+        "nome": "3ª Série Edificações",
+        "serie": "3ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 32,
+        "idSalaBase": "sala_12"
+      },
+      {
+        "id": "turma_informatica_1a_g1",
+        "nome": "1ª Série Informática — Grupo 1",
+        "serie": "1ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 16,
+        "idTurmaPai": "turma_informatica_1a"
+      },
+      {
+        "id": "turma_informatica_1a_g2",
+        "nome": "1ª Série Informática — Grupo 2",
+        "serie": "1ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 16,
+        "idTurmaPai": "turma_informatica_1a"
+      },
+      {
+        "id": "turma_administracao_1a_g1",
+        "nome": "1ª Série Administração — Grupo 1",
+        "serie": "1ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 16,
+        "idTurmaPai": "turma_administracao_1a"
+      },
+      {
+        "id": "turma_administracao_1a_g2",
+        "nome": "1ª Série Administração — Grupo 2",
+        "serie": "1ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 16,
+        "idTurmaPai": "turma_administracao_1a"
+      },
+      {
+        "id": "turma_enfermagem_1a_g1",
+        "nome": "1ª Série Enfermagem — Grupo 1",
+        "serie": "1ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 16,
+        "idTurmaPai": "turma_enfermagem_1a"
+      },
+      {
+        "id": "turma_enfermagem_1a_g2",
+        "nome": "1ª Série Enfermagem — Grupo 2",
+        "serie": "1ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 16,
+        "idTurmaPai": "turma_enfermagem_1a"
+      },
+      {
+        "id": "turma_edificacoes_1a_g1",
+        "nome": "1ª Série Edificações — Grupo 1",
+        "serie": "1ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 16,
+        "idTurmaPai": "turma_edificacoes_1a"
+      },
+      {
+        "id": "turma_edificacoes_1a_g2",
+        "nome": "1ª Série Edificações — Grupo 2",
+        "serie": "1ª série",
+        "segmento": "medio_integral",
+        "idTurno": "integral",
+        "idUnidade": "unidade_tecnica",
+        "quantidadeAlunos": 16,
+        "idTurmaPai": "turma_edificacoes_1a"
+      }
+    ],
+    "professores": [
+      {
+        "id": "prof_03_portugues_1",
+        "nome": "Ana Lúcia Fernandes",
+        "disciplinasHabilitadas": [
+          "portugues"
+        ],
+        "cargaSemanalMinima": 22,
+        "cargaSemanalMaxima": 26,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_portugues_2",
+        "nome": "Ana Lúcia Fernandes 2",
+        "disciplinasHabilitadas": [
+          "portugues"
+        ],
+        "cargaSemanalMinima": 22,
+        "cargaSemanalMaxima": 26,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_matematica_1",
+        "nome": "Carlos Eduardo Pires",
+        "disciplinasHabilitadas": [
+          "matematica"
+        ],
+        "cargaSemanalMinima": 22,
+        "cargaSemanalMaxima": 26,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_matematica_2",
+        "nome": "Carlos Eduardo Pires 2",
+        "disciplinasHabilitadas": [
+          "matematica"
+        ],
+        "cargaSemanalMinima": 22,
+        "cargaSemanalMaxima": 26,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_ciencias_1",
+        "nome": "Débora Cristina Alves",
+        "disciplinasHabilitadas": [
+          "ciencias"
+        ],
+        "cargaSemanalMinima": 16,
+        "cargaSemanalMaxima": 20,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_ciencias_2",
+        "nome": "Débora Cristina Alves 2",
+        "disciplinasHabilitadas": [
+          "ciencias"
+        ],
+        "cargaSemanalMinima": 16,
+        "cargaSemanalMaxima": 20,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_historia_1",
+        "nome": "Eduardo Moreira Sá",
+        "disciplinasHabilitadas": [
+          "historia"
+        ],
+        "cargaSemanalMinima": 10,
+        "cargaSemanalMaxima": 16,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_historia_2",
+        "nome": "Eduardo Moreira Sá 2",
+        "disciplinasHabilitadas": [
+          "historia"
+        ],
+        "cargaSemanalMinima": 10,
+        "cargaSemanalMaxima": 16,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_geografia_1",
+        "nome": "Fernanda Lima Couto",
+        "disciplinasHabilitadas": [
+          "geografia"
+        ],
+        "cargaSemanalMinima": 10,
+        "cargaSemanalMaxima": 16,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_geografia_2",
+        "nome": "Fernanda Lima Couto 2",
+        "disciplinasHabilitadas": [
+          "geografia"
+        ],
+        "cargaSemanalMinima": 10,
+        "cargaSemanalMaxima": 16,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_ingles_1",
+        "nome": "Gustavo Neri Bastos",
+        "disciplinasHabilitadas": [
+          "ingles"
+        ],
+        "cargaSemanalMinima": 10,
+        "cargaSemanalMaxima": 16,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_ingles_2",
+        "nome": "Gustavo Neri Bastos 2",
+        "disciplinasHabilitadas": [
+          "ingles"
+        ],
+        "cargaSemanalMinima": 10,
+        "cargaSemanalMaxima": 16,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_arte_1",
+        "nome": "Helena Maria Rocha",
+        "disciplinasHabilitadas": [
+          "arte"
+        ],
+        "cargaSemanalMinima": 10,
+        "cargaSemanalMaxima": 16,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_arte_2",
+        "nome": "Helena Maria Rocha 2",
+        "disciplinasHabilitadas": [
+          "arte"
+        ],
+        "cargaSemanalMinima": 10,
+        "cargaSemanalMaxima": 16,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_educacao_fisica_1",
+        "nome": "Igor Antunes Vieira",
+        "disciplinasHabilitadas": [
+          "educacao_fisica"
+        ],
+        "cargaSemanalMinima": 10,
+        "cargaSemanalMaxima": 16,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_educacao_fisica_2",
+        "nome": "Igor Antunes Vieira 2",
+        "disciplinasHabilitadas": [
+          "educacao_fisica"
+        ],
+        "cargaSemanalMinima": 10,
+        "cargaSemanalMaxima": 16,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_filosofia_1",
+        "nome": "Joana D'Arc Mendes",
+        "disciplinasHabilitadas": [
+          "filosofia"
+        ],
+        "cargaSemanalMinima": 10,
+        "cargaSemanalMaxima": 16,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_sociologia_1",
+        "nome": "Kleber de Souza",
+        "disciplinasHabilitadas": [
+          "sociologia"
+        ],
+        "cargaSemanalMinima": 10,
+        "cargaSemanalMaxima": 16,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_projeto_vida_1",
+        "nome": "Larissa Campos Reis",
+        "disciplinasHabilitadas": [
+          "projeto_vida"
+        ],
+        "cargaSemanalMinima": 10,
+        "cargaSemanalMaxima": 16,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_projeto_vida_2",
+        "nome": "Larissa Campos Reis 2",
+        "disciplinasHabilitadas": [
+          "projeto_vida"
+        ],
+        "cargaSemanalMinima": 10,
+        "cargaSemanalMaxima": 16,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_logica_programacao_1",
+        "nome": "Márcio Tadeu Lopes",
+        "disciplinasHabilitadas": [
+          "logica_programacao"
+        ],
+        "cargaSemanalMinima": 30,
+        "cargaSemanalMaxima": 34,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_banco_dados_1",
+        "nome": "Natália Gomes Braga",
+        "disciplinasHabilitadas": [
+          "banco_dados"
+        ],
+        "cargaSemanalMinima": 22,
+        "cargaSemanalMaxima": 26,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_gestao_projetos_1",
+        "nome": "Otávio Augusto Lima",
+        "disciplinasHabilitadas": [
+          "gestao_projetos"
+        ],
+        "cargaSemanalMinima": 30,
+        "cargaSemanalMaxima": 34,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_marketing_digital_1",
+        "nome": "Priscila Andrade Melo",
+        "disciplinasHabilitadas": [
+          "marketing_digital"
+        ],
+        "cargaSemanalMinima": 22,
+        "cargaSemanalMaxima": 26,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_anatomia_1",
+        "nome": "Rafaela Monteiro Dias",
+        "disciplinasHabilitadas": [
+          "anatomia"
+        ],
+        "cargaSemanalMinima": 30,
+        "cargaSemanalMaxima": 34,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_cuidados_pacientes_1",
+        "nome": "Samuel Ribeiro Costa",
+        "disciplinasHabilitadas": [
+          "cuidados_pacientes"
+        ],
+        "cargaSemanalMinima": 22,
+        "cargaSemanalMaxima": 26,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_desenho_tecnico_1",
+        "nome": "Tânia Regina Moura",
+        "disciplinasHabilitadas": [
+          "desenho_tecnico"
+        ],
+        "cargaSemanalMinima": 30,
+        "cargaSemanalMaxima": 34,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_seguranca_trabalho_1",
+        "nome": "Ubirajara Nunes",
+        "disciplinasHabilitadas": [
+          "seguranca_trabalho"
+        ],
+        "cargaSemanalMinima": 22,
+        "cargaSemanalMaxima": 26,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_eletiva_robotica_1",
+        "nome": "Vanessa Cristina Paiva",
+        "disciplinasHabilitadas": [
+          "eletiva_robotica"
+        ],
+        "cargaSemanalMinima": 16,
+        "cargaSemanalMaxima": 20,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_eletiva_empreendedorismo_1",
+        "nome": "Wagner Almeida Torres",
+        "disciplinasHabilitadas": [
+          "eletiva_empreendedorismo"
+        ],
+        "cargaSemanalMinima": 40,
+        "cargaSemanalMaxima": 44,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_eletiva_comunicacao_1",
+        "nome": "Xênia Maria Duarte",
+        "disciplinasHabilitadas": [
+          "eletiva_comunicacao"
+        ],
+        "cargaSemanalMinima": 16,
+        "cargaSemanalMaxima": 20,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      },
+      {
+        "id": "prof_03_eletiva_comunicacao_2",
+        "nome": "Hugo Leonardo Paz",
+        "disciplinasHabilitadas": [
+          "eletiva_comunicacao"
+        ],
+        "cargaSemanalMinima": 16,
+        "cargaSemanalMaxima": 20,
+        "maximoAulasDiarias": 9,
+        "maximoAulasConsecutivas": 5,
+        "maximoDiasTrabalho": 5,
+        "disponibilidade": []
+      }
+    ]
+  },
+  "matrizCurricular": [
+    {
+      "id": "ev_03_001_turma_informatica_1a_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_informatica_1a"
+      ],
+      "idProfessores": [
+        "prof_03_portugues_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_002_turma_informatica_1a_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_informatica_1a"
+      ],
+      "idProfessores": [
+        "prof_03_matematica_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_003_turma_informatica_1a_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_informatica_1a"
+      ],
+      "idProfessores": [
+        "prof_03_ciencias_1"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_004_turma_informatica_1a_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_informatica_1a"
+      ],
+      "idProfessores": [
+        "prof_03_historia_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_005_turma_informatica_1a_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_informatica_1a"
+      ],
+      "idProfessores": [
+        "prof_03_geografia_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_006_turma_informatica_1a_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_informatica_1a"
+      ],
+      "idProfessores": [
+        "prof_03_ingles_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_007_turma_informatica_1a_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_informatica_1a"
+      ],
+      "idProfessores": [
+        "prof_03_arte_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_008_turma_informatica_1a_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_informatica_1a"
+      ],
+      "idProfessores": [
+        "prof_03_educacao_fisica_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_especifica",
+        "idSala": "quadra"
+      }
+    },
+    {
+      "id": "ev_03_009_turma_informatica_1a_filosofia",
+      "idDisciplina": "filosofia",
+      "idTurmas": [
+        "turma_informatica_1a"
+      ],
+      "idProfessores": [
+        "prof_03_filosofia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_010_turma_informatica_1a_sociologia",
+      "idDisciplina": "sociologia",
+      "idTurmas": [
+        "turma_informatica_1a"
+      ],
+      "idProfessores": [
+        "prof_03_sociologia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_011_turma_informatica_1a_projeto_vida",
+      "idDisciplina": "projeto_vida",
+      "idTurmas": [
+        "turma_informatica_1a"
+      ],
+      "idProfessores": [
+        "prof_03_projeto_vida_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_012_turma_informatica_2a_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_informatica_2a"
+      ],
+      "idProfessores": [
+        "prof_03_portugues_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_013_turma_informatica_2a_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_informatica_2a"
+      ],
+      "idProfessores": [
+        "prof_03_matematica_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_014_turma_informatica_2a_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_informatica_2a"
+      ],
+      "idProfessores": [
+        "prof_03_ciencias_2"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_015_turma_informatica_2a_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_informatica_2a"
+      ],
+      "idProfessores": [
+        "prof_03_historia_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_016_turma_informatica_2a_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_informatica_2a"
+      ],
+      "idProfessores": [
+        "prof_03_geografia_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_017_turma_informatica_2a_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_informatica_2a"
+      ],
+      "idProfessores": [
+        "prof_03_ingles_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_018_turma_informatica_2a_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_informatica_2a"
+      ],
+      "idProfessores": [
+        "prof_03_arte_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_019_turma_informatica_2a_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_informatica_2a"
+      ],
+      "idProfessores": [
+        "prof_03_educacao_fisica_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_especifica",
+        "idSala": "quadra"
+      }
+    },
+    {
+      "id": "ev_03_020_turma_informatica_2a_filosofia",
+      "idDisciplina": "filosofia",
+      "idTurmas": [
+        "turma_informatica_2a"
+      ],
+      "idProfessores": [
+        "prof_03_filosofia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_021_turma_informatica_2a_sociologia",
+      "idDisciplina": "sociologia",
+      "idTurmas": [
+        "turma_informatica_2a"
+      ],
+      "idProfessores": [
+        "prof_03_sociologia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_022_turma_informatica_2a_projeto_vida",
+      "idDisciplina": "projeto_vida",
+      "idTurmas": [
+        "turma_informatica_2a"
+      ],
+      "idProfessores": [
+        "prof_03_projeto_vida_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_023_turma_informatica_2a_logica_programacao",
+      "idDisciplina": "logica_programacao",
+      "idTurmas": [
+        "turma_informatica_2a"
+      ],
+      "idProfessores": [
+        "prof_03_logica_programacao_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_024_turma_informatica_2a_banco_dados",
+      "idDisciplina": "banco_dados",
+      "idTurmas": [
+        "turma_informatica_2a"
+      ],
+      "idProfessores": [
+        "prof_03_banco_dados_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_025_turma_informatica_2a_eletiva_empreendedorismo",
+      "idDisciplina": "eletiva_empreendedorismo",
+      "idTurmas": [
+        "turma_informatica_2a"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_empreendedorismo_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_026_turma_informatica_3a_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_informatica_3a"
+      ],
+      "idProfessores": [
+        "prof_03_portugues_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_027_turma_informatica_3a_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_informatica_3a"
+      ],
+      "idProfessores": [
+        "prof_03_matematica_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_028_turma_informatica_3a_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_informatica_3a"
+      ],
+      "idProfessores": [
+        "prof_03_ciencias_1"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_029_turma_informatica_3a_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_informatica_3a"
+      ],
+      "idProfessores": [
+        "prof_03_historia_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_030_turma_informatica_3a_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_informatica_3a"
+      ],
+      "idProfessores": [
+        "prof_03_geografia_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_031_turma_informatica_3a_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_informatica_3a"
+      ],
+      "idProfessores": [
+        "prof_03_ingles_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_032_turma_informatica_3a_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_informatica_3a"
+      ],
+      "idProfessores": [
+        "prof_03_arte_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_033_turma_informatica_3a_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_informatica_3a"
+      ],
+      "idProfessores": [
+        "prof_03_educacao_fisica_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_especifica",
+        "idSala": "quadra"
+      }
+    },
+    {
+      "id": "ev_03_034_turma_informatica_3a_filosofia",
+      "idDisciplina": "filosofia",
+      "idTurmas": [
+        "turma_informatica_3a"
+      ],
+      "idProfessores": [
+        "prof_03_filosofia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_035_turma_informatica_3a_sociologia",
+      "idDisciplina": "sociologia",
+      "idTurmas": [
+        "turma_informatica_3a"
+      ],
+      "idProfessores": [
+        "prof_03_sociologia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_036_turma_informatica_3a_projeto_vida",
+      "idDisciplina": "projeto_vida",
+      "idTurmas": [
+        "turma_informatica_3a"
+      ],
+      "idProfessores": [
+        "prof_03_projeto_vida_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_037_turma_informatica_3a_logica_programacao",
+      "idDisciplina": "logica_programacao",
+      "idTurmas": [
+        "turma_informatica_3a"
+      ],
+      "idProfessores": [
+        "prof_03_logica_programacao_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_038_turma_informatica_3a_banco_dados",
+      "idDisciplina": "banco_dados",
+      "idTurmas": [
+        "turma_informatica_3a"
+      ],
+      "idProfessores": [
+        "prof_03_banco_dados_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_039_turma_informatica_3a_eletiva_comunicacao",
+      "idDisciplina": "eletiva_comunicacao",
+      "idTurmas": [
+        "turma_informatica_3a"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_comunicacao_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_040_turma_administracao_1a_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_administracao_1a"
+      ],
+      "idProfessores": [
+        "prof_03_portugues_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_041_turma_administracao_1a_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_administracao_1a"
+      ],
+      "idProfessores": [
+        "prof_03_matematica_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_042_turma_administracao_1a_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_administracao_1a"
+      ],
+      "idProfessores": [
+        "prof_03_ciencias_2"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_043_turma_administracao_1a_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_administracao_1a"
+      ],
+      "idProfessores": [
+        "prof_03_historia_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_044_turma_administracao_1a_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_administracao_1a"
+      ],
+      "idProfessores": [
+        "prof_03_geografia_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_045_turma_administracao_1a_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_administracao_1a"
+      ],
+      "idProfessores": [
+        "prof_03_ingles_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_046_turma_administracao_1a_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_administracao_1a"
+      ],
+      "idProfessores": [
+        "prof_03_arte_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_047_turma_administracao_1a_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_administracao_1a"
+      ],
+      "idProfessores": [
+        "prof_03_educacao_fisica_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_especifica",
+        "idSala": "quadra"
+      }
+    },
+    {
+      "id": "ev_03_048_turma_administracao_1a_filosofia",
+      "idDisciplina": "filosofia",
+      "idTurmas": [
+        "turma_administracao_1a"
+      ],
+      "idProfessores": [
+        "prof_03_filosofia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_049_turma_administracao_1a_sociologia",
+      "idDisciplina": "sociologia",
+      "idTurmas": [
+        "turma_administracao_1a"
+      ],
+      "idProfessores": [
+        "prof_03_sociologia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_050_turma_administracao_1a_projeto_vida",
+      "idDisciplina": "projeto_vida",
+      "idTurmas": [
+        "turma_administracao_1a"
+      ],
+      "idProfessores": [
+        "prof_03_projeto_vida_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_051_turma_administracao_2a_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_administracao_2a"
+      ],
+      "idProfessores": [
+        "prof_03_portugues_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_052_turma_administracao_2a_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_administracao_2a"
+      ],
+      "idProfessores": [
+        "prof_03_matematica_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_053_turma_administracao_2a_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_administracao_2a"
+      ],
+      "idProfessores": [
+        "prof_03_ciencias_1"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_054_turma_administracao_2a_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_administracao_2a"
+      ],
+      "idProfessores": [
+        "prof_03_historia_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_055_turma_administracao_2a_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_administracao_2a"
+      ],
+      "idProfessores": [
+        "prof_03_geografia_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_056_turma_administracao_2a_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_administracao_2a"
+      ],
+      "idProfessores": [
+        "prof_03_ingles_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_057_turma_administracao_2a_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_administracao_2a"
+      ],
+      "idProfessores": [
+        "prof_03_arte_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_058_turma_administracao_2a_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_administracao_2a"
+      ],
+      "idProfessores": [
+        "prof_03_educacao_fisica_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_especifica",
+        "idSala": "quadra"
+      }
+    },
+    {
+      "id": "ev_03_059_turma_administracao_2a_filosofia",
+      "idDisciplina": "filosofia",
+      "idTurmas": [
+        "turma_administracao_2a"
+      ],
+      "idProfessores": [
+        "prof_03_filosofia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_060_turma_administracao_2a_sociologia",
+      "idDisciplina": "sociologia",
+      "idTurmas": [
+        "turma_administracao_2a"
+      ],
+      "idProfessores": [
+        "prof_03_sociologia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_061_turma_administracao_2a_projeto_vida",
+      "idDisciplina": "projeto_vida",
+      "idTurmas": [
+        "turma_administracao_2a"
+      ],
+      "idProfessores": [
+        "prof_03_projeto_vida_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_062_turma_administracao_2a_gestao_projetos",
+      "idDisciplina": "gestao_projetos",
+      "idTurmas": [
+        "turma_administracao_2a"
+      ],
+      "idProfessores": [
+        "prof_03_gestao_projetos_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_063_turma_administracao_2a_marketing_digital",
+      "idDisciplina": "marketing_digital",
+      "idTurmas": [
+        "turma_administracao_2a"
+      ],
+      "idProfessores": [
+        "prof_03_marketing_digital_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_064_turma_administracao_2a_eletiva_empreendedorismo",
+      "idDisciplina": "eletiva_empreendedorismo",
+      "idTurmas": [
+        "turma_administracao_2a"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_empreendedorismo_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_065_turma_administracao_3a_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_administracao_3a"
+      ],
+      "idProfessores": [
+        "prof_03_portugues_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_066_turma_administracao_3a_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_administracao_3a"
+      ],
+      "idProfessores": [
+        "prof_03_matematica_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_067_turma_administracao_3a_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_administracao_3a"
+      ],
+      "idProfessores": [
+        "prof_03_ciencias_2"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_068_turma_administracao_3a_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_administracao_3a"
+      ],
+      "idProfessores": [
+        "prof_03_historia_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_069_turma_administracao_3a_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_administracao_3a"
+      ],
+      "idProfessores": [
+        "prof_03_geografia_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_070_turma_administracao_3a_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_administracao_3a"
+      ],
+      "idProfessores": [
+        "prof_03_ingles_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_071_turma_administracao_3a_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_administracao_3a"
+      ],
+      "idProfessores": [
+        "prof_03_arte_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_072_turma_administracao_3a_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_administracao_3a"
+      ],
+      "idProfessores": [
+        "prof_03_educacao_fisica_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_especifica",
+        "idSala": "quadra"
+      }
+    },
+    {
+      "id": "ev_03_073_turma_administracao_3a_filosofia",
+      "idDisciplina": "filosofia",
+      "idTurmas": [
+        "turma_administracao_3a"
+      ],
+      "idProfessores": [
+        "prof_03_filosofia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_074_turma_administracao_3a_sociologia",
+      "idDisciplina": "sociologia",
+      "idTurmas": [
+        "turma_administracao_3a"
+      ],
+      "idProfessores": [
+        "prof_03_sociologia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_075_turma_administracao_3a_projeto_vida",
+      "idDisciplina": "projeto_vida",
+      "idTurmas": [
+        "turma_administracao_3a"
+      ],
+      "idProfessores": [
+        "prof_03_projeto_vida_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_076_turma_administracao_3a_gestao_projetos",
+      "idDisciplina": "gestao_projetos",
+      "idTurmas": [
+        "turma_administracao_3a"
+      ],
+      "idProfessores": [
+        "prof_03_gestao_projetos_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_077_turma_administracao_3a_marketing_digital",
+      "idDisciplina": "marketing_digital",
+      "idTurmas": [
+        "turma_administracao_3a"
+      ],
+      "idProfessores": [
+        "prof_03_marketing_digital_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_078_turma_administracao_3a_eletiva_comunicacao",
+      "idDisciplina": "eletiva_comunicacao",
+      "idTurmas": [
+        "turma_administracao_3a"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_comunicacao_2"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_079_turma_enfermagem_1a_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_enfermagem_1a"
+      ],
+      "idProfessores": [
+        "prof_03_portugues_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_080_turma_enfermagem_1a_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_enfermagem_1a"
+      ],
+      "idProfessores": [
+        "prof_03_matematica_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_081_turma_enfermagem_1a_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_enfermagem_1a"
+      ],
+      "idProfessores": [
+        "prof_03_ciencias_1"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_082_turma_enfermagem_1a_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_enfermagem_1a"
+      ],
+      "idProfessores": [
+        "prof_03_historia_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_083_turma_enfermagem_1a_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_enfermagem_1a"
+      ],
+      "idProfessores": [
+        "prof_03_geografia_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_084_turma_enfermagem_1a_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_enfermagem_1a"
+      ],
+      "idProfessores": [
+        "prof_03_ingles_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_085_turma_enfermagem_1a_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_enfermagem_1a"
+      ],
+      "idProfessores": [
+        "prof_03_arte_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_086_turma_enfermagem_1a_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_enfermagem_1a"
+      ],
+      "idProfessores": [
+        "prof_03_educacao_fisica_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_especifica",
+        "idSala": "quadra"
+      }
+    },
+    {
+      "id": "ev_03_087_turma_enfermagem_1a_filosofia",
+      "idDisciplina": "filosofia",
+      "idTurmas": [
+        "turma_enfermagem_1a"
+      ],
+      "idProfessores": [
+        "prof_03_filosofia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_088_turma_enfermagem_1a_sociologia",
+      "idDisciplina": "sociologia",
+      "idTurmas": [
+        "turma_enfermagem_1a"
+      ],
+      "idProfessores": [
+        "prof_03_sociologia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_089_turma_enfermagem_1a_projeto_vida",
+      "idDisciplina": "projeto_vida",
+      "idTurmas": [
+        "turma_enfermagem_1a"
+      ],
+      "idProfessores": [
+        "prof_03_projeto_vida_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_090_turma_enfermagem_2a_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_enfermagem_2a"
+      ],
+      "idProfessores": [
+        "prof_03_portugues_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_091_turma_enfermagem_2a_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_enfermagem_2a"
+      ],
+      "idProfessores": [
+        "prof_03_matematica_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_092_turma_enfermagem_2a_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_enfermagem_2a"
+      ],
+      "idProfessores": [
+        "prof_03_ciencias_2"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_093_turma_enfermagem_2a_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_enfermagem_2a"
+      ],
+      "idProfessores": [
+        "prof_03_historia_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_094_turma_enfermagem_2a_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_enfermagem_2a"
+      ],
+      "idProfessores": [
+        "prof_03_geografia_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_095_turma_enfermagem_2a_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_enfermagem_2a"
+      ],
+      "idProfessores": [
+        "prof_03_ingles_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_096_turma_enfermagem_2a_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_enfermagem_2a"
+      ],
+      "idProfessores": [
+        "prof_03_arte_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_097_turma_enfermagem_2a_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_enfermagem_2a"
+      ],
+      "idProfessores": [
+        "prof_03_educacao_fisica_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_especifica",
+        "idSala": "quadra"
+      }
+    },
+    {
+      "id": "ev_03_098_turma_enfermagem_2a_filosofia",
+      "idDisciplina": "filosofia",
+      "idTurmas": [
+        "turma_enfermagem_2a"
+      ],
+      "idProfessores": [
+        "prof_03_filosofia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_099_turma_enfermagem_2a_sociologia",
+      "idDisciplina": "sociologia",
+      "idTurmas": [
+        "turma_enfermagem_2a"
+      ],
+      "idProfessores": [
+        "prof_03_sociologia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_100_turma_enfermagem_2a_projeto_vida",
+      "idDisciplina": "projeto_vida",
+      "idTurmas": [
+        "turma_enfermagem_2a"
+      ],
+      "idProfessores": [
+        "prof_03_projeto_vida_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_101_turma_enfermagem_2a_anatomia",
+      "idDisciplina": "anatomia",
+      "idTurmas": [
+        "turma_enfermagem_2a"
+      ],
+      "idProfessores": [
+        "prof_03_anatomia_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_102_turma_enfermagem_2a_cuidados_pacientes",
+      "idDisciplina": "cuidados_pacientes",
+      "idTurmas": [
+        "turma_enfermagem_2a"
+      ],
+      "idProfessores": [
+        "prof_03_cuidados_pacientes_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_103_turma_enfermagem_2a_eletiva_empreendedorismo",
+      "idDisciplina": "eletiva_empreendedorismo",
+      "idTurmas": [
+        "turma_enfermagem_2a"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_empreendedorismo_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_104_turma_enfermagem_3a_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_enfermagem_3a"
+      ],
+      "idProfessores": [
+        "prof_03_portugues_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_105_turma_enfermagem_3a_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_enfermagem_3a"
+      ],
+      "idProfessores": [
+        "prof_03_matematica_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_106_turma_enfermagem_3a_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_enfermagem_3a"
+      ],
+      "idProfessores": [
+        "prof_03_ciencias_1"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_107_turma_enfermagem_3a_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_enfermagem_3a"
+      ],
+      "idProfessores": [
+        "prof_03_historia_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_108_turma_enfermagem_3a_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_enfermagem_3a"
+      ],
+      "idProfessores": [
+        "prof_03_geografia_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_109_turma_enfermagem_3a_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_enfermagem_3a"
+      ],
+      "idProfessores": [
+        "prof_03_ingles_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_110_turma_enfermagem_3a_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_enfermagem_3a"
+      ],
+      "idProfessores": [
+        "prof_03_arte_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_111_turma_enfermagem_3a_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_enfermagem_3a"
+      ],
+      "idProfessores": [
+        "prof_03_educacao_fisica_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_especifica",
+        "idSala": "quadra"
+      }
+    },
+    {
+      "id": "ev_03_112_turma_enfermagem_3a_filosofia",
+      "idDisciplina": "filosofia",
+      "idTurmas": [
+        "turma_enfermagem_3a"
+      ],
+      "idProfessores": [
+        "prof_03_filosofia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_113_turma_enfermagem_3a_sociologia",
+      "idDisciplina": "sociologia",
+      "idTurmas": [
+        "turma_enfermagem_3a"
+      ],
+      "idProfessores": [
+        "prof_03_sociologia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_114_turma_enfermagem_3a_projeto_vida",
+      "idDisciplina": "projeto_vida",
+      "idTurmas": [
+        "turma_enfermagem_3a"
+      ],
+      "idProfessores": [
+        "prof_03_projeto_vida_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_115_turma_enfermagem_3a_anatomia",
+      "idDisciplina": "anatomia",
+      "idTurmas": [
+        "turma_enfermagem_3a"
+      ],
+      "idProfessores": [
+        "prof_03_anatomia_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_116_turma_enfermagem_3a_cuidados_pacientes",
+      "idDisciplina": "cuidados_pacientes",
+      "idTurmas": [
+        "turma_enfermagem_3a"
+      ],
+      "idProfessores": [
+        "prof_03_cuidados_pacientes_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_117_turma_enfermagem_3a_eletiva_comunicacao",
+      "idDisciplina": "eletiva_comunicacao",
+      "idTurmas": [
+        "turma_enfermagem_3a"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_comunicacao_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_118_turma_edificacoes_1a_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_edificacoes_1a"
+      ],
+      "idProfessores": [
+        "prof_03_portugues_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_119_turma_edificacoes_1a_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_edificacoes_1a"
+      ],
+      "idProfessores": [
+        "prof_03_matematica_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_120_turma_edificacoes_1a_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_edificacoes_1a"
+      ],
+      "idProfessores": [
+        "prof_03_ciencias_2"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_121_turma_edificacoes_1a_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_edificacoes_1a"
+      ],
+      "idProfessores": [
+        "prof_03_historia_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_122_turma_edificacoes_1a_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_edificacoes_1a"
+      ],
+      "idProfessores": [
+        "prof_03_geografia_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_123_turma_edificacoes_1a_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_edificacoes_1a"
+      ],
+      "idProfessores": [
+        "prof_03_ingles_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_124_turma_edificacoes_1a_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_edificacoes_1a"
+      ],
+      "idProfessores": [
+        "prof_03_arte_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_125_turma_edificacoes_1a_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_edificacoes_1a"
+      ],
+      "idProfessores": [
+        "prof_03_educacao_fisica_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_especifica",
+        "idSala": "quadra"
+      }
+    },
+    {
+      "id": "ev_03_126_turma_edificacoes_1a_filosofia",
+      "idDisciplina": "filosofia",
+      "idTurmas": [
+        "turma_edificacoes_1a"
+      ],
+      "idProfessores": [
+        "prof_03_filosofia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_127_turma_edificacoes_1a_sociologia",
+      "idDisciplina": "sociologia",
+      "idTurmas": [
+        "turma_edificacoes_1a"
+      ],
+      "idProfessores": [
+        "prof_03_sociologia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_128_turma_edificacoes_1a_projeto_vida",
+      "idDisciplina": "projeto_vida",
+      "idTurmas": [
+        "turma_edificacoes_1a"
+      ],
+      "idProfessores": [
+        "prof_03_projeto_vida_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_129_turma_edificacoes_2a_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_edificacoes_2a"
+      ],
+      "idProfessores": [
+        "prof_03_portugues_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_130_turma_edificacoes_2a_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_edificacoes_2a"
+      ],
+      "idProfessores": [
+        "prof_03_matematica_1"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_131_turma_edificacoes_2a_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_edificacoes_2a"
+      ],
+      "idProfessores": [
+        "prof_03_ciencias_1"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_132_turma_edificacoes_2a_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_edificacoes_2a"
+      ],
+      "idProfessores": [
+        "prof_03_historia_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_133_turma_edificacoes_2a_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_edificacoes_2a"
+      ],
+      "idProfessores": [
+        "prof_03_geografia_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_134_turma_edificacoes_2a_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_edificacoes_2a"
+      ],
+      "idProfessores": [
+        "prof_03_ingles_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_135_turma_edificacoes_2a_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_edificacoes_2a"
+      ],
+      "idProfessores": [
+        "prof_03_arte_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_136_turma_edificacoes_2a_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_edificacoes_2a"
+      ],
+      "idProfessores": [
+        "prof_03_educacao_fisica_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_especifica",
+        "idSala": "quadra"
+      }
+    },
+    {
+      "id": "ev_03_137_turma_edificacoes_2a_filosofia",
+      "idDisciplina": "filosofia",
+      "idTurmas": [
+        "turma_edificacoes_2a"
+      ],
+      "idProfessores": [
+        "prof_03_filosofia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_138_turma_edificacoes_2a_sociologia",
+      "idDisciplina": "sociologia",
+      "idTurmas": [
+        "turma_edificacoes_2a"
+      ],
+      "idProfessores": [
+        "prof_03_sociologia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_139_turma_edificacoes_2a_projeto_vida",
+      "idDisciplina": "projeto_vida",
+      "idTurmas": [
+        "turma_edificacoes_2a"
+      ],
+      "idProfessores": [
+        "prof_03_projeto_vida_1"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_140_turma_edificacoes_2a_desenho_tecnico",
+      "idDisciplina": "desenho_tecnico",
+      "idTurmas": [
+        "turma_edificacoes_2a"
+      ],
+      "idProfessores": [
+        "prof_03_desenho_tecnico_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_141_turma_edificacoes_2a_seguranca_trabalho",
+      "idDisciplina": "seguranca_trabalho",
+      "idTurmas": [
+        "turma_edificacoes_2a"
+      ],
+      "idProfessores": [
+        "prof_03_seguranca_trabalho_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_142_turma_edificacoes_2a_eletiva_empreendedorismo",
+      "idDisciplina": "eletiva_empreendedorismo",
+      "idTurmas": [
+        "turma_edificacoes_2a"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_empreendedorismo_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_143_turma_edificacoes_3a_portugues",
+      "idDisciplina": "portugues",
+      "idTurmas": [
+        "turma_edificacoes_3a"
+      ],
+      "idProfessores": [
+        "prof_03_portugues_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_144_turma_edificacoes_3a_matematica",
+      "idDisciplina": "matematica",
+      "idTurmas": [
+        "turma_edificacoes_3a"
+      ],
+      "idProfessores": [
+        "prof_03_matematica_2"
+      ],
+      "aulasSemanais": 4,
+      "padraoBlocos": [
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_145_turma_edificacoes_3a_ciencias",
+      "idDisciplina": "ciencias",
+      "idTurmas": [
+        "turma_edificacoes_3a"
+      ],
+      "idProfessores": [
+        "prof_03_ciencias_2"
+      ],
+      "aulasSemanais": 3,
+      "padraoBlocos": [
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_146_turma_edificacoes_3a_historia",
+      "idDisciplina": "historia",
+      "idTurmas": [
+        "turma_edificacoes_3a"
+      ],
+      "idProfessores": [
+        "prof_03_historia_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_147_turma_edificacoes_3a_geografia",
+      "idDisciplina": "geografia",
+      "idTurmas": [
+        "turma_edificacoes_3a"
+      ],
+      "idProfessores": [
+        "prof_03_geografia_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_148_turma_edificacoes_3a_ingles",
+      "idDisciplina": "ingles",
+      "idTurmas": [
+        "turma_edificacoes_3a"
+      ],
+      "idProfessores": [
+        "prof_03_ingles_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_149_turma_edificacoes_3a_arte",
+      "idDisciplina": "arte",
+      "idTurmas": [
+        "turma_edificacoes_3a"
+      ],
+      "idProfessores": [
+        "prof_03_arte_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        1,
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 2,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_150_turma_edificacoes_3a_educacao_fisica",
+      "idDisciplina": "educacao_fisica",
+      "idTurmas": [
+        "turma_edificacoes_3a"
+      ],
+      "idProfessores": [
+        "prof_03_educacao_fisica_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_especifica",
+        "idSala": "quadra"
+      }
+    },
+    {
+      "id": "ev_03_151_turma_edificacoes_3a_filosofia",
+      "idDisciplina": "filosofia",
+      "idTurmas": [
+        "turma_edificacoes_3a"
+      ],
+      "idProfessores": [
+        "prof_03_filosofia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_152_turma_edificacoes_3a_sociologia",
+      "idDisciplina": "sociologia",
+      "idTurmas": [
+        "turma_edificacoes_3a"
+      ],
+      "idProfessores": [
+        "prof_03_sociologia_1"
+      ],
+      "aulasSemanais": 1,
+      "padraoBlocos": [
+        1
+      ],
+      "modoGeminacao": "livre",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_153_turma_edificacoes_3a_projeto_vida",
+      "idDisciplina": "projeto_vida",
+      "idTurmas": [
+        "turma_edificacoes_3a"
+      ],
+      "idProfessores": [
+        "prof_03_projeto_vida_2"
+      ],
+      "aulasSemanais": 2,
+      "padraoBlocos": [
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 1,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_154_turma_edificacoes_3a_desenho_tecnico",
+      "idDisciplina": "desenho_tecnico",
+      "idTurmas": [
+        "turma_edificacoes_3a"
+      ],
+      "idProfessores": [
+        "prof_03_desenho_tecnico_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_155_turma_edificacoes_3a_seguranca_trabalho",
+      "idDisciplina": "seguranca_trabalho",
+      "idTurmas": [
+        "turma_edificacoes_3a"
+      ],
+      "idProfessores": [
+        "prof_03_seguranca_trabalho_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_156_turma_edificacoes_3a_eletiva_comunicacao",
+      "idDisciplina": "eletiva_comunicacao",
+      "idTurmas": [
+        "turma_edificacoes_3a"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_comunicacao_2"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "sala_base"
+      }
+    },
+    {
+      "id": "ev_03_157_turma_informatica_1a_g1_logica_programacao",
+      "idDisciplina": "logica_programacao",
+      "idTurmas": [
+        "turma_informatica_1a_g1"
+      ],
+      "idProfessores": [
+        "prof_03_logica_programacao_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_informatica"
+      }
+    },
+    {
+      "id": "ev_03_158_turma_informatica_1a_g1_banco_dados",
+      "idDisciplina": "banco_dados",
+      "idTurmas": [
+        "turma_informatica_1a_g1"
+      ],
+      "idProfessores": [
+        "prof_03_banco_dados_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_informatica"
+      }
+    },
+    {
+      "id": "ev_03_159_turma_informatica_1a_g1_eletiva_robotica",
+      "idDisciplina": "eletiva_robotica",
+      "idTurmas": [
+        "turma_informatica_1a_g1"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_robotica_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_informatica"
+      }
+    },
+    {
+      "id": "ev_03_160_turma_informatica_1a_g2_logica_programacao",
+      "idDisciplina": "logica_programacao",
+      "idTurmas": [
+        "turma_informatica_1a_g2"
+      ],
+      "idProfessores": [
+        "prof_03_logica_programacao_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_informatica"
+      }
+    },
+    {
+      "id": "ev_03_161_turma_informatica_1a_g2_banco_dados",
+      "idDisciplina": "banco_dados",
+      "idTurmas": [
+        "turma_informatica_1a_g2"
+      ],
+      "idProfessores": [
+        "prof_03_banco_dados_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_informatica"
+      }
+    },
+    {
+      "id": "ev_03_162_turma_informatica_1a_g2_eletiva_empreendedorismo",
+      "idDisciplina": "eletiva_empreendedorismo",
+      "idTurmas": [
+        "turma_informatica_1a_g2"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_empreendedorismo_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_informatica"
+      }
+    },
+    {
+      "id": "ev_03_163_turma_administracao_1a_g1_gestao_projetos",
+      "idDisciplina": "gestao_projetos",
+      "idTurmas": [
+        "turma_administracao_1a_g1"
+      ],
+      "idProfessores": [
+        "prof_03_gestao_projetos_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_tecnicos"
+      }
+    },
+    {
+      "id": "ev_03_164_turma_administracao_1a_g1_marketing_digital",
+      "idDisciplina": "marketing_digital",
+      "idTurmas": [
+        "turma_administracao_1a_g1"
+      ],
+      "idProfessores": [
+        "prof_03_marketing_digital_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_tecnicos"
+      }
+    },
+    {
+      "id": "ev_03_165_turma_administracao_1a_g1_eletiva_comunicacao",
+      "idDisciplina": "eletiva_comunicacao",
+      "idTurmas": [
+        "turma_administracao_1a_g1"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_comunicacao_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_tecnicos"
+      }
+    },
+    {
+      "id": "ev_03_166_turma_administracao_1a_g2_gestao_projetos",
+      "idDisciplina": "gestao_projetos",
+      "idTurmas": [
+        "turma_administracao_1a_g2"
+      ],
+      "idProfessores": [
+        "prof_03_gestao_projetos_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_tecnicos"
+      }
+    },
+    {
+      "id": "ev_03_167_turma_administracao_1a_g2_marketing_digital",
+      "idDisciplina": "marketing_digital",
+      "idTurmas": [
+        "turma_administracao_1a_g2"
+      ],
+      "idProfessores": [
+        "prof_03_marketing_digital_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_tecnicos"
+      }
+    },
+    {
+      "id": "ev_03_168_turma_administracao_1a_g2_eletiva_robotica",
+      "idDisciplina": "eletiva_robotica",
+      "idTurmas": [
+        "turma_administracao_1a_g2"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_robotica_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_tecnicos"
+      }
+    },
+    {
+      "id": "ev_03_169_turma_enfermagem_1a_g1_anatomia",
+      "idDisciplina": "anatomia",
+      "idTurmas": [
+        "turma_enfermagem_1a_g1"
+      ],
+      "idProfessores": [
+        "prof_03_anatomia_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_tecnicos"
+      }
+    },
+    {
+      "id": "ev_03_170_turma_enfermagem_1a_g1_cuidados_pacientes",
+      "idDisciplina": "cuidados_pacientes",
+      "idTurmas": [
+        "turma_enfermagem_1a_g1"
+      ],
+      "idProfessores": [
+        "prof_03_cuidados_pacientes_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_tecnicos"
+      }
+    },
+    {
+      "id": "ev_03_171_turma_enfermagem_1a_g1_eletiva_empreendedorismo",
+      "idDisciplina": "eletiva_empreendedorismo",
+      "idTurmas": [
+        "turma_enfermagem_1a_g1"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_empreendedorismo_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_tecnicos"
+      }
+    },
+    {
+      "id": "ev_03_172_turma_enfermagem_1a_g2_anatomia",
+      "idDisciplina": "anatomia",
+      "idTurmas": [
+        "turma_enfermagem_1a_g2"
+      ],
+      "idProfessores": [
+        "prof_03_anatomia_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_tecnicos"
+      }
+    },
+    {
+      "id": "ev_03_173_turma_enfermagem_1a_g2_cuidados_pacientes",
+      "idDisciplina": "cuidados_pacientes",
+      "idTurmas": [
+        "turma_enfermagem_1a_g2"
+      ],
+      "idProfessores": [
+        "prof_03_cuidados_pacientes_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_tecnicos"
+      }
+    },
+    {
+      "id": "ev_03_174_turma_enfermagem_1a_g2_eletiva_comunicacao",
+      "idDisciplina": "eletiva_comunicacao",
+      "idTurmas": [
+        "turma_enfermagem_1a_g2"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_comunicacao_2"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_tecnicos"
+      }
+    },
+    {
+      "id": "ev_03_175_turma_edificacoes_1a_g1_desenho_tecnico",
+      "idDisciplina": "desenho_tecnico",
+      "idTurmas": [
+        "turma_edificacoes_1a_g1"
+      ],
+      "idProfessores": [
+        "prof_03_desenho_tecnico_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_informatica"
+      }
+    },
+    {
+      "id": "ev_03_176_turma_edificacoes_1a_g1_seguranca_trabalho",
+      "idDisciplina": "seguranca_trabalho",
+      "idTurmas": [
+        "turma_edificacoes_1a_g1"
+      ],
+      "idProfessores": [
+        "prof_03_seguranca_trabalho_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_informatica"
+      }
+    },
+    {
+      "id": "ev_03_177_turma_edificacoes_1a_g1_eletiva_robotica",
+      "idDisciplina": "eletiva_robotica",
+      "idTurmas": [
+        "turma_edificacoes_1a_g1"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_robotica_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_informatica"
+      }
+    },
+    {
+      "id": "ev_03_178_turma_edificacoes_1a_g2_desenho_tecnico",
+      "idDisciplina": "desenho_tecnico",
+      "idTurmas": [
+        "turma_edificacoes_1a_g2"
+      ],
+      "idProfessores": [
+        "prof_03_desenho_tecnico_1"
+      ],
+      "aulasSemanais": 8,
+      "padraoBlocos": [
+        3,
+        3,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_informatica"
+      }
+    },
+    {
+      "id": "ev_03_179_turma_edificacoes_1a_g2_seguranca_trabalho",
+      "idDisciplina": "seguranca_trabalho",
+      "idTurmas": [
+        "turma_edificacoes_1a_g2"
+      ],
+      "idProfessores": [
+        "prof_03_seguranca_trabalho_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        2,
+        2,
+        2
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_informatica"
+      }
+    },
+    {
+      "id": "ev_03_180_turma_edificacoes_1a_g2_eletiva_empreendedorismo",
+      "idDisciplina": "eletiva_empreendedorismo",
+      "idTurmas": [
+        "turma_edificacoes_1a_g2"
+      ],
+      "idProfessores": [
+        "prof_03_eletiva_empreendedorismo_1"
+      ],
+      "aulasSemanais": 6,
+      "padraoBlocos": [
+        3,
+        3
+      ],
+      "modoGeminacao": "rigido",
+      "permiteDividirNoIntervalo": false,
+      "maximoAulasPorDia": 3,
+      "requisitoSala": {
+        "modo": "grupo_recursos",
+        "idGrupoRecursos": "grupo_labs_informatica"
+      }
+    }
+  ],
+  "restricoes": {
+    "globais": {
+      "janelasProfessores": {
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 100,
+        "limiteJanelasPorDia": 3
+      },
+      "compactacaoDiasProfessores": {
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 80
+      },
+      "evitarMesmaDisciplinaDiasConsecutivos": {
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 60
+      },
+      "priorizarCargaCognitivaAltaInicio": {
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 50,
+        "indiceMaximoTempo": 2
+      },
+      "proibirAulaIsoladaProfessor": {
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 40
+      },
+      "respeitarPreferenciasProfessores": {
+        "ativa": true,
+        "rigor": "preferencial",
+        "peso": 70
+      }
+    },
+    "regrasPersonalizadas": [
+      {
+        "id": "sincronizacao_eletiva_1",
+        "tipo": "eventos_sincronizados",
+        "ativa": true,
+        "rigor": "obrigatoria",
+        "peso": 1000,
+        "rotulo": "Sincroniza a primeira dupla de eletivas",
+        "idsEventos": [
+          "ev_03_025_turma_informatica_2a_eletiva_empreendedorismo",
+          "ev_03_039_turma_informatica_3a_eletiva_comunicacao"
+        ]
+      },
+      {
+        "id": "sincronizacao_eletiva_2",
+        "tipo": "eventos_sincronizados",
+        "ativa": true,
+        "rigor": "obrigatoria",
+        "peso": 1000,
+        "rotulo": "Sincroniza a segunda dupla de eletivas",
+        "idsEventos": [
+          "ev_03_064_turma_administracao_2a_eletiva_empreendedorismo",
+          "ev_03_078_turma_administracao_3a_eletiva_comunicacao"
+        ]
+      }
+    ]
+  },
+  "cenarios": [
+    {
+      "id": "cenario_03_integral",
+      "nome": "Tempo integral com subgrupos e eletivas sincronizadas",
+      "situacao": "rascunho",
+      "criadoEm": "2026-02-01T09:00:00-03:00",
+      "opcoesOtimizador": {
+        "limiteTempoSegundos": 90,
+        "limiteFolgaRelativa": 0.01,
+        "modo": "do_zero"
+      },
+      "travas": [],
+      "perturbacao": {
+        "ativa": false,
+        "pesos": {
+          "novoDiaProfessor": 1000,
+          "mudancaDiaTurma": 100,
+          "trocaHorarioMesmoDia": 10
+        }
+      }
+    }
+  ]
+}

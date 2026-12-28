@@ -1,188 +1,323 @@
 # Contrato `.grade.json` — versão 1
 
-## Status deste documento
+## Status
 
-Documento humano inicial da versão 1 do contrato portátil `.grade.json`, produzido na Fase 0. Os esquemas executáveis em Zod e C# (`System.Text.Json`), os testes negativos de polimorfismo e os oito cenários sintéticos serão implementados e normatizados na Fase 1. Este texto consolida o propósito, as seções, o tempo híbrido, as diretrizes globais, os oito templates polimórficos, as saídas de diagnóstico e perturbação e o recorte de rede, sem substituir os esquemas normativos.
+Contrato v1 implementado na Fase 1 em `web/src/contratos/` (Zod) e `api/src/ContratosCompartilhados/` (C# com `System.Text.Json`), com testes negativos, oito cenários sintéticos em `benchmarks/cenarios/` e verificação cruzada C# → Zod. A implementação Python do contrato em `laboratorio-python/` entrará na Fase 2; até lá a validação executável ocorre em C# e Zod.
 
-## Propósito e fonte única de verdade
+## Propósito e sincronia
 
-O `.grade.json` é o arquivo portátil de um projeto escolar do GeraTable. Ele permite abrir, validar, editar, versionar, compartilhar e arquivar um projeto sem depender de conta ou banco de dados no servidor. Também é o formato de entrada e saída do motor de otimização.
+O `.grade.json` é o arquivo portátil de um projeto escolar e a fonte única de verdade compartilhada entre:
 
-O contrato deve permanecer sincronizado entre:
+1. `web/src/contratos/` — esquemas Zod, integridade, migração e projeção;
+2. `api/src/ContratosCompartilhados/` — records C#, opções estritas de `System.Text.Json` e validador;
+3. `laboratorio-python/` — leitura, escrita e validação Python (Fase 2);
+4. `docs/contrato-grade-json.md` — este documento;
+5. `benchmarks/cenarios/` — oito cenários sintéticos de referência.
 
-1. `web/src/contratos/` — esquemas Zod e tipos TypeScript;
-2. `api/src/ContratosCompartilhados/` — contratos e validação C# com `System.Text.Json`;
-3. `laboratorio-python/` — leitura, escrita e validação Python;
-4. `docs/contrato-grade-json.md` — esta documentação humana;
-5. `benchmarks/` — cenários e gabaritos que exercitam o contrato.
+Qualquer alteração de campo, tipo, enum, faixa, regra ou semântica deve ser refletida simultaneamente nos cinco pontos e validada contra os benchmarks.
 
-Qualquer alteração em campo, tipo, enum, regra ou semântica deve atualizar os cinco pontos no mesmo trabalho e passar pela validação dos benchmarks.
+## Convenções de serialização
 
-## Versionamento e compatibilidade
+- **Nomes:** propriedades JSON em `camelCase`; valores de enum e discriminadores `tipo` em `snake_case`; tudo em português sem acentos ou cedilha.
+- **Identificadores:** texto de 1 a 100 caracteres no padrão `^[A-Za-z0-9][A-Za-z0-9_.:-]*$`.
+- **Textos:** limites mínimo/máximo por campo; textos obrigatórios não podem conter apenas espaços.
+- **Datas e horas:** ISO 8601 com deslocamento (`offset`), por exemplo `2026-02-01T09:00:00-03:00`.
+- **Números inteiros:** quando indicado `inteiro`; enums nunca aceitam número.
+- **Objetos estritos:** propriedades desconhecidas são rejeitadas nos dois lados.
+- **Opcionais:** campos opcionais são **omitidos quando ausentes e nunca `null`**. C# usa `WhenWritingNull` e rejeita `null` explícito na leitura; Zod usa `.optional()` e rejeita `null`.
+- **Profundidade máxima:** 16 níveis, tanto no `System.Text.Json` (`ContratoJson.ProfundidadeMaxima = 16`) quanto no limite JSON do proxy/API.
+- **C#:** `PropertyNamingPolicy = CamelCase`, `UnmappedMemberHandling = Disallow`, `AllowOutOfOrderMetadataProperties = true`, `JsonStringEnumConverter` com `allowIntegerValues: false`, `MaxDepth = 16`, sem comentários ou vírgulas finais.
+- **Polimorfismo C#:** `[JsonPolymorphic(TypeDiscriminatorPropertyName = "tipo")]` com oito `[JsonDerivedType]` explícitos; discriminador desconhecido falha na desserialização. Metadados (`tipo`) podem aparecer fora da primeira posição.
+- **Polimorfismo Zod:** `z.discriminatedUnion("tipo", [...])` em objetos estritos.
+- **Tempo híbrido:** cada tempo tem índice discreto (`indice`) e minutos absolutos (`inicioMinutos`, `fimMinutos`) desde a meia-noite. O índice é **0-based** (`0..n-1`). Turnos podem ter durações e quantidades de tempos diferentes.
 
-A raiz possui `versaoEsquema` para identificar a versão do contrato. A versão 1 é a linha inicial e cobre o MVP e a preparação de V2/V3. Regras de compatibilidade:
+## Raiz `ProjetoGrade`
 
-- campos novos opcionais devem ter comportamento padrão documentado;
-- mudanças incompatíveis exigem incremento de versão do esquema e estratégia explícita de migração ou rejeição legível;
-- arquivos desconhecidos ou versões futuras não podem ser silenciosamente reinterpretados;
-- a validação deve produzir erros em português, com caminho do campo e motivo, sem expor dados pessoais em logs de servidor.
-
-## Tempo híbrido
-
-O calendário escolar combina duas representações complementares:
-
-- **Índice discreto do tempo:** posição ordinal do tempo dentro do turno, usada para aulas, geminação, autômato de janelas e edição visual da grade;
-- **Minutos absolutos:** horário de início e fim em minutos desde a meia-noite, usados para durações variadas, intervalos, almoço, turnos com tempos diferentes e deslocamento entre unidades.
-
-O tempo híbrido permite que turnos de 45 minutos e 50 minutos coexistam na mesma escola, que turnos assíncronos sejam comparados sem ambiguidade e que a sobreposição docente seja calculada em minutos reais. Intervalos e almoço são explícitos no calendário e não podem ser ocupados por aulas comuns. Blocos geminados rígidos não podem cruzar intervalos ou almoço.
-
-## Convenções do arquivo
-
-- Chaves JSON, enums e identificadores usam português sem acentos e sem cedilha, em `camelCase` ou `snake_case`.
-- Valores textuais exibidos ao usuário usam português acentuado normalmente.
-- Identificadores referenciam entidades de forma estável; a exclusão de uma entidade referenciada deve ser bloqueada ou tratada explicitamente pela validação local.
-- Datas e instantes usam formato ISO 8601, coerente com o restante do repositório.
-- O arquivo é sintético nos testes e nunca contém dados reais de pessoas ou escolas.
-
-## Seções da raiz
-
-| Seção | Conteúdo principal |
-| :--- | :--- |
-| **`projeto`** | Identificador, nome da escola, ano letivo e datas de criação/atualização. |
-| **`calendario`** | Dias letivos ativos e turnos com tempos de índice, rótulo, início/fim em minutos e duração do intervalo posterior. |
-| **`entidades`** | Unidades com matriz de deslocamento, disciplinas, grupos de recursos, salas, turmas e professores. |
-| **`matrizCurricular`** | Lista de eventos que vinculam disciplinas, turmas, professores, carga semanal, blocos, geminação e requisito de sala. |
-| **`restricoes`** | Seis diretrizes globais e oito templates polimórficos de regras personalizadas. |
-| **`cenarios`** | Cenários A/B com opções do otimizador, travas, configuração de perturbação e bloco `resultado`. |
+| Campo | Tipo | Obrigatório | Regras |
+| :--- | :--- | :---: | :--- |
+| `versaoEsquema` | inteiro | sim | exatamente `1` |
+| `projeto` | objeto | sim | ver abaixo |
+| `calendario` | objeto | sim | ver abaixo |
+| `entidades` | objeto | sim | ver abaixo |
+| `matrizCurricular` | lista | sim | 1 a 1500 eventos |
+| `restricoes` | objeto | sim | ver abaixo |
+| `cenarios` | lista | sim | 1 a 50 cenários |
 
 ### `projeto`
 
-Identifica o projeto local e o contexto escolar: identificador estável, nome da escola, ano letivo, data de criação e data de atualização. O nome da escola é dado de exibição e nunca deve ser enviado a logs de observabilidade.
+| Campo | Tipo | Obrigatório | Regras |
+| :--- | :--- | :---: | :--- |
+| `id` | texto | sim | identificador |
+| `nomeEscola` | texto | sim | 1 a 160 caracteres |
+| `anoLetivo` | inteiro | sim | 2000 a 2100 |
+| `criadoEm` | data/hora | sim | ISO 8601 com offset |
+| `atualizadoEm` | data/hora | sim | ISO 8601 com offset; não pode ser anterior a `criadoEm` |
 
 ### `calendario`
 
-Define os dias letivos ativos e os turnos. Cada turno possui tempos ordenados, com:
+| Campo | Tipo | Obrigatório | Regras |
+| :--- | :--- | :---: | :--- |
+| `diasLetivos` | lista de inteiros | sim | 1 a 7 dias; valores `1..7`; sem duplicatas |
+| `turnos` | lista | sim | 1 a 6 turnos; `id` único |
 
-- índice discreto do tempo no turno;
-- rótulo de exibição;
-- início e fim em minutos absolutos;
-- intervalo posterior ao tempo, incluindo a possibilidade de almoço.
+Cada `turno` contém `id`, `nome` (1..80) e `tempos` (1..15). Cada `tempo` contém:
 
-Turnos independentes podem ter quantidades de tempos, durações e horários diferentes. O calendário é a base para cálculo de janelas, aulas geminadas, intervalos e descanso.
+| Campo | Tipo | Regras |
+| :--- | :--- | :--- |
+| `indice` | inteiro | sequencial iniciando em `0` |
+| `rotulo` | texto | 1 a 40 caracteres |
+| `inicioMinutos` | inteiro | 0 a 1439 |
+| `fimMinutos` | inteiro | 1 a 1440; estritamente maior que `inicioMinutos` |
+| `intervaloAposMinutos` | inteiro | 0 a 240; o início do tempo seguinte deve ser maior ou igual a `fimMinutos + intervaloAposMinutos` do tempo anterior |
 
 ### `entidades`
 
-- **Unidades:** prédios ou campi, com matriz de deslocamento em minutos entre unidades.
-- **Disciplinas:** nome, sigla, cor, carga cognitiva e demais atributos pedagógicos necessários às regras.
-- **Grupos de recursos:** pools de salas intercambiáveis, como laboratórios de ciências ou salas de informática, com capacidade agregada.
-- **Salas:** salas individuais, capacidade, tipo e vínculo opcional a um grupo de recursos.
-- **Turmas:** turmas regulares e subgrupos hierárquicos. O vínculo `idTurmaPai` identifica um subgrupo pertencente a uma turma pai, base para eletivas e itinerários formativos.
-- **Professores:** limites contratuais, carga, unidades de atuação e disponibilidade esparsa. A disponibilidade registra apenas exceções, como blocos `indisponivel` e blocos `preferencial`, reduzindo o tamanho do arquivo.
+#### `unidades` (1 a 20)
+
+| Campo | Tipo | Regras |
+| :--- | :--- | :--- |
+| `id` | texto | identificador único |
+| `nome` | texto | 1 a 120 |
+| `deslocamentosMinutos` | mapa texto → inteiro | chaves são IDs de outras unidades existentes; não pode referenciar a própria unidade; valores 0 a 600 |
+
+#### `disciplinas` (1 a 200)
+
+| Campo | Tipo | Regras |
+| :--- | :--- | :--- |
+| `id` | texto | identificador único |
+| `sigla` | texto | 1 a 12 |
+| `nome` | texto | 1 a 120 |
+| `corHex` | texto | `^#[0-9A-Fa-f]{6}$` |
+| `cargaCognitiva` | enum | `alta`, `media`, `baixa` |
+
+#### `gruposRecursos` (0 a 100)
+
+`id`, `nome` (1..120), `idsSalas` (1 a 200 salas existentes, sem duplicatas).
+
+#### `salas` (1 a 200)
+
+| Campo | Tipo | Regras |
+| :--- | :--- | :--- |
+| `id`, `nome` | texto | id único; nome 1 a 120 |
+| `idUnidade` | texto | unidade existente |
+| `capacidade` | inteiro | 1 a 1000 |
+| `tipo` | enum | `regular`, `laboratorio`, `quadra`, `auditorio`, `outro` |
+| `disciplinasExclusivas` | lista de IDs | até 200; disciplinas existentes; sem duplicatas |
+
+#### `turmas` (1 a 60)
+
+| Campo | Tipo | Obrigatório | Regras |
+| :--- | :--- | :---: | :--- |
+| `id`, `nome` | texto | sim | id único; nome 1 a 120 |
+| `serie` | texto | sim | 1 a 80 |
+| `segmento` | enum | sim | `fundamental_1`, `fundamental_2`, `medio`, `medio_integral`, `eja` |
+| `idTurno` | texto | sim | turno existente |
+| `idUnidade` | texto | sim | unidade existente |
+| `quantidadeAlunos` | inteiro | sim | 1 a 200 |
+| `idSalaBase` | texto | não | sala existente, da mesma unidade da turma, com capacidade ≥ `quantidadeAlunos` |
+| `idTurmaPai` | texto | não | turma existente, diferente da própria, sem ciclo na hierarquia |
+
+#### `professores` (0 a 150)
+
+| Campo | Tipo | Obrigatório | Regras |
+| :--- | :--- | :---: | :--- |
+| `id`, `nome` | texto | sim | id único; nome 1 a 120 |
+| `disciplinasHabilitadas` | lista de IDs | sim | 1 a 200 disciplinas existentes; sem duplicatas |
+| `cargaSemanalMinima`, `cargaSemanalMaxima` | inteiro | sim | 0 a 150; máxima ≥ mínima |
+| `maximoAulasDiarias` | inteiro | sim | 1 a 15 |
+| `maximoAulasConsecutivas` | inteiro | sim | 1 a 15; ≤ `maximoAulasDiarias` |
+| `maximoDiasTrabalho` | inteiro | sim | 1 a 7 |
+| `disponibilidade` | lista | sim | até 500 exceções esparsas; horários omitidos equivalem a disponível |
+
+Cada item de `disponibilidade` contém `dia` (`1..7`, dia letivo), `idTurno` (turno existente), `indiceTempo` (índice existente no turno) e `status` (`disponivel`, `indisponivel` ou `preferencial`). A combinação `dia + idTurno + indiceTempo` não pode se repetir.
 
 ### `matrizCurricular`
 
-Cada evento da matriz curricular relaciona:
+Cada `evento` contém:
 
-- disciplina;
-- uma ou mais turmas, incluindo turmas conjuntas para eletivas e itinerários;
-- professores responsáveis;
-- número de aulas semanais;
-- padrão de blocos, como aulas simples ou geminadas de 2 ou 3 tempos;
-- modo de geminação, rígido ou preferencial;
-- requisito de sala: sala base da turma, sala específica ou grupo de recursos (`grupo_recursos`).
+| Campo | Tipo | Regras |
+| :--- | :--- | :--- |
+| `id` | texto | identificador único |
+| `idDisciplina` | texto | disciplina existente |
+| `idTurmas` | lista | 1 a 200 turmas existentes, sem duplicatas |
+| `idProfessores` | lista | 1 a 200 professores existentes, sem duplicatas; cada professor deve ser habilitado na disciplina |
+| `aulasSemanais` | inteiro | 1 a 100 |
+| `padraoBlocos` | lista de inteiros | 1 a 50 blocos, cada um entre 1 e 3; a soma deve ser igual a `aulasSemanais` |
+| `modoGeminacao` | enum | `rigido`, `preferencial`, `proibido`, `livre` |
+| `permiteDividirNoIntervalo` | booleano | obrigatório |
+| `maximoAulasPorDia` | inteiro | 1 a 15; não pode exceder `aulasSemanais` |
+| `requisitoSala` | objeto | `modo` + identificadores opcionais coerentes |
 
-A matriz é validada contra turnos, disponibilidade, carga docente e capacidade de salas antes da fila de otimização.
+`requisitoSala.modo`:
+
+- `sala_base`: sem `idSala`/`idGrupoRecursos`; todas as turmas do evento precisam possuir `idSalaBase`;
+- `sala_especifica`: somente `idSala` (sala existente);
+- `grupo_recursos`: somente `idGrupoRecursos` (grupo existente);
+- `qualquer`: sem `idSala` e sem `idGrupoRecursos`.
 
 ### `restricoes`
 
-O contêiner de restrições separa diretrizes globais de regras personalizadas. Restrições obrigatórias geram inviabilidade quando não podem ser cumpridas; restrições preferenciais compõem a função objetivo com pesos configuráveis. A natureza e a prioridade são apresentadas em degraus humanos no construtor visual.
+Contém `globais` (objeto com as seis chaves abaixo) e `regrasPersonalizadas` (0 a 100 regras).
 
-#### Seis diretrizes globais
+#### `globais`
 
-1. **Janelas:** controlar ou evitar tempos vagos na grade de turmas e docentes, incluindo a contagem exata de janelas.
-2. **Compactação de dias:** concentrar aulas para reduzir dias fragmentados e deslocamentos desnecessários.
-3. **Evitar disciplina em dias consecutivos:** reduzir repetições indesejadas da mesma disciplina em dias seguidos, conforme configuração.
-4. **Carga cognitiva alta no início:** favorecer disciplinas de maior carga cognitiva nos tempos iniciais do turno.
-5. **Proibir aula isolada:** impedir que uma turma ou professor tenha uma única aula isolada em determinada configuração de jornada, quando a diretriz estiver ativa.
-6. **Preferências docentes:** respeitar blocos preferenciais e evitar blocos indisponíveis declarados na disponibilidade esparsa.
+Cada diretriz possui `ativa` (booleano), `rigor` (`obrigatoria` ou `preferencial`) e `peso` (inteiro de 0 a 1.000.000). Chaves exatas:
 
-#### Oito templates polimórficos de regras personalizadas
-
-As regras personalizadas ficam em `regrasPersonalizadas` e são discriminadas pelo campo `tipo`. Todas compartilham a estrutura conceitual do construtor em quatro blocos: escopo, condição, parâmetros e natureza/prioridade. Os nomes exatos dos campos de cada template serão definidos na Fase 1.
-
-| `tipo` | Finalidade conceitual |
+| Chave | Parâmetro específico |
 | :--- | :--- |
-| **`maximo_consecutivas`** | Limitar a quantidade máxima de aulas consecutivas no escopo escolhido, como professor, turma ou disciplina. |
-| **`maximo_dias_trabalho`** | Limitar a quantidade máxima de dias com atividades no período para o professor ou escopo selecionado. |
-| **`evitar_apos_disciplina`** | Restringir a ocorrência de uma disciplina ou evento após outra disciplina ou evento de referência. |
-| **`descanso_interjornada`** | Garantir intervalo mínimo de descanso entre jornadas ou dias de trabalho do docente. |
-| **`eventos_sincronizados`** | Sincronizar eventos que devem ocorrer no mesmo instante ou turno entre turmas, professores ou recursos. |
-| **`preferencia_faixa_horaria`** | Expressar preferência ou restrição por faixas de horário para professor, turma, disciplina ou evento. |
-| **`intervalo_minimo_dias`** | Exigir intervalo mínimo de dias entre ocorrências de uma disciplina, evento ou padrão selecionado. |
-| **`maximo_aulas_dia_disciplina`** | Limitar a quantidade máxima de aulas de uma disciplina por dia no escopo definido. |
+| `janelasProfessores` | `limiteJanelasPorDia` opcional, inteiro de 0 a 15; quando presente atua como teto obrigatório de janelas por dia |
+| `compactacaoDiasProfessores` | nenhum |
+| `evitarMesmaDisciplinaDiasConsecutivos` | nenhum |
+| `priorizarCargaCognitivaAltaInicio` | `indiceMaximoTempo` obrigatório, inteiro de 0 a 14 |
+| `proibirAulaIsoladaProfessor` | nenhum |
+| `respeitarPreferenciasProfessores` | nenhum |
 
-Cada template deve declarar explicitamente se é obrigatório ou preferencial e qual peso utiliza quando preferencial. A validação de polimorfismo deve rejeitar `tipo` desconhecido, campos obrigatórios ausentes e campos incompatíveis com o template.
+#### `regrasPersonalizadas`
+
+Campos-base comuns a todos os templates: `tipo` (discriminador), `id` (único entre regras), `ativa` (booleano), `rigor`, `peso` (0 a 1.000.000) e `rotulo` (1 a 160 caracteres).
+
+| `tipo` | Campos específicos e regras |
+| :--- | :--- |
+| `maximo_consecutivas` | `tipoAlvo` (`professor` ou `turma`), `idsAlvos` (1 a 200 IDs existentes do tipo escolhido, sem duplicatas), `maximoTempos` (1 a 15) |
+| `maximo_dias_trabalho` | `idsProfessores` (1 a 200 existentes), `maximoDias` (1 a 7) |
+| `evitar_apos_disciplina` | `idsTurmas` (1 a 200 existentes), `idDisciplinaPrimeira` e `idDisciplinaSegunda` (disciplinas existentes e diferentes), `ignorarSeSeparadasPorIntervalo` (booleano) |
+| `descanso_interjornada` | `idsProfessores` (1 a 200), `idTurnoFinal`, `indicesTemposFinais` (1 a 15 índices válidos no turno final), `idTurnoInicial`, `indicesTemposIniciais` (1 a 15 índices válidos no turno inicial) |
+| `eventos_sincronizados` | `idsEventos` (2 a 200 IDs de eventos existentes, sem duplicatas) |
+| `preferencia_faixa_horaria` | `tipoAlvo` (`professor`, `turma`, `disciplina`, `evento`), `idsAlvos` (1 a 200 IDs existentes do tipo), `acao` (`proibir`, `priorizar`, `evitar`), `horarios` (1 a 105 objetos `{ dia, idTurno, indiceTempo }` com dia letivo, turno existente, índice válido e sem duplicatas) |
+| `intervalo_minimo_dias` | `idsTurmas` (1 a 200), `idDisciplina` existente, `minimoDias` (1 a 7) |
+| `maximo_aulas_dia_disciplina` | `idsTurmas` (1 a 200), `idDisciplina` existente, `maximoAulasPorDia` (1 a 15) |
 
 ### `cenarios`
 
-O arquivo pode conter múltiplos cenários A/B. Cada cenário reúne:
+Cada cenário contém:
 
-- opções do otimizador;
-- travas rígidas de alocações em células ou eventos (`travas`);
-- configuração de perturbação mínima;
-- bloco `resultado` com status, métricas, alocações, auditoria detalhada, `diagnosticoInviabilidade` e `diferencaPerturbacao`.
+| Campo | Tipo | Obrigatório | Regras |
+| :--- | :--- | :---: | :--- |
+| `id` | texto | sim | identificador único |
+| `nome` | texto | sim | 1 a 160 |
+| `situacao` | enum | sim | `rascunho`, `em_revisao`, `publicado`, `arquivado` |
+| `criadoEm` | data/hora | sim | ISO 8601 com offset |
+| `opcoesOtimizador` | objeto | sim | `limiteTempoSegundos` inteiro 1 a 180; `limiteFolgaRelativa` número 0 a 1; `modo` (`do_zero`, `completar_destravadas`, `perturbacao_minima`) |
+| `travas` | lista | sim | objetos abaixo; sem limite fixo de quantidade |
+| `perturbacao` | objeto | sim | `ativa` (booleano), `idCenarioBase` opcional, `pesos` |
+| `resultado` | objeto | não | `ResultadoOtimizacao`; omitido quando ausente |
 
-O cenário ativo pode ser comparado localmente com outro cenário, sem enviar o projeto inteiro ao servidor.
+#### `travas`
 
-## Saídas do motor
+Cada trava fixa uma alocação: `id` (único), `idEvento` (existente), `dia` (letivo), `idTurno` (existente), `indiceTempo` (válido no turno) e `idSala` opcional (sala existente). A combinação `idEvento + dia + idTurno + indiceTempo` não pode se repetir.
 
-### `resultado`
+#### `perturbacao`
 
-O bloco de resultado é o único retorno do motor para a API e para o navegador. Ele contém:
+- `pesos` contém `novoDiaProfessor`, `mudancaDiaTurma` e `trocaHorarioMesmoDia`, inteiros de 0 a 1.000.000, com hierarquia estrita `novoDiaProfessor > mudancaDiaTurma > trocaHorarioMesmoDia`.
+- Quando `ativa` é `true`, `idCenarioBase` é obrigatório, deve referenciar outro cenário existente, não pode ser o próprio cenário e o cenário-base deve possuir `resultado`.
+- Quando `ativa` é `false`, `idCenarioBase` deve ser omitido.
+- `perturbacao.ativa` deve ser verdadeira exatamente quando `opcoesOtimizador.modo == "perturbacao_minima"`.
 
-- **status:** estado final da execução, como ótimo comprovado, solução viável dentro do limite, inviável, tempo esgotado ou cancelado;
-- **métricas:** tempo de montagem, tempo de busca, qualidade, penalidades, folga e pico de memória;
-- **alocações:** aulas e eventos posicionados em dia, tempo e recurso;
-- **auditoria detalhada:** verificação independente de cada restrição obrigatória e preferencial, com penalidades;
-- **`diagnosticoInviabilidade`:** presente quando o problema é inviável;
-- **`diferencaPerturbacao`:** presente quando o modo de perturbação mínima é usado.
+### `resultado` — `ResultadoOtimizacao`
 
-### Diagnóstico de inviabilidade (IIS)
+| Campo | Tipo | Obrigatório | Regras |
+| :--- | :--- | :---: | :--- |
+| `status` | enum | sim | `otimo`, `viavel`, `inviavel`, `tempo_esgotado_sem_solucao`, `cancelado` |
+| `versaoMotor` | texto | sim | 1 a 80 |
+| `resolvidoEm` | data/hora | sim | ISO 8601 com offset |
+| `metricas` | objeto | sim | ver abaixo |
+| `alocacoes` | lista | sim | `Alocacao` |
+| `auditoria` | lista | sim | `ItemAuditoria` |
+| `diagnosticoInviabilidade` | objeto | condicional | obrigatório se `status == "inviavel"`; proibido nos demais status |
+| `diferencaPerturbacao` | objeto | não | permitido somente com perturbação ativa; `idCenarioBase` deve coincidir com o do cenário |
 
-O modelo principal roda sem variáveis de suposição para não prejudicar o presolve. Quando a busca comprova inviabilidade, o motor reconstrói apenas as regras rígidas com uma variável de suposição por regra semântica e executa minimização por *shrink*/MUS.
+#### `metricas`
 
-- O resultado é um núcleo mínimo inconsistente: retirar qualquer regra do núcleo o torna satisfazível.
-- Em escolas grandes, o diagnóstico usa recorte em dois níveis para manter o custo sob controle.
-- O núcleo é devolvido em linguagem humana, com identificação das regras e entidades envolvidas, sem jargão matemático desnecessário.
-- A interface pode oferecer correções de um clique sobre o núcleo, mas qualquer alteração continua local e reversível.
-- A auditoria independente deve confirmar que o núcleo é realmente inconsistente e mínimo.
+| Campo | Tipo | Regras |
+| :--- | :--- | :--- |
+| `tempoMontagemMs` | inteiro | 0 a 86.400.000 |
+| `tempoBuscaMs` | inteiro | 0 a 86.400.000 |
+| `picoMemoriaMb` | número | 0 a 65.536 |
+| `custoTotal` | número | 0 a 1.000.000.000 |
+| `penalidadeObrigatoria` | número | 0 a 1.000.000.000 |
+| `penalidadePreferencial` | número | 0 a 1.000.000.000 |
+| `folgaRelativa` | número | opcional; 0 a 1 |
+| `otimoComprovado` | booleano | obrigatório |
 
-### Perturbação mínima
+#### `alocacoes`
 
-O modo de perturbação mínima é usado para ajustes no meio do semestre, preservando ao máximo a rotina existente.
+Cada alocação contém `id` (único), `idEvento` (existente), `dia` (letivo), `idTurno` (existente), `indiceTempo` (válido no turno) e `idSala` opcional (sala existente). A combinação `idEvento + dia + idTurno + indiceTempo` não pode se repetir.
 
-1. A grade vigente é injetada como dica inicial (*warm start*).
-2. A distância de Hamming é minimizada em camadas hierárquicas: acima de tudo, evitar novo dia de trabalho para docente; depois, evitar mudança de dia para a turma; por fim, evitar troca de horário no mesmo dia.
-3. A otimização ocorre em duas etapas: reparo mínimo para obter viabilidade e depois polimento das preferências com folga controlada.
-4. `diferencaPerturbacao` descreve o que mudou para permitir o *diff* visual e a conferência de que travas e rotina foram preservadas.
+#### `auditoria`
+
+Cada item contém:
+
+- `id` único; `idRegra` (identificador);
+- `origem`: `global`, `personalizada` ou `estrutural`;
+- `rigor`: `obrigatoria` ou `preferencial`;
+- `satisfeita` (booleano); `violacoes` (inteiro 0 a 1.000.000); `penalidade` (número 0 a 1.000.000.000); `descricao` (1 a 500).
+
+Referências: origem `personalizada` exige regra personalizada existente; origem `global` exige uma das seis chaves globais; origem `estrutural` aceita identificador de 1 a 100 caracteres.
+
+#### `diagnosticoInviabilidade`
+
+| Campo | Tipo | Regras |
+| :--- | :--- | :--- |
+| `tempoCalculoMs` | inteiro | 0 a 86.400.000 |
+| `minimalidadeVerificada` | booleano | obrigatório |
+| `resumo` | texto | 1 a 1000 |
+| `regrasConflitantes` | lista | 1 a 100 regras do núcleo |
+| `acoesSugeridas` | lista | 1 a 50 ações |
+
+Cada `regraConflitante` contém `origem` (`global` ou `personalizada`, nunca `estrutural`), `idRegra` existente na origem, `entidades` (1 a 50 identificadores de entidades/eventos/turnos existentes) e `descricao` (1 a 500). Cada `acaoSugerida` contém `id` único, `descricao` (1 a 300) e `idsRegras` (1 a 20 IDs de regras globais ou personalizadas existentes).
+
+#### `diferencaPerturbacao`
+
+| Campo | Tipo | Regras |
+| :--- | :--- | :--- |
+| `idCenarioBase` | texto | cenário existente, diferente do atual e igual a `perturbacao.idCenarioBase` quando definido |
+| `totaisPreservados` | inteiro | 0 a 1.000.000 |
+| `totaisAlterados` | inteiro | 0 a 1.000.000; igual à quantidade de `alteracoes` |
+| `percentualPreservado` | número | 0 a 100; compatível com `preservados / (preservados + alterados) * 100` com tolerância de 0,01 |
+| `contagemPorSeveridade` | objeto | `novoDiaProfessor`, `mudancaDiaTurma`, `trocaHorarioMesmoDia` (inteiros 0 a 1.000.000), iguais às contagens das alterações |
+| `alteracoes` | lista | `AlteracaoPerturbacao` |
+
+Cada `alteracao` contém `id` único, `idEvento` existente, `severidade` (`novo_dia_professor`, `mudanca_dia_turma`, `troca_horario_mesmo_dia`), `origem` e `destino` (`PosicaoAlocacao`: `dia`, `idTurno`, `indiceTempo`, `idSala` opcional, todos referenciando valores existentes).
 
 ## Recorte de rede `RequisicaoOtimizacao`
 
-Para respeitar o limite de 2 MB e manter o Redis leve, a API não recebe o arquivo `.grade.json` completo. Ela recebe `RequisicaoOtimizacao`, um recorte do cenário ativo com os dados estritamente necessários à execução, tipicamente entre 80 e 250 KB.
+`RequisicaoOtimizacao` contém exatamente:
 
-- A requisição contém o cenário selecionado, as opções normalizadas e os recortes de calendário, entidades, matriz curricular, restrições, travas e configuração de perturbação necessários.
-- O cliente não escolhe livremente tempo acima de 180 s nem threads diferente de 4: o servidor sobrescreve esses valores.
-- A API valida tamanho, profundidade JSON, tamanhos de texto, esquema e tetos semânticos antes de enfileirar: até 60 turmas, 150 professores, 6 turnos, 15 tempos por turno, 1.500 eventos e 100 regras.
-- A resposta contém somente o bloco `resultado`; o cliente incorpora esse bloco ao cenário local.
-- O servidor não persiste a requisição, o resultado, o projeto ou arquivos. A fila e o progresso no Redis são voláteis e expiram em até 15 minutos.
+| Campo | Tipo | Obrigatório | Regras |
+| :--- | :--- | :---: | :--- |
+| `versaoEsquema` | inteiro | sim | `1` |
+| `calendario` | objeto | sim | igual ao contrato raiz |
+| `entidades` | objeto | sim | igual ao contrato raiz |
+| `matrizCurricular` | lista | sim | igual ao contrato raiz |
+| `restricoes` | objeto | sim | igual ao contrato raiz |
+| `opcoesOtimizador` | objeto | sim | igual ao cenário |
+| `travas` | lista | sim | igual ao cenário |
+| `perturbacao` | objeto | sim | igual ao cenário |
+| `alocacoesBase` | lista de `Alocacao` | condicional | obrigatória quando `perturbacao.ativa == true`; omitida caso contrário |
 
-## Regras de validação e critérios de pronto da Fase 1
+A projeção pura em `web/src/contratos/requisicaoOtimizacao.ts` (`projetarRequisicaoOtimizacao`) monta o recorte a partir do cenário ativo; em perturbação, `alocacoesBase` recebe as alocações do `resultado` do cenário-base. O contrato não possui campo de threads; o servidor sobrescreve tempo máximo (180 s) e threads (4). O limite de 2 MB é verificado no envio/testes (o Cenário 05 gera aproximadamente 248 KB, bem abaixo do teto).
 
-Na Fase 1, este contrato será implementado de forma executável e verificada com:
+## Leitura versionada e mensagens de erro
 
-- 100% dos oito cenários sintéticos validando em Zod e passando em round-trip no .NET;
-- testes negativos para `tipo` desconhecido, campos obrigatórios ausentes e polimorfismo inválido;
-- validação de tempo híbrido, referências entre entidades, matriz curricular e disponibilidade esparsa;
-- validação de `RequisicaoOtimizacao` com limite de 2 MB e recusa de campos de controle não permitidos;
-- igualdade semântica entre o validador TypeScript e o auditor Python/C# nos casos aplicáveis;
-- documentação e schemas atualizados simultaneamente nos cinco pontos de sincronia.
+`carregarProjetoGrade` em `web/src/contratos/migracao.ts` é o ponto de entrada versionado:
+
+- JSON inválido ou raiz não objeto → `codigo: "json_invalido"`;
+- `versaoEsquema` ausente ou diferente de `1` → `codigo: "versao_nao_suportada"`, com `versaoRecebida` e `caminho: "versaoEsquema"`;
+- falha de schema/integridade → `codigo: "validacao"`, com lista `problemas` contendo `caminho` e `mensagem`.
+
+Versões futuras deverão adicionar migrações explícitas antes da validação; arquivos versão 1 são lidos diretamente.
+
+## Invariantes de integridade
+
+Além dos tipos e faixas:
+
+- IDs são únicos por coleção e referências apontam para entidades existentes;
+- o mapa de deslocamento não referencia a própria unidade;
+- a hierarquia de turmas não possui ciclos nem autorreferência;
+- `idSalaBase` pertence à mesma unidade da turma e comporta seus alunos;
+- professores só são vinculados a eventos de disciplinas que lecionam;
+- a soma de `padraoBlocos` é igual a `aulasSemanais`;
+- `maximoAulasPorDia` não excede `aulasSemanais`;
+- requisitos de sala respeitam o modo e os identificadores correspondentes;
+- disponibilidade e horários referenciam dias letivos, turnos e índices existentes sem duplicatas;
+- travas, alocações, auditoria, IIS e diferença referenciam entidades, regras, cenários e posições existentes segundo as regras acima.

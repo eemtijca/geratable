@@ -1,6 +1,6 @@
 # Atualizações de versão versionadas pelo Dependabot.
-# Na Fase 0 monitora apenas GitHub Actions. Os demais ecossistemas serão
-# adicionados conforme cada camada criar o respectivo manifesto.
+# Fase 1: github-actions, NuGet em /api e npm/pnpm em /web.
+# Pip/Docker serão adicionados quando laboratorio-python/ e infra/ tiverem manifestos.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
@@ -14,6 +14,40 @@ updates:
       prefix: "deps"
     groups:
       github-actions:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: "nuget"
+    directory: "/api"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "deps"
+    groups:
+      nuget:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: "npm"
+    directory: "/web"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "deps"
+    groups:
+      npm:
         patterns: ["*"]
         update-types: ["minor", "patch"]
     ignore:

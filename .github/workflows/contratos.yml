@@ -1,0 +1,69 @@
+# Contrato .grade.json v1: testes .NET e Vitest com verificação cruzada C# -> Zod.
+# O job Contratos Web depende do artefato de round-trip emitido por Contratos .NET.
+name: Contratos
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: contratos-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet:
+    name: Contratos .NET
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Executar testes .NET em contêiner
+        run: |
+          mkdir -p artifacts/roundtrip-csharp
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/repo" -w /repo \
+            -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e NUGET_PACKAGES=/tmp/nuget \
+            -e GERATABLE_SAIDA_ROUNDTRIP=/repo/artifacts/roundtrip-csharp \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test api/GeradorHorarios.slnx --configuration Release --logger "console;verbosity=minimal"
+
+      - name: Publicar JSONs reemitidos pelo C#
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: roundtrip-csharp
+          path: artifacts/roundtrip-csharp/
+          retention-days: 1
+
+  web:
+    name: Contratos Web
+    needs: dotnet
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Baixar JSONs reemitidos pelo C#
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: roundtrip-csharp
+          path: artifacts/roundtrip-csharp
+
+      - name: Executar TypeScript e Vitest em contêiner
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/repo" -w /repo/web \
+            -e HOME=/tmp -e npm_config_cache=/tmp/npm \
+            -e GERATABLE_ROUNDTRIP_CSHARP=/repo/artifacts/roundtrip-csharp \
+            node:24-bookworm-slim sh -c '
+              set -eu
+              npx --yes pnpm@12.11.2 install --frozen-lockfile
+              npx --yes pnpm@12.11.2 exec tsc --noEmit
+              npx --yes pnpm@12.11.2 test
+            '

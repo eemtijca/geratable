@@ -6,7 +6,7 @@ Guia técnico obrigatório para qualquer agente de IA ou pessoa que trabalhe no 
 
 - O repositório está em desenvolvimento sequencial por fases. **Não avance de fase sem cumprir todos os critérios objetivos de pronto da fase atual.**
 - A especificação executiva local `especificacao-geratable.md` existe apenas na máquina de referência, é ignorada pelo `.gitignore` e **jamais** pode ser adicionada ao índice do Git, commitada, copiada para `docs/` ou enviada ao remoto.
-- Na Fase 0 existem somente governança, estrutura de diretórios, documentação inicial e CI base. Não implemente contratos Zod ou C#, cenários JSON de benchmark, código Python, C# ou TypeScript de aplicação nem infraestrutura de produção antes da fase correspondente.
+- A Fase 0 entregou governança, estrutura de diretórios, documentação inicial e CI base. A Fase 1 adiciona o contrato `.grade.json` v1 em C# e Zod, testes de contrato e os oito cenários sintéticos. Não implemente código Python do motor, motores C#, endpoints, interface Next.js ou infraestrutura de produção antes da fase correspondente.
 - Em caso de conflito entre hábitos locais e este guia, prevalecem os invariantes operacionais e os critérios de fase aqui registrados.
 
 ## Padrões herdados da `eemtijca`
@@ -73,8 +73,9 @@ docker run --rm -v "$PWD:/repo" -w /repo alpine/git sh .github/scripts/verificar
 - Pastas, arquivos, identificadores técnicos, chaves JSON, enums e nomes de branch usam português sem acentos e sem cedilha, em `camelCase` ou `snake_case`, sem espaços.
 - Textos de interface, documentação, relatórios, issues, pull requests e mensagens ao usuário usam português corretamente acentuado.
 - São exceções deliberadas de capitalização:
-  - arquivos de governança `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md`, `LICENSE` e `CODEOWNERS`;
-  - diretórios de projeto .NET em PascalCase dentro de `api/src/` e `api/tests/`;
+  - arquivos de governança `README.md` (em qualquer diretório), `CONTRIBUTING.md`, `AGENTS.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md`, `LICENSE` e `CODEOWNERS`;
+  - solução, projetos, diretórios e arquivos C# idiomáticos em PascalCase dentro de `api/`, incluindo `GeradorHorarios.slnx` e os projetos em `api/src/` e `api/tests/`;
+  - arquivos TypeScript em camelCase ou PascalCase dentro de `web/src/`, mantendo diretórios em minúsculas;
   - diretórios e nomes exigidos pelo próprio GitHub, como `.github/ISSUE_TEMPLATE`.
 - O script de higiene rejeita acentos, cedilha, caracteres não ASCII e espaços em qualquer caminho versionado, aceitando explicitamente as exceções acima.
 - Não use caracteres tipográficos especiais em identificadores ou caminhos.
@@ -187,6 +188,7 @@ Regras de avanço:
 ## CI, workflows e rulesets
 
 - `higiene.yml` produz o check `Higiene e estrutura` em `push`, `pull_request` e execução manual.
+- `contratos.yml` produz os checks `Contratos .NET` e `Contratos Web` em `push`, `pull_request` e execução manual; o job web depende do artefato de round-trip emitido pelo job .NET.
 - `validar.yml` produz o check obrigatório `validar` em `pull_request`, fora de rascunho, com permissões de leitura.
 - `etiquetas.yml` roda em `pull_request_target` apenas para classificar etiquetas, sem checkout de código do pull request.
 - O ruleset `Qualidade` exige exatamente os contextos `Higiene e estrutura` e `validar` na Fase 0, status checks estritos, bloqueio de force-push e bloqueio de exclusão, sem bypass.
@@ -196,8 +198,8 @@ Regras de avanço:
 
 ## Dependabot
 
-- Na Fase 0, `.github/dependabot.yml` monitora somente `github-actions`, pois ainda não existem manifestos de npm/pnpm, NuGet, Python ou Docker.
-- Quando cada camada for criada, adicione o ecossistema correspondente no mesmo pull request que introduzir o manifesto: npm/pnpm para `web/`, NuGet para `api/`, pip/uv para `laboratorio-python/` e Docker para `infra/`.
+- Na Fase 1, `.github/dependabot.yml` monitora `github-actions`, `nuget` em `/api` e `npm` em `/web` (pnpm), pois esses manifestos já existem.
+- Quando cada camada seguinte for criada, adicione o ecossistema correspondente no mesmo pull request que introduzir o manifesto: pip/uv para `laboratorio-python/` e Docker para `infra/`.
 - Mantenha o padrão da organização: atualização semanal, agrupamento por ecossistema, apenas minor e patch, prefixo de commit `deps` e etiqueta `dependencies`.
 
 ## Critério de conclusão para agentes

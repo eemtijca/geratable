@@ -122,7 +122,7 @@ Os comandos de build e teste de cada linguagem serão adicionados aos respectivo
 
 ## Status do projeto
 
-O repositório está na **Fase 0 — Governança e CI**. Ainda não existem contratos executáveis, cenários de benchmark, código de aplicação ou infraestrutura de produção. Cada fase seguinte só começa após o cumprimento dos critérios objetivos da fase anterior.
+O repositório está na **Fase 1 — Contrato `.grade.json` v1 e Benchmarks**. Já existem os contratos compartilhados em C# e Zod, os testes de contrato e os oito cenários sintéticos documentados em [benchmarks/README.md](benchmarks/README.md). Ainda não existem motor CP-SAT, endpoints, interface Next.js ou infraestrutura de produção. Cada fase seguinte só começa após o cumprimento dos critérios objetivos da fase anterior.
 
 ## Contribuição
 

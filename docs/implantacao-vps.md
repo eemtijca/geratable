@@ -65,7 +65,7 @@ Requisitos obrigatórios do proxy:
 
 A `ApiWeb` deve:
 
-- validar esquema, profundidade JSON, tamanhos de texto e tetos semânticos antes de enfileirar;
+- validar esquema, profundidade JSON máxima de 16 níveis, tamanhos de texto e tetos semânticos antes de enfileirar;
 - impor os tetos de domínio: até 60 turmas, 150 professores, 6 turnos, 15 tempos por turno, 1.500 eventos e 100 regras;
 - sobrescrever tempo máximo para 180 s e threads para 4, ignorando valores maiores enviados pelo cliente;
 - aplicar rate limit por IP na criação de jobs: 3 jobs a cada 10 minutos;
@@ -121,7 +121,7 @@ O `TrabalhadorOtimizacao` consome um job por vez e lança o `MotorCli` como subp
 
 ### Defesa contra DoS algorítmico
 
-- [ ] Limite de profundidade JSON.
+- [ ] Limite de profundidade JSON de 16 níveis, alinhado a `ContratoJson.ProfundidadeMaxima`.
 - [ ] Limite de tamanho de textos e coleções.
 - [ ] Tetos semânticos de domínio antes da fila: 60 turmas, 150 professores, 6 turnos, 15 tempos por turno, 1.500 eventos e 100 regras.
 - [ ] Sobrescrita no servidor do limite de tempo, máximo 180 s.
