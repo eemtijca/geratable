@@ -53,7 +53,7 @@ Os cenários são consumidos pelos testes de contrato em C# (`api/tests/Contrato
 - 36 turmas (18 manhã e 18 tarde, 5 tempos por dia), 900 aulas semanais, 58 professores, 14 disciplinas, 18 salas base, 1 grupo com 3 laboratórios de informática, 2 quadras e 1 auditório.
 - Cada docente tem entre 26% e 34% de indisponibilidades nos turnos em que atua (média próxima de 30%), com capacidade disponível sempre superior à carga.
 - 15 regras personalizadas distribuídas pelos oito templates, geminadas obrigatórias em Português, Matemática e Ciências e 45 travas (5% das 900 aulas) consistentes entre si, com a disponibilidade docente e com as salas.
-- O `RequisicaoOtimizacao` projetado tem aproximadamente **248 KB** (247,7 KB na medição da auditoria), bem abaixo do teto de 2 MB.
+- O `RequisicaoOtimizacao` projetado tem **254.563 bytes (aproximadamente 248,6 KiB)** no JSON reemitido pelo C# e 247,7 KiB na projeção Zod/JavaScript, bem abaixo do teto de 2 MB.
 
 ### 06 — Inviável por conflito combinatório (IIS)
 

@@ -295,7 +295,7 @@ Cada `alteracao` contém `id` único, `idEvento` existente, `severidade` (`novo_
 | `perturbacao` | objeto | sim | igual ao cenário |
 | `alocacoesBase` | lista de `Alocacao` | condicional | obrigatória quando `perturbacao.ativa == true`; omitida caso contrário |
 
-A projeção pura em `web/src/contratos/requisicaoOtimizacao.ts` (`projetarRequisicaoOtimizacao`) monta o recorte a partir do cenário ativo; em perturbação, `alocacoesBase` recebe as alocações do `resultado` do cenário-base. O contrato não possui campo de threads; o servidor sobrescreve tempo máximo (180 s) e threads (4). O limite de 2 MB é verificado no envio/testes (o Cenário 05 gera aproximadamente 248 KB, bem abaixo do teto).
+A projeção pura em `web/src/contratos/requisicaoOtimizacao.ts` (`projetarRequisicaoOtimizacao`) monta o recorte a partir do cenário ativo; em perturbação, `alocacoesBase` recebe as alocações do `resultado` do cenário-base. O contrato não possui campo de threads; o servidor sobrescreve tempo máximo (180 s) e threads (4). O limite de 2 MB é verificado no envio/testes (o Cenário 05 gera 254.563 bytes, aproximadamente 248,6 KiB, no JSON reemitido pelo C#, bem abaixo do teto).
 
 ## Leitura versionada e mensagens de erro
 
