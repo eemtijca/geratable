@@ -1,0 +1,13 @@
+# Caddy público em contêiner: HTTPS automático via ACME (Let's Encrypt ou CA configurada).
+{
+	email {$ACME_EMAIL}
+	acme_ca {$ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+	admin off
+	persist_config off
+	grace_period 10s
+	import /etc/caddy/geratable/log-zero-pii.caddy
+}
+
+{$DOMINIO} {
+	import /etc/caddy/geratable/site.caddy
+}

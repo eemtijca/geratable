@@ -1,0 +1,164 @@
+# Núcleo de produção do GeraTable: ApiWeb, TrabalhadorOtimizacao e Redis volátil.
+# Use com docker-compose.caddy.yml (Caddy em contêiner) ou docker-compose.proxy-host.yml
+# (Caddy já gerenciado pelo systemd do servidor).
+name: ${COMPOSE_PROJECT_NAME:-geratable}
+
+x-registro: &registro
+  driver: json-file
+  options:
+    max-size: "${LOG_MAX_SIZE:-10m}"
+    max-file: "${LOG_MAX_FILE:-3}"
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    user: "999:1000"
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --dir
+      - /data
+      - --maxmemory
+      - 200mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --requirepass
+      - ${REDIS_SENHA:?Defina REDIS_SENHA no .env}
+    environment:
+      REDIS_SENHA: ${REDIS_SENHA:?Defina REDIS_SENHA no .env}
+    read_only: true
+    tmpfs:
+      - /data:rw,noexec,nosuid,nodev,size=16m,mode=1777
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: ${REDIS_CPUS:-0.25}
+    mem_limit: ${REDIS_MEMORIA:-256m}
+    memswap_limit: ${REDIS_MEMORIA:-256m}
+    pids_limit: ${REDIS_PIDS:-64}
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_SENHA\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - interna
+    logging: *registro
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.api
+    image: ${API_IMAGEM:-geratable-api:local}
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: ${API_CPUS:-0.5}
+    mem_limit: ${API_MEMORIA:-256m}
+    memswap_limit: ${API_MEMORIA:-256m}
+    pids_limit: ${API_PIDS:-128}
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ASPNETCORE_ENVIRONMENT: Production
+      DOTNET_EnableDiagnostics: "0"
+      DOTNET_gcServer: "0"
+      DOTNET_NOLOGO: "1"
+      HOME: /tmp
+      GERATABLE_Redis__Host: redis
+      GERATABLE_Redis__Porta: "6379"
+      GERATABLE_Redis__Senha: ${REDIS_SENHA:?Defina REDIS_SENHA no .env}
+      GERATABLE_Redis__PrefixoChaves: ${REDIS_PREFIXO_CHAVES:-geratable}
+      GERATABLE_Cors__OrigensPermitidas__0: ${ORIGENS_CORS_PERMITIDAS:?Defina ORIGENS_CORS_PERMITIDAS no .env}
+      GERATABLE_Proxy__RedesConfiaveis__0: ${REDE_INTERNA_SUBREDE:-172.28.0.0/24}
+      GERATABLE_Proxy__RedesConfiaveis__1: ${REDE_BORDA_SUBREDE:-172.29.0.0/24}
+      GERATABLE_Proxy__LimiteEncaminhamentos: "1"
+      GERATABLE_Tempo__LimiteTempoMaximoSegundos: "180"
+      GERATABLE_Limites__MaxCorpoBytes: "2097152"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/saude >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - interna
+    logging: *registro
+
+  trabalhador:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.trabalhador
+    image: ${TRABALHADOR_IMAGEM:-geratable-trabalhador:local}
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ulimits:
+      core:
+        soft: 0
+        hard: 0
+    cpus: ${TRABALHADOR_CPUS:-4.0}
+    mem_limit: ${TRABALHADOR_MEMORIA:-4g}
+    memswap_limit: ${TRABALHADOR_MEMORIA:-4g}
+    cpu_shares: ${TRABALHADOR_CPU_SHARES:-256}
+    pids_limit: ${TRABALHADOR_PIDS:-256}
+    environment:
+      DOTNET_EnableDiagnostics: "0"
+      DOTNET_gcServer: "0"
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      HOME: /tmp
+      TMPDIR: /tmp
+      GERATABLE_Redis__Host: redis
+      GERATABLE_Redis__Porta: "6379"
+      GERATABLE_Redis__Senha: ${REDIS_SENHA:?Defina REDIS_SENHA no .env}
+      GERATABLE_Redis__PrefixoChaves: ${REDIS_PREFIXO_CHAVES:-geratable}
+      GERATABLE_Motor__Executavel: dotnet
+      GERATABLE_Motor__CaminhoDll: /app/motor/MotorCli.dll
+      GERATABLE_Motor__Threads: "4"
+      GERATABLE_Motor__LimiteTempoMaximoSegundos: "180"
+    healthcheck:
+      test: ["CMD-SHELL", "test -r /app/worker/TrabalhadorOtimizacao.dll && test -r /app/motor/MotorCli.dll"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - interna
+    logging: *registro
+    stop_grace_period: 30s
+
+networks:
+  interna:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${REDE_INTERNA_SUBREDE:-172.28.0.0/24}
+  borda:
+    ipam:
+      config:
+        - subnet: ${REDE_BORDA_SUBREDE:-172.29.0.0/24}

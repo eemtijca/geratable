@@ -1,0 +1,13 @@
+# Filtro do logger padrão do Caddy: remove a requisição completa (IP, cabeçalhos,
+# tokens, URI e query) e os cabeçalhos de resposta dos erros internos.
+# Inclua este arquivo dentro do bloco global de opções do Caddyfile.
+log default {
+	output stderr
+	format filter {
+		wrap json
+		fields {
+			request delete
+			resp_headers delete
+		}
+	}
+}

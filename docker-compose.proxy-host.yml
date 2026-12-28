@@ -1,0 +1,10 @@
+# Modo com Caddy já gerenciado pelo systemd do servidor.
+# A stack não sobe Caddy; publica apenas a ApiWeb em 127.0.0.1 na porta configurada.
+# Uso: docker compose -f docker-compose.yml -f docker-compose.proxy-host.yml up -d
+services:
+  api:
+    networks:
+      - interna
+      - borda
+    ports:
+      - "127.0.0.1:${PORTA_API_HOST:?Defina PORTA_API_HOST no .env}:8080"
