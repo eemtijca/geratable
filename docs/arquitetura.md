@@ -1,0 +1,214 @@
+# Arquitetura do GeraTable
+
+## Propósito
+
+O GeraTable é uma aplicação web de código aberto para geração, auditoria e edição de horários de escolas de Ensino Fundamental e Médio, incluindo ensino regular, multiturno, EJA e Tempo Integral ou Profissionalizante. O projeto prioriza privacidade, portabilidade dos dados, qualidade matemática das soluções e convivência segura com outros sistemas em uma VPS escolar compartilhada.
+
+Este documento consolida as decisões arquiteturais da Fase 0. Ele descreve a arquitetura-alvo; os componentes executáveis serão implementados nas fases indicadas em [AGENTS.md](../AGENTS.md#roteiro-sequencial-das-fases-0-a-8).
+
+## Decisões arquiteturais
+
+| Código | Decisão | Consequência |
+| :--- | :--- | :--- |
+| **DA-01** | **Local-First** | Cadastros, grades e arquivos vivem no dispositivo do usuário, em IndexedDB e no arquivo portátil `.grade.json`. Não há contas nem banco de dados persistente no servidor. |
+| **DA-02** | **Motor stateless e fila volátil** | A API não persiste projetos. O Redis guarda apenas fila, progresso, cancelamento e cache temporário, exclusivamente em memória, com TTL máximo de 15 minutos. |
+| **DA-03** | **Subprocesso descartável por otimização** | O trabalhador processa um job por vez, com 4 threads, lançando o `MotorCli` como processo filho. Ao encerrar, 100% da memória C++ é devolvida ao Linux. |
+| **DA-04** | **Oráculo Python e port C# verificado** | A modelagem SOTA é prototipada em Python com OR-Tools CP-SAT, congelada em benchmarks e portada para C# com paridade estrutural, de qualidade e de IIS comprovada automaticamente. |
+| **DA-05** | **Domínio TypeScript puro** | `web/src/dominio/` não importa React, DOM ou APIs de navegador. O mesmo domínio pode ser testado em Vitest e reutilizado em diferentes interfaces. |
+| **DA-06** | **Web estática e API mínima** | O frontend Next.js é exportado estaticamente e servido pelo proxy. A API é uma Minimal API ASP.NET Core no .NET 10 com SSE nativo. |
+| **DA-07** | **Isolamento e orçamento rígidos na VPS** | Nenhum serviço pode comprometer os demais sistemas da escola. Limites de CPU, RAM, fila, tempo e payload são invariantes de arquitetura. |
+| **DA-08** | **Observabilidade Zero-PII** | Logs, métricas e rastreamento de abuso não podem identificar pessoas, turmas ou escolas. |
+
+## Visão de contexto
+
+```mermaid
+flowchart TB
+  subgraph Dispositivo["Dispositivo do usuário"]
+    Web["web/ — Next.js estático + PWA"]
+    Local[("IndexedDB + arquivo .grade.json")]
+    Dominio["web/src/dominio/ — TypeScript puro"]
+    Web --> Local
+    Web --> Dominio
+  end
+
+  subgraph VPS["VPS compartilhada — 8 vCPUs / 16 GB"]
+    Proxy["Proxy reverso — HTTPS, HSTS, SSE sem buffering"]
+    Api["ApiWeb — Minimal API .NET 10"]
+    Redis[("Redis 7 — somente memória, TTL 15 min")]
+    Worker["TrabalhadorOtimizacao — 1 job por vez"]
+    Cli["MotorCli descartável — 4 threads, 4 vCPUs, 4 GB"]
+    Proxy --> Web
+    Proxy --> Api
+    Api -->|fila, progresso, cancelamento| Redis
+    Redis --> Worker
+    Worker --> Cli
+    Api -->|SSE| Proxy
+  end
+
+  Web -->|RequisicaoOtimizacao| Proxy
+  Cli -->|resultado| Api
+```
+
+O dispositivo é a única fonte de verdade dos dados escolares. A VPS atua como serviço de cálculo e transporte temporário: recebe o recorte do cenário ativo, processa a otimização e devolve o bloco de resultado. Se a infraestrutura for descontinuada, os projetos continuam abertos e editáveis localmente.
+
+## Os quatro pilares funcionais
+
+### 1. Modelagem de dados escolares
+
+- Turnos independentes com tempos de durações variadas, intervalos e almoço explícitos.
+- Turmas regulares, turmas divididas em subgrupos com hierarquia pai/filho e aulas conjuntas para eletivas e itinerários.
+- Docentes com matriz de disponibilidade esparsa, limites contratuais, carga cognitiva e deslocamento entre unidades.
+- Disciplinas com carga cognitiva e regras de geminação.
+- Salas individuais e grupos de recursos intercambiáveis (*pools* de laboratórios).
+- Matriz curricular com eventos que relacionam disciplinas, turmas, professores, carga semanal, padrão de blocos, geminação e requisito de sala.
+
+### 2. Motor de restrições e otimização SOTA
+
+- Separação entre restrições obrigatórias (*Hard*) e preferenciais (*Soft*) com pesos ajustáveis.
+- Construtor visual de regras por frases estruturadas em escopo, condição, parâmetros e natureza/prioridade.
+- Execução assíncrona com telemetria em tempo real via SSE, progresso, convergência e parada graciosa.
+- Diagnóstico de inviabilidade por núcleo mínimo inconsistente (IIS/MUS) apresentado em linguagem humana.
+- Comparação de cenários A/B e reotimização parcial.
+
+### 3. Edição interativa Human-in-the-Loop
+
+- Grade interativa com validação local instantânea em menos de 10 ms.
+- Trava individual ou em lote de células (*pinning*).
+- Reotimização parcial e modo de perturbação mínima para ajustes no meio do semestre, com *diff* visual.
+- Área temporária para aulas não alocadas (*Unplaced Dock*).
+- Quatro visões sincronizadas: Turma, Professor, Sala e Visão Geral virtualizada.
+- Desktop com arrastar e soltar e mapa de viabilidade; smartphone com Agenda do Dia, *Pick & Place* e reconexão SSE ao retornar à aba.
+
+### 4. Ecossistema, entrada e saída
+
+- Modelos prontos para redes públicas, incluindo BNCC Fundamental/Médio e Tempo Integral.
+- Importação assistida por CSV e Excel em quatro etapas, 100% no cliente, com detecção de separador, acentuação, mapeamento de sinônimos, pré-validação e mesclagem reversível.
+- Exportação local em PDF vetorial (colorido pastel ou econômico P&B), Excel formatado com fórmulas nativas e backup `.grade.json`.
+- PWA instalável, compartilhamento por Web Share API e funcionamento offline para consulta e edição manual.
+
+## Fluxo Local-First com SSE
+
+```mermaid
+sequenceDiagram
+  participant U as Usuário
+  participant W as Web estática
+  participant A as ApiWeb
+  participant R as Redis em memória
+  participant T as TrabalhadorOtimizacao
+  participant M as MotorCli + CP-SAT
+  U->>W: Edita cadastros e grade no dispositivo
+  W->>W: Valida domínio em TypeScript puro (< 10 ms)
+  W->>A: POST RequisicaoOtimizacao (recorte do cenário ativo)
+  A->>A: Valida tamanho, profundidade, schema e tetos semânticos
+  A->>R: Enfileira job, progresso e token efêmero de 128 bits
+  A-->>W: Stream SSE com posição, progresso e convergência
+  R->>T: Entrega 1 job por vez
+  T->>M: Inicia subprocesso descartável com 4 threads e teto de tempo
+  M->>R: Publica progresso, métricas e evento de parada
+  M-->>T: Devolve somente o bloco resultado
+  T->>R: Conclui job e libera o próximo
+  A-->>W: Evento final SSE com resultado
+  W->>W: Aplica resultado localmente, atualiza IndexedDB e permite editar
+  W->>U: Exporta PDF, Excel ou .grade.json localmente
+```
+
+1. O navegador valida e serializa apenas o cenário ativo, com 80 a 250 KB típicos e limite rígido de 2 MB.
+2. A API valida o payload, aplica rate limit e regras de fila, sobrescreve tempo máximo para 180 s e threads para 4, e enfileira o job no Redis.
+3. O cliente acompanha o progresso por SSE usando um token efêmero de 128 bits. A reconexão é suportada; ao voltar para a aba, o cliente retoma o stream quando necessário.
+4. O trabalhador retira um job por vez. O `MotorCli` executa em subprocesso descartável com 4 threads e devolve o resultado ao trabalhador.
+5. A API publica o evento final no SSE. O navegador incorpora o bloco `resultado` ao cenário local e atualiza a interface.
+6. A parada graciosa solicita o encerramento do solver e permite que o usuário use a melhor grade encontrada até o momento.
+7. O Redis não grava em disco e todas as chaves expiram em no máximo 15 minutos. A API não mantém cadastros nem arquivos.
+
+## Stack tecnológica
+
+| Camada | Tecnologias definidas | Papel |
+| :--- | :--- | :--- |
+| **Web** | Next.js com exportação estática, TypeScript, Tailwind CSS, Base UI (`@base-ui/react`) estilizado com `shadcn/ui`, Lucide React, PWA | Interface, edição local, validação pura, persistência local e exportações no navegador. |
+| **UI e dados** | Pragmatic drag and drop ou `@dnd-kit`, TanStack Virtual, TanStack Table, Recharts, Zustand, Immer, Zundo, Dexie.js, Zod, React Hook Form, PapaParse, ExcelJS, `@react-pdf/renderer` ou `pdfmake` | Grade, cadastros, undo/redo, IndexedDB, validação, importação e exportação. |
+| **API** | ASP.NET Core Minimal API no .NET 10, `System.Text.Json`, SSE nativo | Validação, rate limit, fila e stream de progresso. |
+| **Fila** | Redis 7 sem persistência em disco | Fila de jobs, Pub/Sub, parada graciosa e cache temporário com TTL máximo de 15 minutos. |
+| **Motor** | .NET 10 Worker Service, CLI descartável, `Google.OrTools` CP-SAT | Otimização com 1 job por vez, 4 threads e subprocesso isolado. |
+| **Laboratório** | Python puro com OR-Tools CP-SAT | Prototipação, auditor independente, benchmarks e gabaritos congelados. |
+| **Testes** | Vitest no domínio/web, testes .NET nos projetos de `api/tests/`, paridade Python/C# | Validação funcional, contratual e matemática. |
+
+## Modelagem matemática e motor CP-SAT
+
+O motor é dividido em 9 módulos equivalentes entre Python e C#:
+
+1. `PreProcessador`
+2. `ConstrutorModelo`
+3. `RestricoesGeminadas`
+4. `AutomatoJanelas`
+5. `CompiladorRegras`
+6. `QuebraSimetria`
+7. `OtimizadorPerturbacao`
+8. `DiagnosticoIis`
+9. `PosProcessador`
+
+Seis técnicas centrais sustentam o modelo:
+
+- **Variáveis esparsas e canalização:** variáveis booleanas apenas em slots válidos após poda estática por turno, disponibilidade e recurso; ocupação docente em variável única por slot para impor não choque; sobreposição por intervalos em minutos absolutos para turnos de durações incompatíveis ou deslocamento entre unidades.
+- **Aulas geminadas:** decomposição em subeventos de bloco fixo de 2 ou 3 tempos, proibidos de cruzar intervalos e almoço quando rígidas; linearização de pares adjacentes quando preferenciais.
+- **Janelas via autômato finito:** autômato determinístico de 4 estados (antes do expediente, em aula, em janela, após expediente) sobre variável composta por slot, com contagem exata de janelas e extensão para limites de aulas consecutivas e proibição de aula isolada.
+- **Quebra de simetria:** agrupamento de aulas idênticas, ordenação temporal estrita entre blocos geminados equivalentes e modelagem agregada por capacidade nos grupos de recursos, com atribuição de sala concreta no pós-processamento determinístico.
+- **Diagnóstico de inviabilidade (IIS):** o modelo principal roda sem variáveis de suposição para preservar o presolve. Em caso de inviabilidade, reconstrói as regras rígidas com uma variável de suposição por regra semântica e executa minimização (*shrink*/MUS), com recorte em 2 níveis em escolas grandes, devolvendo o núcleo mínimo em linguagem humana.
+- **Perturbação mínima:** injeta a grade vigente como dica inicial (*warm start*) e minimiza distância de Hamming em camadas hierárquicas: trava rígida acima de novo dia docente, acima de mudança de dia da turma e acima de troca de horário no mesmo dia. Executa reparo mínimo e depois polimento das preferências com folga controlada.
+
+Parâmetros de produção: exatamente 4 threads, teto de tempo entre 120 e 180 segundos, parada automática com 1% de folga relativa de otimalidade, presolve ativo e linearização nível 2.
+
+## Estratégia de prototipação Python e port verificado para C#
+
+```mermaid
+flowchart LR
+  P[Fase 2 — laboratório Python CP-SAT] --> B[8 cenários sintéticos + auditor independente]
+  B --> G[Gabaritos congelados em benchmarks/gabaritos]
+  G --> C[Fase 3 — port C# com 9 módulos]
+  C --> H[Comparador de paridade]
+  H -->|estrutura, qualidade e IIS equivalentes| A[Fase 4 — API, fila e worker]
+```
+
+- **Python primeiro:** a modelagem SOTA é prototipada e auditada em `laboratorio-python/`, sem framework web, fila ou Redis.
+- **Gabaritos congelados:** os 8 cenários sintéticos são avaliados sob o orçamento real de 4 vCPUs e 4 GB de RAM, cobrindo escola pequena, média multiturno, tempo integral/técnico, turnos assíncronos, grande estresse, inviável IIS, perturbação mínima e catálogo completo de regras.
+- **Port verificado:** o motor C# replica os 9 módulos e só é aceito com paridade estrutural, determinística e de qualidade/IIS contra Python.
+- **Portões de aprovação:** auditor independente zerado em violações obrigatórias, igualdade exata de penalidades, consistência com o validador TypeScript no Vitest e limpeza integral da RAM após encerrar o `MotorCli`.
+- **Benchmarks como contrato executável:** cenários e gabaritos são consumidos por Python, C# e TypeScript e precisam permanecer sincronizados com o contrato `.grade.json`.
+
+## Fronteiras entre camadas
+
+- `laboratorio-python/` é pesquisa operacional pura: proibido conter API web, fila ou Redis.
+- `api/src/ContratosCompartilhados/` contém os contratos C# e validação de schema, sem dependência de ASP.NET ou Redis.
+- `api/src/MotorOtimizacao/` é o motor C# puro, sem rede ou Redis.
+- `api/src/MotorCli/` é apenas o executável descartável de uma tarefa, chamado pelo trabalhador.
+- `api/src/TrabalhadorOtimizacao/` é o único serviço que consome a fila e orquestra o subprocesso, sempre com 1 job por vez.
+- `api/src/ApiWeb/` é a borda HTTP stateless, com SSE, validação, rate limit e fila.
+- `web/src/dominio/` é TypeScript puro, sem React ou DOM.
+- `web/src/contratos/` contém os schemas Zod do contrato portátil.
+- `web/src/componentes/` concentra UI, sem persistência de servidor.
+
+## Orçamento de recursos na VPS compartilhada
+
+| Serviço | vCPU | RAM | Regra operacional |
+| :--- | ---: | ---: | :--- |
+| `web/` estático servido pelo proxy | ~0 | ~20 MB | Arquivos estáticos e cache do proxy. |
+| `ApiWeb` | 0,5 | 256 MB | Workstation GC; API abaixo de 150 MB em operação normal. |
+| Redis 7 | 0,25 | 256 MB | Sem AOF/RDB/volume; teto de 200 MB com LRU; TTL máximo de 15 min. |
+| `TrabalhadorOtimizacao` + `MotorCli` | 4,0 | 4 GB | 1 otimização por vez, 4 threads, prioridade baixa de CPU, swap desativado, watchdog de 15 s após o limite interno. |
+| **Total previsto** | **4,75** | **~4,5 GB em pico** | Preserva pelo menos 3,25 vCPUs e 11,4 GB para os demais serviços da escola e o SO. |
+
+## Segurança, isolamento e privacidade
+
+- O proxy aplica HTTPS com HSTS, CORS restrito, limite de corpo de 2 MB e desativa buffering somente na rota SSE.
+- A API impõe limite de profundidade JSON, tamanhos de texto, tetos semânticos, rate limit por IP, um job ativo/enfileirado por IP e teto global de 10 jobs pendentes.
+- Redis e trabalhador ficam em rede Docker privada, sem portas públicas; o Redis exige senha e não persiste em disco.
+- O trabalhador roda em contêiner sem swap, com prioridade baixa, usuário não root, sistema de arquivos somente leitura e capacidades removidas.
+- Logs usam apenas métricas técnicas permitidas; nenhum nome de escola, docente, turma, estudante ou rótulo livre é registrado.
+- O hash de IP usa sal rotacionado diariamente em memória; métricas ficam restritas à rede local e os logs do Docker têm rotação rígida.
+
+Os detalhes operacionais e o checklist completo estão em [implantacao-vps.md](implantacao-vps.md).
+
+## Evolução prevista
+
+- **MVP:** cadastros, importação, restrições rígidas e globais principais, solver assíncrono via SSE, diagnóstico IIS, edição com trava e exportação PDF/Excel.
+- **V2:** Rule Builder completo com os 8 templates, perturbação mínima com diff visual, cenários A/B, PWA offline e experiência mobile Pick & Place.
+- **V3:** deslocamento entre campi com turnos assíncronos, agrupamentos complexos de itinerários, substituições diárias e integrações externas opcionais.

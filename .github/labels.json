@@ -1,0 +1,134 @@
+{
+  "etiquetas": [
+    {
+      "nome": "bug",
+      "cor": "d73a4a",
+      "descricao": "Comportamento incorreto."
+    },
+    {
+      "nome": "documentation",
+      "cor": "0075ca",
+      "descricao": "Documentação."
+    },
+    {
+      "nome": "enhancement",
+      "cor": "a2eeef",
+      "descricao": "Funcionalidade ou melhoria."
+    },
+    {
+      "nome": "dependencies",
+      "cor": "0366d6",
+      "descricao": "Atualização de dependências."
+    },
+    {
+      "nome": "refactor",
+      "cor": "c7def8",
+      "descricao": "Mudança interna sem alterar comportamento."
+    },
+    {
+      "nome": "testes",
+      "cor": "bfe5bf",
+      "descricao": "Testes e massa de dados."
+    },
+    {
+      "nome": "ci",
+      "cor": "fef2c0",
+      "descricao": "Workflows e automação."
+    },
+    {
+      "nome": "desempenho",
+      "cor": "f9d0c4",
+      "descricao": "Desempenho e eficiência."
+    },
+    {
+      "nome": "manutencao",
+      "cor": "ededed",
+      "descricao": "Manutenção, dependências e tarefas gerais."
+    },
+    {
+      "nome": "area: api",
+      "cor": "d4c5f9",
+      "descricao": "API, contratos compartilhados e trabalhadores."
+    },
+    {
+      "nome": "area: web",
+      "cor": "d4c5f9",
+      "descricao": "Aplicação web estática e experiência do usuário."
+    },
+    {
+      "nome": "area: laboratorio-python",
+      "cor": "d4c5f9",
+      "descricao": "Laboratório Python, auditoria e pesquisa operacional."
+    },
+    {
+      "nome": "area: benchmarks",
+      "cor": "d4c5f9",
+      "descricao": "Cenários sintéticos, gabaritos e critérios de paridade."
+    },
+    {
+      "nome": "area: infra",
+      "cor": "d4c5f9",
+      "descricao": "Infraestrutura, contêineres, proxy e operação na VPS."
+    },
+    {
+      "nome": "area: docs",
+      "cor": "d4c5f9",
+      "descricao": "Documentação técnica e guias."
+    },
+    {
+      "nome": "area: governanca",
+      "cor": "d4c5f9",
+      "descricao": "Governança, templates, workflows e automação de CI."
+    },
+    {
+      "nome": "prioridade: alta",
+      "cor": "b60205",
+      "descricao": "Deve ser tratada em seguida."
+    },
+    {
+      "nome": "prioridade: media",
+      "cor": "fbca04",
+      "descricao": "Importante, sem urgência imediata."
+    },
+    {
+      "nome": "prioridade: baixa",
+      "cor": "c2e0c6",
+      "descricao": "Pode aguardar."
+    },
+    {
+      "nome": "triagem",
+      "cor": "ededed",
+      "descricao": "Aguardando triagem de tipo, área e prioridade."
+    },
+    {
+      "nome": "versao: maior",
+      "cor": "b60205",
+      "descricao": "Mudança incompatível que exige uma versão maior."
+    },
+    {
+      "nome": "versao: menor",
+      "cor": "0e8a16",
+      "descricao": "Funcionalidade nova compatível que exige uma versão menor."
+    },
+    {
+      "nome": "versao: correcao",
+      "cor": "fbca04",
+      "descricao": "Correção compatível que exige uma versão de correção."
+    },
+    {
+      "nome": "autorelease: pending",
+      "cor": "ededed",
+      "descricao": "Pull request de release aguardando merge."
+    },
+    {
+      "nome": "autorelease: tagged",
+      "cor": "ededed",
+      "descricao": "Release criada a partir do pull request."
+    },
+    {
+      "nome": "autorelease: published",
+      "cor": "ededed",
+      "descricao": "Release publicada após o merge."
+    }
+  ]
+}

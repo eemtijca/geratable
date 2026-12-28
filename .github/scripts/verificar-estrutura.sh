@@ -1,0 +1,226 @@
+#!/bin/sh
+# Valida estrutura, governança, proteção da especificação local e nomenclatura do repositório.
+set -eu
+
+erro=0
+
+falhar() {
+  printf 'ERRO: %s\n' "$*" >&2
+  erro=1
+}
+
+raiz=$(git rev-parse --show-toplevel)
+cd "$raiz"
+
+verificar_arquivo() {
+  if [ ! -s "$1" ]; then
+    falhar "Arquivo obrigatório ausente ou vazio: $1"
+  fi
+}
+
+verificar_diretorio_versionado() {
+  if [ -z "$(git ls-files -- "$1" | head -n 1)" ]; then
+    falhar "Diretório obrigatório ausente ou sem arquivo versionado: $1"
+  fi
+}
+
+# Arquivos obrigatórios de governança, documentação e automação.
+for arquivo in \
+  .gitignore \
+  .editorconfig \
+  .gitattributes \
+  README.md \
+  CONTRIBUTING.md \
+  AGENTS.md \
+  LICENSE \
+  CODE_OF_CONDUCT.md \
+  SECURITY.md \
+  CHANGELOG.md \
+  docs/README.md \
+  docs/arquitetura.md \
+  docs/contrato-grade-json.md \
+  docs/implantacao-vps.md \
+  .github/CODEOWNERS \
+  .github/dependabot.yml \
+  .github/labeler.yml \
+  .github/labels.json \
+  .github/pull_request_template.md \
+  .github/ISSUE_TEMPLATE/config.yml \
+  .github/ISSUE_TEMPLATE/bug_report.yml \
+  .github/ISSUE_TEMPLATE/feature_request.yml \
+  .github/ISSUE_TEMPLATE/tarefa.yml \
+  .github/scripts/verificar-estrutura.sh \
+  .github/workflows/higiene.yml \
+  .github/workflows/validar.yml \
+  .github/workflows/etiquetas.yml
+do
+  verificar_arquivo "$arquivo"
+done
+
+# Estrutura completa do monorepo, preservada mesmo em diretórios vazios.
+for diretorio in \
+  benchmarks/cenarios \
+  benchmarks/gabaritos \
+  laboratorio-python/motor \
+  laboratorio-python/validador \
+  laboratorio-python/scripts \
+  api/src/ContratosCompartilhados \
+  api/src/MotorOtimizacao \
+  api/src/MotorCli \
+  api/src/TrabalhadorOtimizacao \
+  api/src/ApiWeb \
+  api/tests/Contratos.Testes \
+  api/tests/MotorOtimizacao.Testes \
+  api/tests/ApiWeb.Testes \
+  web/public \
+  web/src/app \
+  web/src/contratos \
+  web/src/dominio \
+  web/src/estado \
+  web/src/servicos \
+  web/src/testes \
+  web/src/componentes/ui \
+  web/src/componentes/grade \
+  web/src/componentes/regras \
+  web/src/componentes/otimizador \
+  web/src/componentes/cadastros \
+  infra/docker \
+  infra/proxy \
+  infra/scripts
+do
+  verificar_diretorio_versionado "$diretorio"
+done
+
+# Conformidade mínima de governança.
+for documento in \
+  README.md \
+  CONTRIBUTING.md \
+  AGENTS.md \
+  CODE_OF_CONDUCT.md \
+  SECURITY.md \
+  docs/arquitetura.md \
+  docs/contrato-grade-json.md \
+  docs/implantacao-vps.md
+do
+  if ! grep -q '^# ' "$documento"; then
+    falhar "Documento sem título de nível 1: $documento"
+  fi
+done
+
+if ! grep -q 'Apache License' LICENSE || ! grep -q 'Version 2.0' LICENSE; then
+  falhar "LICENSE deve preservar o texto da Apache License 2.0"
+fi
+
+for etiqueta in \
+  "area: api" \
+  "area: web" \
+  "area: laboratorio-python" \
+  "area: benchmarks" \
+  "area: infra" \
+  "area: docs" \
+  "area: governanca"
+do
+  if ! grep -Fq "\"nome\": \"$etiqueta\"" .github/labels.json; then
+    falhar "Etiqueta de área ausente em .github/labels.json: $etiqueta"
+  fi
+done
+
+if ! grep -Eq '^    name: Higiene e estrutura$' .github/workflows/higiene.yml; then
+  falhar "higiene.yml deve declarar o job com nome 'Higiene e estrutura'"
+fi
+
+if ! grep -Eq '^    name: validar$' .github/workflows/validar.yml; then
+  falhar "validar.yml deve declarar o job com nome 'validar'"
+fi
+
+# A especificação local nunca pode estar rastreada, ignorada por engano ou no histórico.
+if git ls-files --error-unmatch especificacao-geratable.md >/dev/null 2>&1; then
+  falhar "especificacao-geratable.md está rastreado pelo Git"
+fi
+
+if ! grep -Fxq '/especificacao-geratable.md' .gitignore; then
+  falhar ".gitignore deve conter explicitamente '/especificacao-geratable.md'"
+fi
+
+if ! git check-ignore --no-index -q especificacao-geratable.md; then
+  falhar "especificacao-geratable.md não está sendo ignorado pelo Git"
+fi
+
+if git log --all --name-only --pretty=format: 2>/dev/null | grep -Fxq especificacao-geratable.md; then
+  falhar "especificacao-geratable.md aparece no histórico do Git"
+fi
+
+ignorados_rastreados=$(git -c core.quotePath=false ls-files -ci --exclude-standard)
+if [ -n "$ignorados_rastreados" ]; then
+  falhar "Há arquivos rastreados que casam com o .gitignore: $ignorados_rastreados"
+fi
+
+# Nomenclatura: sem espaços, sem caracteres não ASCII e sem maiúsculas fora das exceções.
+verificar_nome() {
+  caminho=$1
+
+  case "$caminho" in
+    *[[:space:]]*)
+      falhar "Espaço em branco não permitido no caminho: $caminho"
+      return
+      ;;
+  esac
+
+  if printf '%s\n' "$caminho" | LC_ALL=C grep -q '[^ -~]'; then
+    falhar "Acento, cedilha ou caractere não ASCII não permitido no caminho: $caminho"
+    return
+  fi
+
+  # Arquivos de governança e índice em maiúsculas permitidos explicitamente.
+  case "$caminho" in
+    README.md|CONTRIBUTING.md|AGENTS.md|CODE_OF_CONDUCT.md|SECURITY.md|CHANGELOG.md|LICENSE|docs/README.md|.github/CODEOWNERS)
+      return
+      ;;
+  esac
+
+  caminho_base=$caminho
+
+  # Diretórios de projeto .NET em PascalCase dentro de api/src e api/tests.
+  case "$caminho" in
+    api/src/*/*)
+      resto=${caminho#api/src/}
+      projeto=${resto%%/*}
+      if ! printf '%s\n' "$projeto" | LC_ALL=C grep -Eq '^[A-Z][A-Za-z0-9]*(\.[A-Z][A-Za-z0-9]*)*$'; then
+        falhar "Diretório de projeto .NET fora do padrão PascalCase em api/src: $caminho"
+      fi
+      caminho_base="api/src/${resto#*/}"
+      ;;
+    api/tests/*/*)
+      resto=${caminho#api/tests/}
+      projeto=${resto%%/*}
+      if ! printf '%s\n' "$projeto" | LC_ALL=C grep -Eq '^[A-Z][A-Za-z0-9]*(\.[A-Z][A-Za-z0-9]*)*$'; then
+        falhar "Diretório de projeto .NET fora do padrão PascalCase em api/tests: $caminho"
+      fi
+      caminho_base="api/tests/${resto#*/}"
+      ;;
+  esac
+
+  # Diretório padronizado pelo GitHub para modelos de issue.
+  case "$caminho_base" in
+    .github/ISSUE_TEMPLATE/*)
+      caminho_base=${caminho_base#.github/ISSUE_TEMPLATE/}
+      ;;
+  esac
+
+  if printf '%s\n' "$caminho_base" | LC_ALL=C grep -q '[A-Z]'; then
+    falhar "Maiúscula não permitida no caminho: $caminho"
+  fi
+}
+
+while IFS= read -r caminho; do
+  verificar_nome "$caminho"
+done <<EOF
+$(git -c core.quotePath=false ls-files)
+EOF
+
+if [ "$erro" -ne 0 ]; then
+  printf 'Validação estrutural concluída com erros.\n' >&2
+  exit 1
+fi
+
+printf 'Estrutura, governança e nomenclatura em conformidade.\n'
