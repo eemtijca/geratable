@@ -56,6 +56,7 @@ for arquivo in \
   .github/workflows/contratos.yml \
   .github/workflows/laboratorio-python.yml \
   .github/workflows/motor-dotnet.yml \
+  .github/workflows/api-dotnet.yml \
   laboratorio-python/pyproject.toml \
   laboratorio-python/requirements.txt \
   laboratorio-python/requirements.lock \
@@ -148,6 +149,34 @@ fi
 
 if ! grep -Eq '^    name: Motor \.NET$' .github/workflows/motor-dotnet.yml; then
   falhar "motor-dotnet.yml deve declarar o job com nome 'Motor .NET'"
+fi
+
+if ! grep -Eq '^    name: Api \.NET$' .github/workflows/api-dotnet.yml; then
+  falhar "api-dotnet.yml deve declarar o job com nome 'Api .NET'"
+fi
+
+if ! grep -Fq -- '--save ""' .github/workflows/api-dotnet.yml || \
+   ! grep -Fq -- '--appendonly no' .github/workflows/api-dotnet.yml || \
+   ! grep -Fq -- '--requirepass' .github/workflows/api-dotnet.yml; then
+  falhar "api-dotnet.yml deve configurar Redis 7 sem persistência e com senha"
+fi
+
+if [ -z "$(git ls-files -- 'api/src/ApiWeb/*.cs' | head -n 1)" ] ||
+   [ -z "$(git ls-files -- 'api/src/TrabalhadorOtimizacao/*.cs' | head -n 1)" ] ||
+   [ -z "$(git ls-files -- 'api/tests/ApiWeb.Testes/*.cs' | head -n 1)" ]; then
+  falhar "Projetos da Fase 4 devem conter arquivos versionados"
+fi
+
+if grep -Eq 'Google\.OrTools|MotorOtimizacao' api/src/ApiWeb/ApiWeb.csproj; then
+  falhar "ApiWeb não pode referenciar Google.OrTools nem MotorOtimizacao"
+fi
+
+if grep -Eq 'Google\.OrTools|MotorOtimizacao|Microsoft\.NET\.Sdk\.Web' api/src/TrabalhadorOtimizacao/TrabalhadorOtimizacao.csproj; then
+  falhar "TrabalhadorOtimizacao não pode referenciar Google.OrTools, MotorOtimizacao nem SDK Web"
+fi
+
+if grep -REq 'Google\.OrTools|MotorOtimizacao|Microsoft\.AspNetCore' api/src/ApiWeb/Infraestrutura/Redis/Compartilhado; then
+  falhar "Camada compartilhada Redis não pode depender de OR-Tools, motor ou ASP.NET"
 fi
 
 if [ -z "$(git ls-files -- 'api/tests/MotorOtimizacao.Testes/Auditoria/*.cs' | head -n 1)" ]; then

@@ -113,6 +113,7 @@ Os comandos de contrato C#/Zod estão em [CONTRIBUTING.md](CONTRIBUTING.md) e os
 
 - [Arquitetura](docs/arquitetura.md)
 - [Contrato `.grade.json` v1](docs/contrato-grade-json.md)
+- [Contrato HTTP, SSE e Redis](docs/contrato-api-sse-redis.md)
 - [Implantação na VPS](docs/implantacao-vps.md)
 - [Benchmarks e gabaritos](benchmarks/README.md)
 - [Laboratório Python](laboratorio-python/README.md)
@@ -124,7 +125,7 @@ Os comandos de contrato C#/Zod estão em [CONTRIBUTING.md](CONTRIBUTING.md) e os
 
 ## Status do projeto
 
-O repositório está na **Fase 3 — Port Verificado do Motor CP-SAT em C#**. Já existem os contratos compartilhados em C# e Zod, oito cenários sintéticos, o laboratório `laboratorio-python/` com nove módulos CP-SAT, auditor independente, scripts de benchmark e gabaritos congelados em `benchmarks/gabaritos/`, o port C# em `api/src/MotorOtimizacao/`, o executável descartável `api/src/MotorCli/` com protocolo NDJSON e parada graciosa, o auditor independente e a suíte `api/tests/MotorOtimizacao.Testes/`, além dos checks `Laboratorio Python` e `Motor .NET`. Endpoints, fila/worker, interface Next.js e infraestrutura de produção ainda não existem. Cada fase seguinte só começa após o cumprimento dos critérios objetivos da fase anterior.
+O repositório está na **Fase 4 — API Stateless, Fila Redis em RAM e Trabalhador**. Já existem os contratos compartilhados em C# e Zod, oito cenários sintéticos, o laboratório `laboratorio-python/` com nove módulos CP-SAT, o port C# em `api/src/MotorOtimizacao/`, o executável descartável `api/src/MotorCli/` com protocolo NDJSON e parada graciosa, a `ApiWeb` com Minimal API, SSE nativo, rate limit, anti-abuso e logs Zero-PII, o `TrabalhadorOtimizacao` serial com `MotorCli` via `stdin`/`stdout` sem disco e watchdog, o Redis 7 volátil com TTL máximo de 15 minutos, a suíte `api/tests/ApiWeb.Testes/` e os checks `Laboratorio Python`, `Motor .NET` e `Api .NET`. A interface Next.js, as telas/mobile e a infraestrutura de produção ainda pertencem às fases seguintes. Cada fase seguinte só começa após o cumprimento dos critérios objetivos da fase anterior.
 
 ## Contribuição
 

@@ -55,7 +55,7 @@ jobs:
             -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e NUGET_PACKAGES=/tmp/nuget \
             -e GERATABLE_SAIDA_PYTHON=/repo/artifacts/python/projetos \
             mcr.microsoft.com/dotnet/sdk:10.0 \
-            dotnet test api/GeradorHorarios.slnx --configuration Release --logger "console;verbosity=minimal"
+            dotnet test api/tests/Contratos.Testes/Contratos.Testes.csproj --configuration Release --logger "console;verbosity=minimal"
 
       - name: Validar resultados Python contra o contrato Zod
         run: |

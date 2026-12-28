@@ -3,9 +3,12 @@
     <Project Path="src/ContratosCompartilhados/ContratosCompartilhados.csproj" />
     <Project Path="src/MotorOtimizacao/MotorOtimizacao.csproj" />
     <Project Path="src/MotorCli/MotorCli.csproj" />
+    <Project Path="src/ApiWeb/ApiWeb.csproj" />
+    <Project Path="src/TrabalhadorOtimizacao/TrabalhadorOtimizacao.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Contratos.Testes/Contratos.Testes.csproj" />
     <Project Path="tests/MotorOtimizacao.Testes/MotorOtimizacao.Testes.csproj" />
+    <Project Path="tests/ApiWeb.Testes/ApiWeb.Testes.csproj" />
   </Folder>
 </Solution>

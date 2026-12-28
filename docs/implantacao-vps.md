@@ -91,6 +91,22 @@ Configuração e operação obrigatórias:
 
 Se o Redis reiniciar, jobs em andamento podem ser perdidos. Isso é aceitável porque o projeto continua no dispositivo do usuário e a operação pode ser reexecutada localmente.
 
+### Configuração implementada na Fase 4
+
+A `ApiWeb` e o `TrabalhadorOtimizacao` leem configuração por ambiente com prefixo `GERATABLE_` e separador `__`. As chaves principais são:
+
+- `GERATABLE_Redis__Host`, `GERATABLE_Redis__Porta`, `GERATABLE_Redis__Senha`, `GERATABLE_Redis__UsarSsl`, `GERATABLE_Redis__TtlSegundos` (padrão 900, máximo 900), `GERATABLE_Redis__PrefixoChaves` e `GERATABLE_Redis__BufferEventos`;
+- `GERATABLE_Fila__MaximaPendentes` (10), `GERATABLE_Fila__TempoMedioJobSegundos` (120) e `GERATABLE_Fila__RetryAfterPadraoSegundos` (60);
+- `GERATABLE_Limites__MaxTurmas` (60), `MaxProfessores` (150), `MaxTurnos` (6), `MaxTemposPorTurno` (15), `MaxEventos` (1500), `MaxRegras` (100) e `MaxCorpoBytes` (máximo 2 MB);
+- `GERATABLE_Tempo__LimiteTempoMaximoSegundos` (padrão 180, 1 a 180) e `GERATABLE_Tempo__TtlTravaIpSegundos` opcional;
+- `GERATABLE_RateLimit__CriacaoPermitLimit` (3), `CriacaoJanelaSegundos` (600), `CriacaoRetryAfterSegundos`, `SsePorIp` (3), `SseGlobais` (30) e `SseRetryAfterSegundos`;
+- `GERATABLE_Sse__HeartbeatSegundos` (15) e `GERATABLE_Sse__RetryMs` (3000);
+- `GERATABLE_Proxy__ProxiesConfiaveis` (padrão loopback `127.0.0.1` e `::1`), `GERATABLE_Proxy__RedesConfiaveis`, `GERATABLE_Proxy__LimiteEncaminhamentos` (1);
+- `GERATABLE_Cors__OrigensPermitidas` (lista explícita; `*` é rejeitado) e `GERATABLE_Metricas__RedesPermitidas` (padrão loopback e redes privadas);
+- `GERATABLE_Motor__Executavel` (`dotnet`), `GERATABLE_Motor__CaminhoDll` (caminho do `MotorCli.dll`), `GERATABLE_Motor__Threads` (4 em produção; 1 a 4 apenas para testes), `WatchdogGraciosidadeSegundos` (15), `CancelamentoGraciosidadeSegundos` (5), `IntervaloPollingMs` (100) e `LimiteTempoMaximoSegundos` (180).
+
+O pacote `StackExchange.Redis` está fixado em **3.6.0**. O detalhamento de rotas, SSE, topologia de chaves, TTLs e resposta de parada está em [contrato-api-sse-redis.md](contrato-api-sse-redis.md). A `ApiWeb` deve operar com `ServerGarbageCollection=false` (Workstation GC); a medição local da Fase 4 ficou em 80,59 MB em repouso e 97,92 MB com 3 streams SSE.
+
 ## Trabalhador e `MotorCli`
 
 O `TrabalhadorOtimizacao` consome um job por vez e lança o `MotorCli` como subprocesso isolado. Requisitos:
@@ -100,10 +116,10 @@ O `TrabalhadorOtimizacao` consome um job por vez e lança o `MotorCli` como subp
 - limite rígido de 4 vCPUs e 4 GB de RAM no contêiner do trabalhador;
 - prioridade relativa de CPU reduzida (`cpu_shares` baixo) para não competir com os demais serviços da escola;
 - swap desativado no contêiner;
-- `watchdog` que encerra à força o `MotorCli` 15 segundos após o limite interno;
+- `watchdog` que encerra à força o `MotorCli` 15 segundos após o limite interno (além de uma janela curta configurável de graça após `SIGTERM` de cancelamento);
 - processo executado como usuário não root, com sistema de arquivos somente leitura quando possível, diretórios temporários explícitos e capacidades Linux removidas;
 - sem portas publicadas;
-- nenhuma gravação persistente de payload, grade ou log com dados escolares;
+- nenhuma gravação persistente de payload, grade ou log com dados escolares: a Fase 4 usa exclusivamente `stdin`/`stdout` entre trabalhador e `MotorCli`, com `--resultado-no-evento` e sem `--saida` ou arquivo temporário;
 - após o encerramento, confirmar que a memória do processo foi integralmente devolvida ao sistema.
 
 ## Checklist de segurança e proteção antiabuso
