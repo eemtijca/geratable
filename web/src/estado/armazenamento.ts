@@ -13,6 +13,7 @@ export interface EstadoArmazenamento {
   projetos: ResumoProjetoLocal[];
   projetoAtivo: ProjetoGrade | null;
   idProjetoAtivo: string | null;
+  idCenarioAtivo: string | null;
   carregado: boolean;
   salvamento: EstadoSincronizacao;
   salvoEm: string | null;
@@ -26,6 +27,7 @@ export interface EstadoArmazenamento {
   renomearProjeto: (nome: string) => void;
   substituirProjeto: (projeto: ProjetoGrade) => void;
   alterarProjeto: (mutador: (rascunho: ProjetoGrade) => void) => void;
+  definirCenarioAtivo: (idCenario: string | null) => void;
   desfazer: () => void;
   refazer: () => void;
   salvarAgora: () => Promise<void>;
@@ -56,6 +58,7 @@ export function criarArmazenamentoProjeto(
         projetos: [],
         projetoAtivo: null,
         idProjetoAtivo: null,
+        idCenarioAtivo: null,
         carregado: false,
         salvamento: "ocioso",
         salvoEm: null,
@@ -70,10 +73,16 @@ export function criarArmazenamentoProjeto(
             if (idAtivo && !projetos.some((p) => p.id === idAtivo)) idAtivo = null;
             if (!idAtivo && projetos.length > 0) idAtivo = projetos[0]!.id;
             const projeto = idAtivo ? await repositorio.obterProjeto(idAtivo) : null;
+            let idCenario = projeto ? await repositorio.obterCenarioAtivoId(projeto.projeto.id) : null;
+            if (idCenario && projeto && !projeto.cenarios.some((c) => c.id === idCenario)) {
+              idCenario = null;
+            }
+            if (!idCenario && projeto) idCenario = projeto.cenarios[0]?.id ?? null;
             set({
               projetos,
               projetoAtivo: projeto,
               idProjetoAtivo: projeto ? projeto.projeto.id : null,
+              idCenarioAtivo: idCenario,
               carregado: true,
               salvamento: projeto ? "salvo" : "ocioso",
               salvoEm: projeto ? projeto.projeto.atualizadoEm : null,
@@ -101,14 +110,17 @@ export function criarArmazenamentoProjeto(
           projeto.projeto.atualizadoEm = agora;
           const temporalApi = store.temporal.getState();
           temporalApi.pause();
+          const idCenarioInicial = projeto.cenarios[0]?.id ?? null;
           set((estado) => {
             estado.projetoAtivo = projeto;
             estado.idProjetoAtivo = projeto.projeto.id;
+            estado.idCenarioAtivo = idCenarioInicial;
           });
           temporalApi.resume();
           store.temporal.getState().clear();
           await repositorio.salvarProjeto(projeto);
           await repositorio.definirProjetoAtivoId(projeto.projeto.id);
+          await repositorio.definirCenarioAtivoId(projeto.projeto.id, idCenarioInicial);
           const projetos = await repositorio.listarResumos();
           set({
             projetos,
@@ -124,9 +136,14 @@ export function criarArmazenamentoProjeto(
           if (!projeto) return false;
           const temporalApi = store.temporal.getState();
           temporalApi.pause();
+          let idCenario = await repositorio.obterCenarioAtivoId(id);
+          if (!idCenario || !projeto.cenarios.some((c) => c.id === idCenario)) {
+            idCenario = projeto.cenarios[0]?.id ?? null;
+          }
           set({
             projetoAtivo: projeto,
             idProjetoAtivo: projeto.projeto.id,
+            idCenarioAtivo: idCenario,
             salvamento: "salvo",
             salvoEm: projeto.projeto.atualizadoEm,
             erroPersistencia: null,
@@ -134,6 +151,7 @@ export function criarArmazenamentoProjeto(
           temporalApi.resume();
           store.temporal.getState().clear();
           await repositorio.definirProjetoAtivoId(id);
+          await repositorio.definirCenarioAtivoId(id, idCenario);
           return true;
         },
 
@@ -164,6 +182,7 @@ export function criarArmazenamentoProjeto(
             set({
               projetoAtivo: null,
               idProjetoAtivo: null,
+              idCenarioAtivo: null,
               salvamento: "ocioso",
               salvoEm: null,
             });
@@ -189,6 +208,12 @@ export function criarArmazenamentoProjeto(
           set((estado) => {
             estado.projetoAtivo = atualizarTimestamp(structuredClone(projeto));
             estado.idProjetoAtivo = estado.projetoAtivo.projeto.id;
+            if (
+              !estado.idCenarioAtivo ||
+              !estado.projetoAtivo.cenarios.some((c) => c.id === estado.idCenarioAtivo)
+            ) {
+              estado.idCenarioAtivo = estado.projetoAtivo.cenarios[0]?.id ?? null;
+            }
           });
           agendarSalvamento();
         },
@@ -199,8 +224,31 @@ export function criarArmazenamentoProjeto(
             if (!estado.projetoAtivo) return;
             mutador(estado.projetoAtivo as ProjetoGrade);
             estado.projetoAtivo.projeto.atualizadoEm = dataHoraIsoLocal();
+            if (
+              !estado.idCenarioAtivo ||
+              !estado.projetoAtivo.cenarios.some((c) => c.id === estado.idCenarioAtivo)
+            ) {
+              estado.idCenarioAtivo = estado.projetoAtivo.cenarios[0]?.id ?? null;
+            }
           });
           agendarSalvamento();
+        },
+
+        definirCenarioAtivo: (idCenario) => {
+          const estado = get();
+          if (!estado.projetoAtivo) return;
+          const valido =
+            idCenario === null || estado.projetoAtivo.cenarios.some((c) => c.id === idCenario);
+          if (!valido) return;
+          set({
+            idCenarioAtivo: idCenario ?? estado.projetoAtivo.cenarios[0]?.id ?? null,
+          });
+          if (estado.idProjetoAtivo) {
+            void repositorio.definirCenarioAtivoId(
+              estado.idProjetoAtivo,
+              idCenario ?? estado.projetoAtivo.cenarios[0]?.id ?? null,
+            );
+          }
         },
 
         desfazer: () => {
@@ -257,6 +305,8 @@ export function criarArmazenamentoProjeto(
     try {
       await repositorio.salvarProjeto(projeto);
       await repositorio.definirProjetoAtivoId(projeto.projeto.id);
+      const cenarioAtual = store.getState().idCenarioAtivo;
+      if (cenarioAtual) await repositorio.definirCenarioAtivoId(projeto.projeto.id, cenarioAtual);
       const projetos = await repositorio.listarResumos();
       const atual = store.getState();
       const aindaAtivo = atual.idProjetoAtivo === projeto.projeto.id;
