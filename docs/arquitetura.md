@@ -134,6 +134,8 @@ sequenceDiagram
 
 ## Modelagem matemática e motor CP-SAT
 
+O contrato Python fica em `laboratorio-python/contrato/` e opera sem OR-Tools, espelhando a validação estrita de C# e Zod e servindo tanto ao motor quanto ao auditor independente em `laboratorio-python/validador/`. O laboratório Python executa benchmarks sob 4 vCPUs e 4 GB de RAM (swap desativado) e congela os gabaritos em `benchmarks/gabaritos/`.
+
 O motor é dividido em 9 módulos equivalentes entre Python e C#:
 
 1. `PreProcessador`
@@ -146,16 +148,28 @@ O motor é dividido em 9 módulos equivalentes entre Python e C#:
 8. `DiagnosticoIis`
 9. `PosProcessador`
 
-Seis técnicas centrais sustentam o modelo:
+Sete técnicas centrais sustentam o modelo:
 
-- **Variáveis esparsas e canalização:** variáveis booleanas apenas em slots válidos após poda estática por turno, disponibilidade e recurso; ocupação docente em variável única por slot para impor não choque; sobreposição por intervalos em minutos absolutos para turnos de durações incompatíveis ou deslocamento entre unidades.
-- **Aulas geminadas:** decomposição em subeventos de bloco fixo de 2 ou 3 tempos, proibidos de cruzar intervalos e almoço quando rígidas; linearização de pares adjacentes quando preferenciais.
-- **Janelas via autômato finito:** autômato determinístico de 4 estados (antes do expediente, em aula, em janela, após expediente) sobre variável composta por slot, com contagem exata de janelas e extensão para limites de aulas consecutivas e proibição de aula isolada.
+- **Variáveis esparsas e canalização:** variáveis booleanas apenas em slots válidos após poda estática por turno, disponibilidade e recurso; ocupações de turma e professor são expressões lineares canalizadas e reaproveitadas entre regras; sobreposição em minutos absolutos e capacidade de salas/grupos usam desigualdades lineares por segmento atômico de tempo (sem intervalos opcionais inflados no caminho normal). Turmas com carga igual à capacidade têm todos os slots fixados em ocupação 1; complementariedade total entre turma pai e subgrupo fixa a soma das ocupações em 1; cotas efetivas por turno/dia e por dia limitam ativações e dias ativos dos professores.
+- **Aulas geminadas:** decomposição em subeventos de bloco fixo de 2 ou 3 tempos, proibidos de cruzar intervalos e almoço quando rígidas; linearização de pares adjacentes quando preferenciais, com cotas inferiores de excesso diário derivadas de blocos rígidos que excedem `maximoAulasPorDia`.
+- **Janelas via formulação linear exata:** cada tempo vago entre a primeira e a última aula conta uma janela, sem janela fictícia entre turnos. Para ocupações `o_i`, prefixos `S_i = OR_{j<=i} o_j`, sufixos `E_i = OR_{j>=i} o_j` e ativação `A = S_{n-1} = E_0`, o total é `W = soma_i (S_i + E_i - A) - soma_i o_i`, com bordas iguais à variável de turno ativo, limite `A <= soma_i o_i`, cortes de não negatividade por posição `S_i + E_i >= A + o_i` e corte de envelope `W + soma_i o_i <= n`. A variável `W` fica em domínio não negativo e alimenta objetivo e teto rígido `limiteJanelasPorDia`, inclusive no rigor preferencial. A formulação linear substituiu o autômato finito (`AddAutomaton`) e foi validada empiricamente nos Cenários 03 e 08; o módulo `AutomatoJanelas` foi mantido para preservar o mapeamento 1-para-1 dos nove módulos para o port C#. Intervalos com duração maior que zero quebram segmentos e reiniciam a contagem de aulas consecutivas.
+- **Regras preferenciais e excessos lineares:** regras de excesso usam folgas lineares diretas (`ex >= expressao - limite`) em vez de reificações `AddMaxEquality`/`OnlyEnforceIf`; indicadores binários usam apenas o lado ativo necessário na minimização/maximização, e avaliadores exatos reconstroem a violação em soluções parciais (`StopSearch`). Presenças diárias e ativações são compartilhadas entre todas as diretrizes e regras personalizadas.
 - **Quebra de simetria:** agrupamento de aulas idênticas, ordenação temporal estrita entre blocos geminados equivalentes e modelagem agregada por capacidade nos grupos de recursos, com atribuição de sala concreta no pós-processamento determinístico.
 - **Diagnóstico de inviabilidade (IIS):** o modelo principal roda sem variáveis de suposição para preservar o presolve. Em caso de inviabilidade, reconstrói as regras rígidas com uma variável de suposição por regra semântica e executa minimização (*shrink*/MUS), com recorte em 2 níveis em escolas grandes, devolvendo o núcleo mínimo em linguagem humana.
-- **Perturbação mínima:** injeta a grade vigente como dica inicial (*warm start*) e minimiza distância de Hamming em camadas hierárquicas: trava rígida acima de novo dia docente, acima de mudança de dia da turma e acima de troca de horário no mesmo dia. Executa reparo mínimo e depois polimento das preferências com folga controlada.
+- **Perturbação mínima:** injeta a grade vigente como dica inicial (*warm start*) e minimiza distância de Hamming em camadas hierárquicas: trava rígida acima de novo dia docente, acima de mudança de dia da turma e acima de troca de horário no mesmo dia. Executa reparo mínimo e depois polimento das preferências com folga controlada (padrão `0`, configurável por CLI/ambiente). O intervalo mínimo de dias corresponde à diferença mínima `|d2 - d1|` entre dias de aulas da disciplina; o descanso interjornada vale apenas entre dias de calendário consecutivos (`d` e `d+1`) ambos letivos.
 
 Parâmetros de produção: exatamente 4 threads, teto de tempo entre 120 e 180 segundos, parada automática com 1% de folga relativa de otimalidade, presolve ativo e linearização nível 2.
+
+### Comparativo empírico da evolução da modelagem
+
+Medições em contêiner Docker descartável com `--cpus=4 --memory=4g --memory-swap=4g`, 4 workers, seed 1, `relative_gap_limit=0.01`, presolve e linearização nível 2:
+
+| Abordagem no Cenário 08 | Variáveis | Restrições | Custo em 10 s | Folga | Determinístico (1 thread, semente 42) |
+| :--- | ---: | ---: | ---: | ---: | :--- |
+| `AddAutomaton` + reificações + intervalos opcionais | 6.707 | 14.198 | 5.510 | 65,8% | 5.507; limite 1.334 |
+| Formulação linear exata com cortes válidos, folgas lineares e segmentos atômicos | 3.064 | 6.919 | 5.080 | 52,7% | 4.574; limite 2.403 |
+
+A formulação linear com cortes `S_i + E_i >= A + o_i` e `W + soma o_i <= n` eliminou `550` variáveis `rotulo` e o `AddAutomaton`, cortou contagens de aproximadamente `6.700/14.200` para `3.064/6.919`, reduziu o custo de `5.510` para `5.080` e a folga de `65,8%` para `52,7%`; no determinístico o custo caiu de `5.507` para `4.574` e o limite subiu de `1.334` para `2.403`. No Cenário 03, a mesma revisão reduziu o modelo de `26.382/45.249` para `13.596/22.075` variáveis/restrições, o custo de `20.950` para `18.940`, as janelas de `30` para `24` e a memória de `754 MB` para `451 MB`; a rodada somente-janelas provou ótimo de `8` janelas em `26,18 s` (e inviabilidade de teto `5`). A prova de otimalidade do Cenário 08 em 10 s permanece pendente (solução viável com auditoria zerada), registrada em [benchmarks/README.md](../benchmarks/README.md).
 
 ## Estratégia de prototipação Python e port verificado para C#
 

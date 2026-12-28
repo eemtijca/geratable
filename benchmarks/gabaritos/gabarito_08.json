@@ -1,0 +1,85 @@
+{
+  "versaoGabarito": 1,
+  "cenario": "cenario_08_catalogo",
+  "arquivo": "08_catalogo_completo_regras.grade.json",
+  "statusEsperado": "viavel",
+  "statusSolver": "feasible",
+  "modelo": {
+    "variaveisAntesPresolve": 3064,
+    "restricoesAntesPresolve": 6919
+  },
+  "metricasReferencia": {
+    "tempoMontagemMs": 41,
+    "tempoBuscaMs": 10007,
+    "picoMemoriaMb": 205.36,
+    "custoTotal": 5080,
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 5080,
+    "otimoComprovado": false,
+    "folgaRelativa": 0.527062
+  },
+  "tempoMontagemMs": 41,
+  "tempoBuscaMs": 10007,
+  "tempoTotalMs": 10048,
+  "primeiraSolucaoMs": 154.5715329993982,
+  "picoMemoriaMb": 205.36,
+  "auditoria": {
+    "valido": true,
+    "erros": [],
+    "custoTotal": 5080,
+    "itens": 23,
+    "contagens": {
+      "janelasTotais": 4,
+      "janelasProfessores": 4,
+      "compactacaoDiasProfessores": 23,
+      "evitarMesmaDisciplinaDiasConsecutivos": 9,
+      "priorizarCargaCognitivaAltaInicio": 14,
+      "proibirAulaIsoladaProfessor": 10,
+      "respeitarPreferenciasProfessores": 0,
+      "regra:regra_08_01": 0,
+      "regra:regra_08_02": 0,
+      "regra:regra_08_03": 0,
+      "regra:regra_08_04": 0,
+      "regra:regra_08_05": 0,
+      "regra:regra_08_06": 0,
+      "regra:regra_08_07": 0,
+      "regra:regra_08_08": 0,
+      "regra:regra_08_09": 0,
+      "regra:regra_08_10": 0,
+      "regra:regra_08_11": 0,
+      "regra:regra_08_12": 15,
+      "regra:regra_08_13": 0,
+      "regra:regra_08_14": 1,
+      "regra:regra_08_15": 0,
+      "regra:regra_08_16": 6
+    }
+  },
+  "auditoriaDiferencaZero": true,
+  "metas": {
+    "tempoBuscaMaxMs": 10000,
+    "picoMemoriaMaxMb": null,
+    "statusAceitos": [
+      "otimo"
+    ],
+    "diferencaZeroAuditoria": true
+  },
+  "margensAprovacao": {
+    "auditoriaIndependenteObrigatoria": true,
+    "errosContratoZero": true,
+    "toleranciaRelativaObjetivo": 0.0,
+    "toleranciaTempoRelativa": 0.1,
+    "picoMemoriaMargemSegurancaMb": null
+  },
+  "oraculoDeterministico": {
+    "numSearchWorkers": 1,
+    "randomSeed": 42,
+    "status": "viavel",
+    "otimoComprovado": false,
+    "variaveisAntesPresolve": 3064,
+    "restricoesAntesPresolve": 6919,
+    "objetivo": 4574.0,
+    "limiteObjetivo": 2403.0,
+    "tempoBuscaMs": 9999,
+    "auditoriaValida": true
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "versaoGabarito": 1,
+  "cenario": "cenario_07_perturbacao_abril",
+  "arquivo": "07_perturbacao_minima_meio_semestre.grade.json",
+  "statusEsperado": "otimo",
+  "statusSolver": "optimal",
+  "modelo": {
+    "variaveisAntesPresolve": 24469,
+    "restricoesAntesPresolve": 28550
+  },
+  "metricasReferencia": {
+    "tempoMontagemMs": 766,
+    "tempoBuscaMs": 27298,
+    "picoMemoriaMb": 489.07,
+    "custoTotal": 28563,
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 28563,
+    "otimoComprovado": true,
+    "folgaRelativa": 0.0
+  },
+  "tempoMontagemMs": 766,
+  "tempoBuscaMs": 27298,
+  "tempoTotalMs": 28064,
+  "primeiraSolucaoMs": 1207.2842489994,
+  "picoMemoriaMb": 489.07,
+  "auditoria": {
+    "valido": true,
+    "erros": [],
+    "custoTotal": 28563,
+    "itens": 12,
+    "contagens": {
+      "janelasTotais": 98,
+      "janelasProfessores": 98,
+      "compactacaoDiasProfessores": 81,
+      "evitarMesmaDisciplinaDiasConsecutivos": 75,
+      "priorizarCargaCognitivaAltaInicio": 88,
+      "proibirAulaIsoladaProfessor": 67,
+      "respeitarPreferenciasProfessores": 0,
+      "regra:07_descanso_obrigatorio": 0,
+      "regra:07_max_dias": 0,
+      "regra:07_evitar_apos": 0,
+      "regra:07_faixa": 36,
+      "perturbacaoCusto": 1200,
+      "perturbacaoAlteracoes": 12
+    }
+  },
+  "auditoriaDiferencaZero": true,
+  "metas": {
+    "tempoBuscaMaxMs": 45000,
+    "percentualPreservadoMinimo": 90.0,
+    "travasRespeitadas": 1.0,
+    "statusAceitos": [
+      "otimo",
+      "viavel"
+    ]
+  },
+  "margensAprovacao": {
+    "auditoriaIndependenteObrigatoria": true,
+    "errosContratoZero": true,
+    "toleranciaRelativaObjetivo": 0.05,
+    "toleranciaTempoRelativa": 0.1,
+    "picoMemoriaMargemSegurancaMb": null
+  },
+  "diferencaPerturbacao": {
+    "idCenarioBase": "cenario_07_linha_base_publicada",
+    "totaisPreservados": 568,
+    "totaisAlterados": 12,
+    "percentualPreservado": 97.93,
+    "contagemPorSeveridade": {
+      "novoDiaProfessor": 0,
+      "mudancaDiaTurma": 12,
+      "trocaHorarioMesmoDia": 0
+    }
+  }
+}

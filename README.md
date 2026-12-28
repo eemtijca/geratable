@@ -66,7 +66,7 @@ As entregas são organizadas em MVP, V2 e V3 e executadas por fases sequenciais,
 | `.github/` | Governança, templates, catálogo de etiquetas, workflows e scripts de CI. |
 | `docs/` | Documentação humana: arquitetura, contrato `.grade.json` e implantação na VPS. |
 | `benchmarks/` | Cenários sintéticos em `cenarios/` e gabaritos de referência em `gabaritos/`. |
-| `laboratorio-python/` | Pesquisa operacional pura com CP-SAT: `motor/`, `validador/` e `scripts/`. |
+| `laboratorio-python/` | Pesquisa operacional pura com CP-SAT: `contrato/` (Python puro sem OR-Tools), `motor/`, `validador/` independente, `scripts/` e `testes/`. |
 | `api/` | Solução .NET 10 com projetos em `src/` (`ContratosCompartilhados`, `MotorOtimizacao`, `MotorCli`, `TrabalhadorOtimizacao`, `ApiWeb`) e testes em `tests/`. |
 | `web/` | Aplicação Next.js com exportação estática, domínio TypeScript puro, componentes Base UI e testes Vitest. |
 | `infra/` | Dockerfiles, proxy reverso, scripts de estresse e operação. |
@@ -101,19 +101,21 @@ Detalhes completos em [docs/implantacao-vps.md](docs/implantacao-vps.md) e [SECU
 
 Todo build, lint, teste, formatação e validação local deve ocorrer dentro de contêineres Docker descartáveis. Não instale SDKs, runtimes ou ferramentas globais na máquina host. As únicas ferramentas de host usadas no fluxo são Git e GitHub CLI (`gh`), esta última obrigatória para operações no GitHub.
 
-Validação estrutural disponível na Fase 0:
+Validação estrutural disponível em todas as fases:
 
 ```bash
 docker run --rm -v "$PWD:/repo" -w /repo alpine/git sh .github/scripts/verificar-estrutura.sh
 ```
 
-Os comandos de build e teste de cada linguagem serão adicionados aos respectivos pipelines conforme as fases forem implementadas.
+Os comandos de contrato C#/Zod estão em [CONTRIBUTING.md](CONTRIBUTING.md) e os comandos do laboratório Python e dos benchmarks em [laboratorio-python/README.md](laboratorio-python/README.md) e [benchmarks/README.md](benchmarks/README.md).
 
 ## Documentação
 
 - [Arquitetura](docs/arquitetura.md)
 - [Contrato `.grade.json` v1](docs/contrato-grade-json.md)
 - [Implantação na VPS](docs/implantacao-vps.md)
+- [Benchmarks e gabaritos](benchmarks/README.md)
+- [Laboratório Python](laboratorio-python/README.md)
 - [Guia para agentes de IA](AGENTS.md)
 - [Como contribuir](CONTRIBUTING.md)
 - [Segurança](SECURITY.md)
@@ -122,7 +124,7 @@ Os comandos de build e teste de cada linguagem serão adicionados aos respectivo
 
 ## Status do projeto
 
-O repositório está na **Fase 1 — Contrato `.grade.json` v1 e Benchmarks**. Já existem os contratos compartilhados em C# e Zod, os testes de contrato e os oito cenários sintéticos documentados em [benchmarks/README.md](benchmarks/README.md). Ainda não existem motor CP-SAT, endpoints, interface Next.js ou infraestrutura de produção. Cada fase seguinte só começa após o cumprimento dos critérios objetivos da fase anterior.
+O repositório está na **Fase 2 — Laboratório SOTA em Python e Gabaritos**. Já existem os contratos compartilhados em C# e Zod, oito cenários sintéticos, o laboratório `laboratorio-python/` com nove módulos CP-SAT, auditor independente, scripts de benchmark e gabaritos congelados em `benchmarks/gabaritos/`, além do check `Laboratorio Python`. O port C# do motor, endpoints, interface Next.js e infraestrutura de produção ainda não existem. Cada fase seguinte só começa após o cumprimento dos critérios objetivos da fase anterior.
 
 ## Contribuição
 

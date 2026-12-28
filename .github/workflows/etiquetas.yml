@@ -1,5 +1,10 @@
 # Etiqueta pull requests pelos caminhos e pelo título. A validação de título e
 # etiquetas fica no workflow validar.yml, em pull_request.
+# Em repositórios públicos, o GitHub bloqueia pull_request_target por padrão;
+# este workflow exige uma política de Actions de repositório restrita a
+# .github/workflows/etiquetas.yml permitindo o evento pull_request_target.
+# O workflow não faz checkout de código do PR, fixa ações por SHA e usa
+# permissões mínimas.
 name: Etiquetas
 
 on:

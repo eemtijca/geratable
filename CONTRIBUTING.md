@@ -36,6 +36,18 @@ docker run --rm -v "$PWD:/repo" -w /repo/web \
 
 Os comandos de formatação, lint, build e teste das demais camadas serão adicionados aos respectivos contêineres e documentados conforme as fases forem implementadas. Enquanto uma camada não existir, não crie manifestos, esquemas ou código antecipado apenas para satisfazer um comando futuro.
 
+Na Fase 2, o laboratório Python roda com dependências fixadas e hashes em `laboratorio-python/requirements.lock`:
+
+```bash
+docker run --rm -v "$PWD:/repo" -w /repo/laboratorio-python \
+  python:3.12-slim sh -c '
+    pip install --quiet --no-cache-dir --require-hashes -r requirements.lock
+    PYTHONPATH=/repo/laboratorio-python pytest -q
+  '
+```
+
+Os benchmarks completos devem rodar com `--cpus=4 --memory=4g --memory-swap=4g`; os detalhes de semântica, auditoria, gabaritos e validação cruzada estão em [laboratorio-python/README.md](laboratorio-python/README.md) e [benchmarks/README.md](benchmarks/README.md).
+
 ## GitHub CLI
 
 Opere issues, pull requests, execuções de workflow e releases pelo GitHub CLI (`gh`), não pela interface web. Antes de operar, confirme a sessão com `gh auth status`.

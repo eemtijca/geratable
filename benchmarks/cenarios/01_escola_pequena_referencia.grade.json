@@ -54,6 +54,13 @@
             "inicioMinutos": 640,
             "fimMinutos": 690,
             "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 5,
+            "rotulo": "6º tempo",
+            "inicioMinutos": 690,
+            "fimMinutos": 740,
+            "intervaloAposMinutos": 0
           }
         ]
       }

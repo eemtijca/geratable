@@ -1,0 +1,14 @@
+[project]
+name = "geratable-laboratorio"
+version = "1.0.0"
+description = "Laboratorio SOTA de pesquisa operacional pura do GeraTable"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["testes"]
+pythonpath = ["."]
+addopts = "-q"
+markers = [
+  "rapido: regressao curta executada em todos os pull requests",
+  "benchmark: execucao de benchmark completo sob limite de 4 vCPUs e 4 GB",
+]

@@ -1,0 +1,68 @@
+{
+  "versaoGabarito": 1,
+  "cenario": "cenario_02_multiturno",
+  "arquivo": "02_escola_media_multiturno.grade.json",
+  "statusEsperado": "viavel",
+  "statusSolver": "feasible",
+  "modelo": {
+    "variaveisAntesPresolve": 12625,
+    "restricoesAntesPresolve": 23146
+  },
+  "metricasReferencia": {
+    "tempoMontagemMs": 230,
+    "tempoBuscaMs": 45016,
+    "picoMemoriaMb": 478.44,
+    "custoTotal": 9332,
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 9332,
+    "otimoComprovado": false,
+    "folgaRelativa": 0.478568
+  },
+  "tempoMontagemMs": 230,
+  "tempoBuscaMs": 45016,
+  "tempoTotalMs": 45246,
+  "primeiraSolucaoMs": 932.1764880005503,
+  "picoMemoriaMb": 478.44,
+  "auditoria": {
+    "valido": true,
+    "erros": [],
+    "custoTotal": 9332,
+    "itens": 11,
+    "contagens": {
+      "janelasTotais": 4,
+      "janelasProfessores": 4,
+      "compactacaoDiasProfessores": 42,
+      "evitarMesmaDisciplinaDiasConsecutivos": 16,
+      "priorizarCargaCognitivaAltaInicio": 66,
+      "proibirAulaIsoladaProfessor": 10,
+      "respeitarPreferenciasProfessores": 0,
+      "regra:02_descanso_obrigatorio": 0,
+      "regra:02_max_dias": 0,
+      "regra:02_evitar_apos": 0,
+      "regra:02_faixa": 36
+    }
+  },
+  "auditoriaDiferencaZero": true,
+  "metas": {
+    "tempoPrimeiraSolucaoMaxMs": 5000,
+    "tempoBuscaMaxMs": 45000,
+    "picoMemoriaMaxMb": 800,
+    "statusAceitos": [
+      "otimo",
+      "viavel"
+    ]
+  },
+  "margensAprovacao": {
+    "auditoriaIndependenteObrigatoria": true,
+    "errosContratoZero": true,
+    "toleranciaRelativaObjetivo": 0.05,
+    "toleranciaTempoRelativa": 0.1,
+    "picoMemoriaMargemSegurancaMb": 128
+  },
+  "testeParadaGraciosa": {
+    "tempoParadaMs": 20.58,
+    "status": "cancelado",
+    "auditoriaValida": true,
+    "tempoAtePrimeiraSolucaoMs": 1108.7917000004381
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "versaoGabarito": 1,
+  "cenario": "cenario_05_estresse",
+  "arquivo": "05_escola_grande_estresse_vps.grade.json",
+  "statusEsperado": "viavel",
+  "statusSolver": "feasible",
+  "modelo": {
+    "variaveisAntesPresolve": 20436,
+    "restricoesAntesPresolve": 38969
+  },
+  "metricasReferencia": {
+    "tempoMontagemMs": 426,
+    "tempoBuscaMs": 120022,
+    "picoMemoriaMb": 611.98,
+    "custoTotal": 19677,
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 19677,
+    "otimoComprovado": false,
+    "folgaRelativa": 0.450119
+  },
+  "tempoMontagemMs": 426,
+  "tempoBuscaMs": 120022,
+  "tempoTotalMs": 120448,
+  "primeiraSolucaoMs": 1193.4861729996555,
+  "picoMemoriaMb": 611.98,
+  "auditoria": {
+    "valido": true,
+    "erros": [],
+    "custoTotal": 19677,
+    "itens": 22,
+    "contagens": {
+      "janelasTotais": 11,
+      "janelasProfessores": 11,
+      "compactacaoDiasProfessores": 54,
+      "evitarMesmaDisciplinaDiasConsecutivos": 15,
+      "priorizarCargaCognitivaAltaInicio": 104,
+      "proibirAulaIsoladaProfessor": 48,
+      "respeitarPreferenciasProfessores": 0,
+      "regra:regra_05_01": 0,
+      "regra:regra_05_02": 0,
+      "regra:regra_05_03": 0,
+      "regra:regra_05_04": 1,
+      "regra:regra_05_05": 0,
+      "regra:regra_05_06": 0,
+      "regra:regra_05_07": 1,
+      "regra:regra_05_08": 2,
+      "regra:regra_05_09": 17,
+      "regra:regra_05_10": 148,
+      "regra:regra_05_11": 0,
+      "regra:regra_05_12": 0,
+      "regra:regra_05_13": 0,
+      "regra:regra_05_14": 0,
+      "regra:regra_05_15": 0
+    }
+  },
+  "auditoriaDiferencaZero": true,
+  "metas": {
+    "tempoBuscaMaxMs": 120000,
+    "picoMemoriaMaxMb": 3200,
+    "statusAceitos": [
+      "otimo",
+      "viavel"
+    ]
+  },
+  "margensAprovacao": {
+    "auditoriaIndependenteObrigatoria": true,
+    "errosContratoZero": true,
+    "toleranciaRelativaObjetivo": 0.05,
+    "toleranciaTempoRelativa": 0.1,
+    "picoMemoriaMargemSegurancaMb": 128
+  }
+}

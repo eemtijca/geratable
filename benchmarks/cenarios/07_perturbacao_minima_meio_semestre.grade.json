@@ -2505,7 +2505,7 @@
       ],
       "modoGeminacao": "preferencial",
       "permiteDividirNoIntervalo": false,
-      "maximoAulasPorDia": 2,
+      "maximoAulasPorDia": 3,
       "requisitoSala": {
         "modo": "sala_base"
       }
@@ -4004,7 +4004,7 @@
       ],
       "modoGeminacao": "livre",
       "permiteDividirNoIntervalo": true,
-      "maximoAulasPorDia": 1,
+      "maximoAulasPorDia": 2,
       "requisitoSala": {
         "modo": "sala_especifica",
         "idSala": "quadra"
@@ -4691,7 +4691,7 @@
       ],
       "modoGeminacao": "livre",
       "permiteDividirNoIntervalo": true,
-      "maximoAulasPorDia": 1,
+      "maximoAulasPorDia": 2,
       "requisitoSala": {
         "modo": "sala_especifica",
         "idSala": "quadra"
@@ -5523,7 +5523,7 @@
       ],
       "modoGeminacao": "livre",
       "permiteDividirNoIntervalo": true,
-      "maximoAulasPorDia": 1,
+      "maximoAulasPorDia": 2,
       "requisitoSala": {
         "modo": "sala_base"
       }
@@ -5711,7 +5711,7 @@
       ],
       "modoGeminacao": "preferencial",
       "permiteDividirNoIntervalo": false,
-      "maximoAulasPorDia": 2,
+      "maximoAulasPorDia": 3,
       "requisitoSala": {
         "modo": "sala_base"
       }
@@ -5981,7 +5981,7 @@
       ],
       "modoGeminacao": "livre",
       "permiteDividirNoIntervalo": true,
-      "maximoAulasPorDia": 1,
+      "maximoAulasPorDia": 2,
       "requisitoSala": {
         "modo": "sala_base"
       }
@@ -6127,7 +6127,7 @@
       ],
       "modoGeminacao": "preferencial",
       "permiteDividirNoIntervalo": false,
-      "maximoAulasPorDia": 2,
+      "maximoAulasPorDia": 4,
       "requisitoSala": {
         "modo": "sala_base"
       }
@@ -6481,7 +6481,7 @@
       ],
       "modoGeminacao": "livre",
       "permiteDividirNoIntervalo": true,
-      "maximoAulasPorDia": 1,
+      "maximoAulasPorDia": 2,
       "requisitoSala": {
         "modo": "sala_base"
       }
@@ -7328,7 +7328,7 @@
       ],
       "modoGeminacao": "preferencial",
       "permiteDividirNoIntervalo": false,
-      "maximoAulasPorDia": 2,
+      "maximoAulasPorDia": 3,
       "requisitoSala": {
         "modo": "sala_base"
       }
