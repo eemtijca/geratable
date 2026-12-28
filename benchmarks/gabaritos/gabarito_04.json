@@ -1,0 +1,53 @@
+{
+  "versaoGabarito": 1,
+  "cenario": "cenario_04_turnos",
+  "arquivo": "04_turnos_duracoes_diferentes.grade.json",
+  "statusEsperado": "viavel",
+  "statusSolver": "feasible",
+  "modelo": {
+    "variaveisAntesPresolve": 17712,
+    "restricoesAntesPresolve": 35147
+  },
+  "metricasReferencia": {
+    "tempoMontagemMs": 159,
+    "tempoBuscaMs": 30023,
+    "picoMemoriaMb": 496.54,
+    "custoTotal": 3647,
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 3647,
+    "otimoComprovado": false,
+    "folgaRelativa": 0.690156
+  },
+  "tempoMontagemMs": 159,
+  "tempoBuscaMs": 30023,
+  "primeiraSolucaoMs": 3920.7838349993835,
+  "picoMemoriaMb": 496.54,
+  "auditoria": {
+    "valido": true,
+    "erros": [],
+    "custoTotal": 3647,
+    "itens": 5,
+    "contagens": {
+      "janelasTotais": 0,
+      "janelasProfessores": 0,
+      "compactacaoDiasProfessores": 38,
+      "priorizarCargaCognitivaAltaInicio": 12,
+      "regra:descanso_noturno_manha_04": 0
+    }
+  },
+  "metas": {
+    "tempoBuscaMaxMs": 30000,
+    "picoMemoriaMaxMb": null,
+    "statusAceitos": [
+      "otimo",
+      "viavel"
+    ]
+  },
+  "margensAprovacao": {
+    "auditoriaIndependenteObrigatoria": true,
+    "errosContratoZero": true,
+    "toleranciaRelativaObjetivo": 0.05,
+    "toleranciaTempoRelativa": 0.1,
+    "picoMemoriaMargemSegurancaMb": null
+  }
+}

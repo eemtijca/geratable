@@ -1,0 +1,73 @@
+{
+  "versaoGabarito": 1,
+  "cenario": "cenario_07_perturbacao_abril",
+  "arquivo": "07_perturbacao_minima_meio_semestre.grade.json",
+  "statusEsperado": "viavel",
+  "statusSolver": "feasible",
+  "modelo": {
+    "variaveisAntesPresolve": 38061,
+    "restricoesAntesPresolve": 55756
+  },
+  "metricasReferencia": {
+    "tempoMontagemMs": 890,
+    "tempoBuscaMs": 44567,
+    "picoMemoriaMb": 863.47,
+    "custoTotal": 28563,
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 28563,
+    "otimoComprovado": false,
+    "folgaRelativa": 0.666849
+  },
+  "tempoMontagemMs": 890,
+  "tempoBuscaMs": 44567,
+  "primeiraSolucaoMs": 2000.5576989993278,
+  "picoMemoriaMb": 863.47,
+  "auditoria": {
+    "valido": true,
+    "erros": [],
+    "custoTotal": 28563,
+    "itens": 12,
+    "contagens": {
+      "janelasTotais": 98,
+      "janelasProfessores": 98,
+      "compactacaoDiasProfessores": 81,
+      "evitarMesmaDisciplinaDiasConsecutivos": 75,
+      "priorizarCargaCognitivaAltaInicio": 88,
+      "proibirAulaIsoladaProfessor": 67,
+      "respeitarPreferenciasProfessores": 0,
+      "regra:07_descanso_obrigatorio": 0,
+      "regra:07_max_dias": 0,
+      "regra:07_evitar_apos": 0,
+      "regra:07_faixa": 36,
+      "perturbacaoCusto": 1200,
+      "perturbacaoAlteracoes": 12
+    }
+  },
+  "metas": {
+    "tempoBuscaMaxMs": 45000,
+    "percentualPreservadoMinimo": 90.0,
+    "travasRespeitadas": 1.0,
+    "statusAceitos": [
+      "otimo",
+      "viavel"
+    ]
+  },
+  "margensAprovacao": {
+    "auditoriaIndependenteObrigatoria": true,
+    "errosContratoZero": true,
+    "toleranciaRelativaObjetivo": 0.05,
+    "toleranciaTempoRelativa": 0.1,
+    "picoMemoriaMargemSegurancaMb": null
+  },
+  "diferencaPerturbacao": {
+    "idCenarioBase": "cenario_07_linha_base_publicada",
+    "totaisPreservados": 568,
+    "totaisAlterados": 12,
+    "percentualPreservado": 97.93,
+    "contagemPorSeveridade": {
+      "novoDiaProfessor": 0,
+      "mudancaDiaTurma": 12,
+      "trocaHorarioMesmoDia": 0
+    }
+  }
+}

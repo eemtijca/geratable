@@ -1,0 +1,83 @@
+{
+  "versaoGabarito": 1,
+  "cenario": "cenario_08_catalogo",
+  "arquivo": "08_catalogo_completo_regras.grade.json",
+  "statusEsperado": "viavel",
+  "statusSolver": "feasible",
+  "modelo": {
+    "variaveisAntesPresolve": 6707,
+    "restricoesAntesPresolve": 14198
+  },
+  "metricasReferencia": {
+    "tempoMontagemMs": 57,
+    "tempoBuscaMs": 10009,
+    "picoMemoriaMb": 287.2,
+    "custoTotal": 5510,
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 5510,
+    "otimoComprovado": false,
+    "folgaRelativa": 0.658258
+  },
+  "tempoMontagemMs": 57,
+  "tempoBuscaMs": 10009,
+  "primeiraSolucaoMs": 415.9040799986542,
+  "picoMemoriaMb": 287.2,
+  "auditoria": {
+    "valido": true,
+    "erros": [],
+    "custoTotal": 5510,
+    "itens": 23,
+    "contagens": {
+      "janelasTotais": 4,
+      "janelasProfessores": 4,
+      "compactacaoDiasProfessores": 26,
+      "evitarMesmaDisciplinaDiasConsecutivos": 8,
+      "priorizarCargaCognitivaAltaInicio": 12,
+      "proibirAulaIsoladaProfessor": 15,
+      "respeitarPreferenciasProfessores": 0,
+      "regra:regra_08_01": 0,
+      "regra:regra_08_02": 0,
+      "regra:regra_08_03": 0,
+      "regra:regra_08_04": 0,
+      "regra:regra_08_05": 0,
+      "regra:regra_08_06": 1,
+      "regra:regra_08_07": 0,
+      "regra:regra_08_08": 1,
+      "regra:regra_08_09": 0,
+      "regra:regra_08_10": 0,
+      "regra:regra_08_11": 0,
+      "regra:regra_08_12": 15,
+      "regra:regra_08_13": 0,
+      "regra:regra_08_14": 1,
+      "regra:regra_08_15": 0,
+      "regra:regra_08_16": 6
+    }
+  },
+  "metas": {
+    "tempoBuscaMaxMs": 10000,
+    "picoMemoriaMaxMb": null,
+    "statusAceitos": [
+      "otimo"
+    ],
+    "diferencaZeroAuditoria": true
+  },
+  "margensAprovacao": {
+    "auditoriaIndependenteObrigatoria": true,
+    "errosContratoZero": true,
+    "toleranciaRelativaObjetivo": 0.0,
+    "toleranciaTempoRelativa": 0.1,
+    "picoMemoriaMargemSegurancaMb": null
+  },
+  "oraculoDeterministico": {
+    "numSearchWorkers": 1,
+    "randomSeed": 42,
+    "status": "viavel",
+    "otimoComprovado": false,
+    "variaveisAntesPresolve": 6707,
+    "restricoesAntesPresolve": 14198,
+    "objetivo": 5507.0,
+    "limiteObjetivo": 1334.0,
+    "tempoBuscaMs": 10005,
+    "auditoriaValida": true
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "versaoGabarito": 1,
+  "cenario": "cenario_01_referencia",
+  "arquivo": "01_escola_pequena_referencia.grade.json",
+  "statusEsperado": "otimo",
+  "statusSolver": "optimal",
+  "modelo": {
+    "variaveisAntesPresolve": 4373,
+    "restricoesAntesPresolve": 7647
+  },
+  "metricasReferencia": {
+    "tempoMontagemMs": 37,
+    "tempoBuscaMs": 541,
+    "picoMemoriaMb": 197.95,
+    "custoTotal": 0,
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 0,
+    "otimoComprovado": true,
+    "folgaRelativa": 0.0
+  },
+  "tempoMontagemMs": 37,
+  "tempoBuscaMs": 541,
+  "primeiraSolucaoMs": 529.4013439997798,
+  "picoMemoriaMb": 197.95,
+  "auditoria": {
+    "valido": true,
+    "erros": [],
+    "custoTotal": 0,
+    "itens": 1,
+    "contagens": {
+      "janelasTotais": 0,
+      "janelasProfessores": 0
+    }
+  },
+  "metas": {
+    "tempoBuscaMaxMs": 3000,
+    "picoMemoriaMaxMb": null,
+    "custoTotalExato": 0,
+    "janelasTotaisMax": 0,
+    "statusAceitos": [
+      "otimo"
+    ]
+  },
+  "margensAprovacao": {
+    "auditoriaIndependenteObrigatoria": true,
+    "errosContratoZero": true,
+    "toleranciaRelativaObjetivo": 0.0,
+    "toleranciaTempoRelativa": 0.1,
+    "picoMemoriaMargemSegurancaMb": null
+  },
+  "oraculoDeterministico": {
+    "numSearchWorkers": 1,
+    "randomSeed": 42,
+    "status": "otimo",
+    "otimoComprovado": true,
+    "variaveisAntesPresolve": 4373,
+    "restricoesAntesPresolve": 7647,
+    "objetivo": 0.0,
+    "limiteObjetivo": 0.0,
+    "tempoBuscaMs": 274,
+    "auditoriaValida": true
+  }
+}

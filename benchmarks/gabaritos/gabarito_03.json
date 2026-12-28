@@ -1,0 +1,59 @@
+{
+  "versaoGabarito": 1,
+  "cenario": "cenario_03_integral",
+  "arquivo": "03_tempo_integral_tecnico.grade.json",
+  "statusEsperado": "viavel",
+  "statusSolver": "feasible",
+  "modelo": {
+    "variaveisAntesPresolve": 26382,
+    "restricoesAntesPresolve": 45249
+  },
+  "metricasReferencia": {
+    "tempoMontagemMs": 270,
+    "tempoBuscaMs": 90050,
+    "picoMemoriaMb": 754.13,
+    "custoTotal": 20950,
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 20950,
+    "otimoComprovado": false,
+    "folgaRelativa": 0.604773
+  },
+  "tempoMontagemMs": 270,
+  "tempoBuscaMs": 90050,
+  "primeiraSolucaoMs": 3023.995687999559,
+  "picoMemoriaMb": 754.13,
+  "auditoria": {
+    "valido": true,
+    "erros": [],
+    "custoTotal": 20950,
+    "itens": 8,
+    "contagens": {
+      "janelasTotais": 30,
+      "janelasProfessores": 30,
+      "compactacaoDiasProfessores": 48,
+      "evitarMesmaDisciplinaDiasConsecutivos": 41,
+      "priorizarCargaCognitivaAltaInicio": 233,
+      "proibirAulaIsoladaProfessor": 0,
+      "respeitarPreferenciasProfessores": 0,
+      "regra:sincronizacao_eletiva_1": 0,
+      "regra:sincronizacao_eletiva_2": 0
+    }
+  },
+  "metas": {
+    "tempoBuscaMaxMs": 90000,
+    "picoMemoriaMaxMb": null,
+    "janelasTotaisMax": 5,
+    "errosGeminacaoRigida": 0,
+    "statusAceitos": [
+      "otimo",
+      "viavel"
+    ]
+  },
+  "margensAprovacao": {
+    "auditoriaIndependenteObrigatoria": true,
+    "errosContratoZero": true,
+    "toleranciaRelativaObjetivo": 0.05,
+    "toleranciaTempoRelativa": 0.1,
+    "picoMemoriaMargemSegurancaMb": null
+  }
+}

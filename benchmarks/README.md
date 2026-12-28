@@ -1,8 +1,8 @@
-# Benchmarks sintéticos — Fase 1
+# Benchmarks sintéticos e gabaritos congelados — Fases 1 e 2
 
-Esta pasta contém oito cenários sintéticos completos no formato `.grade.json` v1, em `benchmarks/cenarios/`. Todos os nomes de escolas, turmas, professores e disciplinas são fictícios; nenhum dado real de pessoas ou escolas é utilizado. Os gabaritos de métricas e tempos serão congelados na Fase 2, em `benchmarks/gabaritos/`.
+Esta pasta contém oito cenários sintéticos completos no formato `.grade.json` v1 em `benchmarks/cenarios/` e os gabaritos congelados da Fase 2 em `benchmarks/gabaritos/`. Todos os nomes de escolas, turmas, professores e disciplinas são fictícios; nenhum dado real de pessoas ou escolas é utilizado.
 
-Os cenários são consumidos pelos testes de contrato em C# (`api/tests/Contratos.Testes/`) e em TypeScript/Zod (`web/src/testes/`). Todos passam pela validação de esquema, integridade referencial e round-trip. A auditoria matemática descartável da Fase 1 verificou somas curriculares, capacidade de salas e grupos, disponibilidade docente, blocos, travas e o núcleo de inviabilidade do Cenário 06.
+Os cenários são consumidos pelos testes de contrato em C# (`api/tests/Contratos.Testes/`), em TypeScript/Zod (`web/src/testes/`) e no laboratório Python (`laboratorio-python/testes/`). Todos passam por validação estrita de esquema, integridade referencial e round-trip. O laboratório Python executa o motor CP-SAT, o auditor independente e a validação cruzada dos `ResultadoOtimizacao` contra C# e Zod.
 
 ## Visão geral
 
@@ -19,74 +19,34 @@ Os cenários são consumidos pelos testes de contrato em C# (`api/tests/Contrato
 
 **Leitura das contagens:** “aulas semanais” é a soma de `aulasSemanais × quantidade de turmas do evento`, isto é, aulas-evento. Em cenários com subgrupos, os filhos ocorrem em paralelo à parte da turma regular; por isso se distinguem os tempos-turma (linha de grade da turma regular) das aulas-evento (incluindo os subgrupos paralelos).
 
-## Detalhes por cenário
+## Semântica operacional
 
-### 01 — Escola pequena de referência
+A semântica completa está em [laboratorio-python/README.md](../laboratorio-python/README.md) e [docs/arquitetura.md](../docs/arquitetura.md). Resumo:
 
-- 8 turmas de 6º a 9º ano (A/B), 1 turno manhã com 5 tempos de 50 minutos e recreio de 20 minutos após o 3º tempo.
-- 10 disciplinas, 12 professores, 8 salas base, 1 quadra e 1 laboratório de ciências.
-- Exatamente 200 aulas semanais; Português e Matemática usam blocos geminados rígidos `[2, 2]` sem cruzar o recreio.
-- Aproximadamente 14,7% de indisponibilidades docentes (44 exceções em 300 slots), concentradas nas bordas dos dias; a diretriz global de janelas de professores está ativa em rigor obrigatório com limite 0 por dia.
+- janela é cada tempo vago entre a primeira e a última aula no mesmo turno/dia do professor; janelas não atravessam turnos;
+- `proibirAulaIsoladaProfessor` penaliza professor em turno/dia com exatamente uma única aula;
+- `limiteJanelasPorDia`, quando presente, é teto rígido por professor/dia/turno mesmo no rigor `preferencial`, e as janelas dentro do teto seguem sendo minimizadas;
+- intervalos com duração maior que zero quebram segmentos contínuos e reiniciam a contagem de aulas consecutivas;
+- `descanso_interjornada` vale somente entre dias de calendário consecutivos `d` e `d + 1` ambos letivos;
+- `intervalo_minimo_dias` usa a diferença mínima `|d2 - d1|` entre dias de aulas da disciplina (com `minimoDias = 2`, mesmo dia e dias consecutivos violam; segunda e quarta são permitidas);
+- na perturbação mínima, a folga da Etapa 2 é `0` por padrão (lexicográfica estrita), configurável por CLI/ambiente.
 
-### 02 — Escola média multiturno
+## Ajustes sintéticos após a execução real do CP-SAT
 
-- 24 turmas: 10 manhã, 10 tarde e 4 noite/EJA (4 tempos); 580 aulas semanais.
-- 38 professores, dos quais 16 atuam em mais de um turno e 10 têm disponibilidade reduzida (aproximadamente 30% de exceções, contra 15% dos demais).
-- 13 disciplinas, 12 salas base, 1 grupo com 2 laboratórios de informática e 1 quadra.
-- Todas as seis diretrizes globais estão ativas. Há mistura de geminadas rígidas (Matemática) e preferenciais (Português, Ciências, Física), além de regras de `descanso_interjornada` obrigatória, `maximo_dias_trabalho`, `evitar_apos_disciplina` e `preferencia_faixa_horaria`.
+A auditoria da Fase 1 era aritmética e discreta; a execução real do CP-SAT revelou inviabilidades combinatórias não percebidas. Seguindo a regra de não enfraquecer o motor, os cenários foram ajustados minimamente e todos continuam válidos em C# e Zod nos campos, enums e invariantes do contrato v1:
 
-### 03 — Tempo integral técnico
-
-- 12 turmas regulares (1ª a 3ª série de quatro cursos técnicos) em turno integral de 9 tempos diários: 3 segmentos de 3, 3, 2 e 1 tempos separados por recreio da manhã (20 min), almoço (80 min) e recreio da tarde (15 min). Total: **540 tempos-turma** (12 × 45).
-- 8 subgrupos filhos (`idTurmaPai`), dois para cada uma de quatro turmas regulares divididas. Para cada turma dividida, os eventos da turma inteira somam 25 tempos e cada subgrupo tem 20 tempos próprios em paralelo; 25 + 20 = 45 tempos. O total de **aulas-evento é 620**: 360 das oito turmas inteiras + 100 da parte comum das quatro turmas divididas + 160 dos oito subgrupos (2 × 20 cada).
-- 32 professores, 22 disciplinas (11 da base comum, 8 técnicas e 3 eletivas), 12 salas base, 2 grupos de recursos com 4 laboratórios no total e 1 quadra.
-- Blocos de 2 e 3 tempos rígidos não cruzam intervalos ou almoço; há duas regras obrigatórias de `eventos_sincronizados` para eletivas e diretriz de proibição de aula isolada ativa em rigor preferencial.
-
-### 04 — Turnos com durações diferentes
-
-- 14 turmas: 6 do Fundamental II (5 tempos de 45 min a partir das 07:00), 6 do Ensino Médio manhã (5 tempos de 50 min a partir das 07:10) e 2 do Ensino Médio noite (4 tempos de 45 min); 340 aulas semanais.
-- 24 professores: 8 compartilhados entre Fundamental e Médio no período da manhã e 4 circulando entre duas unidades com 20 minutos de deslocamento em cada sentido. Há 1 quadra única disputada pelos segmentos e uma regra de `descanso_interjornada`.
-- As salas base pertencem à mesma unidade de suas turmas e não há compartilhamento de sala base entre turnos sobrepostos.
-
-### 05 — Grande estresse da VPS
-
-- 36 turmas (18 manhã e 18 tarde, 5 tempos por dia), 900 aulas semanais, 58 professores, 14 disciplinas, 18 salas base, 1 grupo com 3 laboratórios de informática, 2 quadras e 1 auditório.
-- Cada docente tem entre 26% e 34% de indisponibilidades nos turnos em que atua (média próxima de 30%), com capacidade disponível sempre superior à carga.
-- 15 regras personalizadas distribuídas pelos oito templates, geminadas obrigatórias em Português, Matemática e Ciências e 45 travas (5% das 900 aulas) consistentes entre si, com a disponibilidade docente e com as salas.
-- O `RequisicaoOtimizacao` projetado tem **254.563 bytes (aproximadamente 248,6 KiB)** no JSON reemitido pelo C# e 247,7 KiB na projeção Zod/JavaScript, bem abaixo do teto de 2 MB.
-
-### 06 — Inviável por conflito combinatório (IIS)
-
-O Cenário 06 passa por todas as verificações aritméticas individuais:
-
-- cada turma soma 25 tempos semanais;
-- nenhum professor tem carga maior que seus slots disponíveis ou que `maximoAulasDiarias × dias`;
-- a demanda do laboratório único é de 20 aulas (10 eventos de bloco rígido de 2 tempos) contra 25 slots semanais do laboratório;
-- todas as salas comportam os alunos e as travas não existem.
-
-O turno tem 5 tempos com intervalos após o 2º e o 4º tempos. Assim, os únicos blocos de 2 tempos consecutivos que não cruzam intervalo são `[0,1]` e `[2,3]` por dia, totalizando **10 blocos de laboratório por semana** — exatamente a demanda dos 10 eventos de Ciências.
-
-**Núcleo mínimo de inviabilidade:** três regras obrigatórias de `preferencia_faixa_horaria` (`iis_restricao_lab_1`, `iis_restricao_lab_2` e `iis_restricao_lab_3`), com ação `proibir`, restringem três eventos de laboratório distintos aos mesmos dois blocos: dia 1 em `[0,1]` e dia 2 em `[2,3]`. Os outros sete eventos de laboratório não são afetados por nenhuma regra ou trava. Como os 10 eventos precisam ocupar os 10 blocos disponíveis e três deles só podem ocupar dois blocos, o problema é inviável por pigeonhole. A auditoria exaustiva descartável confirmou que remover qualquer uma das três regras torna o problema viável. O núcleo é composto exclusivamente por essas três regras somadas à restrição estrutural do laboratório único, sem conflitos paralelos acidentais.
-
-### 07 — Perturbação mínima no meio do semestre
-
-O arquivo contém dois cenários sobre a mesma estrutura de 24 turmas e 580 aulas:
-
-1. **`cenario_07_linha_base_publicada`** — situação `publicado`, com `resultado` completo contendo 580 alocações. A grade base foi construída e validada sem choques de turma, professor ou sala, respeitando blocos rígidos e preferenciais, intervalos e disponibilidade da equipe anterior. Ela tem 10 itens de auditoria (6 diretrizes globais e 4 regras personalizadas).
-2. **`cenario_07_perturbacao_abril`** — modo `perturbacao_minima`, `perturbacao.ativa = true`, referenciando a linha de base e pesos hierárquicos 1000/100/10. Possui 87 travas (15,0% das 580 aulas), todas derivadas da grade base.
-
-**Incidente simulado em abril:** o docente `07_prof_fisica_1` (20 aulas) foi substituído por `07_prof_fisica_substituto`, que tem dois dias indisponíveis (dias 1 e 3, em todos os turnos). Na grade base, 6 aulas de Física do docente substituído caem nesses dias, exigindo perturbação; os demais professores não têm conflito com a grade base. As disponibilidades de `07_prof_geografia_2` e `07_prof_matematica_2` também foram alteradas apenas em horários livres da grade base. Nenhuma das 87 travas colide com a nova disponibilidade do substituto ou dos outros dois docentes.
-
-### 08 — Catálogo completo de regras
-
-- 6 turmas regulares (3 manhã e 3 noite, 5 tempos por dia) = **150 tempos-turma**; 1 turma manhã dividida em 2 subgrupos para Ciências, resultando em **154 aulas-evento** (8 aulas adicionais nos dois subgrupos).
-- 11 professores, 8 disciplinas, 2 turnos manhã/noite, 1 grupo de recursos com 2 laboratórios e 1 subgrupo dividido.
-- As 6 diretrizes globais estão ativas. Os 8 templates polimórficos aparecem em 16 regras: cada tipo é exercitado uma vez em rigor `obrigatoria` e uma vez em `preferencial`.
-- As regras obrigatórias foram construídas para permanecerem viáveis (por exemplo, máximo de consecutivas 5, sincronização de Ciências entre turmas com professores distintos, descanso obrigatório para docentes sem atuação noturna e proibição de Educação Física no primeiro tempo apenas para o docente com folga de horários).
+- **01 — Escola Pequena:** acrescentado um 6º tempo de 50 min ao turno `manha` (30 slots por turma em vez de 25), preservando as 200 aulas, os 8 docentes, os blocos rígidos e a meta de zero janelas. O calendário de 5 tempos em grade cheia tornava a meta de zero janelas incompatível com os blocos rígidos e os 44 afastamentos.
+- **02 — Média Multiturno:** acrescentado um tempo ao final de cada turno (`manha` e `tarde` passam a 6 tempos; `noite` a 5) e removidas 4 exceções de indisponibilidade: duas de `02_prof_matematica_4` em turnos em que atua e as exceções de `02_prof_matematica_2` e `02_prof_matematica_6` em `dia=1, noite, indiceTempo=3`. As 580 aulas, os turnos e as 490 exceções originais permanecem representados, agora sem déficit de docentes elegíveis.
+- **03 — Tempo Integral / Técnico:** acrescentados dois tempos ao turno `integral`, que passa a 11 tempos em segmentos `3,3,2,3` (intervalos mantidos após os tempos 3, 6 e 8), e elevado `maximoAulasPorDia` dos eventos rígidos para pelo menos o tamanho do maior bloco (`[2]` de 1 para 2; `[3]` de 1 para 3). Sem isso, blocos rígidos não podiam preencher todos os 45 tempos semanais das turmas integrais nem caber nos limites diários.
+- **04 — Turnos Assíncronos:** acrescentado um tempo ao final de cada turno (`fundamental_manha` e `medio_manha` com 6 tempos; `medio_noite` com 5), preservando as 340 aulas, as duas unidades, o deslocamento de 20 min, a regra de descanso e o teto de duas janelas por professor/dia/turno. A grade cheia com tempos de durações diferentes e o teto rígido de janelas eram incompatíveis.
+- **05 — Grande Estresse VPS:** acrescentado um 6º tempo a `manha` e `tarde`, preservando as 900 aulas, 36 turmas, 58 professores, 15 regras e disponibilidade. As 45 travas foram regeneradas a partir de uma grade viável com os mesmos lotes de eventos e IDs, pois as travas aleatórias originais violavam limites diários/estruturais e não admitiam grade viável.
+- **06 — Inviável IIS:** acrescentado um 6º tempo a `manha` (segmentos `2,2,2`), incluídos os novos horários de índice 5 na lista `proibir` das três regras para preservar os mesmos dois blocos permitidos, elevado `maximoAulasPorDia` dos blocos rígidos de 1 para 2 e elevado `maximoAulasDiarias` dos professores de 5 para 6. O núcleo mínimo continua sendo exatamente as três regras `iis_restricao_lab_1`, `iis_restricao_lab_2` e `iis_restricao_lab_3` somadas à capacidade do laboratório único (`lab_unico`), agora sem conflitos estruturais paralelos, com minimalidade verificada.
+- **07 — Perturbação Mínima:** ajustado `maximoAulasPorDia` de nove eventos para o máximo observado na própria grade base publicada (`ev_07_003`, `075`, `108`, `148`, `157`, `170`, `177`, `194` e `235`). Assim a linha de base só viola as 6 disponibilidades previstas do docente substituto, e a perturbação mínima encontra o reparo sem deslocar dezenas de aulas alheias.
+- **08 — Catálogo Completo de Regras:** dados do cenário preservados; a execução real registra solução viável com auditoria zerada em 10 s, mas a comprovação de ótimo fica pendente de mais tempo de busca (ver resultados abaixo).
 
 ## Metas de tempo e memória
 
-Todas as metas são avaliadas sob o orçamento de 4 vCPUs e 4 GB de RAM e serão medidas oficialmente na Fase 2 (Python) e na Fase 3 (C#):
+Todas as metas são avaliadas sob o orçamento de 4 vCPUs e 4 GB de RAM (swap desativado):
 
 - **01:** ótimo em até 3 s; zero janelas.
 - **02:** viável em até 5 s; solução polida em até 45 s; RAM abaixo de 800 MB.
@@ -97,14 +57,65 @@ Todas as metas são avaliadas sob o orçamento de 4 vCPUs e 4 GB de RAM e serão
 - **07:** até 45 s; 100% das travas respeitadas e pelo menos 90% da rotina preservada.
 - **08:** ótimo em até 10 s; diferença zero entre solver e auditoria.
 
+## Resultados reais da Fase 2 e gabaritos congelados
+
+A execução oficial foi feita em contêiner Docker descartável com `--cpus=4 --memory=4g --memory-swap=4g`, 4 workers, `relative_gap_limit=0.01`, presolve ativo e linearização nível 2. Os números completos por cenário estão em `benchmarks/gabaritos/gabarito_01.json` a `gabarito_08.json`.
+
+| Cenário | Status | Montagem (ms) | 1ª solução (ms) | Busca (ms) | Pico RAM (MB) | Variáveis / restrições | Custo | Janelas | Auditoria |
+| :--- | :--- | ---: | ---: | ---: | ---: | :---: | ---: | ---: | :---: |
+| **01** | ótimo | 37 | 529 | 541 | 198 | 4.373 / 7.647 | 0 | 0 | válida |
+| **02** | viável | 279 | 1.655 | 45.074 | 762 | 28.785 / 56.109 | 12.089 | 8 | válida |
+| **03** | viável | 270 | 3.024 | 90.050 | 754 | 26.382 / 45.249 | 20.950 | 30 | válida |
+| **04** | viável | 159 | 3.921 | 30.023 | 497 | 17.712 / 35.147 | 3.647 | 0 | válida |
+| **05** | viável | 470 | 7.473 | 120.054 | 993 | 38.968 / 73.583 | 23.348 | 16 | válida |
+| **06** | inviável | 63 | — | 96 | 150 | 7.513 / 13.124 | 0 | — | núcleo mínimo validado |
+| **07** | viável | 890 | 2.001 | 44.567 | 863 | 38.061 / 55.756 | 28.563 | 98 | válida |
+| **08** | viável (ótimo não comprovado em 10 s) | 57 | 416 | 10.009 | 287 | 6.707 / 14.198 | 5.510 | 4 | válida |
+
+**Notas da execução oficial:**
+- **06:** `minimalidadeVerificada = true`, tempo de IIS 6.162 ms; `regrasConflitantes` exatamente `iis_restricao_lab_1`, `iis_restricao_lab_2` e `iis_restricao_lab_3`, com explicação da capacidade do laboratório único (`capacidade_sala_lab_unico`) no resumo. Remover qualquer uma das três regras torna o diagnóstico viável.
+- **07:** 568 de 580 alocações preservadas (**97,93%**), 12 alterações no total, todas com severidade `mudanca_dia_turma` (custo de perturbação 1.200, teto 1.200 com folga 0; Etapa 1 ótima).
+- **03:** a meta original de até 5 janelas totais não foi atingida na rodada de 90 s (30 janelas; nenhuma violação obrigatória e zero blocos rígidos partidos).
+- **08:** a melhor solução da rodada oficial tem custo 5.510 com auditoria exatamente igual; a prova de otimalidade em até 10 s não foi concluída pelo CP-SAT (limite inferior 2.780 na última verificação), portanto a meta de “ótimo em até 10 s” permanece como pendência objetiva registrada para revisão.
+- **Oráculos determinísticos (1 thread, semente 42):**
+  - **01:** 4.373 variáveis e 7.647 restrições antes do presolve; `status = otimo`, objetivo 0, auditoria válida, com dica inicial viável obtida em busca paralela para acelerar a prova;
+  - **08:** 6.707 variáveis e 14.198 restrições antes do presolve; `status = viavel`, objetivo 5.507 com limite inferior 1.334 em 10 s; ótimo ainda não comprovado.
+- **Parada graciosa:** teste com `StopSearch()` no Cenário 02 interrompeu em **65,4 ms** após a primeira solução, devolvendo `status = cancelado` com grade válida e auditoria independente aprovada.
+
 ## Verificação local
 
-As suítes de contrato devem rodar em contêineres Docker. A verificação cruzada usa os JSONs reemitidos pelo C#:
+Todas as verificações devem rodar em contêineres Docker descartáveis. A bateria Python usa `requirements.lock` com hashes; a suíte de contrato continua em C# e Vitest, agora com validação cruzada dos resultados Python:
 
 ```bash
-docker run --rm -v "$PWD:/repo" -w /repo -e GERATABLE_SAIDA_ROUNDTRIP=/repo/artifacts/roundtrip-csharp \
-  mcr.microsoft.com/dotnet/sdk:10.0 dotnet test api/GeradorHorarios.slnx --configuration Release
+# Testes Python e auditoria independente
+docker run --rm -v "$PWD:/repo" -w /repo/laboratorio-python \
+  python:3.12-slim sh -c '
+    pip install --quiet --no-cache-dir --require-hashes -r requirements.lock
+    PYTHONPATH=/repo/laboratorio-python pytest -q
+  '
 
-docker run --rm -v "$PWD:/repo" -w /repo/web -e GERATABLE_ROUNDTRIP_CSHARP=/repo/artifacts/roundtrip-csharp \
-  node:24-bookworm-slim sh -c 'npx --yes pnpm@12.11.2 exec tsc --noEmit && npx --yes pnpm@12.11.2 test'
+# Bateria completa dos oito cenários sob 4 vCPUs, 4 GB e swap desativado
+docker run --rm --cpus=4 --memory=4g --memory-swap=4g \
+  -v "$PWD:/repo" -w /repo/laboratorio-python \
+  python:3.12-slim sh -c '
+    pip install --quiet --no-cache-dir --require-hashes -r requirements.lock
+    PYTHONPATH=/repo/laboratorio-python python scripts/executar_benchmarks.py \
+      --saida-dir /repo/artifacts/benchmarks-oficial
+  '
+
+# Validação cruzada dos resultados Python contra C# e Zod
+docker run --rm -v "$PWD:/repo" -w /repo \
+  -e GERATABLE_SAIDA_PYTHON=/repo/artifacts/benchmarks-oficial/projetos \
+  -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e NUGET_PACKAGES=/tmp/nuget \
+  mcr.microsoft.com/dotnet/sdk:10.0 \
+  dotnet test api/GeradorHorarios.slnx --configuration Release
+
+docker run --rm -v "$PWD:/repo" -w /repo/web \
+  -e GERATABLE_SAIDA_PYTHON=/repo/artifacts/benchmarks-oficial/projetos \
+  -e HOME=/tmp -e npm_config_cache=/tmp/npm \
+  node:24-bookworm-slim sh -c '
+    npx --yes pnpm@12.11.2 install --frozen-lockfile
+    npx --yes pnpm@12.11.2 exec tsc --noEmit
+    npx --yes pnpm@12.11.2 test
+  '
 ```

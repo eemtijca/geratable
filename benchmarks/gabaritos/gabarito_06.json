@@ -1,0 +1,54 @@
+{
+  "versaoGabarito": 1,
+  "cenario": "cenario_06_iis",
+  "arquivo": "06_inviavel_iis_combinatorio.grade.json",
+  "statusEsperado": "inviavel",
+  "statusSolver": "infeasible",
+  "modelo": {
+    "variaveisAntesPresolve": 7513,
+    "restricoesAntesPresolve": 13124
+  },
+  "metricasReferencia": {
+    "tempoMontagemMs": 63,
+    "tempoBuscaMs": 96,
+    "picoMemoriaMb": 150.16,
+    "custoTotal": 0,
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 0,
+    "otimoComprovado": false
+  },
+  "tempoMontagemMs": 63,
+  "tempoBuscaMs": 96,
+  "primeiraSolucaoMs": null,
+  "picoMemoriaMb": 150.16,
+  "auditoria": null,
+  "metas": {
+    "tempoIisMaxMs": 15000,
+    "minimalidadeVerificada": true,
+    "regrasConflitantes": [
+      "iis_restricao_lab_1",
+      "iis_restricao_lab_2",
+      "iis_restricao_lab_3"
+    ],
+    "statusAceitos": [
+      "inviavel"
+    ]
+  },
+  "margensAprovacao": {
+    "auditoriaIndependenteObrigatoria": true,
+    "errosContratoZero": true,
+    "toleranciaRelativaObjetivo": 0.0,
+    "toleranciaTempoRelativa": 0.1,
+    "picoMemoriaMargemSegurancaMb": null
+  },
+  "diagnosticoIis": {
+    "tempoCalculoMs": 6162,
+    "minimalidadeVerificada": true,
+    "regrasConflitantes": [
+      "iis_restricao_lab_1",
+      "iis_restricao_lab_2",
+      "iis_restricao_lab_3"
+    ],
+    "resumo": "Inviabilidade comprovada por núcleo mínimo inconsistente. Regras no núcleo: iis_restricao_lab_1, iis_restricao_lab_2, iis_restricao_lab_3. Restrições estruturais envolvidas: capacidade_sala_lab_unico. A remoção de qualquer regra listada torna o diagnóstico viável."
+  }
+}
