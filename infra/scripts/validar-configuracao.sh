@@ -1,0 +1,84 @@
+#!/bin/sh
+# Valida docker-compose (modos Caddy e host) e os Caddyfiles com o Caddy oficial.
+# Requer build/caddy/seguranca.caddy (gerado por infra/scripts/preparar-web.sh).
+set -eu
+SCRIPT_DIR=$(cd -- "$(dirname "$0")" && pwd)
+REPO=$(cd -- "$SCRIPT_DIR/../.." && pwd)
+IMAGEM_CADDY="caddy:2.11-alpine@sha256:78bd35025c7ba85961dd149ae670315129954e77abe2383ac47c89106b35ade9"
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/geratable-config-XXXXXX")
+trap 'rm -rf "$TMP"' EXIT INT TERM
+
+[ -s "$REPO/build/caddy/seguranca.caddy" ] || {
+  echo "ERRO: build/caddy/seguranca.caddy ausente; execute infra/scripts/preparar-web.sh." >&2
+  exit 1
+}
+
+cp "$REPO/.env.example" "$TMP/env"
+sed -i \
+  -e 's#^DOMINIO=.*#DOMINIO=localhost#' \
+  -e 's#^ORIGENS_CORS_PERMITIDAS=.*#ORIGENS_CORS_PERMITIDAS=https://localhost:18443#' \
+  -e 's#^REDIS_SENHA=.*#REDIS_SENHA=senha_sintetica_validacao_configuracao_0000#' \
+  -e "s#^CADDY_UID=.*#CADDY_UID=$(id -u)#" \
+  -e "s#^CADDY_GID=.*#CADDY_GID=$(id -g)#" \
+  -e "s#^DADOS_CADDY_DIR=.*#DADOS_CADDY_DIR=$TMP/caddy#" \
+  -e 's#^CADDYFILE=.*#CADDYFILE=infra/proxy/Caddyfile.interno#' \
+  "$TMP/env"
+
+for arquivo in docker-compose.caddy.yml docker-compose.proxy-host.yml; do
+  docker compose --env-file "$TMP/env" -f "$REPO/docker-compose.yml" -f "$REPO/$arquivo" config --quiet
+  echo "OK docker compose -f $arquivo config"
+done
+
+testar_caddy() {
+  nome=$1
+  config=$2
+  shift 2
+  if ! docker run --rm \
+    -v "$REPO/infra/proxy:/etc/caddy/geratable:ro" \
+    -v "$REPO/build/caddy/seguranca.caddy:/etc/caddy/seguranca.caddy:ro" \
+    "$@" \
+    "$IMAGEM_CADDY" caddy adapt --config "$config" --adapter caddyfile >/dev/null 2>"$TMP/erro-$nome"; then
+    cat "$TMP/erro-$nome" >&2
+    echo "ERRO: Caddyfile inválido: $nome" >&2
+    exit 1
+  fi
+  echo "OK Caddyfile $nome"
+}
+
+testar_caddy caddy-acme /etc/caddy/geratable/Caddyfile \
+  -e DOMINIO=geratable.exemplo.invalid -e ACME_EMAIL=admin@exemplo.invalid \
+  -e ACME_CA=https://acme-v02.api.letsencrypt.org/directory \
+  -e GERATABLE_WEB_DIR=/srv/web -e GERATABLE_API_UPSTREAM=api:8080 \
+  -e GERATABLE_SEGURANCA_CADDY=/etc/caddy/seguranca.caddy
+testar_caddy caddy-interno /etc/caddy/geratable/Caddyfile.interno \
+  -e DOMINIO=localhost \
+  -e GERATABLE_WEB_DIR=/srv/web -e GERATABLE_API_UPSTREAM=api:8080 \
+  -e GERATABLE_SEGURANCA_CADDY=/etc/caddy/seguranca.caddy
+
+cat > "$TMP/Caddyfile.host" <<'EOF'
+{
+	admin off
+	persist_config off
+	http_port 18080
+	https_port 18443
+	import /etc/caddy/geratable/log-zero-pii.caddy
+}
+import /etc/caddy/geratable/Caddyfile.host
+EOF
+if ! docker run --rm \
+  -v "$REPO/infra/proxy:/etc/caddy/geratable:ro" \
+  -v "$REPO/build/caddy/seguranca.caddy:/etc/caddy/seguranca.caddy:ro" \
+  -v "$TMP/Caddyfile.host:/etc/caddy/Caddyfile:ro" \
+  -e DOMINIO=localhost \
+  -e GERATABLE_SITE_CADDY=/etc/caddy/geratable/site.caddy \
+  -e GERATABLE_WEB_DIR=/repo/web/out \
+  -e GERATABLE_API_UPSTREAM=127.0.0.1:18081 \
+  -e GERATABLE_SEGURANCA_CADDY=/etc/caddy/seguranca.caddy \
+  "$IMAGEM_CADDY" caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>"$TMP/erro-host"; then
+  cat "$TMP/erro-host" >&2
+  echo "ERRO: Caddyfile.host inválido" >&2
+  exit 1
+fi
+echo "OK Caddyfile host (Caddy externo/systemd)"
+
+echo "Validação de configuração concluída."
