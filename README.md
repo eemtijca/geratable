@@ -124,7 +124,7 @@ Os comandos de contrato C#/Zod estão em [CONTRIBUTING.md](CONTRIBUTING.md) e os
 
 ## Status do projeto
 
-O repositório está na **Fase 2 — Laboratório SOTA em Python e Gabaritos**. Já existem os contratos compartilhados em C# e Zod, oito cenários sintéticos, o laboratório `laboratorio-python/` com nove módulos CP-SAT, auditor independente, scripts de benchmark e gabaritos congelados em `benchmarks/gabaritos/`, além do check `Laboratorio Python`. O port C# do motor, endpoints, interface Next.js e infraestrutura de produção ainda não existem. Cada fase seguinte só começa após o cumprimento dos critérios objetivos da fase anterior.
+O repositório está na **Fase 3 — Port Verificado do Motor CP-SAT em C#**. Já existem os contratos compartilhados em C# e Zod, oito cenários sintéticos, o laboratório `laboratorio-python/` com nove módulos CP-SAT, auditor independente, scripts de benchmark e gabaritos congelados em `benchmarks/gabaritos/`, o port C# em `api/src/MotorOtimizacao/`, o executável descartável `api/src/MotorCli/` com protocolo NDJSON e parada graciosa, o auditor independente e a suíte `api/tests/MotorOtimizacao.Testes/`, além dos checks `Laboratorio Python` e `Motor .NET`. Endpoints, fila/worker, interface Next.js e infraestrutura de produção ainda não existem. Cada fase seguinte só começa após o cumprimento dos critérios objetivos da fase anterior.
 
 ## Contribuição
 

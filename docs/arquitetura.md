@@ -160,6 +160,40 @@ Sete técnicas centrais sustentam o modelo:
 
 Parâmetros de produção: exatamente 4 threads, teto de tempo entre 120 e 180 segundos, parada automática com 1% de folga relativa de otimalidade, presolve ativo e linearização nível 2.
 
+### Port C# verificado, auditor independente e `MotorCli` (Fase 3)
+
+O port C# implementa os mesmos nove módulos em `api/src/MotorOtimizacao/`: `PreProcessador`, `ConstrutorModelo`, `RestricoesGeminadas`, `AutomatoJanelas` (nome histórico preservado para a formulação linear exata de janelas), `CompiladorRegras`, `QuebraSimetria`, `OtimizadorPerturbacao`, `DiagnosticoIis` e `PosProcessador`. O pacote NuGet `Google.OrTools` está fixado em **9.15.6755**, a mesma versão do lockfile Python (`ortools==9.15.6755`), com binários nativos Linux/glibc; por isso todo build, teste e benchmark oficial roda em imagem Debian/glibc `mcr.microsoft.com/dotnet/sdk:10.0`, nunca Alpine/musl.
+
+Cuidados específicos do wrapper SWIG C# adotados no port:
+
+- literais negados (`Not()`) e listas de literais são tratados como `ILiteral`, sem casts inseguros para `BoolVar`; expressões lineares usam `LinearExpr` e `LinearExpr.NewBuilder()` nos somatórios de laços;
+- a formulação de janelas, excessos, regras personalizadas e segmentos atômicos reproduz as mesmas restrições e cortes do Python;
+- o IIS constrói um mapa explícito de `Index` da `BoolVar` de suposição para o grupo semântico e metadados da regra;
+- o callback de progresso é mantido vivo durante a busca nativa, e a liberação dos recursos C++ é feita com `Dispose()` após desativar o acesso concorrente;
+- os parâmetros do solver são explícitos: `num_search_workers` (4 por padrão; 1 nos testes determinísticos), `max_time_in_seconds`, `relative_gap_limit`, `cp_model_presolve=true`, `linearization_level=2` e semente fixa opcional.
+
+O auditor independente fica em `api/tests/MotorOtimizacao.Testes/Auditoria/`, usa apenas `ContratosCompartilhados` e a biblioteca padrão do .NET e é verificado estaticamente para não referenciar `Google.OrTools` nem o namespace do motor. Ele recalcula todas as restrições, contagens e penalidades com diferença zero em relação ao resultado do motor.
+
+#### Contrato do `MotorCli`
+
+O `MotorCli` é um executável descartável por tarefa, sem lógica matemática própria. Ele aceita:
+
+- `--entrada <arquivo>` ou `stdin` contendo `RequisicaoOtimizacao`; alternativamente `--projeto-grade --cenario <id>` lê um `ProjetoGrade` e projeta o cenário ativo (usado nos benchmarks);
+- `--saida <arquivo>` para gravar o `ResultadoOtimizacao` completo com `ContratoJson` (e `--saida-projeto <arquivo>` opcional para o projeto com o resultado do cenário);
+- sobrescritas operacionais `--limite <s>`, `--threads <n>`, `--folga-relativa <x>`, `--semente <n>`, `--folga-perturbacao <n>`, `--deterministico`, `--parar-na-primeira`, `--parar-apos <s>`, `--arquivo-parada <caminho>`, `--resultado-no-evento` e `--oraculo-deterministico`.
+
+A telemetria em `stdout` é NDJSON com eventos `iniciado`, `progresso` (tempo decorrido, número da solução, objetivo, melhor limite, folga, janelas essenciais e estágio de perturbação), `concluido` e `erro`. Nenhum evento ou linha de `stderr` contém nomes de escola, docentes, turmas, disciplinas ou rótulos livres do JSON; `stderr` recebe apenas o código técnico do erro. O resultado completo é gravado no arquivo dedicado (ou incluído no evento final somente com `--resultado-no-evento`).
+
+A parada graciosa tem contrato explícito para a Fase 4:
+
+- sinais `SIGTERM` e `SIGINT` capturados por `PosixSignalRegistration`; alternativamente, a criação do arquivo indicado em `--arquivo-parada` (observado a cada 25 ms) solicita a parada;
+- a solicitação aciona `CpSolver.StopSearch()` imediatamente em thread separada do callback, mesmo quando o solver passa segundos sem encontrar nova solução;
+- um bloqueio sincroniza a chamada de `StopSearch()` com a desativação e o `Dispose()` do solver, impedindo corrida com a liberação dos recursos nativos;
+- o resultado é gravado com `status = "cancelado"` e a melhor solução válida encontrada; na perturbação em duas etapas, parada na Etapa 2 sem solução nova devolve com segurança a melhor solução da Etapa 1;
+- códigos de saída: `0` para resultado válido (incluindo `viavel`, `otimo`, `inviavel`, `cancelado` e `tempo_esgotado_sem_solucao`), `2` para erro de entrada/contrato/pré-processamento e `3` para erro interno de execução.
+
+Resultados oficiais da Fase 3 sob 4 vCPUs / 4 GB / sem swap: os Cenários 01, 03, 04, 05, 06 e 08 têm contagens de variáveis e restrições idênticas às do Python; 02 e 07 diferem apenas pela `BoolVar` fixa sem nome criada pelo `model.Add(True)` do wrapper Python, mantendo as mesmas restrições (`23.146` e `28.550`). No Cenário 05, a montagem C# foi de **298 ms** (Python 426 ms), o pico foi de **609,61 MB** e o custo ficou em 19.976 (+1,52% frente ao Python). No Cenário 06 o núcleo IIS é exatamente o mesmo (`iis_restricao_lab_1`, `iis_restricao_lab_2`, `iis_restricao_lab_3` + `capacidade_sala_lab_unico`, IIS em 6.087 ms); no Cenário 07 foram preservados 568/580 (97,93%) com custo 28.563, embora a prova de otimalidade em 45 s não tenha sido concluída. No Cenário 08 o custo em 10 s foi 4.992 e no oráculo determinístico 4.515 com limite 2.508, ambos iguais ou melhores que o Python (4.574 / 2.403). A tabela completa está em [benchmarks/README.md](../benchmarks/README.md).
+
 ### Comparativo empírico da evolução da modelagem
 
 Medições em contêiner Docker descartável com `--cpus=4 --memory=4g --memory-swap=4g`, 4 workers, seed 1, `relative_gap_limit=0.01`, presolve e linearização nível 2:

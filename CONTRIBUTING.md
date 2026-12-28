@@ -48,6 +48,20 @@ docker run --rm -v "$PWD:/repo" -w /repo/laboratorio-python \
 
 Os benchmarks completos devem rodar com `--cpus=4 --memory=4g --memory-swap=4g`; os detalhes de semântica, auditoria, gabaritos e validação cruzada estão em [laboratorio-python/README.md](laboratorio-python/README.md) e [benchmarks/README.md](benchmarks/README.md).
 
+Na Fase 3, o motor C# e o `MotorCli` rodam em contêiner Debian/glibc com SDK .NET 10, usando o pacote NuGet `Google.OrTools` fixado em `9.15.6755`:
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD:/repo" -w /repo \
+  -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e NUGET_PACKAGES=/tmp/nuget \
+  mcr.microsoft.com/dotnet/sdk:10.0 sh -c '
+    set -eu
+    dotnet test api/GeradorHorarios.slnx --configuration Release
+  '
+```
+
+A bateria completa em C# usa `GERATABLE_BATERIA_COMPLETA=1` e `--cpus=4 --memory=4g --memory-swap=4g`; o protocolo NDJSON, a parada graciosa e os códigos de saída do `MotorCli` estão em [docs/arquitetura.md](docs/arquitetura.md#port-c-verificado-auditor-independente-e-motorcli-fase-3).
+
 ## GitHub CLI
 
 Opere issues, pull requests, execuções de workflow e releases pelo GitHub CLI (`gh`), não pela interface web. Antes de operar, confirme a sessão com `gh auth status`.

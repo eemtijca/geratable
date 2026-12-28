@@ -1,4 +1,4 @@
-# Benchmarks sintéticos e gabaritos congelados — Fases 1 e 2
+# Benchmarks sintéticos e gabaritos congelados — Fases 1, 2 e 3
 
 Esta pasta contém oito cenários sintéticos completos no formato `.grade.json` v1 em `benchmarks/cenarios/` e os gabaritos congelados da Fase 2 em `benchmarks/gabaritos/`. Todos os nomes de escolas, turmas, professores e disciplinas são fictícios; nenhum dado real de pessoas ou escolas é utilizado.
 
@@ -95,6 +95,53 @@ A execução oficial foi feita em contêiner Docker descartável com `--cpus=4 -
   - **08:** 3.064 variáveis e 6.919 restrições antes do presolve; `status = viavel`, objetivo 4.574 com limite inferior 2.403 em 10 s; ótimo ainda não comprovado.
 - **Parada graciosa:** teste com `StopSearch()` no Cenário 02 interrompeu em **20,6 ms** após a primeira solução, devolvendo `status = cancelado` com grade válida e auditoria independente aprovada.
 
+## Port C# verificado — Fase 3 (4 vCPUs / 4 GB RAM / sem swap)
+
+O port C# foi executado em contêiner Debian/glibc `mcr.microsoft.com/dotnet/sdk:10.0` com `--cpus=4 --memory=4g --memory-swap=4g`, usando `Google.OrTools` **9.15.6755** — a mesma versão fixada em `laboratorio-python/requirements.lock` (`ortools==9.15.6755`). Cada cenário rodou pelo `MotorCli` em Release e foi revalidado pelo auditor independente em C# (`api/tests/MotorOtimizacao.Testes/Auditoria/`), que não importa `Google.OrTools` nem o motor.
+
+### Tabela comparativa Python × C#
+
+Valores apresentados como `Python / C#`; tempos em milissegundos, RAM em MB e custos em pontos de penalidade. A coluna “Auditor” é o recálculo independente (deve ser idêntico ao custo).
+
+| Cenário | Variáveis / restrições | Montagem (ms) | 1ª solução (ms) | Tempo total (ms) | Pico RAM (MB) | Status | Custo | Auditor | Folga | Janelas |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **01** | 2.526 / 4.390 — 2.526 / 4.390 | 41 / 77 | 183 / 224 | 227 / 323 | 135 / 135 | ótimo / ótimo | 0 / 0 | 0 / 0 | 0,0% / 0,0% | 0 / 0 |
+| **02** | 12.625 / 23.146 — 12.624* / 23.146 | 230 / 202 | 932 / 950 | 45.246 / 45.324 | 478 / 456 | viável / viável | 9.332 / 9.380 | 9.332 / 9.380 | 47,86% / 42,59% | 4 / 6 |
+| **03** | 13.596 / 22.075 — 13.596 / 22.075 | 254 / 260 | 1.610 / 1.812 | 90.279 / 90.388 | 451 / 445 | viável / viável | 18.940 / 19.510 | 18.940 / 19.510 | 50,11% / 51,56% | 24 / 25 |
+| **04** | 8.207 / 15.484 — 8.207 / 15.484 | 113 / 175 | 510 / 621 | 30.126 / 30.260 | 349 / 346 | viável / viável | 2.403 / 2.404 | 2.403 / 2.404 | 3,45% / 3,49% | 0 / 0 |
+| **05** | 20.436 / 38.969 — 20.436 / 38.969 | 426 / 298 | 1.193 / 1.328 | 120.448 / 120.463 | 612 / 610 | viável / viável | 19.677 / 19.976 | 19.677 / 19.976 | 45,01% / 45,91% | 11 / 8 |
+| **06** | 3.130 / 2.511 — 3.130 / 2.511 | 42 / 97 | — / — | 79 / 172 (+ IIS 5.887 / 6.087) | 129 / 134 | inviável / inviável | 0 / 0 | núcleo mínimo / núcleo mínimo | — / — | — / — |
+| **07** | 24.469 / 28.550 — 24.468* / 28.550 | 766 / 597 | 1.207 / 1.241 | 28.064 / 45.380** | 489 / 502 | ótimo / viável** | 28.563 / 28.563 | 28.563 / 28.563 | 0,0% / 46,38% | 98 / 98 |
+| **08** | 3.064 / 6.919 — 3.064 / 6.919 | 41 / 104 | 155 / 198 | 10.048 / 10.156 | 205 / 207 | viável / viável | 5.080 / 4.992 | 5.080 / 4.992 | 52,71% / 52,62% | 4 / 5 |
+
+\* A diferença de uma variável nos Cenários 02 e 07 é artefato do wrapper Python: uma comparação de soma vazia com constante vira `True` em Python, e `CpModel.Add(True)` cria uma `BoolVar` fixa em 1 sem nome; em C# a mesma desigualdade linear constante é emitida diretamente, mantendo exatamente a mesma contagem de restrições (`23.146` e `28.550`) e a equivalência matemática. Nos Cenários 01, 03, 04, 05, 06 e 08 as contagens são exatamente iguais às do Python.
+
+\*\* No Cenário 07 o C# encontrou o mesmo custo ótimo do Python (`28.563`) e preservou 568 de 580 alocações (**97,93%**; 12 mudanças de dia de turma, 0 novos dias de professor e 0 trocas de horário), mas não comprovou a otimalidade dentro do orçamento de 45 s (`status = viavel`; busca de 44.783 ms e total de 45.380 ms com montagem). O Python comprovou `otimo` em 28,1 s.
+
+**Cenário 06 (IIS):** `status = inviavel`, `minimalidadeVerificada = true`, mesmas três regras `iis_restricao_lab_1`, `iis_restricao_lab_2`, `iis_restricao_lab_3` + `capacidade_sala_lab_unico`; tempo de IIS 6.087 ms no C# (5.887 ms no Python), dentro do limite de 15 s.
+
+**Cenário 07 (perturbação mínima):** 568/580 preservados (97,93%), 12 alterações `mudanca_dia_turma`, 0 `novo_dia_professor`, 0 `troca_horario_mesmo_dia`, 100% das travas respeitadas; `diferencaPerturbacao` calculado e auditado com diferença zero.
+
+**Cenário 05 (desempenho e RAM):** montagem C# de **298 ms** (abaixo de 2 s; Python 426 ms), pico de **609,61 MB** (limite 3,2 GB) e custo **19.976** contra 19.677 do Python (diferença de **+1,52%**, dentro da margem de 5%). O `MotorCli` devolve a RAM nativa ao encerrar o processo.
+
+### Determinismo (1 thread, semente 42)
+
+Rodada determinística via `--oraculo-deterministico`, com dica obtida por busca paralela de 4 threads limitada a 10 s, como no oráculo Python:
+
+| Cenário | Versão | Variáveis / restrições | Status | Objetivo | Limite inferior | Busca (ms) | Auditoria |
+| :--- | :--- | :---: | :---: | ---: | ---: | ---: | :---: |
+| **01** | Python | 2.526 / 4.390 | ótimo | 0 | 0 | 159 | válida |
+| **01** | C# | 2.526 / 4.390 | ótimo | 0 | 0 | 188 | válida, diferença zero |
+| **08** | Python | 3.064 / 6.919 | viável | 4.574 | 2.403 | 9.999 | válida |
+| **08** | C# | 3.064 / 6.919 | viável | **4.515** | **2.508** | 10.022 | válida, diferença zero |
+
+O C# manteve paridade estrutural exata em 01 e 08 no modo determinístico, alcançou objetivo e limite inferior iguais ou melhores que o gabarito Python no Cenário 08 e manteve a auditoria independente zerada.
+
+### Validação cruzada C# → Zod e parada graciosa
+
+- Os oito `projeto_com_resultado_*.grade.json` gerados pelo `MotorCli` em C# passaram no `scripts/validar_saidas.py` (contrato e auditor Python) e no Vitest/Zod estrito de `web/src/testes/saidasMotorCsharp.test.ts`, incluindo cenário viável/ótimo, `diagnosticoInviabilidade` do Cenário 06 e `diferencaPerturbacao` do Cenário 07, sem campos `null`.
+- A suíte de processo externo do `MotorCli` no Cenário 02 encerrou por arquivo-sentinela em **80 ms** de parede (tempo interno de parada de 23,2 ms) e por `SIGTERM` em **60 ms** de parede (tempo interno de 22,9 ms), com `status = cancelado`, código de saída `0`, arquivo JSON válido e auditoria independente aprovada. O teste unitário de perturbação também cobre parada no início da Etapa 2 preservando a solução da Etapa 1.
+
 ## Verificação local
 
 Todas as verificações devem rodar em contêineres Docker descartáveis. A bateria Python usa `requirements.lock` com hashes; a suíte de contrato continua em C# e Vitest, agora com validação cruzada dos resultados Python:
@@ -130,5 +177,37 @@ docker run --rm -v "$PWD:/repo" -w /repo/web \
     npx --yes pnpm@12.11.2 install --frozen-lockfile
     npx --yes pnpm@12.11.2 exec tsc --noEmit
     npx --yes pnpm@12.11.2 test
+  '
+```
+
+### Verificação local do motor C# (Fase 3)
+
+O build e os testes C# usam imagem Debian/glibc (`mcr.microsoft.com/dotnet/sdk:10.0`) por causa dos binários nativos do `Google.OrTools` `9.15.6755`. A bateria completa em C# deve rodar sob o orçamento real da VPS:
+
+```bash
+# Build Release e suíte MotorOtimizacao.Testes (unitários, auditor, IIS, perturbação, CLI e parada)
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD:/repo" -w /repo \
+  -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e NUGET_PACKAGES=/tmp/nuget \
+  mcr.microsoft.com/dotnet/sdk:10.0 sh -c '
+    set -eu
+    dotnet test api/GeradorHorarios.slnx --configuration Release
+  '
+
+# Bateria completa dos oito cenários em C# sob 4 vCPUs, 4 GB e swap desativado
+docker run --rm --user "$(id -u):$(id -g)" \
+  --cpus=4 --memory=4g --memory-swap=4g \
+  -v "$PWD:/repo" -w /repo \
+  -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e NUGET_PACKAGES=/tmp/nuget \
+  -e GERATABLE_BATERIA_COMPLETA=1 \
+  -e GERATABLE_SAIDA_BENCHMARKS_CSHARP=/repo/artifacts/benchmarks-csharp \
+  mcr.microsoft.com/dotnet/sdk:10.0 sh -c '
+    set -eu
+    dotnet restore api/GeradorHorarios.slnx --nologo
+    dotnet build api/GeradorHorarios.slnx --configuration Release --no-restore --nologo
+    dotnet test api/tests/MotorOtimizacao.Testes/MotorOtimizacao.Testes.csproj \
+      --configuration Release --no-build \
+      --filter "FullyQualifiedName~BateriaCompletaDosOitoCenariosEmCSharp" \
+      --logger "console;verbosity=normal"
   '
 ```
