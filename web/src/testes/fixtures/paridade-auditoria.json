@@ -1,0 +1,1001 @@
+[
+  {
+    "cenario": "01_escola_pequena_referencia.grade.json",
+    "valido": true,
+    "erros": [],
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 0,
+    "custoTotal": 0,
+    "contagens": {
+      "janelasTotais": 0,
+      "janelasProfessores": 0
+    },
+    "itens": [
+      {
+        "id": "aud_global_janelasProfessores",
+        "idRegra": "janelasProfessores",
+        "origem": "global",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Janelas reais de professores por turno/dia."
+      }
+    ]
+  },
+  {
+    "cenario": "02_escola_media_multiturno.grade.json",
+    "valido": true,
+    "erros": [],
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 9380,
+    "custoTotal": 9380,
+    "contagens": {
+      "janelasTotais": 6,
+      "janelasProfessores": 6,
+      "compactacaoDiasProfessores": 41,
+      "evitarMesmaDisciplinaDiasConsecutivos": 13,
+      "priorizarCargaCognitivaAltaInicio": 65,
+      "proibirAulaIsoladaProfessor": 14,
+      "respeitarPreferenciasProfessores": 0,
+      "regra:02_descanso_obrigatorio": 0,
+      "regra:02_max_dias": 0,
+      "regra:02_evitar_apos": 0,
+      "regra:02_faixa": 36
+    },
+    "itens": [
+      {
+        "id": "aud_estrutural_geminacao",
+        "idRegra": "geminacao_preferencial",
+        "origem": "estrutural",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 30,
+        "penalidade": 30,
+        "descricao": "Prefer\u00EAncia estrutural de gemina\u00E7\u00E3o: pares consecutivos desejados n\u00E3o formados."
+      },
+      {
+        "id": "aud_global_janelasProfessores",
+        "idRegra": "janelasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 6,
+        "penalidade": 600,
+        "descricao": "Janelas reais de professores por turno/dia."
+      },
+      {
+        "id": "aud_global_compactacaoDiasProfessores",
+        "idRegra": "compactacaoDiasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 41,
+        "penalidade": 3280,
+        "descricao": "Dias ativos de professores al\u00E9m do m\u00EDnimo te\u00F3rico de compacta\u00E7\u00E3o."
+      },
+      {
+        "id": "aud_global_evitarMesmaDisciplinaDiasConsecutivos",
+        "idRegra": "evitarMesmaDisciplinaDiasConsecutivos",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 13,
+        "penalidade": 650,
+        "descricao": "Ocorr\u00EAncias de mesma disciplina em dias consecutivos para a mesma turma."
+      },
+      {
+        "id": "aud_global_priorizarCargaCognitivaAltaInicio",
+        "idRegra": "priorizarCargaCognitivaAltaInicio",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 65,
+        "penalidade": 2600,
+        "descricao": "Aulas de disciplina de carga cognitiva alta ap\u00F3s o \u00EDndice m\u00E1ximo."
+      },
+      {
+        "id": "aud_global_proibirAulaIsoladaProfessor",
+        "idRegra": "proibirAulaIsoladaProfessor",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 14,
+        "penalidade": 420,
+        "descricao": "Ocorr\u00EAncias de professor em turno/dia com exatamente uma aula."
+      },
+      {
+        "id": "aud_global_respeitarPreferenciasProfessores",
+        "idRegra": "respeitarPreferenciasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Aulas alocadas fora dos hor\u00E1rios preferenciais expl\u00EDcitos dos professores."
+      },
+      {
+        "id": "aud_regra_02_descanso_obrigatorio",
+        "idRegra": "02_descanso_obrigatorio",
+        "origem": "personalizada",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada descanso_interjornada: Descanso obrigat\u00F3rio entre jornada noturna e manh\u00E3."
+      },
+      {
+        "id": "aud_regra_02_max_dias",
+        "idRegra": "02_max_dias",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada maximo_dias_trabalho: M\u00E1ximo de 5 dias para docentes."
+      },
+      {
+        "id": "aud_regra_02_evitar_apos",
+        "idRegra": "02_evitar_apos",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada evitar_apos_disciplina: Evitar Educa\u00E7\u00E3o F\u00EDsica ap\u00F3s Matem\u00E1tica."
+      },
+      {
+        "id": "aud_regra_02_faixa",
+        "idRegra": "02_faixa",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 36,
+        "penalidade": 1800,
+        "descricao": "Regra personalizada preferencia_faixa_horaria: Priorizar Educa\u00E7\u00E3o F\u00EDsica no turno da tarde."
+      }
+    ]
+  },
+  {
+    "cenario": "03_tempo_integral_tecnico.grade.json",
+    "valido": true,
+    "erros": [],
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 19510,
+    "custoTotal": 19510,
+    "contagens": {
+      "janelasTotais": 25,
+      "janelasProfessores": 25,
+      "compactacaoDiasProfessores": 45,
+      "evitarMesmaDisciplinaDiasConsecutivos": 46,
+      "priorizarCargaCognitivaAltaInicio": 213,
+      "proibirAulaIsoladaProfessor": 0,
+      "respeitarPreferenciasProfessores": 0,
+      "regra:sincronizacao_eletiva_1": 0,
+      "regra:sincronizacao_eletiva_2": 0
+    },
+    "itens": [
+      {
+        "id": "aud_global_janelasProfessores",
+        "idRegra": "janelasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 25,
+        "penalidade": 2500,
+        "descricao": "Janelas reais de professores por turno/dia."
+      },
+      {
+        "id": "aud_global_compactacaoDiasProfessores",
+        "idRegra": "compactacaoDiasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 45,
+        "penalidade": 3600,
+        "descricao": "Dias ativos de professores al\u00E9m do m\u00EDnimo te\u00F3rico de compacta\u00E7\u00E3o."
+      },
+      {
+        "id": "aud_global_evitarMesmaDisciplinaDiasConsecutivos",
+        "idRegra": "evitarMesmaDisciplinaDiasConsecutivos",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 46,
+        "penalidade": 2760,
+        "descricao": "Ocorr\u00EAncias de mesma disciplina em dias consecutivos para a mesma turma."
+      },
+      {
+        "id": "aud_global_priorizarCargaCognitivaAltaInicio",
+        "idRegra": "priorizarCargaCognitivaAltaInicio",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 213,
+        "penalidade": 10650,
+        "descricao": "Aulas de disciplina de carga cognitiva alta ap\u00F3s o \u00EDndice m\u00E1ximo."
+      },
+      {
+        "id": "aud_global_proibirAulaIsoladaProfessor",
+        "idRegra": "proibirAulaIsoladaProfessor",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Ocorr\u00EAncias de professor em turno/dia com exatamente uma aula."
+      },
+      {
+        "id": "aud_global_respeitarPreferenciasProfessores",
+        "idRegra": "respeitarPreferenciasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Aulas alocadas fora dos hor\u00E1rios preferenciais expl\u00EDcitos dos professores."
+      },
+      {
+        "id": "aud_regra_sincronizacao_eletiva_1",
+        "idRegra": "sincronizacao_eletiva_1",
+        "origem": "personalizada",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada eventos_sincronizados: Sincroniza a primeira dupla de eletivas."
+      },
+      {
+        "id": "aud_regra_sincronizacao_eletiva_2",
+        "idRegra": "sincronizacao_eletiva_2",
+        "origem": "personalizada",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada eventos_sincronizados: Sincroniza a segunda dupla de eletivas."
+      }
+    ]
+  },
+  {
+    "cenario": "04_turnos_duracoes_diferentes.grade.json",
+    "valido": true,
+    "erros": [],
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 2404,
+    "custoTotal": 2404,
+    "contagens": {
+      "janelasTotais": 0,
+      "janelasProfessores": 0,
+      "compactacaoDiasProfessores": 25,
+      "priorizarCargaCognitivaAltaInicio": 8,
+      "regra:descanso_noturno_manha_04": 0
+    },
+    "itens": [
+      {
+        "id": "aud_estrutural_geminacao",
+        "idRegra": "geminacao_preferencial",
+        "origem": "estrutural",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 4,
+        "penalidade": 4,
+        "descricao": "Prefer\u00EAncia estrutural de gemina\u00E7\u00E3o: pares consecutivos desejados n\u00E3o formados."
+      },
+      {
+        "id": "aud_global_janelasProfessores",
+        "idRegra": "janelasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Janelas reais de professores por turno/dia."
+      },
+      {
+        "id": "aud_global_compactacaoDiasProfessores",
+        "idRegra": "compactacaoDiasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 25,
+        "penalidade": 2000,
+        "descricao": "Dias ativos de professores al\u00E9m do m\u00EDnimo te\u00F3rico de compacta\u00E7\u00E3o."
+      },
+      {
+        "id": "aud_global_priorizarCargaCognitivaAltaInicio",
+        "idRegra": "priorizarCargaCognitivaAltaInicio",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 8,
+        "penalidade": 400,
+        "descricao": "Aulas de disciplina de carga cognitiva alta ap\u00F3s o \u00EDndice m\u00E1ximo."
+      },
+      {
+        "id": "aud_regra_descanso_noturno_manha_04",
+        "idRegra": "descanso_noturno_manha_04",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada descanso_interjornada: Descanso entre o turno noturno e a manh\u00E3 seguinte."
+      }
+    ]
+  },
+  {
+    "cenario": "05_escola_grande_estresse_vps.grade.json",
+    "valido": true,
+    "erros": [],
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 19976,
+    "custoTotal": 19976,
+    "contagens": {
+      "janelasTotais": 8,
+      "janelasProfessores": 8,
+      "compactacaoDiasProfessores": 59,
+      "evitarMesmaDisciplinaDiasConsecutivos": 16,
+      "priorizarCargaCognitivaAltaInicio": 100,
+      "proibirAulaIsoladaProfessor": 50,
+      "respeitarPreferenciasProfessores": 0,
+      "regra:regra_05_01": 0,
+      "regra:regra_05_02": 0,
+      "regra:regra_05_03": 0,
+      "regra:regra_05_04": 2,
+      "regra:regra_05_05": 0,
+      "regra:regra_05_06": 0,
+      "regra:regra_05_07": 0,
+      "regra:regra_05_08": 2,
+      "regra:regra_05_09": 21,
+      "regra:regra_05_10": 149,
+      "regra:regra_05_11": 0,
+      "regra:regra_05_12": 0,
+      "regra:regra_05_13": 0,
+      "regra:regra_05_14": 0,
+      "regra:regra_05_15": 0
+    },
+    "itens": [
+      {
+        "id": "aud_estrutural_geminacao",
+        "idRegra": "geminacao_preferencial",
+        "origem": "estrutural",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 76,
+        "penalidade": 76,
+        "descricao": "Prefer\u00EAncia estrutural de gemina\u00E7\u00E3o: pares consecutivos desejados n\u00E3o formados."
+      },
+      {
+        "id": "aud_global_janelasProfessores",
+        "idRegra": "janelasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 8,
+        "penalidade": 800,
+        "descricao": "Janelas reais de professores por turno/dia."
+      },
+      {
+        "id": "aud_global_compactacaoDiasProfessores",
+        "idRegra": "compactacaoDiasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 59,
+        "penalidade": 4720,
+        "descricao": "Dias ativos de professores al\u00E9m do m\u00EDnimo te\u00F3rico de compacta\u00E7\u00E3o."
+      },
+      {
+        "id": "aud_global_evitarMesmaDisciplinaDiasConsecutivos",
+        "idRegra": "evitarMesmaDisciplinaDiasConsecutivos",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 16,
+        "penalidade": 800,
+        "descricao": "Ocorr\u00EAncias de mesma disciplina em dias consecutivos para a mesma turma."
+      },
+      {
+        "id": "aud_global_priorizarCargaCognitivaAltaInicio",
+        "idRegra": "priorizarCargaCognitivaAltaInicio",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 100,
+        "penalidade": 4000,
+        "descricao": "Aulas de disciplina de carga cognitiva alta ap\u00F3s o \u00EDndice m\u00E1ximo."
+      },
+      {
+        "id": "aud_global_proibirAulaIsoladaProfessor",
+        "idRegra": "proibirAulaIsoladaProfessor",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 50,
+        "penalidade": 1500,
+        "descricao": "Ocorr\u00EAncias de professor em turno/dia com exatamente uma aula."
+      },
+      {
+        "id": "aud_global_respeitarPreferenciasProfessores",
+        "idRegra": "respeitarPreferenciasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Aulas alocadas fora dos hor\u00E1rios preferenciais expl\u00EDcitos dos professores."
+      },
+      {
+        "id": "aud_regra_regra_05_01",
+        "idRegra": "regra_05_01",
+        "origem": "personalizada",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada maximo_consecutivas: M\u00E1ximo de 3 tempos consecutivos nas primeiras turmas."
+      },
+      {
+        "id": "aud_regra_regra_05_02",
+        "idRegra": "regra_05_02",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada maximo_consecutivas: Prefer\u00EAncia de at\u00E9 2 tempos consecutivos para docentes."
+      },
+      {
+        "id": "aud_regra_regra_05_03",
+        "idRegra": "regra_05_03",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada maximo_dias_trabalho: M\u00E1ximo de 5 dias de trabalho."
+      },
+      {
+        "id": "aud_regra_regra_05_04",
+        "idRegra": "regra_05_04",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 2,
+        "penalidade": 140,
+        "descricao": "Regra personalizada maximo_dias_trabalho: Prefer\u00EAncia de at\u00E9 4 dias para docentes selecionados."
+      },
+      {
+        "id": "aud_regra_regra_05_05",
+        "idRegra": "regra_05_05",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada evitar_apos_disciplina: Evitar Educa\u00E7\u00E3o F\u00EDsica logo ap\u00F3s Matem\u00E1tica."
+      },
+      {
+        "id": "aud_regra_regra_05_06",
+        "idRegra": "regra_05_06",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada evitar_apos_disciplina: Evitar Leitura logo ap\u00F3s Portugu\u00EAs."
+      },
+      {
+        "id": "aud_regra_regra_05_07",
+        "idRegra": "regra_05_07",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada descanso_interjornada: Descanso entre tarde e manh\u00E3 seguinte."
+      },
+      {
+        "id": "aud_regra_regra_05_08",
+        "idRegra": "regra_05_08",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 2,
+        "penalidade": 80,
+        "descricao": "Regra personalizada eventos_sincronizados: Sincronizar eventos de Filosofia."
+      },
+      {
+        "id": "aud_regra_regra_05_09",
+        "idRegra": "regra_05_09",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 21,
+        "penalidade": 1155,
+        "descricao": "Regra personalizada preferencia_faixa_horaria: Evitar primeiro tempo para turmas selecionadas."
+      },
+      {
+        "id": "aud_regra_regra_05_10",
+        "idRegra": "regra_05_10",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 149,
+        "penalidade": 6705,
+        "descricao": "Regra personalizada preferencia_faixa_horaria: Priorizar manh\u00E3 para docentes selecionados."
+      },
+      {
+        "id": "aud_regra_regra_05_11",
+        "idRegra": "regra_05_11",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada intervalo_minimo_dias: Intervalo m\u00EDnimo de 2 dias para Leitura."
+      },
+      {
+        "id": "aud_regra_regra_05_12",
+        "idRegra": "regra_05_12",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada intervalo_minimo_dias: Intervalo m\u00EDnimo de 2 dias para Projeto de Vida."
+      },
+      {
+        "id": "aud_regra_regra_05_13",
+        "idRegra": "regra_05_13",
+        "origem": "personalizada",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada maximo_aulas_dia_disciplina: No m\u00E1ximo 2 tempos de Portugu\u00EAs por dia."
+      },
+      {
+        "id": "aud_regra_regra_05_14",
+        "idRegra": "regra_05_14",
+        "origem": "personalizada",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada maximo_aulas_dia_disciplina: No m\u00E1ximo 2 tempos de Matem\u00E1tica por dia."
+      },
+      {
+        "id": "aud_regra_regra_05_15",
+        "idRegra": "regra_05_15",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada maximo_aulas_dia_disciplina: Prefer\u00EAncia de at\u00E9 2 tempos de Ci\u00EAncias por dia."
+      }
+    ]
+  },
+  {
+    "cenario": "06_inviavel_iis_combinatorio.grade.json",
+    "valido": true,
+    "erros": [],
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 0,
+    "custoTotal": 0,
+    "contagens": {},
+    "itens": []
+  },
+  {
+    "cenario": "07_perturbacao_minima_meio_semestre.grade.json",
+    "valido": true,
+    "erros": [],
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 28563,
+    "custoTotal": 28563,
+    "contagens": {
+      "janelasTotais": 98,
+      "janelasProfessores": 98,
+      "compactacaoDiasProfessores": 81,
+      "evitarMesmaDisciplinaDiasConsecutivos": 75,
+      "priorizarCargaCognitivaAltaInicio": 88,
+      "proibirAulaIsoladaProfessor": 67,
+      "respeitarPreferenciasProfessores": 0,
+      "regra:07_descanso_obrigatorio": 0,
+      "regra:07_max_dias": 0,
+      "regra:07_evitar_apos": 0,
+      "regra:07_faixa": 36,
+      "perturbacaoCusto": 1200,
+      "perturbacaoAlteracoes": 12
+    },
+    "itens": [
+      {
+        "id": "aud_estrutural_geminacao",
+        "idRegra": "geminacao_preferencial",
+        "origem": "estrutural",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 3,
+        "penalidade": 3,
+        "descricao": "Prefer\u00EAncia estrutural de gemina\u00E7\u00E3o: pares consecutivos desejados n\u00E3o formados."
+      },
+      {
+        "id": "aud_global_janelasProfessores",
+        "idRegra": "janelasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 98,
+        "penalidade": 9800,
+        "descricao": "Janelas reais de professores por turno/dia."
+      },
+      {
+        "id": "aud_global_compactacaoDiasProfessores",
+        "idRegra": "compactacaoDiasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 81,
+        "penalidade": 6480,
+        "descricao": "Dias ativos de professores al\u00E9m do m\u00EDnimo te\u00F3rico de compacta\u00E7\u00E3o."
+      },
+      {
+        "id": "aud_global_evitarMesmaDisciplinaDiasConsecutivos",
+        "idRegra": "evitarMesmaDisciplinaDiasConsecutivos",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 75,
+        "penalidade": 3750,
+        "descricao": "Ocorr\u00EAncias de mesma disciplina em dias consecutivos para a mesma turma."
+      },
+      {
+        "id": "aud_global_priorizarCargaCognitivaAltaInicio",
+        "idRegra": "priorizarCargaCognitivaAltaInicio",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 88,
+        "penalidade": 3520,
+        "descricao": "Aulas de disciplina de carga cognitiva alta ap\u00F3s o \u00EDndice m\u00E1ximo."
+      },
+      {
+        "id": "aud_global_proibirAulaIsoladaProfessor",
+        "idRegra": "proibirAulaIsoladaProfessor",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 67,
+        "penalidade": 2010,
+        "descricao": "Ocorr\u00EAncias de professor em turno/dia com exatamente uma aula."
+      },
+      {
+        "id": "aud_global_respeitarPreferenciasProfessores",
+        "idRegra": "respeitarPreferenciasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Aulas alocadas fora dos hor\u00E1rios preferenciais expl\u00EDcitos dos professores."
+      },
+      {
+        "id": "aud_regra_07_descanso_obrigatorio",
+        "idRegra": "07_descanso_obrigatorio",
+        "origem": "personalizada",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada descanso_interjornada: Descanso obrigat\u00F3rio entre jornada noturna e manh\u00E3."
+      },
+      {
+        "id": "aud_regra_07_max_dias",
+        "idRegra": "07_max_dias",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada maximo_dias_trabalho: M\u00E1ximo de 5 dias para docentes."
+      },
+      {
+        "id": "aud_regra_07_evitar_apos",
+        "idRegra": "07_evitar_apos",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada evitar_apos_disciplina: Evitar Educa\u00E7\u00E3o F\u00EDsica ap\u00F3s Matem\u00E1tica."
+      },
+      {
+        "id": "aud_regra_07_faixa",
+        "idRegra": "07_faixa",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 36,
+        "penalidade": 1800,
+        "descricao": "Regra personalizada preferencia_faixa_horaria: Priorizar Educa\u00E7\u00E3o F\u00EDsica no turno da tarde."
+      },
+      {
+        "id": "aud_estrutural_perturbacao",
+        "idRegra": "perturbacao_minima",
+        "origem": "estrutural",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 12,
+        "penalidade": 1200,
+        "descricao": "Dist\u00E2ncia ponderada hier\u00E1rquica em rela\u00E7\u00E3o \u00E0 grade base publicada."
+      }
+    ]
+  },
+  {
+    "cenario": "08_catalogo_completo_regras.grade.json",
+    "valido": true,
+    "erros": [],
+    "penalidadeObrigatoria": 0,
+    "penalidadePreferencial": 4992,
+    "custoTotal": 4992,
+    "contagens": {
+      "janelasTotais": 5,
+      "janelasProfessores": 5,
+      "compactacaoDiasProfessores": 22,
+      "evitarMesmaDisciplinaDiasConsecutivos": 9,
+      "priorizarCargaCognitivaAltaInicio": 12,
+      "proibirAulaIsoladaProfessor": 11,
+      "respeitarPreferenciasProfessores": 0,
+      "regra:regra_08_01": 0,
+      "regra:regra_08_02": 0,
+      "regra:regra_08_03": 0,
+      "regra:regra_08_04": 0,
+      "regra:regra_08_05": 0,
+      "regra:regra_08_06": 0,
+      "regra:regra_08_07": 0,
+      "regra:regra_08_08": 0,
+      "regra:regra_08_09": 0,
+      "regra:regra_08_10": 0,
+      "regra:regra_08_11": 0,
+      "regra:regra_08_12": 15,
+      "regra:regra_08_13": 0,
+      "regra:regra_08_14": 0,
+      "regra:regra_08_15": 0,
+      "regra:regra_08_16": 6
+    },
+    "itens": [
+      {
+        "id": "aud_estrutural_geminacao",
+        "idRegra": "geminacao_preferencial",
+        "origem": "estrutural",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 12,
+        "penalidade": 12,
+        "descricao": "Prefer\u00EAncia estrutural de gemina\u00E7\u00E3o: pares consecutivos desejados n\u00E3o formados."
+      },
+      {
+        "id": "aud_global_janelasProfessores",
+        "idRegra": "janelasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 5,
+        "penalidade": 500,
+        "descricao": "Janelas reais de professores por turno/dia."
+      },
+      {
+        "id": "aud_global_compactacaoDiasProfessores",
+        "idRegra": "compactacaoDiasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 22,
+        "penalidade": 1760,
+        "descricao": "Dias ativos de professores al\u00E9m do m\u00EDnimo te\u00F3rico de compacta\u00E7\u00E3o."
+      },
+      {
+        "id": "aud_global_evitarMesmaDisciplinaDiasConsecutivos",
+        "idRegra": "evitarMesmaDisciplinaDiasConsecutivos",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 9,
+        "penalidade": 540,
+        "descricao": "Ocorr\u00EAncias de mesma disciplina em dias consecutivos para a mesma turma."
+      },
+      {
+        "id": "aud_global_priorizarCargaCognitivaAltaInicio",
+        "idRegra": "priorizarCargaCognitivaAltaInicio",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 12,
+        "penalidade": 600,
+        "descricao": "Aulas de disciplina de carga cognitiva alta ap\u00F3s o \u00EDndice m\u00E1ximo."
+      },
+      {
+        "id": "aud_global_proibirAulaIsoladaProfessor",
+        "idRegra": "proibirAulaIsoladaProfessor",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 11,
+        "penalidade": 440,
+        "descricao": "Ocorr\u00EAncias de professor em turno/dia com exatamente uma aula."
+      },
+      {
+        "id": "aud_global_respeitarPreferenciasProfessores",
+        "idRegra": "respeitarPreferenciasProfessores",
+        "origem": "global",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Aulas alocadas fora dos hor\u00E1rios preferenciais expl\u00EDcitos dos professores."
+      },
+      {
+        "id": "aud_regra_regra_08_01",
+        "idRegra": "regra_08_01",
+        "origem": "personalizada",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada maximo_consecutivas: M\u00E1ximo de 5 tempos consecutivos nas primeiras turmas."
+      },
+      {
+        "id": "aud_regra_regra_08_02",
+        "idRegra": "regra_08_02",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada maximo_consecutivas: Prefer\u00EAncia de at\u00E9 2 tempos consecutivos para docentes."
+      },
+      {
+        "id": "aud_regra_regra_08_03",
+        "idRegra": "regra_08_03",
+        "origem": "personalizada",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada maximo_dias_trabalho: M\u00E1ximo de 5 dias de trabalho."
+      },
+      {
+        "id": "aud_regra_regra_08_04",
+        "idRegra": "regra_08_04",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada maximo_dias_trabalho: Prefer\u00EAncia de at\u00E9 4 dias para docentes."
+      },
+      {
+        "id": "aud_regra_regra_08_05",
+        "idRegra": "regra_08_05",
+        "origem": "personalizada",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada evitar_apos_disciplina: Evitar Educa\u00E7\u00E3o F\u00EDsica imediatamente ap\u00F3s Matem\u00E1tica."
+      },
+      {
+        "id": "aud_regra_regra_08_06",
+        "idRegra": "regra_08_06",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada evitar_apos_disciplina: Preferir evitar Arte ap\u00F3s Portugu\u00EAs."
+      },
+      {
+        "id": "aud_regra_regra_08_07",
+        "idRegra": "regra_08_07",
+        "origem": "personalizada",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada descanso_interjornada: Descanso entre noite e manh\u00E3 para docentes selecionados."
+      },
+      {
+        "id": "aud_regra_regra_08_08",
+        "idRegra": "regra_08_08",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada descanso_interjornada: Prefer\u00EAncia de descanso entre noite e manh\u00E3."
+      },
+      {
+        "id": "aud_regra_regra_08_09",
+        "idRegra": "regra_08_09",
+        "origem": "personalizada",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada eventos_sincronizados: Sincronizar Ci\u00EAncias das duas primeiras turmas."
+      },
+      {
+        "id": "aud_regra_regra_08_10",
+        "idRegra": "regra_08_10",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada eventos_sincronizados: Preferir sincronizar Portugu\u00EAs de duas turmas."
+      },
+      {
+        "id": "aud_regra_regra_08_11",
+        "idRegra": "regra_08_11",
+        "origem": "personalizada",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada preferencia_faixa_horaria: Proibir Educa\u00E7\u00E3o F\u00EDsica no primeiro tempo da manh\u00E3."
+      },
+      {
+        "id": "aud_regra_regra_08_12",
+        "idRegra": "regra_08_12",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 15,
+        "penalidade": 900,
+        "descricao": "Regra personalizada preferencia_faixa_horaria: Preferir evitar \u00FAltimo tempo para turmas noturnas."
+      },
+      {
+        "id": "aud_regra_regra_08_13",
+        "idRegra": "regra_08_13",
+        "origem": "personalizada",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada intervalo_minimo_dias: M\u00EDnimo de 1 dia entre aulas de Hist\u00F3ria."
+      },
+      {
+        "id": "aud_regra_regra_08_14",
+        "idRegra": "regra_08_14",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada intervalo_minimo_dias: Prefer\u00EAncia de 2 dias entre aulas de Arte."
+      },
+      {
+        "id": "aud_regra_regra_08_15",
+        "idRegra": "regra_08_15",
+        "origem": "personalizada",
+        "rigor": "obrigatoria",
+        "satisfeita": true,
+        "violacoes": 0,
+        "penalidade": 0,
+        "descricao": "Regra personalizada maximo_aulas_dia_disciplina: M\u00E1ximo de 2 aulas de Matem\u00E1tica por dia."
+      },
+      {
+        "id": "aud_regra_regra_08_16",
+        "idRegra": "regra_08_16",
+        "origem": "personalizada",
+        "rigor": "preferencial",
+        "satisfeita": false,
+        "violacoes": 6,
+        "penalidade": 240,
+        "descricao": "Regra personalizada maximo_aulas_dia_disciplina: Prefer\u00EAncia de 1 aula de Portugu\u00EAs por dia."
+      }
+    ]
+  }
+]

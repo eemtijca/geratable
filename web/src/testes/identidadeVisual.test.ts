@@ -1,0 +1,122 @@
+// Auditoria automatizada de contraste da identidade visual (#008241).
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { RAIZ_REPOSITORIO } from "./auxiliares";
+import { razaoContraste } from "../dominio/contraste";
+import { PALETA_DISCIPLINAS, TOKENS_IDENTIDADE } from "../dominio/identidade";
+
+describe("identidade visual e contraste WCAG AA", () => {
+  it("ancora a marca em #008241 e valida contraste dos tokens principais", () => {
+    const t = TOKENS_IDENTIDADE;
+    expect(t.marca.principal).toBe("#008241");
+    expect(razaoContraste("#FFFFFF", t.marca.principal)).toBeGreaterThanOrEqual(4.5);
+    expect(razaoContraste(t.superficies.papel, t.marca.texto)).toBeGreaterThanOrEqual(4.5);
+    expect(razaoContraste(t.superficies.papel, t.texto.principal)).toBeGreaterThanOrEqual(7);
+    expect(razaoContraste(t.superficies.papel, t.texto.secundaria)).toBeGreaterThanOrEqual(4.5);
+    expect(razaoContraste(t.superficies.papel, t.texto.auxiliar)).toBeGreaterThanOrEqual(4.5);
+    expect(razaoContraste("#FFFFFF", t.superficies.bordaControle)).toBeGreaterThanOrEqual(3);
+    expect(razaoContraste(t.superficies.papel, t.superficies.bordaControle)).toBeGreaterThanOrEqual(3);
+    expect(razaoContraste("#FFFFFF", t.marca.foco)).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each([
+    ["valido", TOKENS_IDENTIDADE.semantico.valido],
+    ["atencao", TOKENS_IDENTIDADE.semantico.atencao],
+    ["erro", TOKENS_IDENTIDADE.semantico.erro],
+    ["informativo", TOKENS_IDENTIDADE.semantico.informativo],
+  ])("estado semântico %s atinge 4,5:1", (_, par) => {
+    expect(razaoContraste(par.fundo, par.texto)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("paleta de 12 disciplinas tem contraste mínimo AA e pares únicos", () => {
+    expect(PALETA_DISCIPLINAS).toHaveLength(12);
+    expect(new Set(PALETA_DISCIPLINAS.map((p) => p.corHex)).size).toBe(12);
+    for (const par of PALETA_DISCIPLINAS) {
+      expect(razaoContraste(par.corHex, par.corTexto), par.nome).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("CSS global não usa gradientes decorativos, glassmorphism ou emojis", () => {
+    const caminho = path.join(RAIZ_REPOSITORIO, "web", "src", "app", "globals.css");
+    if (!fs.existsSync(caminho)) return;
+    const css = fs.readFileSync(caminho, "utf8");
+    expect(css).not.toMatch(/gradient\(/i);
+    expect(css).not.toMatch(/backdrop-filter/i);
+    expect(css).not.toMatch(/#(7c3aed|6366f1|8b5cf6)/i);
+    expect(css).not.toMatch(/[😀-🙏🚀✨🔥]/u);
+    expect(css).toContain("#008241");
+  });
+});
+
+function listarFontesUi(dir: string): string[] {
+  const saida: string[] = [];
+  for (const entrada of fs.readdirSync(dir, { withFileTypes: true })) {
+    const completo = path.join(dir, entrada.name);
+    if (entrada.isDirectory()) saida.push(...listarFontesUi(completo));
+    else if (/\.(tsx|ts|css)$/.test(entrada.name)) saida.push(completo);
+  }
+  return saida;
+}
+
+describe("auditoria anti-AI slop das telas", () => {
+  it("proíbe gradientes decorativos, glassmorphism, emojis, hero de marketing e sombras difusas", () => {
+    const base = path.join(RAIZ_REPOSITORIO, "web", "src");
+    const arquivos = [
+      ...listarFontesUi(path.join(base, "componentes")),
+      ...listarFontesUi(path.join(base, "app")),
+    ];
+    const violacoes: string[] = [];
+    for (const arquivo of arquivos) {
+      const texto = fs.readFileSync(arquivo, "utf8");
+      const relativo = path.relative(RAIZ_REPOSITORIO, arquivo);
+      if (/linear-gradient|radial-gradient|bg-gradient-|backdrop-blur|backdrop-filter|bg-clip-text/i.test(texto)) {
+        violacoes.push(`${relativo}: gradiente/glassmorphism`);
+      }
+      if (/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(texto)) {
+        violacoes.push(`${relativo}: emoji`);
+      }
+      if (/\b(bg|text|from|via|to)-(indigo|violet|purple|fuchsia)-\d{3}/.test(texto)) {
+        violacoes.push(`${relativo}: paleta roxa padrão`);
+      }
+      if (/\bshadow-(sm|md|lg|xl|2xl)\b/.test(texto)) {
+        violacoes.push(`${relativo}: sombra difusa fora de overlay`);
+      }
+    }
+    expect(violacoes).toEqual([]);
+  });
+
+  it("mantém as seis telas de cadastro, a home e o assistente de importação", () => {
+    const base = path.join(RAIZ_REPOSITORIO, "web", "src", "componentes");
+    for (const arquivo of [
+      "pagina-inicial.tsx",
+      "cadastros/calendario.tsx",
+      "cadastros/espacos.tsx",
+      "cadastros/disciplinas.tsx",
+      "cadastros/turmas.tsx",
+      "cadastros/professores.tsx",
+      "cadastros/matriz.tsx",
+      "importacao/assistente-importacao.tsx",
+    ]) {
+      expect(fs.existsSync(path.join(base, arquivo)), arquivo).toBe(true);
+    }
+  });
+
+  it("isola o ExcelJS em importação dinâmica fora da home e dos cadastros", () => {
+    const base = path.join(RAIZ_REPOSITORIO, "web", "src");
+    const assistente = fs.readFileSync(
+      path.join(base, "componentes", "importacao", "assistente-importacao.tsx"),
+      "utf8",
+    );
+    expect(assistente).toContain('await import("../../dominio/importacao/planilha")');
+    expect(assistente).not.toMatch(/import\s+[^;]*from\s+["'][^"']*planilha["']/);
+    for (const arquivo of listarFontesUi(path.join(base, "componentes", "cadastros"))) {
+      const texto = fs.readFileSync(arquivo, "utf8");
+      expect(texto).not.toMatch(/from\s+["'][^"']*planilha["']/);
+      expect(texto).not.toMatch(/import\s*\(\s*["'][^"']*planilha["']/);
+    }
+    const home = fs.readFileSync(path.join(base, "componentes", "pagina-inicial.tsx"), "utf8");
+    expect(home).not.toMatch(/from\s+["'][^"']*planilha["']/);
+    expect(home).not.toMatch(/import\s*\(\s*["'][^"']*planilha["']/);
+  });
+});

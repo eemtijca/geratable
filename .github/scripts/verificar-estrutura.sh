@@ -40,6 +40,7 @@ for arquivo in \
   docs/arquitetura.md \
   docs/contrato-grade-json.md \
   docs/implantacao-vps.md \
+  docs/identidade-visual-e-ux.md \
   .github/CODEOWNERS \
   .github/dependabot.yml \
   .github/labeler.yml \
@@ -57,6 +58,16 @@ for arquivo in \
   .github/workflows/laboratorio-python.yml \
   .github/workflows/motor-dotnet.yml \
   .github/workflows/api-dotnet.yml \
+  .github/workflows/web.yml \
+  web/next.config.ts \
+  web/postcss.config.mjs \
+  web/eslint.config.mjs \
+  web/src/app/globals.css \
+  web/src/app/layout.tsx \
+  web/src/app/page.tsx \
+  web/src/fontes/public-sans-latin-wght-normal.woff2 \
+  web/src/fontes/licenca-ofl-public-sans.txt \
+  web/public/escola-exemplo.grade.json \
   laboratorio-python/pyproject.toml \
   laboratorio-python/requirements.txt \
   laboratorio-python/requirements.lock \
@@ -89,11 +100,13 @@ for diretorio in \
   web/src/estado \
   web/src/servicos \
   web/src/testes \
+  web/src/testes/fixtures \
   web/src/componentes/ui \
+  web/src/componentes/cadastros \
+  web/src/componentes/importacao \
   web/src/componentes/grade \
   web/src/componentes/regras \
   web/src/componentes/otimizador \
-  web/src/componentes/cadastros \
   infra/docker \
   infra/proxy \
   infra/scripts
@@ -110,7 +123,8 @@ for documento in \
   SECURITY.md \
   docs/arquitetura.md \
   docs/contrato-grade-json.md \
-  docs/implantacao-vps.md
+  docs/implantacao-vps.md \
+  docs/identidade-visual-e-ux.md
 do
   if ! grep -q '^# ' "$documento"; then
     falhar "Documento sem título de nível 1: $documento"
@@ -153,6 +167,34 @@ fi
 
 if ! grep -Eq '^    name: Api \.NET$' .github/workflows/api-dotnet.yml; then
   falhar "api-dotnet.yml deve declarar o job com nome 'Api .NET'"
+fi
+
+if ! grep -Eq '^    name: Web$' .github/workflows/web.yml; then
+  falhar "web.yml deve declarar o job com nome 'Web'"
+fi
+
+if ! grep -Fq 'output: "export"' web/next.config.ts; then
+  falhar "next.config.ts deve usar output: \"export\""
+fi
+
+if ! grep -Eq '^out/$' .gitignore || ! grep -Eq '^\.next/$' .gitignore; then
+  falhar ".gitignore deve manter .next/ e out/ ignorados"
+fi
+
+if [ -z "$(git ls-files -- 'web/src/dominio/importacao/planilha.ts' | head -n 1)" ]; then
+  falhar "Módulo isolado de ExcelJS ausente em web/src/dominio/importacao/planilha.ts"
+fi
+
+if find web/src -type f \( -name '*.ts' -o -name '*.tsx' \) ! -path '*/testes/*' ! -path '*/node_modules/*' -exec grep -El 'from "exceljs"|require\("exceljs"\)' {} + | grep -Fv 'web/src/dominio/importacao/planilha.ts' | grep -q .; then
+  falhar "ExcelJS deve ser importado somente em web/src/dominio/importacao/planilha.ts"
+fi
+
+if grep -REq '^import [^;]*from .*importacao/planilha' web/src/componentes web/src/app; then
+  falhar "planilha.ts só pode ser carregado por import() dinâmico na UI"
+fi
+
+if find web/src/app -type d \( -name '\[*' -o -name '(*' \) | grep -q .; then
+  falhar "Rotas do App Router devem ser estáticas, sem segmentos dinâmicos ou grupos"
 fi
 
 if ! grep -Fq -- '--save ""' .github/workflows/api-dotnet.yml || \
@@ -232,6 +274,16 @@ verificar_nome() {
     falhar "Acento, cedilha ou caractere não ASCII não permitido no caminho: $caminho"
     return
   fi
+
+  # Fonte local, licença OFL e fixtures de paridade têm caminhos minúsculos em ASCII.
+  case "$caminho" in
+    web/src/fontes/*.woff2|web/src/fontes/licenca-ofl-public-sans.txt|web/src/testes/fixtures/*)
+      if printf '%s\n' "$caminho" | LC_ALL=C grep -q '[A-Z]'; then
+        falhar "Maiúscula não permitida em fonte, licença ou fixture: $caminho"
+      fi
+      return
+      ;;
+  esac
 
   # Arquivos de governança e índice em maiúsculas permitidos explicitamente.
   case "$caminho" in

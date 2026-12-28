@@ -158,6 +158,24 @@ Parta da `main` atualizada e use `tipo/descricao-curta`, em minúsculas, com hí
 
 Branches criadas por agentes de IA seguem a mesma convenção.
 
+Na Fase 5, o frontend é validado em contêiner Node 24 com pnpm, sem dependências instaladas no host:
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo/web \
+  -e HOME=/tmp -e npm_config_cache=/tmp/npm -e NEXT_TELEMETRY_DISABLED=1 \
+  node:24-bookworm-slim sh -c '
+    set -eu
+    npx --yes pnpm@12.11.2 install --frozen-lockfile
+    npx --yes pnpm@12.11.2 lint
+    npx --yes pnpm@12.11.2 exec tsc --noEmit
+    npx --yes pnpm@12.11.2 test
+    npx --yes pnpm@12.11.2 build
+    test -f out/index.html
+  '
+```
+
+O arquivo `web/src/fontes/licenca-ofl-public-sans.txt` acompanha a fonte variável local, e `web/src/dominio/importacao/planilha.ts` é o único módulo que importa ExcelJS (sempre por `import()` dinâmico no assistente de importação).
+
 ## Commits
 
 Siga [Conventional Commits](https://www.conventionalcommits.org/pt-br/v1.0.0/), em português, no imperativo e descrevendo o efeito da mudança, com escopo entre parênteses quando ajudar a localizar a área.
@@ -220,7 +238,8 @@ Todo pull request passa por revisão de um mantenedor do [.github/CODEOWNERS](.g
 | `higiene.yml` | `push`, `pull_request`, manual | `Higiene e estrutura` | Ativo na Fase 0 |
 | `validar.yml` | `pull_request` | `validar` | Ativo na Fase 0 |
 | `etiquetas.yml` | `pull_request_target` | `classificar` | Apenas classificação |
-| `contratos.yml` | `push`, `pull_request`, manual | `Contratos .NET` e `Contratos Web` | Ativos na Fase 1; adicionar ao ruleset após o merge |
+| `contratos.yml` | `push`, `pull_request`, manual | `Contratos .NET` e `Contratos Web` | Ativos na Fase 1 |
+| `web.yml` | `push` na `main`, `pull_request`, manual | `Web` | Adicionar ao ruleset após o merge da Fase 5 |
 
 Os pipelines de laboratório Python e das demais camadas serão adicionados nas fases correspondentes. Cada novo check só será incluído no ruleset `Qualidade` depois de existir, rodar em todos os pull requests da fase e comprovar execução verde.
 

@@ -107,6 +107,21 @@ Validação estrutural disponível em todas as fases:
 docker run --rm -v "$PWD:/repo" -w /repo alpine/git sh .github/scripts/verificar-estrutura.sh
 ```
 
+Na Fase 5, o frontend é validado exclusivamente em contêiner Node 24 com pnpm:
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo/web \
+  -e HOME=/tmp -e npm_config_cache=/tmp/npm -e NEXT_TELEMETRY_DISABLED=1 \
+  node:24-bookworm-slim sh -c '
+    set -eu
+    npx --yes pnpm@12.11.2 install --frozen-lockfile
+    npx --yes pnpm@12.11.2 lint
+    npx --yes pnpm@12.11.2 exec tsc --noEmit
+    npx --yes pnpm@12.11.2 test
+    npx --yes pnpm@12.11.2 build
+  '
+```
+
 Os comandos de contrato C#/Zod estão em [CONTRIBUTING.md](CONTRIBUTING.md) e os comandos do laboratório Python e dos benchmarks em [laboratorio-python/README.md](laboratorio-python/README.md) e [benchmarks/README.md](benchmarks/README.md).
 
 ## Documentação
@@ -114,6 +129,7 @@ Os comandos de contrato C#/Zod estão em [CONTRIBUTING.md](CONTRIBUTING.md) e os
 - [Arquitetura](docs/arquitetura.md)
 - [Contrato `.grade.json` v1](docs/contrato-grade-json.md)
 - [Contrato HTTP, SSE e Redis](docs/contrato-api-sse-redis.md)
+- [Identidade visual e UX](docs/identidade-visual-e-ux.md)
 - [Implantação na VPS](docs/implantacao-vps.md)
 - [Benchmarks e gabaritos](benchmarks/README.md)
 - [Laboratório Python](laboratorio-python/README.md)
@@ -125,7 +141,7 @@ Os comandos de contrato C#/Zod estão em [CONTRIBUTING.md](CONTRIBUTING.md) e os
 
 ## Status do projeto
 
-O repositório está na **Fase 4 — API Stateless, Fila Redis em RAM e Trabalhador**. Já existem os contratos compartilhados em C# e Zod, oito cenários sintéticos, o laboratório `laboratorio-python/` com nove módulos CP-SAT, o port C# em `api/src/MotorOtimizacao/`, o executável descartável `api/src/MotorCli/` com protocolo NDJSON e parada graciosa, a `ApiWeb` com Minimal API, SSE nativo, rate limit, anti-abuso e logs Zero-PII, o `TrabalhadorOtimizacao` serial com `MotorCli` via `stdin`/`stdout` sem disco e watchdog, o Redis 7 volátil com TTL máximo de 15 minutos, a suíte `api/tests/ApiWeb.Testes/` e os checks `Laboratorio Python`, `Motor .NET` e `Api .NET`. A interface Next.js, as telas/mobile e a infraestrutura de produção ainda pertencem às fases seguintes. Cada fase seguinte só começa após o cumprimento dos critérios objetivos da fase anterior.
+O repositório está na **Fase 5 — Base Local-First, Domínio Puro em TypeScript, Cadastros e Importação**. Já existem os contratos compartilhados em C# e Zod, oito cenários sintéticos, o laboratório `laboratorio-python/` com nove módulos CP-SAT, o port C# em `api/src/MotorOtimizacao/`, o `MotorCli`, a `ApiWeb` stateless com SSE/Redis volátil e trabalhador, além da fundação web Next.js estática com Base UI + Tailwind v4, identidade visual em `#008241`, validador puro em `web/src/dominio/` com paridade comprovada contra o auditor C#, avaliador de viabilidade por slot, estado Zustand/Immer/Zundo com Dexie/IndexedDB, seis telas de cadastro, importação CSV/Excel em 4 etapas com ExcelJS carregado sob demanda, modelos prontos e escola de exemplo. A grade interativa, o Rule Builder, o painel SSE e a exportação PDF/Excel/PWA pertencem às fases 6 e 7; a infraestrutura de produção pertence à Fase 8. Cada fase seguinte só começa após o cumprimento dos critérios objetivos da fase anterior.
 
 ## Contribuição
 
