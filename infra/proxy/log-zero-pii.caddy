@@ -1,6 +1,9 @@
 # Filtro do logger padrão do Caddy: remove a requisição completa (IP, cabeçalhos,
 # tokens, URI e query) e os cabeçalhos de resposta dos erros internos.
-# Inclua este arquivo dentro do bloco global de opções do Caddyfile.
+# Importe este arquivo dentro do bloco global somente quando o Caddyfile ainda
+# não define log default. Se já houver um bloco log default, não o importe:
+# acrescente request delete e resp_headers delete ao filtro existente,
+# preservando as demais opções (consulte docs/implantacao.md).
 log default {
 	output stderr
 	format filter {
