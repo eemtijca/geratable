@@ -27,7 +27,7 @@ Na Fase 1, as suítes de contrato rodam em contêineres .NET 10 e Node 24, com a
 docker run --rm -v "$PWD:/repo" -w /repo \
   -e GERATABLE_SAIDA_ROUNDTRIP=/repo/artifacts/roundtrip-csharp \
   mcr.microsoft.com/dotnet/sdk:10.0 \
-  dotnet test api/GeradorHorarios.slnx --configuration Release
+  dotnet test api/tests/Contratos.Testes/Contratos.Testes.csproj --configuration Release
 
 docker run --rm -v "$PWD:/repo" -w /repo/web \
   -e GERATABLE_ROUNDTRIP_CSHARP=/repo/artifacts/roundtrip-csharp \
@@ -56,11 +56,35 @@ docker run --rm --user "$(id -u):$(id -g)" \
   -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e NUGET_PACKAGES=/tmp/nuget \
   mcr.microsoft.com/dotnet/sdk:10.0 sh -c '
     set -eu
-    dotnet test api/GeradorHorarios.slnx --configuration Release
+    dotnet test api/tests/Contratos.Testes/Contratos.Testes.csproj --configuration Release
+    dotnet test api/tests/MotorOtimizacao.Testes/MotorOtimizacao.Testes.csproj --configuration Release
   '
 ```
 
 A bateria completa em C# usa `GERATABLE_BATERIA_COMPLETA=1` e `--cpus=4 --memory=4g --memory-swap=4g`; o protocolo NDJSON, a parada graciosa e os códigos de saída do `MotorCli` estão em [docs/arquitetura.md](docs/arquitetura.md#port-c-verificado-auditor-independente-e-motorcli-fase-3).
+
+Na Fase 4, a suíte `ApiWeb.Testes` roda contra um Redis 7 efêmero em RAM com senha e contra o `MotorCli` real em contêiner Debian/glibc:
+
+```bash
+docker network create geratable-api-dev
+docker run -d --name geratable-redis-dev --network geratable-api-dev --network-alias redis \
+  redis:7.4-bookworm redis-server --save "" --appendonly no \
+  --requirepass senha_teste --maxmemory 200mb --maxmemory-policy allkeys-lru
+docker run --rm --user "$(id -u):$(id -g)" --network geratable-api-dev \
+  -v "$PWD:/repo" -w /repo \
+  -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e NUGET_PACKAGES=/tmp/nuget \
+  -e GERATABLE_TESTE_REDIS_HOST=redis -e GERATABLE_TESTE_REDIS_PORT=6379 \
+  -e GERATABLE_TESTE_REDIS_SENHA=senha_teste \
+  mcr.microsoft.com/dotnet/sdk:10.0 sh -c '
+    set -eu
+    dotnet build api/GeradorHorarios.slnx --configuration Release
+    dotnet test api/tests/ApiWeb.Testes/ApiWeb.Testes.csproj --configuration Release --no-build
+  '
+docker rm -f geratable-redis-dev
+docker network rm geratable-api-dev
+```
+
+O contrato de rotas, SSE, chaves Redis, TTLs e configuração está em [docs/contrato-api-sse-redis.md](docs/contrato-api-sse-redis.md).
 
 ## GitHub CLI
 
