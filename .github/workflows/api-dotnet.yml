@@ -1,5 +1,6 @@
-# Api .NET: build Release, suíte Contratos/Motor/ApiWeb com Redis 7 efêmero em RAM
-# e comprovação de ausência de persistência no Redis.
+# Api .NET: build Release e suítes Contratos/ApiWeb com Redis 7 efêmero em RAM
+# e comprovação de ausência de persistência no Redis. A suíte do motor tem o
+# check próprio Motor .NET e não é repetida aqui.
 name: Api .NET
 
 on:
@@ -62,8 +63,6 @@ jobs:
               dotnet restore api/GeradorHorarios.slnx --nologo
               dotnet build api/GeradorHorarios.slnx --configuration Release --no-restore --nologo
               dotnet test api/tests/Contratos.Testes/Contratos.Testes.csproj \
-                --configuration Release --no-build --logger "console;verbosity=minimal"
-              dotnet test api/tests/MotorOtimizacao.Testes/MotorOtimizacao.Testes.csproj \
                 --configuration Release --no-build --logger "console;verbosity=minimal"
               dotnet test api/tests/ApiWeb.Testes/ApiWeb.Testes.csproj \
                 --configuration Release --no-build --logger "console;verbosity=normal"
