@@ -69,6 +69,9 @@ playwright-report/
 test-results/
 blob-report/
 playwright/.cache/
+web/e2e/artefatos/
+web/e2e/resultados/
+*.trace.zip
 
 # Python
 __pycache__/
