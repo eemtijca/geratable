@@ -25,9 +25,14 @@ import {
 } from "../dominio/modelos";
 import { useArmazenamentoProjeto } from "../estado/armazenamento";
 import {
+  abrirProjetoGradeComSeletor,
   abrirProjetoGradeTexto,
   baixarProjetoGrade,
+  registrarHandleSessao,
+  suportaFileSystemAccess,
+  type HandleArquivoSessao,
 } from "../servicos/arquivo-grade";
+import { IndicadorRede } from "./pwa";
 
 function formatarDataHora(iso: string): string {
   try {
@@ -99,7 +104,7 @@ export function PaginaInicial() {
     }
   }
 
-  async function abrirArquivoSelecionado(arquivo: File) {
+  async function abrirArquivoSelecionado(arquivo: File, handle?: HandleArquivoSessao) {
     setOcupado(true);
     setErroArquivo(null);
     setDetalhesErro([]);
@@ -111,13 +116,36 @@ export function PaginaInicial() {
         setDetalhesErro(lido.detalhes ?? []);
         return;
       }
-      await useArmazenamentoProjeto.getState().criarProjeto(lido.projeto);
+      const id = await useArmazenamentoProjeto.getState().criarProjeto(lido.projeto);
+      if (handle) {
+        registrarHandleSessao(id, handle);
+        await useArmazenamentoProjeto.getState().marcarBackupRealizado(handle.name || arquivo.name);
+      }
       irParaProjeto();
     } catch (erro) {
       setErroArquivo(erro instanceof Error ? erro.message : "Falha ao ler o arquivo.");
     } finally {
       setOcupado(false);
       if (inputArquivo.current) inputArquivo.current.value = "";
+    }
+  }
+
+  async function solicitarAberturaArquivo() {
+    if (!suportaFileSystemAccess()) {
+      inputArquivo.current?.click();
+      return;
+    }
+    setOcupado(true);
+    setErroArquivo(null);
+    setDetalhesErro([]);
+    try {
+      const selecionado = await abrirProjetoGradeComSeletor();
+      if (!selecionado) return;
+      await abrirArquivoSelecionado(selecionado.arquivo, selecionado.handle);
+    } catch (erro) {
+      setErroArquivo(erro instanceof Error ? erro.message : "Falha ao abrir o seletor de arquivos.");
+    } finally {
+      setOcupado(false);
     }
   }
 
@@ -189,10 +217,13 @@ export function PaginaInicial() {
       <header className="border-b border-borda bg-painel">
         <div className="mx-auto flex h-14 max-w-[1320px] items-center justify-between gap-3 px-4">
           <MarcaGeraTable href={undefined} />
-          <p className="hidden items-center gap-1.5 text-xs font-medium text-tinta-secundaria sm:inline-flex">
-            <LockKeyhole aria-hidden="true" size={14} />
-            Dados salvos apenas neste dispositivo
-          </p>
+          <div className="flex items-center gap-2">
+            <IndicadorRede />
+            <p className="hidden items-center gap-1.5 text-xs font-medium text-tinta-secundaria sm:inline-flex">
+              <LockKeyhole aria-hidden="true" size={14} />
+              Dados salvos apenas neste dispositivo
+            </p>
+          </div>
         </div>
       </header>
 
@@ -367,7 +398,7 @@ export function PaginaInicial() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => inputArquivo.current?.click()}
+                  onClick={() => void solicitarAberturaArquivo()}
                   disabled={ocupado}
                   className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-papel focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco disabled:opacity-60"
                 >

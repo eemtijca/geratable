@@ -35,7 +35,11 @@ export function MarcaGeraTable({ href = "/", compacta = false }: { href?: string
   );
   if (!href) return conteudo;
   return (
-    <Link href={href} className="inline-flex rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco">
+    <Link
+      href={href}
+      prefetch={false}
+      className="inline-flex rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+    >
       {conteudo}
     </Link>
   );

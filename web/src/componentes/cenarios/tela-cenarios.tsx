@@ -147,6 +147,7 @@ function ConfiguracaoCenarioAtivo({
           </Botao>
           <Link
             href="/projeto/grade"
+            prefetch={false}
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-marca bg-marca px-2.5 text-xs font-medium text-white hover:bg-marca-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
           >
             Abrir na grade

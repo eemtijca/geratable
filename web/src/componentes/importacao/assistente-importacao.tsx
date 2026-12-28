@@ -378,7 +378,7 @@ export function AssistenteImportacao() {
       <header className="border-b border-borda bg-painel">
         <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-3 px-4">
           <MarcaGeraTable href="/" compacta />
-          <Link href="/" className="text-sm font-medium text-marca-texto underline-offset-2 hover:underline">
+          <Link href="/" prefetch={false} className="text-sm font-medium text-marca-texto underline-offset-2 hover:underline">
             Voltar aos projetos
           </Link>
         </div>
