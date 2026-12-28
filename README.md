@@ -3,21 +3,21 @@
 [![Higiene](https://github.com/eemtijca/geratable/actions/workflows/higiene.yml/badge.svg)](https://github.com/eemtijca/geratable/actions/workflows/higiene.yml)
 [![Licença](https://img.shields.io/github/license/eemtijca/geratable)](LICENSE)
 
-GeraTable é um gerador de horários escolares de código aberto para escolas públicas de Ensino Fundamental e Médio, incluindo oferta regular, multiturno, EJA e Tempo Integral ou Profissionalizante. O projeto combina um motor de otimização com Google OR-Tools CP-SAT e uma arquitetura **Local-First**, sem contas de usuário e sem banco de dados persistente no servidor.
+GeraTable é um gerador de horários escolares de código aberto para escolas públicas de Ensino Fundamental e Médio, incluindo oferta regular, multiturno, EJA e Tempo Integral ou Profissionalizante. O projeto combina um motor de otimização com Google OR-Tools CP-SAT, interface web Local-First com PWA offline e uma arquitetura **stateless** em que os dados escolares nunca são persistidos no servidor.
 
 <details>
 <summary>Sumário</summary>
 
 - [Visão geral](#visão-geral)
 - [Arquitetura Local-First](#arquitetura-local-first)
-- [Pilares funcionais](#pilares-funcionais)
+- [Funcionalidades](#funcionalidades)
 - [Monorepo](#monorepo)
 - [Stack tecnológica](#stack-tecnológica)
-- [Convivência na VPS compartilhada](#convivência-na-vps-compartilhada)
+- [Implantação portátil](#implantação-portátil)
 - [Privacidade e segurança](#privacidade-e-segurança)
 - [Desenvolvimento com Docker](#desenvolvimento-com-docker)
+- [Validação e testes](#validação-e-testes)
 - [Documentação](#documentação)
-- [Status do projeto](#status-do-projeto)
 - [Contribuição](#contribuição)
 - [Licença](#licença)
 
@@ -25,91 +25,98 @@ GeraTable é um gerador de horários escolares de código aberto para escolas p�
 
 ## Visão geral
 
-O GeraTable nasce para resolver a montagem e a revisão de horários em escolas reais, sem transformar dados escolares em produto. Todo projeto escolar fica no dispositivo de quem o utiliza, com salvamento automático no navegador e backup portátil em arquivo `.grade.json`. O servidor é stateless: recebe apenas o recorte necessário para uma otimização, devolve o resultado por SSE e não grava cadastros, horários ou arquivos em disco.
-
-O desenvolvimento é guiado por agentes de IA com validação matemática: a modelagem SOTA é prototipada em Python com CP-SAT, congelada contra benchmarks sintéticos e então portada para C# com paridade verificada automaticamente.
+O GeraTable resolve a montagem e a revisão de horários escolares sem transformar dados escolares em produto. Todo projeto fica no dispositivo de quem o utiliza, com salvamento automático no navegador e backup portátil em arquivo `.grade.json`. O servidor stateless recebe apenas o recorte do cenário ativo, processa uma otimização por vez e devolve o resultado por SSE em memória volátil.
 
 ## Arquitetura Local-First
 
 ```mermaid
 flowchart LR
-  U[Usuário] --> W[Web estática Next.js]
+  U[Usuário / PWA] -->|HTTPS| C[Caddy<br/>TLS, HSTS, CSP, 2 MB, SSE]
+  C -->|web/out| W[Web estática Next.js]
+  C -->|/api e /saude| A[ApiWeb stateless]
   W -->|IndexedDB e .grade.json| L[(Dispositivo local)]
-  W -->|RequisicaoOtimizacao| A[ApiWeb stateless]
   A -->|fila e progresso| R[(Redis em memória)]
-  A -->|SSE| W
+  A -->|SSE| U
   R --> T[TrabalhadorOtimizacao]
-  T -->|subprocesso descartável| C[MotorCli CP-SAT]
-  C -->|resultado| A
+  T -->|subprocesso descartável| M[MotorCli CP-SAT]
 ```
 
-- **Sem contas:** não há cadastro, login ou perfis no servidor.
-- **Sem banco persistente:** o servidor não mantém cadastros escolares, grades ou arquivos.
-- **Portabilidade:** o arquivo `.grade.json` é a fonte portátil do projeto e pode ser aberto, editado e exportado localmente; o `Ctrl+S` regrava o arquivo autorizado via File System Access API quando disponível.
-- **Exportação 100% local:** cinco layouts PDF vetoriais (Colorido Pastel ou Econômico P&B) e planilha `.xlsx` com fórmulas nativas são gerados no próprio navegador, sem chamar a VPS; preferências, brasão e controle de backup ficam no IndexedDB do dispositivo.
-- **PWA offline:** o build gera manifesto, ícones institucionais e um Service Worker determinístico que mantém rotas, fontes, chunks dinâmicos e exportações disponíveis em modo avião, sem cachear `/api`, `/saude` ou `/metricas`.
-- **Continuidade:** a descontinuidade da infraestrutura não apaga dados escolares, pois eles não dependem do servidor.
+- **Sem contas e sem banco de dados:** cadastros, grades, preferências e exportações vivem no IndexedDB e em arquivos `.grade.json`.
+- **Exportação 100% local:** cinco layouts PDF vetoriais (Colorido Pastel ou Econômico P&B), planilha Excel `.xlsx` com fórmulas nativas, brasão local, File System Access (`Ctrl+S`) e Web Share API.
+- **PWA offline:** rotas, fontes, chunks dinâmicos e exportações funcionam sem rede; `/api`, `/saude`, `/metricas` e SSE nunca entram no cache.
+- **Motor verificável:** a modelagem CP-SAT é prototipada em Python, congelada em oito cenários sintéticos e portada para C# com paridade estrutural, de auditoria e de IIS.
 
-## Pilares funcionais
+## Funcionalidades
 
 | Pilar | Escopo |
 | :--- | :--- |
-| **Modelagem de dados escolares** | Turnos com tempos de durações variadas, intervalos explícitos, turmas e subgrupos, aulas conjuntas, disponibilidade docente, disciplinas, salas e grupos de recursos. |
-| **Motor de restrições e otimização** | Restrições obrigatórias e preferenciais, construtor visual de regras, execução assíncrona com SSE, parada graciosa, diagnóstico de inviabilidade por IIS e comparação de cenários A/B. |
-| **Edição interativa** | Grade com validação local, trava de células, reotimização parcial, perturbação mínima no meio do semestre e área temporária para aulas não alocadas. |
-| **Entrada, saída e ecossistema** | Importação assistida de CSV e Excel, modelos da rede pública, exportação local em PDF e Excel, backup `.grade.json`, PWA e compartilhamento local. |
-
-As entregas são organizadas em MVP, V2 e V3 e executadas por fases sequenciais, da Fase 0 à Fase 8, conforme o roteiro em [AGENTS.md](AGENTS.md).
+| **Cadastros e importação** | Calendário e turnos, espaços, disciplinas, turmas e subgrupos, professores com disponibilidade, matriz curricular, modelos prontos e importação CSV/Excel em quatro etapas com pré-validação e desfazer. |
+| **Grade interativa** | Quatro visões sincronizadas (Turma, Professor, Sala e Visão Geral virtualizada), travas individuais e em lote, Pick & Jump, arrastar-e-soltar com viabilidade, Pick & Place acessível e Agenda do Dia mobile. |
+| **Regras e cenários** | Construtor visual das seis diretrizes globais e oito templates polimórficos com prévia em português; cenários A/B com perturbação mínima, diff visual e comparação. |
+| **Otimização** | CP-SAT com 4 threads, parada graciosa, watchdog, IIS (Conflict Debugger) com ações de um clique, SSE com reconexão e snapshot mobile. |
+| **Exportação e PWA** | Cinco PDFs vetoriais, Excel com fórmulas `COUNTIF`/`SUM`/`MAX`, backup `.grade.json`, compartilhamento mobile, modo offline e atualização controlada. |
 
 ## Monorepo
 
 | Caminho | Responsabilidade |
 | :--- | :--- |
-| `.github/` | Governança, templates, catálogo de etiquetas, workflows e scripts de CI. |
-| `docs/` | Documentação humana: arquitetura, contrato `.grade.json` e implantação na VPS. |
-| `benchmarks/` | Cenários sintéticos em `cenarios/` e gabaritos de referência em `gabaritos/`. |
-| `laboratorio-python/` | Pesquisa operacional pura com CP-SAT: `contrato/` (Python puro sem OR-Tools), `motor/`, `validador/` independente, `scripts/` e `testes/`. |
-| `api/` | Solução .NET 10 com projetos em `src/` (`ContratosCompartilhados`, `MotorOtimizacao`, `MotorCli`, `TrabalhadorOtimizacao`, `ApiWeb`) e testes em `tests/`. |
-| `web/` | Aplicação Next.js com exportação estática, domínio TypeScript puro, componentes Base UI, testes Vitest e scripts E2E isolados em `web/e2e/`. |
-| `infra/` | Dockerfiles, proxy reverso, scripts de estresse e operação. |
+| `.github/` | Governança, templates, etiquetas, workflows de CI e validação estrutural. |
+| `docs/` | Arquitetura, contratos, identidade visual, implantação e segurança. |
+| `benchmarks/` | Oito cenários sintéticos e gabaritos congelados. |
+| `laboratorio-python/` | Pesquisa operacional pura com CP-SAT, auditor independente, scripts de benchmark e testes `pytest`. |
+| `api/` | Solução .NET 10: contratos compartilhados, motor CP-SAT, `MotorCli`, trabalhador e `ApiWeb` stateless. |
+| `web/` | Aplicação Next.js estática, domínio TypeScript puro, PWA, testes Vitest e scripts E2E isolados. |
+| `infra/` | Dockerfiles endurecidos, Caddyfiles, scripts de validação, estresse e abuso. |
+| `docker-compose.yml`, `.env.example` | Orquestração parametrizada e exemplo de configuração de produção. |
 
 ## Stack tecnológica
 
-- **Web:** Next.js com exportação estática, TypeScript, Tailwind CSS, Base UI (`shadcn/ui`), PWA offline com Service Worker próprio, Zustand, Immer, Zundo, Dexie.js, Zod, React Hook Form, TanStack Table/Virtual, `@dnd-kit/core`, gráfico de convergência SVG vetorial puro, PapaParse, ExcelJS (isolado em importação e exportação), `pdf-lib` + `@pdf-lib/fontkit` com Public Sans TTF local e APIs de File System Access e Web Share.
-- **API:** ASP.NET Core Minimal API no .NET 10, `System.Text.Json`, SSE nativo, rate limit e validação semântica.
-- **Fila e progresso:** Redis 7 exclusivamente em memória, sem persistência em disco, com TTL máximo de 15 minutos.
-- **Motor:** .NET 10 Worker Service, CLI descartável e `Google.OrTools` com CP-SAT, 4 threads, teto de 120 a 180 segundos e parada graciosa.
-- **Laboratório:** Python puro com OR-Tools CP-SAT para prototipação, auditoria independente e congelamento de gabaritos.
+- **Web:** Next.js 16 (exportação estática), React 19, TypeScript, Base UI, Tailwind CSS v4, Zustand/Immer/Zundo, Dexie/IndexedDB, Zod (`jitless` na CSP), TanStack Table/Virtual, `@dnd-kit/core`, PapaParse, ExcelJS isolado, `pdf-lib` + `@pdf-lib/fontkit` com Public Sans local e Service Worker determinístico próprio.
+- **API:** ASP.NET Core Minimal API .NET 10, `System.Text.Json` estrito, SSE nativo, rate limit, CORS e logs técnicos Zero-PII; `StackExchange.Redis` fixado.
+- **Fila e motor:** Redis 7 exclusivamente em memória (TTL máximo de 15 minutos), Worker Service .NET 10 e `MotorCli` descartável com OR-Tools CP-SAT (`9.15.6755`), 4 threads e watchdog.
+- **Infraestrutura:** Docker multi-stage com imagens base fixadas, Caddy 2 (oficial, sem plugins obrigatórios), Compose com limites parametrizáveis, `read_only`, `cap_drop: [ALL]`, `no-new-privileges` e zero swap.
 
-## Convivência na VPS compartilhada
+## Implantação portátil
 
-A produção divide uma VPS de **8 vCPUs e 16 GB de RAM** com outros sistemas da escola. O orçamento máximo previsto para o GeraTable é de **4,75 vCPUs e aproximadamente 4,5 GB de RAM em pico**, preservando pelo menos **3,25 vCPUs e 11,4 GB** para os demais serviços.
+O GeraTable roda em servidor escolar local, VPS compartilhada ou dedicada, máquina virtual em nuvem ou atrás do Caddy já gerenciado pelo systemd. Os limites de CPU, memória e PIDs são variáveis do `.env`; o padrão equilibrado do `.env.example` usa trabalhador `4.0` vCPU / `4g` sem swap, API `0.5` vCPU / `256m`, Redis `0.25` vCPU / `256m` e Caddy `0.25` vCPU / `128m`.
 
-- O trabalhador processa **uma otimização por vez**, com exatamente 4 threads em subprocesso descartável que devolve 100% da RAM C++ ao Linux.
-- O contêiner do trabalhador tem teto de **4 vCPUs e 4 GB de RAM**, prioridade baixa de CPU e swap desativado.
-- A `ApiWeb` opera com 0,5 vCPU e 256 MB; o Redis com 0,25 vCPU e 256 MB, teto de 200 MB com política LRU.
-- A aplicação web é estática, servida pelo proxy sem consumo relevante de CPU.
+Dois modos de proxy são suportados com os mesmos estáticos e a mesma CSP gerada no build:
+
+1. **Caddy em contêiner** (`docker-compose.caddy.yml`): stack com `caddy`, `api`, `trabalhador` e `redis`, TLS automático via ACME ou CA interna; apenas o `caddy` publica portas.
+2. **Caddy do systemd** (`docker-compose.proxy-host.yml` + `infra/proxy/Caddyfile.host`): sem contêiner de Caddy; a stack sobe apenas `api`, `trabalhador` e `redis`, publicando a API somente em `127.0.0.1`; o Caddy do host serve `web/out` e importa o snippet CSP.
+
+Passo inicial resumido:
+
+```bash
+cp .env.example .env
+chmod 600 .env
+# preencha REDIS_SENHA (openssl rand -hex 32), DOMINIO, ORIGENS_CORS_PERMITIDAS e recursos
+infra/scripts/preparar-web.sh
+infra/scripts/validar-configuracao.sh
+docker compose -f docker-compose.yml -f docker-compose.caddy.yml up -d --build --wait
+```
+
+O guia completo de pré-requisitos, operação, atualização, rollback, certificados, presets e o checklist dos 25 controles de segurança está em [docs/implantacao.md](docs/implantacao.md).
 
 ## Privacidade e segurança
 
-- **Zero-PII na observabilidade:** logs admitem apenas identificadores de job, status, tempos, pico de memória e contagens agregadas, nunca nomes de escola, turmas, docentes ou rótulos livres.
-- **Defesa contra abuso algorítmico:** limite de 2 MB no proxy e na API, profundidade JSON limitada, tetos semânticos antes da fila, rate limit por IP, limite de um job ativo por IP e teto global de jobs pendentes.
-- **Isolamento:** Redis e trabalhador em rede Docker privada, sem portas expostas; HTTPS com HSTS; CORS restrito; proxy com buffering desativado somente na rota SSE.
-- **Arquivos locais:** o repositório não versiona a especificação executiva local nem aceita dados reais de escolas, turmas, professores ou estudantes em issues, commits, testes ou capturas.
-
-Detalhes completos em [docs/implantacao-vps.md](docs/implantacao-vps.md) e [SECURITY.md](SECURITY.md).
+- **Zero-PII:** logs apenas com campos técnicos fechados; sem nomes de escola, turmas, docentes, disciplinas, rótulos, payloads, tokens ou IP em texto claro; hash de IP com sal diário em memória; métricas restritas à rede interna.
+- **Zero-Disco no servidor:** sem banco, sem volume de dados escolares e Redis com `/data` em tmpfs, sem RDB/AOF.
+- **Antiabuso:** 2 MB no proxy e na API, profundidade JSON 16, tetos semânticos (60 turmas, 150 professores, 6 turnos, 15 tempos, 1.500 eventos, 100 regras), 3 criações/10 min por IP, 1 job por IP, 10 pendentes globais, token efêmero de 128 bits e CORS explícito.
+- **CSP estrita e TLS:** hashes SHA-256 gerados no build, sem `unsafe-inline`/`unsafe-eval`, HSTS, cabeçalhos de segurança, Caddy sem plugins e teste Playwright comprovando zero violações.
+- **Isolamento:** contêineres não root, `read_only`, `cap_drop: [ALL]`, `no-new-privileges`, `ulimits.core: 0`, zero swap, `cpu_shares` baixo no trabalhador e rotação de logs `10m` × `3`.
 
 ## Desenvolvimento com Docker
 
-Todo build, lint, teste, formatação e validação local deve ocorrer dentro de contêineres Docker descartáveis. Não instale SDKs, runtimes ou ferramentas globais na máquina host. As únicas ferramentas de host usadas no fluxo são Git e GitHub CLI (`gh`), esta última obrigatória para operações no GitHub.
+Todo build, lint, teste, formatação e validação local ocorre em contêineres Docker descartáveis; não é necessário instalar SDKs, Node, Python ou .NET no host. Git e GitHub CLI (`gh`) são as únicas ferramentas de host do fluxo.
 
-Validação estrutural disponível em todas as fases:
+Validação estrutural:
 
 ```bash
 docker run --rm -v "$PWD:/repo" -w /repo alpine/git sh .github/scripts/verificar-estrutura.sh
 ```
 
-O frontend é validado exclusivamente em contêiner Node 24 com pnpm:
+Web (Node 24 + pnpm):
 
 ```bash
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo/web \
@@ -124,40 +131,63 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo/web \
   '
 ```
 
-A bateria E2E real (Redis 7 em RAM, `ApiWeb`, `TrabalhadorOtimizacao`, `MotorCli`, build estático com proxy same-origin e Playwright em 1280×800 e 360×800) roda em contêineres descartáveis, depois do build:
+.NET (SDK 10, com Redis 7 em RAM para `ApiWeb.Testes`; o comando completo está em `.github/workflows/api-dotnet.yml`):
 
 ```bash
-web/e2e/executar-e2e.sh
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo \
+  -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e NUGET_PACKAGES=/tmp/nuget -e DOTNET_NOLOGO=1 \
+  mcr.microsoft.com/dotnet/sdk:10.0 sh -c '
+    set -eu
+    dotnet restore api/GeradorHorarios.slnx --nologo
+    dotnet build api/GeradorHorarios.slnx --configuration Release --no-restore --nologo
+    dotnet test api/tests/Contratos.Testes/Contratos.Testes.csproj --configuration Release --no-build
+    dotnet test api/tests/MotorOtimizacao.Testes/MotorOtimizacao.Testes.csproj --configuration Release --no-build
+  '
 ```
 
-O Playwright permanece fora de `web/package.json` e do lockfile: o módulo é usado apenas dentro da imagem oficial descartável, com `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`; relatórios, screenshots, arquivos de validação e traces são ignorados pelo Git. A bateria cobre as Fases 6 e 7, incluindo exportação local do Cenário 05 (36 turmas), validação real dos PDFs/Excel baixados, Web Share e o fluxo de modo avião com Service Worker e geração a frio offline. O job `Web` do CI continua rápido e determinístico (lint, TypeScript, Vitest, build estático com `sw.js` e auditoria de chunks/URLs).
+Python (imagem do laboratório conforme `laboratorio-python/README.md`) e infraestrutura:
 
-Os comandos de contrato C#/Zod estão em [CONTRIBUTING.md](CONTRIBUTING.md) e os comandos do laboratório Python e dos benchmarks em [laboratorio-python/README.md](laboratorio-python/README.md) e [benchmarks/README.md](benchmarks/README.md).
+```bash
+docker run --rm -v "$PWD:/repo" -w /repo koalaman/shellcheck:stable \
+  .github/scripts/verificar-estrutura.sh infra/scripts/*.sh
+docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest -color
+docker run --rm -v "$PWD:/repo" -w /repo hadolint/hadolint:latest \
+  hadolint infra/docker/Dockerfile.api infra/docker/Dockerfile.trabalhador infra/docker/Dockerfile.web
+```
+
+## Validação e testes
+
+Os pipelines em `.github/workflows/` cobrem:
+
+| Check | Conteúdo |
+| :--- | :--- |
+| `Higiene e estrutura` | Estrutura, governança, nomenclatura, isolamento de módulos e ausência de segredos/arquivos indevidos. |
+| `validar` | Título Conventional Commits e etiquetas obrigatórias do pull request. |
+| `Contratos .NET` / `Contratos Web` | Contrato `.grade.json` v1, round-trip C# → Zod, testes negativos e oito cenários sintéticos. |
+| `Laboratorio Python` | `pytest`, auditoria independente, gabaritos e paridade Python × C# × Zod. |
+| `Motor .NET` | Motor C#, auditor, `MotorCli`, NDJSON, parada graciosa, oráculo determinístico e saídas reais contra o Zod. |
+| `Api .NET` | `Contratos.Testes` e `ApiWeb.Testes` com Redis 7 efêmero em RAM, subprocesso real e Zero-PII. |
+| `Web` | ESLint, TypeScript, Vitest (paridade, viabilidade < 10 ms, exportação, PWA, identidade visual) e build estático com auditoria de bundle/offline. |
+| `Infra Docker` | Hadolint, Compose/Caddy, build real das imagens, endurecimento via `docker inspect`, smoke de produção com SSE real e Zero-PII. |
+
+Localmente, `infra/scripts/ensaiar-producao.sh` executa a bateria completa (5× Cenário 05 com RAM antes/pico/depois, fila concorrente, abuso 413/400/401/429, CORS, XFF forjado, `/metricas`, Zero-PII e Zero-Disco) e `infra/scripts/executar-e2e-producao.sh` valida Playwright sob CSP estrita nos dois modos de Caddy.
 
 ## Documentação
 
+- [Implantação e operação](docs/implantacao.md)
 - [Arquitetura](docs/arquitetura.md)
-- [Contrato `.grade.json` v1](docs/contrato-grade-json.md)
+- [Contrato `.grade.json`](docs/contrato-grade-json.md)
 - [Contrato HTTP, SSE e Redis](docs/contrato-api-sse-redis.md)
 - [Identidade visual e UX](docs/identidade-visual-e-ux.md)
-- [Arquitetura — Central de Exportação, File System Access e PWA offline](docs/arquitetura.md#central-de-exportação-100-local-file-system-access-e-pwa-offline-fase-7)
-- [Implantação na VPS](docs/implantacao-vps.md)
-- [Benchmarks e gabaritos](benchmarks/README.md)
+- [Benchmarks sintéticos](benchmarks/README.md)
 - [Laboratório Python](laboratorio-python/README.md)
-- [Guia para agentes de IA](AGENTS.md)
-- [Como contribuir](CONTRIBUTING.md)
 - [Segurança](SECURITY.md)
-- [Código de Conduta](CODE_OF_CONDUCT.md)
-- [Changelog](CHANGELOG.md)
-
-## Status do projeto
-
-O repositório está na **Fase 6 — Grade Interativa, Rule Builder, Cenários A/B, SSE e Conflict Debugger**. Já existem os contratos compartilhados em C# e Zod, oito cenários sintéticos, o laboratório `laboratorio-python/`, o port C# com `MotorCli`, a `ApiWeb` stateless com SSE/Redis volátil e o trabalhador; no frontend estão a fundação Local-First com cadastros e importação, o workspace da grade com quatro visões virtualizadas, arrastar-e-soltar e Pick & Place mobile, o construtor visual das seis diretrizes e oito templates com prévia em português, os cenários A/B com perturbação mínima, o cliente SSE seguro com recuperação mobile, o Conflict Debugger (IIS) com ações de um clique e o diff visual. A exportação PDF/Excel, File System Access, Web Share, PWA offline e a infraestrutura de produção pertencem às Fases 7 e 8. Cada fase seguinte só começa após o cumprimento dos critérios objetivos da fase anterior.
+- [Contribuição](CONTRIBUTING.md) e [governança para agentes](AGENTS.md)
 
 ## Contribuição
 
-Leia [CONTRIBUTING.md](CONTRIBUTING.md) e [AGENTS.md](AGENTS.md) antes de abrir issues ou pull requests. Toda mudança entra por pull request com etiquetas de tipo, área e impacto de versão, revisão de CODEOWNERS e checks obrigatórios verdes.
+Leia [CONTRIBUTING.md](CONTRIBUTING.md) e [AGENTS.md](AGENTS.md). Pull requests exigem título Conventional Commits, etiquetas de tipo/área/impacto, validações em contêineres Docker, documentação e `CHANGELOG.md` atualizados, e aprovação de mantenedor do `.github/CODEOWNERS`. O merge na `main` é por squash.
 
 ## Licença
 
-Distribuído sob a licença [Apache License 2.0](LICENSE).
+Apache License 2.0. Consulte [LICENSE](LICENSE).

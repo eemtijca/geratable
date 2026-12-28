@@ -1,4 +1,4 @@
-# Laboratório Python — Fase 2
+# Laboratório Python
 
 Laboratório de pesquisa operacional pura do GeraTable, com Google OR-Tools CP-SAT, auditor independente sem OR-Tools, scripts de benchmark e testes `pytest`. Não há framework web, fila, Redis ou serviço de rede nesta pasta.
 
@@ -41,7 +41,7 @@ As regras abaixo são compartilhadas entre motor e auditor independente:
 - **Indicadores mínimos:** em regras binárias lineares, os indicadores de conjunção usam apenas a desigualdade inferior necessária para minimização ou apenas os limites superiores necessários para maximização, com contagem exata reconstruída a partir das variáveis originais.
 - **Presenças e ocupações reaproveitadas:** ocupações de turma e professor são expressões lineares canalizadas (sem variáveis auxiliares duplicadas por regra); presenças diárias de disciplina e ativações de professor/turno/dia são compartilhadas entre diretrizes e regras personalizadas.
 - **Cortes estruturais:** turmas com carga igual à capacidade semanal fixam ocupação 1 em todos os slots; relações pai/subgrupo com complementariedade total de carga fixam `ocupacao_pai + ocupacao_filho = 1`; capacidades efetivas por turno/dia, limites diários de eventos e blocos rígidos geram cotas inferiores válidas para compactação e excesso diário; sobreposição de professores e recursos usa desigualdades lineares por segmento atômico de tempo.
-- **Portabilidade do port:** os nove nomes de módulo foram preservados, inclusive `AutomatoJanelas`, para manter o mapeamento 1-para-1 planejado para a Fase 3.
+- **Portabilidade do port:** os nove nomes de módulo são preservados, inclusive `AutomatoJanelas`, mantendo o mapeamento 1-para-1 com o motor C#.
 
 ### Comparativo empírico: `AddAutomaton` versus formulação linear exata
 

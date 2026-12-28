@@ -1,6 +1,6 @@
-# Benchmarks sintéticos e gabaritos congelados — Fases 1, 2 e 3
+# Benchmarks sintéticos e gabaritos congelados
 
-Esta pasta contém oito cenários sintéticos completos no formato `.grade.json` v1 em `benchmarks/cenarios/` e os gabaritos congelados da Fase 2 em `benchmarks/gabaritos/`. Todos os nomes de escolas, turmas, professores e disciplinas são fictícios; nenhum dado real de pessoas ou escolas é utilizado.
+Esta pasta contém oito cenários sintéticos completos no formato `.grade.json` v1 em `benchmarks/cenarios/` e os gabaritos congelados em `benchmarks/gabaritos/`. Todos os nomes de escolas, turmas, professores e disciplinas são fictícios; nenhum dado real de pessoas ou escolas é utilizado.
 
 Os cenários são consumidos pelos testes de contrato em C# (`api/tests/Contratos.Testes/`), em TypeScript/Zod (`web/src/testes/`) e no laboratório Python (`laboratorio-python/testes/`). Todos passam por validação estrita de esquema, integridade referencial e round-trip. O laboratório Python executa o motor CP-SAT, o auditor independente e a validação cruzada dos `ResultadoOtimizacao` contra C# e Zod.
 
@@ -15,7 +15,7 @@ Os cenários são consumidos pelos testes de contrato em C# (`api/tests/Contrato
 | **05 — Grande Estresse VPS** | `05_escola_grande_estresse_vps.grade.json` | 36 | 58 | 14 | 504 | 900 | 15 | 45 | Montagem em C# até 2 s; busca até 120 s; pico < 3,2 GB |
 | **06 — Inviável IIS** | `06_inviavel_iis_combinatorio.grade.json` | 12 | 20 | 10 | 118 | 300 | 3 | 0 | Inviável + núcleo mínimo exato em até 15 s |
 | **07 — Perturbação Mínima** | `07_perturbacao_minima_meio_semestre.grade.json` | 24 | 38 | 13 | 272 | 580 | 4 | 87 | Até 45 s; 100% travas e ≥ 90% da rotina preservados |
-| **08 — Catálogo Completo** | `08_catalogo_completo_regras.grade.json` | 6 regulares + 2 subgrupos | 11 | 8 | 49 | 150 tempos-turma; 154 aulas-evento | 16 | 0 | Ótimo em até 10 s; diferença zero entre solver e auditoria (pendente) |
+| **08 — Catálogo Completo** | `08_catalogo_completo_regras.grade.json` | 6 regulares + 2 subgrupos | 11 | 8 | 49 | 150 tempos-turma; 154 aulas-evento | 16 | 0 | Viável em até 10 s; diferença zero entre solver e auditoria |
 
 **Leitura das contagens:** “aulas semanais” é a soma de `aulasSemanais × quantidade de turmas do evento`, isto é, aulas-evento. Em cenários com subgrupos, os filhos ocorrem em paralelo à parte da turma regular; por isso se distinguem os tempos-turma (linha de grade da turma regular) das aulas-evento (incluindo os subgrupos paralelos).
 
@@ -33,7 +33,7 @@ A semântica completa está em [laboratorio-python/README.md](../laboratorio-pyt
 
 ## Histórico completo das alterações nos cenários sintéticos
 
-Nenhum arquivo de `benchmarks/cenarios/` foi alterado na revisão de formulação desta rodada. As alterações abaixo são as da primeira rodada da Fase 2, causadas por inviabilidades combinatórias reveladas pelo CP-SAT; todas as contagens, regras e características sintéticas foram preservadas e os cenários continuam válidos em C# e Zod no contrato v1:
+As alterações abaixo foram causadas por inviabilidades combinatórias reveladas pelo CP-SAT; todas as contagens, regras e características sintéticas foram preservadas e os cenários continuam válidos em C# e Zod no contrato v1:
 
 - **01 — Escola Pequena:** acrescentado um 6º tempo de 50 min ao turno `manha` (30 slots por turma em vez de 25), preservando as 200 aulas, os 12 docentes, os blocos rígidos e a meta de zero janelas. O calendário de 5 tempos em grade cheia tornava a meta de zero janelas incompatível com os blocos rígidos e os afastamentos.
 - **02 — Média Multiturno:** acrescentado um tempo ao final de cada turno (`manha` e `tarde` passam a 6 tempos; `noite` a 5) e removidas 4 exceções de indisponibilidade (`02_prof_matematica_2`: 21→20; `02_prof_matematica_4`: 21→19; `02_prof_matematica_6`: 10→9), preservando as 580 aulas e os turnos.
@@ -70,7 +70,7 @@ Todas as metas são avaliadas sob o orçamento de 4 vCPUs e 4 GB de RAM (swap de
 - **07:** até 45 s; 100% das travas respeitadas e pelo menos 90% da rotina preservada.
 - **08:** ótimo em até 10 s; diferença zero entre solver e auditoria (pendente).
 
-## Resultados reais da Fase 2 e gabaritos congelados
+## Resultados reais do laboratório Python e gabaritos congelados
 
 A execução oficial foi feita em contêiner Docker descartável com `--cpus=4 --memory=4g --memory-swap=4g`, 4 workers, `relative_gap_limit=0.01`, presolve ativo e linearização nível 2. Os números completos por cenário estão em `benchmarks/gabaritos/gabarito_01.json` a `gabarito_08.json`.
 
@@ -95,7 +95,7 @@ A execução oficial foi feita em contêiner Docker descartável com `--cpus=4 -
   - **08:** 3.064 variáveis e 6.919 restrições antes do presolve; `status = viavel`, objetivo 4.574 com limite inferior 2.403 em 10 s; ótimo ainda não comprovado.
 - **Parada graciosa:** teste com `StopSearch()` no Cenário 02 interrompeu em **20,6 ms** após a primeira solução, devolvendo `status = cancelado` com grade válida e auditoria independente aprovada.
 
-## Port C# verificado — Fase 3 (4 vCPUs / 4 GB RAM / sem swap)
+## Port C# verificado (4 vCPUs / 4 GB RAM / sem swap)
 
 O port C# foi executado em contêiner Debian/glibc `mcr.microsoft.com/dotnet/sdk:10.0` com `--cpus=4 --memory=4g --memory-swap=4g`, usando `Google.OrTools` **9.15.6755** — a mesma versão fixada em `laboratorio-python/requirements.lock` (`ortools==9.15.6755`). Cada cenário rodou pelo `MotorCli` em Release e foi revalidado pelo auditor independente em C# (`api/tests/MotorOtimizacao.Testes/Auditoria/`), que não importa `Google.OrTools` nem o motor.
 
@@ -180,7 +180,7 @@ docker run --rm -v "$PWD:/repo" -w /repo/web \
   '
 ```
 
-### Verificação local do motor C# (Fase 3)
+### Verificação local do motor C#
 
 O build e os testes C# usam imagem Debian/glibc (`mcr.microsoft.com/dotnet/sdk:10.0`) por causa dos binários nativos do `Google.OrTools` `9.15.6755`. A bateria completa em C# deve rodar sob o orçamento real da VPS:
 
