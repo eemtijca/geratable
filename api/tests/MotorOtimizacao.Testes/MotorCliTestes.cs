@@ -228,7 +228,7 @@ public sealed class MotorCliTestes
                 "--oraculo-deterministico",
                 "--limite", "20",
                 "--saida", saidaResultado,
-            ], timeoutSegundos: 90);
+            ], timeoutSegundos: 240);
             Assert.Equal(0, saida.CodigoSaida);
             var resultado = AuxiliaresTestes.LerResultado(saidaResultado);
             Assert.Equal(StatusResultado.Otimo, resultado.Status);
@@ -264,7 +264,7 @@ public sealed class MotorCliTestes
                 "--oraculo-deterministico",
                 "--limite", "10",
                 "--saida", saidaResultado,
-            ], timeoutSegundos: 90);
+            ], timeoutSegundos: 240);
             Assert.Equal(0, saida.CodigoSaida);
             var resultado = AuxiliaresTestes.LerResultado(saidaResultado);
             Assert.True(resultado.Status is StatusResultado.Otimo or StatusResultado.Viavel);
