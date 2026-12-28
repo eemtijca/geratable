@@ -1,0 +1,80 @@
+// Utilitários puros para identificadores, tempo e normalização textual.
+export function normalizarTexto(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+export function gerarId(preferido: string, existentes: Iterable<string>): string {
+  const usados = new Set(existentes);
+  const base =
+    normalizarTexto(preferido)
+      .replace(/[^a-z0-9_.:-]+/g, "_")
+      .replace(/^[^a-z0-9]+/, "")
+      .replace(/_+/g, "_")
+      .slice(0, 80) || "item";
+  if (!usados.has(base)) return base;
+  let indice = 2;
+  while (usados.has(`${base}_${indice}`)) indice++;
+  return `${base}_${indice}`;
+}
+
+export function formatarMinutos(minutos: number): string {
+  const h = Math.floor(minutos / 60);
+  const m = minutos % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+export function converterHoraParaMinutos(hora: string): number | null {
+  const partes = hora.split(":");
+  if (partes.length < 2) return null;
+  const h = Number(partes[0]);
+  const m = Number(partes[1]);
+  if (!Number.isInteger(h) || !Number.isInteger(m) || h < 0 || h > 23 || m < 0 || m > 59) {
+    return null;
+  }
+  return h * 60 + m;
+}
+
+export function clonar<T>(valor: T): T {
+  return structuredClone(valor);
+}
+
+export function dataHoraIsoLocal(data = new Date()): string {
+  const deslocamentoMin = -data.getTimezoneOffset();
+  const sinal = deslocamentoMin >= 0 ? "+" : "-";
+  const abs = Math.abs(deslocamentoMin);
+  const hh = String(Math.floor(abs / 60)).padStart(2, "0");
+  const mm = String(abs % 60).padStart(2, "0");
+  const base = new Date(data.getTime() - deslocamentoMin * 60000).toISOString().slice(0, 19);
+  return `${base}${sinal}${hh}:${mm}`;
+}
+
+export function nomeDiaSemana(dia: number): string {
+  const nomes: Record<number, string> = {
+    1: "Seg",
+    2: "Ter",
+    3: "Qua",
+    4: "Qui",
+    5: "Sex",
+    6: "Sáb",
+    7: "Dom",
+  };
+  return nomes[dia] ?? `Dia ${dia}`;
+}
+
+export function nomeDiaSemanaCompleto(dia: number): string {
+  const nomes: Record<number, string> = {
+    1: "Segunda-feira",
+    2: "Terça-feira",
+    3: "Quarta-feira",
+    4: "Quinta-feira",
+    5: "Sexta-feira",
+    6: "Sábado",
+    7: "Domingo",
+  };
+  return nomes[dia] ?? `Dia ${dia}`;
+}
