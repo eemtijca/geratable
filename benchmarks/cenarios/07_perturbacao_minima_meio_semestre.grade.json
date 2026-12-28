@@ -8267,7 +8267,7 @@
       },
       "resultado": {
         "status": "viavel",
-        "versaoMotor": "1.0.0-fase-1",
+        "versaoMotor": "1.0.0",
         "resolvidoEm": "2026-02-15T14:20:00-03:00",
         "metricas": {
           "tempoMontagemMs": 820,

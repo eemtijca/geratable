@@ -1,5 +1,5 @@
 // Raiz do contrato .grade.json v1 e validação completa com integridade.
-import { z } from "zod";
+import { z } from "./zod";
 import { calendarioSchema } from "./calendario";
 import { dataHoraSchema, textoObrigatorio, versaoEsquemaSchema } from "./comum";
 import { entidadesSchema } from "./entidades";

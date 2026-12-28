@@ -1,5 +1,5 @@
 // Enumerações literais do contrato .grade.json v1.
-import { z } from "zod";
+import { z } from "./zod";
 
 export const cargaCognitivaSchema = z.enum(["alta", "media", "baixa"]);
 export const tipoSalaSchema = z.enum(["regular", "laboratorio", "quadra", "auditorio", "outro"]);

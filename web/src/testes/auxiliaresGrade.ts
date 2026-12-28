@@ -1,4 +1,4 @@
-// Auxiliares da suíte da Fase 6: projetos sintéticos com resultados reais do MotorCli.
+// Auxiliares das suítes de grade: projetos sintéticos com resultados reais do MotorCli.
 import fs from "node:fs";
 import path from "node:path";
 import { ARQUIVOS_CENARIOS, RAIZ_REPOSITORIO, lerProjetoCenario } from "./auxiliares";

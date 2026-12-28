@@ -1,6 +1,6 @@
 // Testes da camada pura de preparação de exportação.
 import { describe, expect, it } from "vitest";
-import { projetoComResultado } from "./fase6";
+import { projetoComResultado } from "./auxiliaresGrade";
 import { criarConfiguracaoPadrao, resolverConfiguracao } from "../dominio/exportacao/configuracao";
 import { prepararExportacao } from "../dominio/exportacao/preparacao";
 import { criarModeloFundamental } from "../dominio/modelos";

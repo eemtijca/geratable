@@ -1,5 +1,5 @@
 // Contrato do recorte de rede RequisicaoOtimizacao e projeção do cenário ativo.
-import { z } from "zod";
+import { z } from "./zod";
 import { calendarioSchema } from "./calendario";
 import { versaoEsquemaSchema } from "./comum";
 import { entidadesSchema } from "./entidades";

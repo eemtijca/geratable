@@ -1,6 +1,6 @@
-# Contrato HTTP, SSE e Redis da Fase 4
+# Contrato HTTP, SSE e Redis
 
-Este documento registra o contrato operacional implementado na Fase 4 entre `ApiWeb`, `TrabalhadorOtimizacao`, `MotorCli`, Redis 7 volátil e os clientes HTTP/SSE. O contrato `.grade.json` v1 (`RequisicaoOtimizacao` e `ResultadoOtimizacao`) permanece congelado e inalterado; os DTOs deste documento são envelopes de transporte internos da API.
+Este documento registra o contrato operacional entre `ApiWeb`, `TrabalhadorOtimizacao`, `MotorCli`, Redis 7 volátil e os clientes HTTP/SSE. O contrato `.grade.json` v1 (`RequisicaoOtimizacao` e `ResultadoOtimizacao`) permanece congelado e inalterado; os DTOs deste documento são envelopes de transporte internos da API.
 
 ## Rotas HTTP
 
@@ -20,7 +20,7 @@ Barreiras aplicadas antes do enfileiramento:
    - valor `<= 0`, decimal, texto ou outro tipo inválido é rejeitado com `400 limite_tempo_invalido`;
 5. tetos semânticos configuráveis (`Limites`) antes da validação referencial: `60` turmas, `150` professores, `6` turnos, `15` tempos por turno, `1.500` eventos e `100` regras personalizadas (`400 limite_semantico_excedido`);
 6. `ValidadorContrato.Validar` completo (`400 validacao`);
-7. `POST` é sujeito ao rate limit de criação por IP (padrão: 3 requisições a cada 10 minutos, configurável), ao ponto de extensão `IBarreiraAntiBot` (implementação padrão desabilitada nesta fase, sem provedor externo) e aos limites atômicos no Redis: 1 job ativo/na fila por IP e 10 jobs pendentes na fila global.
+7. `POST` é sujeito ao rate limit de criação por IP (padrão: 3 requisições a cada 10 minutos, configurável), ao ponto de extensão `IBarreiraAntiBot` (implementação padrão desabilitada, sem provedor externo obrigatório) e aos limites atômicos no Redis: 1 job ativo/na fila por IP e 10 jobs pendentes na fila global.
 
 Resposta `202 Accepted`:
 

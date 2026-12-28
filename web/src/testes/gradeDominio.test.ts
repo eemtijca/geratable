@@ -1,4 +1,4 @@
-// Testes das operações puras da Fase 6: grade, travas, regras, IIS, cenários e diff.
+// Testes das operações puras da grade: travas, regras, IIS, cenários e diff.
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { projetoGradeSchema, type ProjetoGrade } from "../contratos/indice";
@@ -37,13 +37,13 @@ import {
 } from "../dominio/cenarios";
 import { criarArmazenamentoProjeto } from "../estado/armazenamento";
 import { criarRepositorioLocal } from "../servicos/banco-local";
-import { projetoComResultado, projetoComResultadoSemValidar } from "./fase6";
+import { projetoComResultado, projetoComResultadoSemValidar } from "./auxiliaresGrade";
 import { criarProjetoMinimo } from "../dominio/modelos";
 
 const DATA_FIXA = new Date("2026-02-02T10:00:00-03:00");
 
 function bancoUnico(sufixo: string): string {
-  return `geratable-fase6-${sufixo}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return `geratable-grade-${sufixo}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 describe("operações puras da grade", () => {

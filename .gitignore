@@ -1,6 +1,3 @@
-# Especificação executiva local — nunca versionar nem enviar ao remoto
-/especificacao-geratable.md
-
 # Sistemas operacionais e editores
 .DS_Store
 Thumbs.db
@@ -101,3 +98,4 @@ pip-wheel-metadata/
 docker-compose.override.yml
 compose.override.yml
 *.pid
+infra/dados/

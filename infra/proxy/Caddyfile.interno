@@ -1,0 +1,12 @@
+# Caddy em contêiner com CA interna (redes escolares, testes locais e TLS privado).
+{
+	admin off
+	persist_config off
+	grace_period 10s
+	import /etc/caddy/geratable/log-zero-pii.caddy
+}
+
+{$DOMINIO} {
+	tls internal
+	import /etc/caddy/geratable/site.caddy
+}

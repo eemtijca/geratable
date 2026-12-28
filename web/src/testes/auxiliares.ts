@@ -48,7 +48,7 @@ export function criarResultadoIis(projeto06: ProjetoGrade): ResultadoOtimizacao 
   }
   return {
     status: "inviavel",
-    versaoMotor: "1.0.0-fase-1",
+    versaoMotor: "1.0.0",
     resolvidoEm: "2026-03-01T10:00:00-03:00",
     metricas: {
       tempoMontagemMs: 320,
@@ -137,7 +137,7 @@ export function criarResultadoPerturbacao(projeto07: ProjetoGrade): ResultadoOti
   };
   return {
     status: "viavel",
-    versaoMotor: "1.0.0-fase-1",
+    versaoMotor: "1.0.0",
     resolvidoEm: "2026-04-10T12:00:00-03:00",
     metricas: {
       tempoMontagemMs: 700,

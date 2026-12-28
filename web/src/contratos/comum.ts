@@ -1,5 +1,5 @@
 // Primitivas compartilhadas pelo contrato .grade.json v1 em Zod.
-import { z } from "zod";
+import { z } from "./zod";
 
 export const VERSAO_ESQUEMA = 1 as const;
 export const PROFUNDIDADE_MAXIMA_JSON = 16;

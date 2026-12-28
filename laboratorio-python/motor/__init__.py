@@ -1,4 +1,4 @@
-"""Motor de otimizacao CP-SAT do laboratorio Python (Fase 2)."""
+"""Motor de otimizacao CP-SAT do laboratorio Python."""
 
 from .pre_processador import PreProcessador
 from .construtor_modelo import ConstrutorModelo

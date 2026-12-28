@@ -102,7 +102,7 @@ describe("auditoria anti-AI slop das telas", () => {
     }
   });
 
-  it("mantém os recursos da Fase 6 com alternativas acessíveis ao arraste e gráfico em SVG", () => {
+  it("mantém os recursos da grade com alternativas acessíveis ao arraste e gráfico em SVG", () => {
     const base = path.join(RAIZ_REPOSITORIO, "web", "src", "componentes");
     for (const arquivo of [
       "grade/workspace-grade.tsx",

@@ -1,5 +1,5 @@
 // Esquema Zod do calendário letivo e dos turnos.
-import { z } from "zod";
+import { z } from "./zod";
 import { textoObrigatorio } from "./comum";
 
 export const tempoTurnoSchema = z.strictObject({

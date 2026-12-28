@@ -1,4 +1,4 @@
-// Bateria E2E real das Fases 6 e 7 em Desktop (1280×800) e Mobile (360×800).
+// Bateria E2E real da grade, regras, SSE, exportação e PWA em Desktop (1280×800) e Mobile (360×800).
 // Executa contra ApiWeb + TrabalhadorOtimizacao + MotorCli + Redis 7 e build estático com proxy same-origin.
 const fs = require("node:fs");
 const path = require("node:path");

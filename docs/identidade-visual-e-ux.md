@@ -1,6 +1,6 @@
 # Identidade visual e UX do GeraTable
 
-Este documento registra a pesquisa, as decisões de design e as regras de interface aplicadas nas Fases 5, 6 e 7. A identidade nasceu do verde institucional `#008241` e foi desenhada para parecer um **instrumento editorial de trabalho escolar**, não uma página promocional.
+Este documento registra a pesquisa, as decisões de design e as regras de interface da aplicação. A identidade nasceu do verde institucional `#008241` e foi desenhada para parecer um **instrumento editorial de trabalho escolar**, não uma página promocional.
 
 ## 1. Fontes consultadas
 
@@ -106,14 +106,14 @@ No lugar, o GeraTable usa bordas de 1px, superfícies planas, tipografia com hie
 
 - **Tabelas:** alinhamento de texto à esquerda, números à direita com `tabular-nums`, cabeçalhos fixos e primeira coluna fixa nas matrizes/tabelas longas, contêiner rolável focável por teclado, contagem de resultados visível e estados vazios explicativos.
 - **Formulários:** coluna única no mobile; campos com rótulo persistente, dica abaixo e erro imediatamente abaixo do campo; ações primárias claras e ações destrutivas com confirmação.
-- **Densidade:** linhas compactas no desktop (`~36–40px`), alvos de toque confortáveis no mobile (`≥ 40–44px`); navegação inferior fixa para as quatro áreas no celular e faixa horizontal de etapas de cadastro.
+- **Densidade:** linhas compactas no desktop (`~36–40px`), alvos de toque confortáveis no mobile (`≥ 40–44px`); navegação inferior fixa para as cinco áreas no celular e faixa horizontal de etapas de cadastro.
 - **Disponibilidade docente:** grade pintável com três pincéis (Disponível, Indisponível, Preferencial), arraste por mouse/toque, atalhos “Bloquear dia”, “Liberar turno” e “Inverter”, armazenamento esparso das exceções e barra de saldo que fica vermelha no instante em que os horários livres ficam abaixo das aulas atribuídas.
 - **Matriz curricular:** visão Planilha Cruzada no desktop com células compactas e `Popover` de edição rápida (docentes habilitados com folga visível, requisito de sala, blocos e geminação) e visão Lista de Eventos no mobile; barra fixa inferior resume carga por turma e sobrecarga docente.
 - **Importação:** assistente em 4 etapas com dropzone, separador/codificação visíveis, prévia das 5 primeiras linhas, mapeamento por sinônimos escolares, abas Prontas/Ajustes/Erros com edição inline e política de mesclagem com Desfazer imediato.
 
-## 7. Rotas estáticas e recarga na VPS
+## 7. Rotas estáticas e recarga direta
 
-Todas as rotas são estáticas fixas, compatíveis com `output: "export"` e com atualização de página (F5) quando servidas pelo proxy da Fase 8:
+Todas as rotas são estáticas fixas, compatíveis com `output: "export"` e com atualização de página (F5) quando servidas pelo Caddy em produção:
 
 - `/`
 - `/importar`
@@ -139,9 +139,9 @@ Nenhuma rota usa segmento dinâmico `[id]`: o projeto ativo é restaurado do Ind
 6. carregamento dinâmico e isolamento dos módulos ExcelJS, PDF e PWA;
 7. ausência de `eval`, `new Function` e scripts inline na Central de Exportação e no Service Worker, para compatibilidade com CSP estrita.
 
-## 9. Grade interativa, Rule Builder e SSE (Fase 6)
+## 9. Grade interativa, Rule Builder e SSE
 
-As telas da Fase 6 continuam a mesma linguagem editorial: papel mineral `#F7F8F6`, painéis brancos planos com borda de 1px, tipografia Public Sans local com `tabular-nums` em horários, cargas, pontuações e percentuais, foco visível de 2px e `prefers-reduced-motion` respeitado. Nenhum gradiente decorativo, *glassmorphism*, paleta roxa/índigo, emoji ou sombra difusa foi adicionado; a única sombra continua sendo `shadow-overlay` em overlays.
+As telas de grade, regras e cenários mantêm a mesma linguagem editorial: papel mineral `#F7F8F6`, painéis brancos planos com borda de 1px, tipografia Public Sans local com `tabular-nums` em horários, cargas, pontuações e percentuais, foco visível de 2px e `prefers-reduced-motion` respeitado. Nenhum gradiente decorativo, *glassmorphism*, paleta roxa/índigo, emoji ou sombra difusa foi adicionado; a única sombra continua sendo `shadow-overlay` em overlays.
 
 ### 9.1 Workspace da grade
 
@@ -171,7 +171,7 @@ As telas da Fase 6 continuam a mesma linguagem editorial: papel mineral `#F7F8F6
 - **Virtualização:** `@tanstack/react-virtual@3.15.4` na Visão Geral, com `overscan` 4 e altura fixa de linha para suportar as 36 turmas/900 aulas do Cenário 05 sem renderizar todas as células.
 - **Pacotes E2E isolados:** Playwright não entra em `web/package.json`, não é baixado pelo `pnpm install --frozen-lockfile` do job `Web` e só é instalado no contêiner oficial descartável de E2E com `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`; relatórios, screenshots, downloads de validação e traces ficam no `.gitignore`. Os validadores `pdf-lib` e `exceljs` usados nos testes E2E também são instalados somente nesse contêiner efêmero.
 
-## 10. Central de Exportação, PWA e operação offline (Fase 7)
+## 10. Central de Exportação, PWA e operação offline
 
 ### 10.1 Central de Exportação (`/projeto/exportar`)
 
@@ -194,3 +194,11 @@ As telas da Fase 6 continuam a mesma linguagem editorial: papel mineral `#F7F8F6
 - **Offline:** indicador discreto “Offline — dados locais” aparece na barra superior quando `navigator.onLine === false`, sem banner de alarme. Edição manual, `Ctrl+Z`, navegação entre rotas estáticas, abertura/salvamento de backup e geração de PDF/Excel continuam funcionando. Ao acionar **Otimizar** offline, o painel mostra mensagem explicativa de que a otimização automática precisa do servidor e que edição/exportação local seguem disponíveis.
 - **Atualização:** quando um novo Service Worker fica em espera, surge um aviso sóbrio “Nova versão disponível” com botão “Atualizar”; nada recarrega a página enquanto o coordenador edita. O botão envia `ATIVAR_ATUALIZACAO` e só então a página é recarregada pelo evento `controllerchange`.
 - **Sem *AI slop*:** a Central usa painéis planos, bordas de 1px, tipografia Public Sans local, `tabular-nums`, nenhum gradiente decorativo, *glassmorphism*, emoji, paleta roxa/índigo ou sombra difusa; o único overlay com sombra continua sendo `shadow-overlay` em diálogos/gavetas.
+
+## 11. Produção, CSP estrita e acessibilidade contínua
+
+- O build gera `web/out/` e o snippet `build/caddy/seguranca.caddy` com hashes SHA-256 dos scripts inline do Next.js e dos atributos `style` estáticos das páginas 404; a política não usa `'unsafe-inline'` nem `'unsafe-eval'`.
+- O Zod opera em `z.config({ jitless: true })`, evitando compilação dinâmica de schemas no navegador sob CSP estrita.
+- O Caddy em contêiner e o Caddy do systemd importam o mesmo snippet e servem os mesmos estáticos, garantindo que a política não divirja entre os modos de implantação.
+- O E2E de produção em Playwright percorre home, cadastros, grade, SSE real, parada graciosa, exportação PDF com brasão, Excel e F5 offline registrando zero violações de `securitypolicyviolation` e zero erros de console.
+- Os tokens de cor, contrastes, foco visível, alvos de toque, `tabular-nums` e `prefers-reduced-motion` continuam auditados por `web/src/testes/identidadeVisual.test.ts`; nenhuma alteração de produção pode introduzir gradientes decorativos, *glassmorphism*, emojis, paleta roxa/índigo ou sombras difusas.

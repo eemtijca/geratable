@@ -23,9 +23,8 @@
   - changed-files:
       - any-glob-to-any-file:
           - "infra/**"
-          - "docker-compose.yml"
-          - "compose.yml"
-          - "compose.*.yml"
+          - "docker-compose*.yml"
+          - ".env.example"
           - "Dockerfile"
           - ".dockerignore"
 

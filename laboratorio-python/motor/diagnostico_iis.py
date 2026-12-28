@@ -1,4 +1,4 @@
-"""Diagnostico IIS em duas fases: modelo principal limpo e MUS por suposicoes."""
+"""Diagnostico IIS em duas etapas: modelo principal limpo e MUS por suposicoes."""
 
 from __future__ import annotations
 

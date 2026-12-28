@@ -938,32 +938,71 @@ public sealed class ExecucaoMotor
     public ResultadoExecucao ExecutarOraculoDeterministico(
         ProblemaPreprocessado problema,
         double limite = 10.0,
-        int trabalhadoresDica = 4,
+        int trabalhadoresDica = 1,
         double folgaDica = 0.01,
         int sementeDeterministica = 42)
     {
+        // O oraculo deterministico usa orcamento de trabalho do CP-SAT
+        // (max_deterministic_time), imune a variacao de velocidade da CPU.
+        // O limite de parede fica apenas como salvaguarda contra travamento.
+        _ = trabalhadoresDica;
+        var limiteDeterministico = Math.Clamp(limite, 0.1, 180.0);
+        var limiteDica = Math.Min(limiteDeterministico, 5.0);
+        var limiteParede = Math.Max(180.0, limiteDeterministico * 18.0);
         var swMontagem = Stopwatch.StartNew();
         var mcDica = new ConstrutorModelo(problema).Construir();
-        using (var solverDica = new CpSolver())
+        var palpite = new Dictionary<string, int>(StringComparer.Ordinal);
+        double? melhorObjetivoDica = null;
+        // Portfolio deterministico sequencial: substitui a busca paralela por
+        // sementes fixas com orcamento de trabalho fixo, mantendo o resultado
+        // independente da velocidade da CPU.
+        foreach (var sementeDica in new[] { 1, 2, 3, 5, 42 })
         {
+            using var solverDica = new CpSolver();
             solverDica.StringParameters = string.Create(
                 CultureInfo.InvariantCulture,
-                $"num_search_workers:{trabalhadoresDica} max_time_in_seconds:{Math.Min(10.0, limite):0.###} relative_gap_limit:{folgaDica:0.######} log_search_progress:false");
+                $"num_search_workers:1 max_deterministic_time:{limiteDica:0.###} max_time_in_seconds:{limiteParede:0.###} relative_gap_limit:{folgaDica:0.######} cp_model_presolve:true linearization_level:2 random_seed:{sementeDica} log_search_progress:false");
             var statusDica = solverDica.Solve(mcDica.ModeloCp);
-            var palpite = new Dictionary<string, int>(StringComparer.Ordinal);
             if (statusDica is CpSolverStatus.Optimal or CpSolverStatus.Feasible)
             {
-                foreach (var var in mcDica.Booleanas)
+                var objetivoDica = solverDica.ObjectiveValue;
+                if (melhorObjetivoDica is null || objetivoDica < melhorObjetivoDica)
                 {
-                    palpite[var.Name()] = (int)solverDica.Value(var);
+                    melhorObjetivoDica = objetivoDica;
+                    palpite.Clear();
+                    foreach (var var in mcDica.Booleanas)
+                    {
+                        palpite[var.Name()] = (int)solverDica.Value(var);
+                    }
                 }
             }
+            if (statusDica == CpSolverStatus.Optimal) break;
+        }
+        if (melhorObjetivoDica is null)
+        {
+            // Modelos em que o orcamento curto nao encontra solucao recebem uma
+            // segunda chance deterministica com semente fixa e mais trabalho.
+            using var solverDicaLonga = new CpSolver();
+            solverDicaLonga.StringParameters = string.Create(
+                CultureInfo.InvariantCulture,
+                $"num_search_workers:1 max_deterministic_time:{limiteDeterministico:0.###} max_time_in_seconds:{limiteParede:0.###} relative_gap_limit:{folgaDica:0.######} cp_model_presolve:true linearization_level:2 random_seed:5 log_search_progress:false");
+            var statusDicaLonga = solverDicaLonga.Solve(mcDica.ModeloCp);
+            if (statusDicaLonga is CpSolverStatus.Optimal or CpSolverStatus.Feasible)
+            {
+                melhorObjetivoDica = solverDicaLonga.ObjectiveValue;
+                foreach (var var in mcDica.Booleanas)
+                {
+                    palpite[var.Name()] = (int)solverDicaLonga.Value(var);
+                }
+            }
+        }
+        {
             var mc = new ConstrutorModelo(problema).Construir(solucaoHint: palpite);
             var (nvar, nres) = Contagens(mc);
             var solver = new CpSolver();
             solver.StringParameters = string.Create(
                 CultureInfo.InvariantCulture,
-                $"num_search_workers:1 max_time_in_seconds:{limite:0.###} relative_gap_limit:0.0 cp_model_presolve:true linearization_level:2 random_seed:{sementeDeterministica} log_search_progress:false");
+                $"num_search_workers:1 max_deterministic_time:{limiteDeterministico:0.###} max_time_in_seconds:{limiteParede:0.###} relative_gap_limit:0.0 cp_model_presolve:true linearization_level:2 random_seed:{sementeDeterministica} log_search_progress:false");
             var swBusca = Stopwatch.StartNew();
             var status = solver.Solve(mc.ModeloCp);
             var tempoBuscaMs = (int)swBusca.Elapsed.TotalMilliseconds;

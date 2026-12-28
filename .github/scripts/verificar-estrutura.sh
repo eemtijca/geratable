@@ -1,5 +1,5 @@
 #!/bin/sh
-# Valida estrutura, governança, proteção da especificação local e nomenclatura do repositório.
+# Valida estrutura, governança, segurança de infraestrutura e nomenclatura do repositório.
 set -eu
 
 erro=0
@@ -39,8 +39,38 @@ for arquivo in \
   docs/README.md \
   docs/arquitetura.md \
   docs/contrato-grade-json.md \
-  docs/implantacao-vps.md \
+  docs/implantacao.md \
+  docs/contrato-api-sse-redis.md \
   docs/identidade-visual-e-ux.md \
+  .env.example \
+  .dockerignore \
+  docker-compose.yml \
+  docker-compose.caddy.yml \
+  docker-compose.proxy-host.yml \
+  infra/docker/Dockerfile.api \
+  infra/docker/Dockerfile.trabalhador \
+  infra/docker/Dockerfile.web \
+  infra/proxy/site.caddy \
+  infra/proxy/Caddyfile \
+  infra/proxy/Caddyfile.interno \
+  infra/proxy/Caddyfile.host \
+  infra/proxy/log-zero-pii.caddy \
+  infra/scripts/comum.sh \
+  infra/scripts/preparar-web.sh \
+  infra/scripts/validar-configuracao.sh \
+  infra/scripts/auditar-endurecimento.sh \
+  infra/scripts/smoke-producao.sh \
+  infra/scripts/ensaiar-producao.sh \
+  infra/scripts/validar-caddy-host.sh \
+  infra/scripts/executar-e2e-producao.sh \
+  infra/scripts/e2e-producao.cjs \
+  infra/scripts/ensaiar-abuso.cjs \
+  infra/scripts/otimizar-via-proxy.cjs \
+  infra/scripts/projetar-requisicao.cjs \
+  web/scripts/gerar-csp.mjs \
+  web/src/contratos/zod.ts \
+  web/src/testes/auxiliaresGrade.ts \
+  web/src/testes/gradeDominio.test.ts \
   .github/CODEOWNERS \
   .github/dependabot.yml \
   .github/labeler.yml \
@@ -59,6 +89,7 @@ for arquivo in \
   .github/workflows/motor-dotnet.yml \
   .github/workflows/api-dotnet.yml \
   .github/workflows/web.yml \
+  .github/workflows/infra.yml \
   web/next.config.ts \
   web/postcss.config.mjs \
   web/eslint.config.mjs \
@@ -151,7 +182,7 @@ for documento in \
   SECURITY.md \
   docs/arquitetura.md \
   docs/contrato-grade-json.md \
-  docs/implantacao-vps.md \
+  docs/implantacao.md \
   docs/identidade-visual-e-ux.md
 do
   if ! grep -q '^# ' "$documento"; then
@@ -201,6 +232,14 @@ if ! grep -Eq '^    name: Web$' .github/workflows/web.yml; then
   falhar "web.yml deve declarar o job com nome 'Web'"
 fi
 
+if ! grep -Eq '^    name: Infra Docker$' .github/workflows/infra.yml; then
+  falhar "infra.yml deve declarar o job com nome 'Infra Docker'"
+fi
+
+if grep -Fq 'MotorOtimizacao.Testes' .github/workflows/api-dotnet.yml; then
+  falhar "api-dotnet.yml não deve duplicar a suíte MotorOtimizacao.Testes (check Motor .NET)"
+fi
+
 if ! grep -Fq 'output: "export"' web/next.config.ts; then
   falhar "next.config.ts deve usar output: \"export\""
 fi
@@ -211,6 +250,40 @@ fi
 
 if ! grep -Fq 'web/e2e/artefatos/' .gitignore || ! grep -Fq 'playwright-report/' .gitignore || ! grep -Fq 'test-results/' .gitignore; then
   falhar ".gitignore deve cobrir artefatos temporários do E2E (relatórios, screenshots, traces)"
+fi
+
+if ! grep -Eq '^\.env$' .gitignore || ! grep -Eq '^\.env\.\*$' .gitignore; then
+  falhar ".gitignore deve ignorar .env e .env.*"
+fi
+
+if ! git check-ignore --no-index -q .env; then
+  falhar ".env deve permanecer ignorado pelo Git"
+fi
+
+if [ -e .env ] && git ls-files --error-unmatch .env >/dev/null 2>&1; then
+  falhar ".env não pode estar rastreado pelo Git"
+fi
+
+if ! grep -Eq '^build/$' .gitignore || ! grep -Fq 'infra/dados/' .gitignore; then
+  falhar ".gitignore deve ignorar build/ e infra/dados/"
+fi
+
+if ! grep -Fq 'jitless: true' web/src/contratos/zod.ts; then
+  falhar "Zod deve operar em modo jitless para a CSP estrita"
+fi
+
+for trecho in 'read_only: true' 'cap_drop:' 'no-new-privileges:true' 'memswap_limit:' 'internal: true' 'allkeys-lru' '--appendonly' '--requirepass' 'max-size:'; do
+  if ! grep -Fq -- "$trecho" docker-compose.yml; then
+    falhar "docker-compose.yml deve conter o controle de segurança: $trecho"
+  fi
+done
+
+if grep -Eq '^FROM .*alpine' infra/docker/Dockerfile.trabalhador || grep -Eq '^FROM .*alpine' infra/docker/Dockerfile.api; then
+  falhar "Dockerfiles de API e trabalhador devem usar base Debian/glibc, não Alpine/musl"
+fi
+
+if ! grep -Fq 'max-age=31536000' web/scripts/gerar-csp.mjs; then
+  falhar "CSP gerada deve incluir HSTS de longa duração"
 fi
 
 if grep -Eq '"(@playwright/test|playwright|playwright-core)"[[:space:]]*:' web/package.json; then
@@ -280,7 +353,7 @@ fi
 if [ -z "$(git ls-files -- 'api/src/ApiWeb/*.cs' | head -n 1)" ] ||
    [ -z "$(git ls-files -- 'api/src/TrabalhadorOtimizacao/*.cs' | head -n 1)" ] ||
    [ -z "$(git ls-files -- 'api/tests/ApiWeb.Testes/*.cs' | head -n 1)" ]; then
-  falhar "Projetos da Fase 4 devem conter arquivos versionados"
+  falhar "Projetos da API devem conter arquivos versionados"
 fi
 
 if grep -Eq 'Google\.OrTools|MotorOtimizacao' api/src/ApiWeb/ApiWeb.csproj; then
@@ -309,23 +382,6 @@ fi
 
 if grep -Eq '^[[:space:]]*(from|import)[[:space:]]+ortools' laboratorio-python/validador/*.py; then
   falhar "laboratorio-python/validador não pode importar OR-Tools"
-fi
-
-# A especificação local nunca pode estar rastreada, ignorada por engano ou no histórico.
-if git ls-files --error-unmatch especificacao-geratable.md >/dev/null 2>&1; then
-  falhar "especificacao-geratable.md está rastreado pelo Git"
-fi
-
-if ! grep -Fxq '/especificacao-geratable.md' .gitignore; then
-  falhar ".gitignore deve conter explicitamente '/especificacao-geratable.md'"
-fi
-
-if ! git check-ignore --no-index -q especificacao-geratable.md; then
-  falhar "especificacao-geratable.md não está sendo ignorado pelo Git"
-fi
-
-if git log --all --name-only --pretty=format: 2>/dev/null | grep -Fxq especificacao-geratable.md; then
-  falhar "especificacao-geratable.md aparece no histórico do Git"
 fi
 
 ignorados_rastreados=$(git -c core.quotePath=false ls-files -ci --exclude-standard)
@@ -359,9 +415,9 @@ verificar_nome() {
       ;;
   esac
 
-  # Arquivos de governança e índice em maiúsculas permitidos explicitamente.
+  # Arquivos de governança, índice, Dockerfile e Caddyfile permitidos explicitamente.
   case "$caminho" in
-    README.md|*/README.md|CONTRIBUTING.md|AGENTS.md|CODE_OF_CONDUCT.md|SECURITY.md|CHANGELOG.md|LICENSE|.github/CODEOWNERS)
+    README.md|*/README.md|CONTRIBUTING.md|AGENTS.md|CODE_OF_CONDUCT.md|SECURITY.md|CHANGELOG.md|LICENSE|.github/CODEOWNERS|Dockerfile|*/Dockerfile|*/Dockerfile.*|Caddyfile|*/Caddyfile|*/Caddyfile.*)
       return
       ;;
   esac

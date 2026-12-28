@@ -1,0 +1,102 @@
+# Bloco de site compartilhado pelo Caddy em contêiner e pelo Caddy do systemd.
+# Variáveis esperadas:
+#   GERATABLE_WEB_DIR          diretório do build estático (web/out)
+#   GERATABLE_API_UPSTREAM     endereço interno da ApiWeb (ex.: api:8080 ou 127.0.0.1:8081)
+#   GERATABLE_SEGURANCA_CADDY  snippet gerado no build com CSP e cabeçalhos
+#   GERATABLE_ACCESS_LOG       stdout (padrão) ou off
+
+log {
+	output {$GERATABLE_ACCESS_LOG:stdout}
+	format filter {
+		wrap json
+		fields {
+			request>remote_ip delete
+			request>client_ip delete
+			request>headers delete
+			resp_headers delete
+			request>uri query {
+				delete code
+				delete state
+				delete token
+				delete tokenAcesso
+				delete access_token
+			}
+		}
+	}
+}
+
+encode zstd gzip
+
+header -Server
+import {$GERATABLE_SEGURANCA_CADDY:/etc/caddy/seguranca.caddy}
+
+route {
+	@metricas path /metricas /metricas/*
+	respond @metricas 404
+
+	@health path /healthz
+	respond @health "ok" 200
+
+	request_body {
+		max_size 2MB
+	}
+
+	@sse path_regexp sse ^/api/otimizacoes/[^/]+/eventos$
+	reverse_proxy @sse {$GERATABLE_API_UPSTREAM:api:8080} {
+		flush_interval -1
+		header_up Host {host}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+		header_up Accept-Encoding identity
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 210s
+			read_timeout 210s
+			write_timeout 210s
+		}
+	}
+
+	@api path /api/*
+	reverse_proxy @api {$GERATABLE_API_UPSTREAM:api:8080} {
+		header_up Host {host}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 60s
+			read_timeout 60s
+			write_timeout 15s
+		}
+	}
+
+	@saude path /saude
+	reverse_proxy @saude {$GERATABLE_API_UPSTREAM:api:8080} {
+		header_up Host {host}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+	}
+
+	root * {$GERATABLE_WEB_DIR:/srv/web}
+
+	@nextStatic path /_next/static/*
+	header @nextStatic Cache-Control "public, max-age=31536000, immutable"
+
+	@sw path /sw.js
+	header @sw Cache-Control "no-store"
+
+	@manifest path /manifest.webmanifest
+	header @manifest Content-Type "application/manifest+json; charset=utf-8"
+	header @manifest Cache-Control "no-store"
+
+	@html path_regexp html (/$|\.html$)
+	header @html Cache-Control "no-cache"
+
+	try_files {path} {path}/ {path}/index.html =404
+	file_server
+}

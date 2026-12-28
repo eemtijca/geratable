@@ -1,0 +1,83 @@
+# Infra Docker: valida Dockerfiles, Caddy, Compose, endurecimento,
+# cabeçalhos/CSP, 413, /metricas, otimização SSE real e Zero-PII.
+name: Infra Docker
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: infra-docker-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  infra-docker:
+    name: Infra Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Gerar artefatos web e CSP em contêiner
+        run: sh infra/scripts/preparar-web.sh
+
+      - name: Lint dos Dockerfiles com Hadolint
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo \
+            hadolint/hadolint@sha256:e4093683fae651e75680fc691340cc9c1b800f207c9f7a87e60d25658bd8ae57 \
+            hadolint infra/docker/Dockerfile.api infra/docker/Dockerfile.trabalhador infra/docker/Dockerfile.web
+
+      - name: Validar Compose e Caddyfiles
+        run: sh infra/scripts/validar-configuracao.sh
+
+      - name: Preparar ambiente sintético e subir a stack
+        run: |
+          set -eu
+          ENV_CI="$RUNNER_TEMP/geratable-ci.env"
+          cp .env.example "$ENV_CI"
+          sed -i \
+            -e 's#^DOMINIO=.*#DOMINIO=localhost#' \
+            -e 's#^ORIGENS_CORS_PERMITIDAS=.*#ORIGENS_CORS_PERMITIDAS=https://localhost:18443#' \
+            -e 's#^REDIS_SENHA=.*#REDIS_SENHA=senha_sintetica_ci_infra_docker_0000#' \
+            -e "s#^CADDY_UID=.*#CADDY_UID=$(id -u)#" \
+            -e "s#^CADDY_GID=.*#CADDY_GID=$(id -g)#" \
+            -e "s#^DADOS_CADDY_DIR=.*#DADOS_CADDY_DIR=$PWD/infra/dados/caddy#" \
+            -e 's#^CADDYFILE=.*#CADDYFILE=infra/proxy/Caddyfile.interno#' \
+            -e 's#^PROXY_HTTP_PORTA=.*#PROXY_HTTP_PORTA=18080#' \
+            -e 's#^PROXY_HTTPS_PORTA=.*#PROXY_HTTPS_PORTA=18443#' \
+            "$ENV_CI"
+          echo "ENV_CI=$ENV_CI" >> "$GITHUB_ENV"
+          docker compose --env-file "$ENV_CI" \
+            -f docker-compose.yml -f docker-compose.caddy.yml \
+            up -d --build --wait --wait-timeout 180
+
+      - name: Auditar endurecimento e executar smoke de produção
+        run: |
+          set -eu
+          MODO_PROXY=caddy GERATABLE_ENV_FILE="$ENV_CI" \
+            sh infra/scripts/auditar-endurecimento.sh
+          MODO_PROXY=caddy GERATABLE_ENV_FILE="$ENV_CI" CURL_TLS=-k \
+            sh infra/scripts/smoke-producao.sh
+
+      - name: Exibir logs em caso de falha
+        if: failure()
+        run: |
+          docker compose --env-file "$ENV_CI" \
+            -f docker-compose.yml -f docker-compose.caddy.yml \
+            logs --no-color --tail=200 || true
+
+      - name: Derrubar a stack e limpar volumes
+        if: always()
+        run: |
+          if [ -n "${ENV_CI:-}" ] && [ -f "$ENV_CI" ]; then
+            docker compose --env-file "$ENV_CI" \
+              -f docker-compose.yml -f docker-compose.caddy.yml \
+              down -v --remove-orphans || true
+          fi
