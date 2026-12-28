@@ -68,6 +68,26 @@ for arquivo in \
   web/src/fontes/public-sans-latin-wght-normal.woff2 \
   web/src/fontes/licenca-ofl-public-sans.txt \
   web/public/escola-exemplo.grade.json \
+  web/public/manifest.webmanifest \
+  web/public/fontes/public-sans-regular.ttf \
+  web/public/fontes/public-sans-bold.ttf \
+  web/public/fontes/licenca-ofl-public-sans.txt \
+  web/public/icones/icon-192.png \
+  web/public/icones/icon-512.png \
+  web/public/icones/icon-maskable-512.png \
+  web/public/icones/apple-touch-icon.png \
+  web/public/icones/icone.svg \
+  web/scripts/gerar-sw.mjs \
+  web/scripts/gerar-icones.mjs \
+  web/src/app/projeto/exportar/page.tsx \
+  web/src/componentes/exportacao/central-exportacao.tsx \
+  web/src/componentes/exportacao/previa-exportacao.tsx \
+  web/src/servicos/exportacao/pdf.ts \
+  web/src/servicos/exportacao/planilha.ts \
+  web/src/servicos/pwa.ts \
+  web/src/servicos/compartilhamento.ts \
+  web/src/servicos/brasao-local.ts \
+  web/e2e/fixtures/brasao-teste.png \
   laboratorio-python/pyproject.toml \
   laboratorio-python/requirements.txt \
   laboratorio-python/requirements.lock \
@@ -94,11 +114,16 @@ for diretorio in \
   api/tests/MotorOtimizacao.Testes \
   api/tests/ApiWeb.Testes \
   web/public \
+  web/public/fontes \
+  web/public/icones \
+  web/scripts \
   web/src/app \
   web/src/contratos \
   web/src/dominio \
+  web/src/dominio/exportacao \
   web/src/estado \
   web/src/servicos \
+  web/src/servicos/exportacao \
   web/src/testes \
   web/src/testes/fixtures \
   web/src/componentes/ui \
@@ -108,6 +133,7 @@ for diretorio in \
   web/src/componentes/regras \
   web/src/componentes/otimizador \
   web/src/componentes/cenarios \
+  web/src/componentes/exportacao \
   web/e2e \
   infra/docker \
   infra/proxy \
@@ -203,12 +229,42 @@ if [ -z "$(git ls-files -- 'web/src/dominio/importacao/planilha.ts' | head -n 1)
   falhar "Módulo isolado de ExcelJS ausente em web/src/dominio/importacao/planilha.ts"
 fi
 
-if find web/src -type f \( -name '*.ts' -o -name '*.tsx' \) ! -path '*/testes/*' ! -path '*/node_modules/*' -exec grep -El 'from "exceljs"|require\("exceljs"\)' {} + | grep -Fv 'web/src/dominio/importacao/planilha.ts' | grep -q .; then
-  falhar "ExcelJS deve ser importado somente em web/src/dominio/importacao/planilha.ts"
+if find web/src -type f \( -name '*.ts' -o -name '*.tsx' \) ! -path '*/testes/*' ! -path '*/node_modules/*' -exec grep -El 'from "exceljs"|require\("exceljs"\)' {} + | grep -Fv -e 'web/src/dominio/importacao/planilha.ts' -e 'web/src/servicos/exportacao/planilha.ts' | grep -q .; then
+  falhar "ExcelJS deve ser importado somente nos módulos isolados de importação e exportação de planilha"
 fi
 
 if grep -REq '^import [^;]*from .*importacao/planilha' web/src/componentes web/src/app; then
-  falhar "planilha.ts só pode ser carregado por import() dinâmico na UI"
+  falhar "planilha.ts de importação só pode ser carregado por import() dinâmico na UI"
+fi
+
+if grep -REq '^import [^;]*from .*servicos/exportacao/(planilha|pdf)' web/src/componentes web/src/app; then
+  falhar "Geradores de PDF e Excel só podem ser carregados por import() dinâmico na UI"
+fi
+
+if find web/src -type f \( -name '*.ts' -o -name '*.tsx' \) ! -path '*/testes/*' ! -path '*/node_modules/*' -exec grep -El 'from "pdf-lib"|from "@pdf-lib/fontkit"' {} + | grep -Fv 'web/src/servicos/exportacao/pdf.ts' | grep -q .; then
+  falhar "pdf-lib e fontkit devem ficar isolados em web/src/servicos/exportacao/pdf.ts"
+fi
+
+if grep -Eq 'manifest\.webmanifest|theme_color.*#008241|background_color.*#F7F8F6' web/public/manifest.webmanifest; then
+  :
+else
+  falhar "manifest.webmanifest deve declarar identidade institucional, cores e ícones"
+fi
+
+if [ ! -s web/public/icones/icon-192.png ] || [ ! -s web/public/icones/icon-512.png ] || [ ! -s web/public/icones/icon-maskable-512.png ]; then
+  falhar "Ícones PNG do PWA ausentes em web/public/icones"
+fi
+
+if ! grep -Fq 'node scripts/gerar-sw.mjs' web/package.json; then
+  falhar "O build web deve gerar o Service Worker determinístico"
+fi
+
+if [ -e web/public/sw.js ]; then
+  falhar "sw.js deve ser gerado no build em web/out/, não versionado em web/public"
+fi
+
+if grep -REq 'eval\(|new Function\(' web/public web/src/componentes/exportacao web/src/servicos/exportacao web/scripts/gerar-sw.mjs; then
+  falhar "Central de Exportação e Service Worker não podem usar eval nem new Function (CSP estrita)"
 fi
 
 if find web/src/app -type d \( -name '\[*' -o -name '(*' \) | grep -q .; then
