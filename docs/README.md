@@ -11,7 +11,7 @@ Esta pasta reúne a documentação técnica humana do GeraTable. Na Fase 0 foram
 - [Benchmarks sintéticos](../benchmarks/README.md): cenários, contagens, metas, ajustes pós-CP-SAT, resultados Python, comparativo Python × C# e gabaritos congelados das Fases 2 e 3.
 - [Laboratório Python](../laboratorio-python/README.md): contrato Python puro, nove módulos CP-SAT, auditor independente, semântica operacional e comandos em contêineres.
 - [Arquitetura](arquitetura.md#port-c-verificado-auditor-independente-e-motorcli-fase-3): port C# do motor, auditor independente, protocolo NDJSON e contrato de parada graciosa do `MotorCli`.
-- [Identidade visual e UX](identidade-visual-e-ux.md): pesquisa de Modern Web Guidance, Base UI, WCAG 2.2 AA, anti-*AI slop*, tokens de `#008241`, contraste auditado, tipografia local e padrões de ergonomia das Fases 5 e 6 (grade, Pick & Place, Rule Builder, SSE e IIS).
+- [Identidade visual e UX](identidade-visual-e-ux.md): pesquisa de Modern Web Guidance, Base UI, WCAG 2.2 AA, anti-*AI slop*, tokens de `#008241`, contraste auditado, tipografia local e padrões de ergonomia das Fases 5, 6 e 7 (grade, Pick & Place, Rule Builder, SSE, IIS, Central de Exportação, P&B, ícones PWA e modo offline).
 
 ## Documentos de governança na raiz
 
