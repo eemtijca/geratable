@@ -1,0 +1,4 @@
+# Dependencias diretas do laboratorio de pesquisa operacional da Fase 2.
+# O lockfile reproduzivel com hashes e requirements.lock.
+ortools==9.15.6755
+pytest==9.2.0
