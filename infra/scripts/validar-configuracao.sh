@@ -37,7 +37,7 @@ testar_caddy() {
     -v "$REPO/infra/proxy:/etc/caddy/geratable:ro" \
     -v "$REPO/build/caddy/seguranca.caddy:/etc/caddy/seguranca.caddy:ro" \
     "$@" \
-    "$IMAGEM_CADDY" caddy adapt --config "$config" --adapter caddyfile >/dev/null 2>"$TMP/erro-$nome"; then
+    "$IMAGEM_CADDY" caddy adapt --config "$config" --adapter caddyfile >"$TMP/adaptado-$nome.json" 2>"$TMP/erro-$nome"; then
     cat "$TMP/erro-$nome" >&2
     echo "ERRO: Caddyfile inválido: $nome" >&2
     exit 1
@@ -69,16 +69,58 @@ if ! docker run --rm \
   -v "$REPO/infra/proxy:/etc/caddy/geratable:ro" \
   -v "$REPO/build/caddy/seguranca.caddy:/etc/caddy/seguranca.caddy:ro" \
   -v "$TMP/Caddyfile.host:/etc/caddy/Caddyfile:ro" \
-  -e DOMINIO=localhost \
+  -e GERATABLE_DOMINIO=localhost \
   -e GERATABLE_SITE_CADDY=/etc/caddy/geratable/site.caddy \
   -e GERATABLE_WEB_DIR=/repo/web/out \
   -e GERATABLE_API_UPSTREAM=127.0.0.1:18081 \
   -e GERATABLE_SEGURANCA_CADDY=/etc/caddy/seguranca.caddy \
-  "$IMAGEM_CADDY" caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>"$TMP/erro-host"; then
+  "$IMAGEM_CADDY" caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile >"$TMP/adaptado-host.json" 2>"$TMP/erro-host"; then
   cat "$TMP/erro-host" >&2
   echo "ERRO: Caddyfile.host inválido" >&2
   exit 1
 fi
+grep -Fq '"localhost"' "$TMP/adaptado-host.json" || {
+  echo "ERRO: Caddyfile.host não configurou GERATABLE_DOMINIO" >&2
+  exit 1
+}
 echo "OK Caddyfile host (Caddy externo/systemd)"
+
+cat > "$TMP/Caddyfile.host-compartilhado" <<'EOF'
+{
+	admin off
+	persist_config off
+	http_port 18080
+	https_port 18443
+	import /etc/caddy/geratable/log-zero-pii.caddy
+}
+{$DOMINIO} {
+	respond "site existente" 200
+}
+import /etc/caddy/geratable/Caddyfile.host
+EOF
+if ! docker run --rm \
+  -v "$REPO/infra/proxy:/etc/caddy/geratable:ro" \
+  -v "$REPO/build/caddy/seguranca.caddy:/etc/caddy/seguranca.caddy:ro" \
+  -v "$TMP/Caddyfile.host-compartilhado:/etc/caddy/Caddyfile:ro" \
+  -e DOMINIO=portal.exemplo.invalid \
+  -e GERATABLE_DOMINIO=geratable.exemplo.invalid \
+  -e GERATABLE_SITE_CADDY=/etc/caddy/geratable/site.caddy \
+  -e GERATABLE_WEB_DIR=/repo/web/out \
+  -e GERATABLE_API_UPSTREAM=127.0.0.1:18081 \
+  -e GERATABLE_SEGURANCA_CADDY=/etc/caddy/seguranca.caddy \
+  "$IMAGEM_CADDY" caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile >"$TMP/adaptado-host-compartilhado.json" 2>"$TMP/erro-host-compartilhado"; then
+  cat "$TMP/erro-host-compartilhado" >&2
+  echo "ERRO: Caddyfile.host com site pré-existente em DOMINIO é inválido" >&2
+  exit 1
+fi
+grep -Fq '"portal.exemplo.invalid"' "$TMP/adaptado-host-compartilhado.json" || {
+  echo "ERRO: site pré-existente em DOMINIO não foi preservado" >&2
+  exit 1
+}
+grep -Fq '"geratable.exemplo.invalid"' "$TMP/adaptado-host-compartilhado.json" || {
+  echo "ERRO: site do GeraTable não foi configurado junto ao site pré-existente" >&2
+  exit 1
+}
+echo "OK Caddyfile host com site pré-existente em DOMINIO"
 
 echo "Validação de configuração concluída."

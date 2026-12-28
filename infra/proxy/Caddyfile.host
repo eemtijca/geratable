@@ -1,12 +1,14 @@
 # Bloco de site para o Caddy gerenciado pelo systemd do servidor.
 # Inclua este arquivo no Caddyfile principal (ex.: import /opt/geratable/infra/proxy/Caddyfile.host)
 # e defina as variáveis de ambiente no systemd:
-#   DOMINIO, GERATABLE_SITE_CADDY, GERATABLE_WEB_DIR,
+#   GERATABLE_DOMINIO, GERATABLE_SITE_CADDY, GERATABLE_WEB_DIR,
 #   GERATABLE_API_UPSTREAM, GERATABLE_SEGURANCA_CADDY
-# O TLS (ACME ou CA interna) continua sob responsabilidade do Caddy do host.
+# GERATABLE_DOMINIO é exclusiva do GeraTable e pode conviver com outros sites
+# do host que usem DOMINIO. O TLS (ACME ou CA interna) continua sob
+# responsabilidade do Caddy do host.
 # Inclua também, dentro do bloco global de opções do Caddyfile do host:
 #   import /opt/geratable/infra/proxy/log-zero-pii.caddy
 # para filtrar requisições (IP, cabeçalhos e tokens) dos logs de erro do Caddy.
-{$DOMINIO} {
+{$GERATABLE_DOMINIO} {
 	import {$GERATABLE_SITE_CADDY}
 }

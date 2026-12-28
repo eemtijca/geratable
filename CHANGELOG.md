@@ -28,6 +28,7 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 
 ### Alterado
 
+- O modo `proxy-host` passou a usar `GERATABLE_DOMINIO` no `Caddyfile.host`, permitindo conviver com outros sites no mesmo Caddy que usem `DOMINIO`; instalações existentes devem adicionar a nova variável ao drop-in do systemd.
 - `web/src/contratos/` passou a centralizar o Zod em modo `jitless` (`web/src/contratos/zod.ts`) para compatibilidade com a CSP estrita.
 - `Link` internos do App Router usam `prefetch={false}` para navegação offline sem requisições de prefetch malsucedidas; o E2E de produção comprova F5 offline e zero erros de console.
 - Contrato `.grade.json` v1 preservado sem alteração de campos, tipos, enums ou regras; os cinco pontos de sincronia permanecem Zod, C# e Python, documentação e benchmarks.
