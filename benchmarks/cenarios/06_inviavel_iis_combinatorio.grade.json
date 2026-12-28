@@ -54,6 +54,13 @@
             "inicioMinutos": 645,
             "fimMinutos": 695,
             "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 5,
+            "rotulo": "6º tempo",
+            "inicioMinutos": 695,
+            "fimMinutos": 745,
+            "intervaloAposMinutos": 0
           }
         ]
       }
@@ -385,7 +392,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -398,7 +405,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -411,7 +418,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -424,7 +431,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -437,7 +444,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -450,7 +457,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -463,7 +470,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -476,7 +483,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -489,7 +496,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -502,7 +509,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -515,7 +522,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -528,7 +535,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -541,7 +548,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -554,7 +561,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -567,7 +574,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -580,7 +587,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -593,7 +600,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -606,7 +613,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -619,7 +626,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -632,7 +639,7 @@
         ],
         "cargaSemanalMinima": 0,
         "cargaSemanalMaxima": 25,
-        "maximoAulasDiarias": 5,
+        "maximoAulasDiarias": 6,
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": []
@@ -846,7 +853,7 @@
       ],
       "modoGeminacao": "rigido",
       "permiteDividirNoIntervalo": false,
-      "maximoAulasPorDia": 1,
+      "maximoAulasPorDia": 2,
       "requisitoSala": {
         "modo": "sala_especifica",
         "idSala": "lab_unico"
@@ -1058,7 +1065,7 @@
       ],
       "modoGeminacao": "rigido",
       "permiteDividirNoIntervalo": false,
-      "maximoAulasPorDia": 1,
+      "maximoAulasPorDia": 2,
       "requisitoSala": {
         "modo": "sala_especifica",
         "idSala": "lab_unico"
@@ -1270,7 +1277,7 @@
       ],
       "modoGeminacao": "rigido",
       "permiteDividirNoIntervalo": false,
-      "maximoAulasPorDia": 1,
+      "maximoAulasPorDia": 2,
       "requisitoSala": {
         "modo": "sala_especifica",
         "idSala": "lab_unico"
@@ -1482,7 +1489,7 @@
       ],
       "modoGeminacao": "rigido",
       "permiteDividirNoIntervalo": false,
-      "maximoAulasPorDia": 1,
+      "maximoAulasPorDia": 2,
       "requisitoSala": {
         "modo": "sala_especifica",
         "idSala": "lab_unico"
@@ -1694,7 +1701,7 @@
       ],
       "modoGeminacao": "rigido",
       "permiteDividirNoIntervalo": false,
-      "maximoAulasPorDia": 1,
+      "maximoAulasPorDia": 2,
       "requisitoSala": {
         "modo": "sala_especifica",
         "idSala": "lab_unico"
@@ -1906,7 +1913,7 @@
       ],
       "modoGeminacao": "rigido",
       "permiteDividirNoIntervalo": false,
-      "maximoAulasPorDia": 1,
+      "maximoAulasPorDia": 2,
       "requisitoSala": {
         "modo": "sala_especifica",
         "idSala": "lab_unico"
@@ -2118,7 +2125,7 @@
       ],
       "modoGeminacao": "rigido",
       "permiteDividirNoIntervalo": false,
-      "maximoAulasPorDia": 1,
+      "maximoAulasPorDia": 2,
       "requisitoSala": {
         "modo": "sala_especifica",
         "idSala": "lab_unico"
@@ -2330,7 +2337,7 @@
       ],
       "modoGeminacao": "rigido",
       "permiteDividirNoIntervalo": false,
-      "maximoAulasPorDia": 1,
+      "maximoAulasPorDia": 2,
       "requisitoSala": {
         "modo": "sala_especifica",
         "idSala": "lab_unico"
@@ -2542,7 +2549,7 @@
       ],
       "modoGeminacao": "rigido",
       "permiteDividirNoIntervalo": false,
-      "maximoAulasPorDia": 1,
+      "maximoAulasPorDia": 2,
       "requisitoSala": {
         "modo": "sala_especifica",
         "idSala": "lab_unico"
@@ -2754,7 +2761,7 @@
       ],
       "modoGeminacao": "rigido",
       "permiteDividirNoIntervalo": false,
-      "maximoAulasPorDia": 1,
+      "maximoAulasPorDia": 2,
       "requisitoSala": {
         "modo": "sala_especifica",
         "idSala": "lab_unico"
@@ -3299,6 +3306,31 @@
             "dia": 5,
             "idTurno": "manha",
             "indiceTempo": 4
+          },
+          {
+            "dia": 1,
+            "idTurno": "manha",
+            "indiceTempo": 5
+          },
+          {
+            "dia": 2,
+            "idTurno": "manha",
+            "indiceTempo": 5
+          },
+          {
+            "dia": 3,
+            "idTurno": "manha",
+            "indiceTempo": 5
+          },
+          {
+            "dia": 4,
+            "idTurno": "manha",
+            "indiceTempo": 5
+          },
+          {
+            "dia": 5,
+            "idTurno": "manha",
+            "indiceTempo": 5
           }
         ]
       },
@@ -3419,6 +3451,31 @@
             "dia": 5,
             "idTurno": "manha",
             "indiceTempo": 4
+          },
+          {
+            "dia": 1,
+            "idTurno": "manha",
+            "indiceTempo": 5
+          },
+          {
+            "dia": 2,
+            "idTurno": "manha",
+            "indiceTempo": 5
+          },
+          {
+            "dia": 3,
+            "idTurno": "manha",
+            "indiceTempo": 5
+          },
+          {
+            "dia": 4,
+            "idTurno": "manha",
+            "indiceTempo": 5
+          },
+          {
+            "dia": 5,
+            "idTurno": "manha",
+            "indiceTempo": 5
           }
         ]
       },
@@ -3539,6 +3596,31 @@
             "dia": 5,
             "idTurno": "manha",
             "indiceTempo": 4
+          },
+          {
+            "dia": 1,
+            "idTurno": "manha",
+            "indiceTempo": 5
+          },
+          {
+            "dia": 2,
+            "idTurno": "manha",
+            "indiceTempo": 5
+          },
+          {
+            "dia": 3,
+            "idTurno": "manha",
+            "indiceTempo": 5
+          },
+          {
+            "dia": 4,
+            "idTurno": "manha",
+            "indiceTempo": 5
+          },
+          {
+            "dia": 5,
+            "idTurno": "manha",
+            "indiceTempo": 5
           }
         ]
       }

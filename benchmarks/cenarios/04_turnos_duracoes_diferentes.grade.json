@@ -54,6 +54,13 @@
             "inicioMinutos": 615,
             "fimMinutos": 660,
             "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 5,
+            "rotulo": "6º tempo",
+            "inicioMinutos": 660,
+            "fimMinutos": 705,
+            "intervaloAposMinutos": 0
           }
         ]
       },
@@ -95,6 +102,13 @@
             "inicioMinutos": 640,
             "fimMinutos": 690,
             "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 5,
+            "rotulo": "6º tempo",
+            "inicioMinutos": 690,
+            "fimMinutos": 740,
+            "intervaloAposMinutos": 0
           }
         ]
       },
@@ -128,6 +142,13 @@
             "rotulo": "4º tempo",
             "inicioMinutos": 1285,
             "fimMinutos": 1330,
+            "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 4,
+            "rotulo": "5º tempo",
+            "inicioMinutos": 1330,
+            "fimMinutos": 1375,
             "intervaloAposMinutos": 0
           }
         ]

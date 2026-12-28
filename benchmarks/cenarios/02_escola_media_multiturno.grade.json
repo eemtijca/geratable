@@ -54,6 +54,13 @@
             "inicioMinutos": 640,
             "fimMinutos": 690,
             "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 5,
+            "rotulo": "6º tempo",
+            "inicioMinutos": 690,
+            "fimMinutos": 740,
+            "intervaloAposMinutos": 0
           }
         ]
       },
@@ -95,6 +102,13 @@
             "inicioMinutos": 1000,
             "fimMinutos": 1050,
             "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 5,
+            "rotulo": "6º tempo",
+            "inicioMinutos": 1050,
+            "fimMinutos": 1100,
+            "intervaloAposMinutos": 0
           }
         ]
       },
@@ -128,6 +142,13 @@
             "rotulo": "4º tempo",
             "inicioMinutos": 1285,
             "fimMinutos": 1330,
+            "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 4,
+            "rotulo": "5º tempo",
+            "inicioMinutos": 1330,
+            "fimMinutos": 1375,
             "intervaloAposMinutos": 0
           }
         ]
@@ -1603,12 +1624,6 @@
         "maximoDiasTrabalho": 5,
         "disponibilidade": [
           {
-            "dia": 1,
-            "idTurno": "noite",
-            "indiceTempo": 3,
-            "status": "indisponivel"
-          },
-          {
             "dia": 5,
             "idTurno": "tarde",
             "indiceTempo": 2,
@@ -1896,12 +1911,6 @@
           },
           {
             "dia": 4,
-            "idTurno": "manha",
-            "indiceTempo": 2,
-            "status": "indisponivel"
-          },
-          {
-            "dia": 4,
             "idTurno": "tarde",
             "indiceTempo": 1,
             "status": "indisponivel"
@@ -1910,12 +1919,6 @@
             "dia": 2,
             "idTurno": "noite",
             "indiceTempo": 0,
-            "status": "indisponivel"
-          },
-          {
-            "dia": 1,
-            "idTurno": "manha",
-            "indiceTempo": 4,
             "status": "indisponivel"
           },
           {
@@ -2096,12 +2099,6 @@
         "maximoAulasConsecutivas": 5,
         "maximoDiasTrabalho": 5,
         "disponibilidade": [
-          {
-            "dia": 1,
-            "idTurno": "noite",
-            "indiceTempo": 3,
-            "status": "indisponivel"
-          },
           {
             "dia": 1,
             "idTurno": "manha",

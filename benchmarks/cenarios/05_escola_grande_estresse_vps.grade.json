@@ -54,6 +54,13 @@
             "inicioMinutos": 640,
             "fimMinutos": 690,
             "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 5,
+            "rotulo": "6º tempo",
+            "inicioMinutos": 690,
+            "fimMinutos": 740,
+            "intervaloAposMinutos": 0
           }
         ]
       },
@@ -94,6 +101,13 @@
             "rotulo": "5º tempo",
             "inicioMinutos": 1000,
             "fimMinutos": 1050,
+            "intervaloAposMinutos": 0
+          },
+          {
+            "indice": 5,
+            "rotulo": "6º tempo",
+            "inicioMinutos": 1050,
+            "fimMinutos": 1100,
             "intervaloAposMinutos": 0
           }
         ]
@@ -17670,229 +17684,229 @@
           "idEvento": "ev_05_007_turma_manha_01_arte",
           "dia": 1,
           "idTurno": "manha",
-          "indiceTempo": 1
+          "indiceTempo": 5
         },
         {
           "id": "trava_05_02",
           "idEvento": "ev_05_009_turma_manha_01_filosofia",
-          "dia": 4,
+          "dia": 3,
           "idTurno": "manha",
           "indiceTempo": 3
         },
         {
           "id": "trava_05_03",
           "idEvento": "ev_05_010_turma_manha_01_sociologia",
-          "dia": 2,
+          "dia": 5,
           "idTurno": "manha",
-          "indiceTempo": 0
+          "indiceTempo": 1
         },
         {
           "id": "trava_05_04",
           "idEvento": "ev_05_013_turma_manha_01_empreendedorismo",
-          "dia": 5,
+          "dia": 4,
           "idTurno": "manha",
-          "indiceTempo": 2
+          "indiceTempo": 1
         },
         {
           "id": "trava_05_05",
           "idEvento": "ev_05_014_turma_manha_01_leitura",
-          "dia": 3,
+          "dia": 5,
           "idTurno": "manha",
-          "indiceTempo": 4
+          "indiceTempo": 3
         },
         {
           "id": "trava_05_06",
           "idEvento": "ev_05_021_turma_manha_02_arte",
-          "dia": 1,
+          "dia": 5,
           "idTurno": "manha",
-          "indiceTempo": 1
+          "indiceTempo": 4
         },
         {
           "id": "trava_05_07",
           "idEvento": "ev_05_023_turma_manha_02_filosofia",
           "dia": 4,
           "idTurno": "manha",
-          "indiceTempo": 3
+          "indiceTempo": 2
         },
         {
           "id": "trava_05_08",
           "idEvento": "ev_05_024_turma_manha_02_sociologia",
-          "dia": 2,
+          "dia": 3,
           "idTurno": "manha",
-          "indiceTempo": 0
+          "indiceTempo": 3
         },
         {
           "id": "trava_05_09",
           "idEvento": "ev_05_027_turma_manha_02_empreendedorismo",
-          "dia": 5,
+          "dia": 3,
           "idTurno": "manha",
-          "indiceTempo": 2
+          "indiceTempo": 0
         },
         {
           "id": "trava_05_10",
           "idEvento": "ev_05_028_turma_manha_02_leitura",
           "dia": 3,
           "idTurno": "manha",
-          "indiceTempo": 4
+          "indiceTempo": 1
         },
         {
           "id": "trava_05_11",
           "idEvento": "ev_05_035_turma_manha_03_arte",
-          "dia": 1,
+          "dia": 3,
           "idTurno": "manha",
-          "indiceTempo": 1
+          "indiceTempo": 2
         },
         {
           "id": "trava_05_12",
           "idEvento": "ev_05_037_turma_manha_03_filosofia",
-          "dia": 4,
+          "dia": 2,
           "idTurno": "manha",
-          "indiceTempo": 3
+          "indiceTempo": 1
         },
         {
           "id": "trava_05_13",
           "idEvento": "ev_05_038_turma_manha_03_sociologia",
-          "dia": 2,
+          "dia": 1,
           "idTurno": "manha",
-          "indiceTempo": 0
+          "indiceTempo": 1
         },
         {
           "id": "trava_05_14",
           "idEvento": "ev_05_041_turma_manha_03_empreendedorismo",
           "dia": 5,
           "idTurno": "manha",
-          "indiceTempo": 2
+          "indiceTempo": 3
         },
         {
           "id": "trava_05_15",
           "idEvento": "ev_05_042_turma_manha_03_leitura",
-          "dia": 3,
+          "dia": 2,
           "idTurno": "manha",
-          "indiceTempo": 4
+          "indiceTempo": 0
         },
         {
           "id": "trava_05_16",
           "idEvento": "ev_05_049_turma_manha_04_arte",
-          "dia": 1,
+          "dia": 3,
           "idTurno": "manha",
           "indiceTempo": 1
         },
         {
           "id": "trava_05_17",
           "idEvento": "ev_05_052_turma_manha_04_sociologia",
-          "dia": 4,
-          "idTurno": "manha",
-          "indiceTempo": 3
-        },
-        {
-          "id": "trava_05_18",
-          "idEvento": "ev_05_055_turma_manha_04_empreendedorismo",
-          "dia": 2,
-          "idTurno": "manha",
-          "indiceTempo": 0
-        },
-        {
-          "id": "trava_05_19",
-          "idEvento": "ev_05_056_turma_manha_04_leitura",
           "dia": 5,
           "idTurno": "manha",
           "indiceTempo": 2
         },
         {
+          "id": "trava_05_18",
+          "idEvento": "ev_05_055_turma_manha_04_empreendedorismo",
+          "dia": 5,
+          "idTurno": "manha",
+          "indiceTempo": 5
+        },
+        {
+          "id": "trava_05_19",
+          "idEvento": "ev_05_056_turma_manha_04_leitura",
+          "dia": 2,
+          "idTurno": "manha",
+          "indiceTempo": 3
+        },
+        {
           "id": "trava_05_20",
           "idEvento": "ev_05_063_turma_manha_05_arte",
-          "dia": 3,
+          "dia": 2,
           "idTurno": "manha",
-          "indiceTempo": 4
+          "indiceTempo": 3
         },
         {
           "id": "trava_05_21",
           "idEvento": "ev_05_065_turma_manha_05_filosofia",
           "dia": 1,
           "idTurno": "manha",
-          "indiceTempo": 1
+          "indiceTempo": 5
         },
         {
           "id": "trava_05_22",
           "idEvento": "ev_05_066_turma_manha_05_sociologia",
           "dia": 4,
           "idTurno": "manha",
-          "indiceTempo": 3
+          "indiceTempo": 2
         },
         {
           "id": "trava_05_23",
           "idEvento": "ev_05_069_turma_manha_05_empreendedorismo",
-          "dia": 2,
+          "dia": 3,
           "idTurno": "manha",
-          "indiceTempo": 0
+          "indiceTempo": 1
         },
         {
           "id": "trava_05_24",
           "idEvento": "ev_05_070_turma_manha_05_leitura",
-          "dia": 5,
+          "dia": 2,
           "idTurno": "manha",
           "indiceTempo": 2
         },
         {
           "id": "trava_05_25",
           "idEvento": "ev_05_077_turma_manha_06_arte",
-          "dia": 3,
+          "dia": 1,
           "idTurno": "manha",
-          "indiceTempo": 4
+          "indiceTempo": 3
         },
         {
           "id": "trava_05_26",
           "idEvento": "ev_05_079_turma_manha_06_filosofia",
-          "dia": 1,
+          "dia": 3,
           "idTurno": "manha",
-          "indiceTempo": 1
+          "indiceTempo": 0
         },
         {
           "id": "trava_05_27",
           "idEvento": "ev_05_080_turma_manha_06_sociologia",
           "dia": 4,
           "idTurno": "manha",
-          "indiceTempo": 3
+          "indiceTempo": 5
         },
         {
           "id": "trava_05_28",
           "idEvento": "ev_05_083_turma_manha_06_empreendedorismo",
           "dia": 2,
           "idTurno": "manha",
-          "indiceTempo": 0
+          "indiceTempo": 3
         },
         {
           "id": "trava_05_29",
           "idEvento": "ev_05_084_turma_manha_06_leitura",
-          "dia": 5,
+          "dia": 4,
           "idTurno": "manha",
-          "indiceTempo": 2
+          "indiceTempo": 3
         },
         {
           "id": "trava_05_30",
           "idEvento": "ev_05_091_turma_manha_07_arte",
-          "dia": 3,
+          "dia": 5,
           "idTurno": "manha",
-          "indiceTempo": 4
+          "indiceTempo": 5
         },
         {
           "id": "trava_05_31",
           "idEvento": "ev_05_093_turma_manha_07_filosofia",
           "dia": 1,
           "idTurno": "manha",
-          "indiceTempo": 1
+          "indiceTempo": 5
         },
         {
           "id": "trava_05_32",
           "idEvento": "ev_05_097_turma_manha_07_empreendedorismo",
-          "dia": 4,
+          "dia": 5,
           "idTurno": "manha",
-          "indiceTempo": 3
+          "indiceTempo": 4
         },
         {
           "id": "trava_05_33",
           "idEvento": "ev_05_098_turma_manha_07_leitura",
-          "dia": 2,
+          "dia": 3,
           "idTurno": "manha",
           "indiceTempo": 0
         },
@@ -17901,84 +17915,84 @@
           "idEvento": "ev_05_105_turma_manha_08_arte",
           "dia": 5,
           "idTurno": "manha",
-          "indiceTempo": 2
+          "indiceTempo": 5
         },
         {
           "id": "trava_05_35",
           "idEvento": "ev_05_107_turma_manha_08_filosofia",
-          "dia": 3,
+          "dia": 5,
           "idTurno": "manha",
-          "indiceTempo": 4
+          "indiceTempo": 0
         },
         {
           "id": "trava_05_36",
           "idEvento": "ev_05_108_turma_manha_08_sociologia",
-          "dia": 1,
+          "dia": 2,
           "idTurno": "manha",
-          "indiceTempo": 1
+          "indiceTempo": 5
         },
         {
           "id": "trava_05_37",
           "idEvento": "ev_05_111_turma_manha_08_empreendedorismo",
-          "dia": 4,
+          "dia": 1,
           "idTurno": "manha",
-          "indiceTempo": 3
+          "indiceTempo": 5
         },
         {
           "id": "trava_05_38",
           "idEvento": "ev_05_112_turma_manha_08_leitura",
           "dia": 2,
           "idTurno": "manha",
-          "indiceTempo": 0
+          "indiceTempo": 2
         },
         {
           "id": "trava_05_39",
           "idEvento": "ev_05_119_turma_manha_09_arte",
           "dia": 5,
           "idTurno": "manha",
-          "indiceTempo": 2
+          "indiceTempo": 4
         },
         {
           "id": "trava_05_40",
           "idEvento": "ev_05_121_turma_manha_09_filosofia",
-          "dia": 3,
+          "dia": 2,
           "idTurno": "manha",
-          "indiceTempo": 4
+          "indiceTempo": 0
         },
         {
           "id": "trava_05_41",
           "idEvento": "ev_05_122_turma_manha_09_sociologia",
-          "dia": 1,
+          "dia": 5,
           "idTurno": "manha",
-          "indiceTempo": 1
+          "indiceTempo": 5
         },
         {
           "id": "trava_05_42",
           "idEvento": "ev_05_125_turma_manha_09_empreendedorismo",
-          "dia": 4,
+          "dia": 2,
           "idTurno": "manha",
-          "indiceTempo": 3
+          "indiceTempo": 4
         },
         {
           "id": "trava_05_43",
           "idEvento": "ev_05_126_turma_manha_09_leitura",
           "dia": 2,
           "idTurno": "manha",
-          "indiceTempo": 0
+          "indiceTempo": 3
         },
         {
           "id": "trava_05_44",
           "idEvento": "ev_05_133_turma_manha_10_arte",
           "dia": 5,
           "idTurno": "manha",
-          "indiceTempo": 2
+          "indiceTempo": 3
         },
         {
           "id": "trava_05_45",
           "idEvento": "ev_05_135_turma_manha_10_filosofia",
-          "dia": 3,
+          "dia": 5,
           "idTurno": "manha",
-          "indiceTempo": 4
+          "indiceTempo": 2
         }
       ],
       "perturbacao": {
