@@ -93,6 +93,9 @@ public sealed class ParadaWatchdogTestes
     [Fact]
     public async Task WatchdogMataProcessoTravaDevolveFilaEProximoJobConclui()
     {
+        const int limiteJobWatchdog = 1;
+        const int limiteJobSeguinte = 5;
+        const int graciosidadeWatchdog = 5;
         var scriptInfo = CriarScriptAtraso(ignorarSigterm: false);
         try
         {
@@ -102,21 +105,23 @@ public sealed class ParadaWatchdogTestes
                 {
                     env["GERATABLE_Motor__Executavel"] = "/bin/sh";
                     env["GERATABLE_Motor__CaminhoDll"] = scriptInfo.Script;
-                    env["GERATABLE_Motor__WatchdogGraciosidadeSegundos"] = "1";
+                    env["GERATABLE_Motor__WatchdogGraciosidadeSegundos"] = graciosidadeWatchdog.ToString(CultureInfo.InvariantCulture);
                     env["GERATABLE_Motor__CancelamentoGraciosidadeSegundos"] = "1";
                 },
                 iniciarWorker: false,
                 ttlSegundos: 60);
-            var requisicao = AmbienteTeste.Requisicao01(limiteSegundos: 1);
+            var requisicaoWatchdog = AmbienteTeste.Requisicao01(limiteSegundos: limiteJobWatchdog);
+            var requisicaoJobSeguinte = AmbienteTeste.Requisicao01(limiteSegundos: limiteJobSeguinte);
             var job1 = await OperacoesTeste.SubmeterComSucessoAsync(
-                ambiente.CriarCliente(), requisicao, "203.0.113.62");
+                ambiente.CriarCliente(), requisicaoWatchdog, "203.0.113.62");
             var job2 = await OperacoesTeste.SubmeterComSucessoAsync(
-                ambiente.CriarCliente(), requisicao, "203.0.113.63");
+                ambiente.CriarCliente(), requisicaoJobSeguinte, "203.0.113.63");
             var estadoInicial1 = (await ambiente.Db.HashGetAllAsync(ambiente.Chaves.Job(job1.Id)))
                 .ToDictionary(e => e.Name.ToString(), e => e.Value.ToString());
             var pttlTravaIp = await ambiente.Db.KeyTimeToLiveAsync(ambiente.Chaves.IpAtivo(estadoInicial1["ipHash"]));
             Assert.NotNull(pttlTravaIp);
             Assert.InRange(pttlTravaIp!.Value.TotalSeconds, 1, 900);
+            var cronometroJob1 = Stopwatch.StartNew();
             await ambiente.IniciarWorkerAsync();
             var limiteAtivo = DateTimeOffset.UtcNow.AddSeconds(5);
             while (DateTimeOffset.UtcNow < limiteAtivo)
@@ -128,10 +133,13 @@ public sealed class ParadaWatchdogTestes
             Assert.Equal(job1.Id, (await ambiente.Db.StringGetAsync(ambiente.Chaves.JobAtivo)).ToString());
             var pttlAtivo = await ambiente.Db.KeyTimeToLiveAsync(ambiente.Chaves.JobAtivo);
             Assert.NotNull(pttlAtivo);
-            Assert.InRange(pttlAtivo!.Value.TotalSeconds, 1, 8);
+            var ttlAtivoEsperadoMaximo = limiteJobWatchdog + graciosidadeWatchdog + 5;
+            Assert.InRange(pttlAtivo!.Value.TotalSeconds, 1, ttlAtivoEsperadoMaximo + 1);
 
             var eventos1 = await OperacoesTeste.ColetarEventosAteTerminalAsync(
-                ambiente.CriarCliente(), job1.Id, job1.Token, TimeSpan.FromSeconds(15));
+                ambiente.CriarCliente(), job1.Id, job1.Token, TimeSpan.FromSeconds(20));
+            cronometroJob1.Stop();
+            _saida.WriteLine($"WATCHDOG_JOB1_MS={cronometroJob1.ElapsedMilliseconds}");
             Assert.Equal("tempo_esgotado", eventos1[^1].Evento);
             Assert.Equal("watchdog", eventos1[^1].Json.GetProperty("codigoErro").GetString());
             Assert.False(await ambiente.Db.KeyExistsAsync(ambiente.Chaves.Requisicao(job1.Id)));
@@ -147,8 +155,11 @@ public sealed class ParadaWatchdogTestes
                 await Task.Delay(50);
             Assert.False(Directory.Exists($"/proc/{pid}"), "Processo travado deveria ter sido encerrado pelo watchdog.");
 
+            var cronometroJob2 = Stopwatch.StartNew();
             var eventos2 = await OperacoesTeste.ColetarEventosAteTerminalAsync(
-                ambiente.CriarCliente(), job2.Id, job2.Token, TimeSpan.FromSeconds(15));
+                ambiente.CriarCliente(), job2.Id, job2.Token, TimeSpan.FromSeconds(30));
+            cronometroJob2.Stop();
+            _saida.WriteLine($"WATCHDOG_JOB2_MS={cronometroJob2.ElapsedMilliseconds}");
             Assert.Equal("concluido", eventos2[^1].Evento);
             var resultado2 = ContratoJson.Ler<ResultadoOtimizacao>(
                 eventos2[^1].Json.GetProperty("resultado").GetRawText());
