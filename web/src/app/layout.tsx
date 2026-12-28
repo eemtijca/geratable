@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { Provedores } from "../componentes/provedores";
@@ -20,6 +20,25 @@ export const metadata: Metadata = {
   },
   description:
     "Ferramenta local-first para cadastros, importação e geração de horários de escolas públicas, sem contas e sem banco na nuvem.",
+  manifest: "/manifest.webmanifest",
+  applicationName: "GeraTable",
+  appleWebApp: {
+    capable: true,
+    title: "GeraTable",
+    statusBarStyle: "default",
+  },
+  icons: {
+    icon: [
+      { url: "/icones/icone.svg", type: "image/svg+xml" },
+      { url: "/icones/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icones/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icones/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#008241",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
