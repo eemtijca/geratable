@@ -1,0 +1,109 @@
+# Laboratorio Python: pytest, auditoria independente, benchmarks rapidos e
+# validacao cruzada dos resultados Python contra C# e Zod.
+name: Laboratorio Python
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      bateria_completa:
+        description: "Executar a bateria pesada dos oito benchmarks"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: laboratorio-python-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Laboratorio Python
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Preparar artefatos
+        run: mkdir -p artifacts/python
+
+      - name: Executar pytest e cenarios rapidos em contêiner
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/repo" -w /repo/laboratorio-python \
+            -e HOME=/tmp -e PIP_CACHE_DIR=/tmp/pip-cache \
+            -e PYTHONPATH=/repo/laboratorio-python \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            python:3.12-slim sh -c '
+              set -eu
+              pip install --quiet --no-cache-dir --require-hashes -r requirements.lock
+              pytest -q
+              python scripts/executar_benchmarks.py --cenarios 01 06 08 --saida-dir /repo/artifacts/python
+            '
+
+      - name: Validar resultados Python contra o contrato C#
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/repo" -w /repo \
+            -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e NUGET_PACKAGES=/tmp/nuget \
+            -e GERATABLE_SAIDA_PYTHON=/repo/artifacts/python/projetos \
+            mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test api/GeradorHorarios.slnx --configuration Release --logger "console;verbosity=minimal"
+
+      - name: Validar resultados Python contra o contrato Zod
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:/repo" -w /repo/web \
+            -e HOME=/tmp -e npm_config_cache=/tmp/npm \
+            -e GERATABLE_SAIDA_PYTHON=/repo/artifacts/python/projetos \
+            node:24-bookworm-slim sh -c '
+              set -eu
+              npx --yes pnpm@12.11.2 install --frozen-lockfile
+              npx --yes pnpm@12.11.2 exec tsc --noEmit
+              npx --yes pnpm@12.11.2 test
+            '
+
+      - name: Publicar artefatos de contrato do Python
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: resultados-python
+          path: artifacts/python/
+          retention-days: 7
+
+  benchmarks:
+    name: Benchmarks Completos
+    if: github.event_name == 'workflow_dispatch' && inputs.bateria_completa == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Executar os oito benchmarks sob 4 vCPUs e 4 GB sem swap
+        run: |
+          mkdir -p artifacts/benchmarks-completos
+          docker run --rm --user "$(id -u):$(id -g)" \
+            --cpus=4 --memory=4g --memory-swap=4g \
+            -v "$GITHUB_WORKSPACE:/repo" -w /repo/laboratorio-python \
+            -e HOME=/tmp -e PIP_CACHE_DIR=/tmp/pip-cache \
+            -e PYTHONPATH=/repo/laboratorio-python \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            python:3.12-slim sh -c '
+              set -eu
+              pip install --quiet --no-cache-dir --require-hashes -r requirements.lock
+              python scripts/executar_benchmarks.py --saida-dir /repo/artifacts/benchmarks-completos
+            '
+
+      - name: Publicar resultados completos
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: benchmarks-completos
+          path: artifacts/benchmarks-completos/
+          retention-days: 7

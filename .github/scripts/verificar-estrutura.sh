@@ -52,7 +52,13 @@ for arquivo in \
   .github/scripts/verificar-estrutura.sh \
   .github/workflows/higiene.yml \
   .github/workflows/validar.yml \
-  .github/workflows/etiquetas.yml
+  .github/workflows/etiquetas.yml \
+  .github/workflows/contratos.yml \
+  .github/workflows/laboratorio-python.yml \
+  laboratorio-python/pyproject.toml \
+  laboratorio-python/requirements.txt \
+  laboratorio-python/requirements.lock \
+  laboratorio-python/README.md
 do
   verificar_arquivo "$arquivo"
 done
@@ -61,9 +67,11 @@ done
 for diretorio in \
   benchmarks/cenarios \
   benchmarks/gabaritos \
+  laboratorio-python/contrato \
   laboratorio-python/motor \
   laboratorio-python/validador \
   laboratorio-python/scripts \
+  laboratorio-python/testes \
   api/src/ContratosCompartilhados \
   api/src/MotorOtimizacao \
   api/src/MotorCli \
@@ -131,6 +139,18 @@ fi
 
 if ! grep -Eq '^    name: validar$' .github/workflows/validar.yml; then
   falhar "validar.yml deve declarar o job com nome 'validar'"
+fi
+
+if ! grep -Eq '^    name: Laboratorio Python$' .github/workflows/laboratorio-python.yml; then
+  falhar "laboratorio-python.yml deve declarar o job com nome 'Laboratorio Python'"
+fi
+
+if [ -z "$(git ls-files -- 'benchmarks/gabaritos/*.json' | head -n 1)" ]; then
+  falhar "benchmarks/gabaritos deve conter ao menos um gabarito JSON versionado"
+fi
+
+if grep -Eq '^[[:space:]]*(from|import)[[:space:]]+ortools' laboratorio-python/validador/*.py; then
+  falhar "laboratorio-python/validador não pode importar OR-Tools"
 fi
 
 # A especificação local nunca pode estar rastreada, ignorada por engano ou no histórico.
