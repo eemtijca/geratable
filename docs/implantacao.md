@@ -142,7 +142,9 @@ Environment=GERATABLE_SEGURANCA_CADDY=/opt/geratable/build/caddy/seguranca.caddy
 
 `GERATABLE_DOMINIO` é exclusiva do GeraTable: outros sites do mesmo Caddy podem continuar usando `DOMINIO` sem colisão. Em instalações existentes do modo B, acrescente `GERATABLE_DOMINIO` ao drop-in do serviço `caddy` com o domínio que antes era fornecido por `DOMINIO`, valide o Caddyfile e recarregue o serviço; preserve `DOMINIO` se outro site do host ainda o utilizar.
 
-No Caddyfile principal do host (`/etc/caddy/Caddyfile`), inclua o bloco do GeraTable sem duplicar opções do site e importe o filtro de logs Zero-PII dentro do bloco global de opções:
+No Caddyfile principal do host (`/etc/caddy/Caddyfile`), inclua o bloco do GeraTable sem duplicar opções do site e garanta o filtro Zero-PII no logger padrão. O Caddy aceita um único bloco `log default`:
+
+- **Host sem `log default`:** importe o filtro dentro do bloco global de opções.
 
 ```caddyfile
 {
@@ -152,6 +154,25 @@ No Caddyfile principal do host (`/etc/caddy/Caddyfile`), inclua o bloco do GeraT
 
 import /opt/geratable/infra/proxy/Caddyfile.host
 ```
+
+- **Host que já define `log default`:** não importe `log-zero-pii.caddy`, pois um segundo bloco `log default` é rejeitado. Preserve `output`, `level`, `encode` e os filtros próprios do host e acrescente `request delete` e `resp_headers delete` ao filtro existente, mantendo essas regras ao final:
+
+```caddyfile
+log default {
+    # opções e filtros existentes do host...
+    format filter {
+        wrap json  # preserve o formato já usado pelo host
+        fields {
+            # regras próprias do host...
+            request delete
+            resp_headers delete
+        }
+    }
+}
+import /opt/geratable/infra/proxy/Caddyfile.host
+```
+
+Se o `log default` existente ainda não usa `format filter`, envolva o formato atual nesse filtro sem substituí-lo. Em instalações que antes importavam `log-zero-pii.caddy`, remova o import, incorpore as duas regras ao bloco existente, valide e recarregue o Caddy.
 
 O TLS do host continua sob responsabilidade do Caddy do systemd (ACME automático ou CA interna configurada no Caddyfile principal). O snippet `Caddyfile.host` não usa plugins customizados. Para conferir e recarregar:
 
