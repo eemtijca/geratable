@@ -1,5 +1,5 @@
 // Esquema Zod das diretrizes globais e dos oito templates polimórficos.
-import { z } from "zod";
+import { z } from "./zod";
 import { textoObrigatorio } from "./comum";
 import {
   acaoPreferenciaSchema,

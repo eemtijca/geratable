@@ -1,5 +1,5 @@
 // Esquema Zod do resultado da otimização, auditoria, IIS e perturbação.
-import { z } from "zod";
+import { z } from "./zod";
 import { dataHoraSchema, textoObrigatorio } from "./comum";
 import {
   origemRegraSchema,

@@ -1,5 +1,5 @@
 // Esquema Zod dos eventos da matriz curricular.
-import { z } from "zod";
+import { z } from "./zod";
 import { modoGeminacaoSchema, modoRequisitoSalaSchema } from "./enums";
 
 export const requisitoSalaSchema = z.strictObject({

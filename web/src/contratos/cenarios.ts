@@ -1,5 +1,5 @@
 // Esquema Zod de cenários, opções, travas e perturbação mínima.
-import { z } from "zod";
+import { z } from "./zod";
 import { dataHoraSchema, textoObrigatorio } from "./comum";
 import { modoOtimizadorSchema, situacaoCenarioSchema } from "./enums";
 import { resultadoOtimizacaoSchema } from "./resultado";

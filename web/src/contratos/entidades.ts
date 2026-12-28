@@ -1,5 +1,5 @@
 // Esquema Zod das entidades escolares do contrato v1.
-import { z } from "zod";
+import { z } from "./zod";
 import { corHexSchema, textoObrigatorio } from "./comum";
 import {
   cargaCognitivaSchema,

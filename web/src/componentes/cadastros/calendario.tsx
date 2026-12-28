@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { z } from "../../contratos/zod";
 import { Clock, Copy, Plus, Trash2 } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
 import { Botao } from "../ui/botao";
