@@ -33,7 +33,7 @@ jobs:
             -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e NUGET_PACKAGES=/tmp/nuget \
             -e GERATABLE_SAIDA_ROUNDTRIP=/repo/artifacts/roundtrip-csharp \
             mcr.microsoft.com/dotnet/sdk:10.0 \
-            dotnet test api/GeradorHorarios.slnx --configuration Release --logger "console;verbosity=minimal"
+            dotnet test api/tests/Contratos.Testes/Contratos.Testes.csproj --configuration Release --logger "console;verbosity=minimal"
 
       - name: Publicar JSONs reemitidos pelo C#
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

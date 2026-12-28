@@ -1,0 +1,78 @@
+# Api .NET: build Release, suíte Contratos/Motor/ApiWeb com Redis 7 efêmero em RAM
+# e comprovação de ausência de persistência no Redis.
+name: Api .NET
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: api-dotnet-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api-dotnet:
+    name: Api .NET
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Compilar e testar a solução com Redis 7 em RAM
+        run: |
+          set -eu
+          REDE="geratable-api-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          REDIS="geratable-redis-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          SENHA="senha_teste_ci_api"
+          cleanup() {
+            docker rm -f "$REDIS" >/dev/null 2>&1 || true
+            docker network rm "$REDE" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker network create "$REDE" >/dev/null
+          docker run -d --name "$REDIS" --network "$REDE" --network-alias redis \
+            redis:7.4-bookworm redis-server --save "" --appendonly no \
+            --requirepass "$SENHA" --maxmemory 200mb --maxmemory-policy allkeys-lru >/dev/null
+          pronto=0
+          for _ in $(seq 1 30); do
+            if docker run --rm --network "$REDE" redis:7.4-bookworm \
+              redis-cli -h redis -a "$SENHA" --no-auth-warning ping 2>/dev/null | grep -q PONG; then
+              pronto=1
+              break
+            fi
+            sleep 1
+          done
+          test "$pronto" -eq 1
+          docker run --rm --user "$(id -u):$(id -g)" --network "$REDE" \
+            -v "$GITHUB_WORKSPACE:/repo" -w /repo \
+            -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e NUGET_PACKAGES=/tmp/nuget \
+            -e DOTNET_NOLOGO=1 \
+            -e GERATABLE_TESTE_REDIS_HOST=redis \
+            -e GERATABLE_TESTE_REDIS_PORT=6379 \
+            -e GERATABLE_TESTE_REDIS_SENHA="$SENHA" \
+            mcr.microsoft.com/dotnet/sdk:10.0 sh -c '
+              set -eu
+              dotnet restore api/GeradorHorarios.slnx --nologo
+              dotnet build api/GeradorHorarios.slnx --configuration Release --no-restore --nologo
+              dotnet test api/tests/Contratos.Testes/Contratos.Testes.csproj \
+                --configuration Release --no-build --logger "console;verbosity=minimal"
+              dotnet test api/tests/MotorOtimizacao.Testes/MotorOtimizacao.Testes.csproj \
+                --configuration Release --no-build --logger "console;verbosity=minimal"
+              dotnet test api/tests/ApiWeb.Testes/ApiWeb.Testes.csproj \
+                --configuration Release --no-build --logger "console;verbosity=normal"
+            '
+          docker exec -e SENHA="$SENHA" "$REDIS" sh -c '
+            set -eu
+            valor_save=$(redis-cli -a "$SENHA" --no-auth-warning --raw CONFIG GET save | tail -n 1)
+            test -z "$valor_save"
+            valor_aof=$(redis-cli -a "$SENHA" --no-auth-warning --raw CONFIG GET appendonly | tail -n 1)
+            test "$valor_aof" = "no"
+            test -z "$(ls -A /data)"
+          '
