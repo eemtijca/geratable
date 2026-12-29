@@ -52,7 +52,7 @@ export function Popovero({
               </div>
               <Popover.Close
                 aria-label="Fechar edição rápida"
-                className="inline-flex h-8 w-8 shrink-0 toque:h-10 toque:w-10 items-center justify-center rounded-md text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-foco"
+                className="inline-flex h-8 w-8 shrink-0 toque:h-10 toque:w-10 items-center justify-center rounded-full bg-secundaria text-tinta-secundaria hover:bg-borda hover:text-tinta focus-visible:outline-2 focus-visible:outline-foco"
               >
                 <X aria-hidden="true" size={16} />
               </Popover.Close>

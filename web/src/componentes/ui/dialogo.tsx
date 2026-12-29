@@ -40,13 +40,13 @@ export function Dialogo({
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-tinta/60" />
         <Dialog.Popup
           className={cn(
-            "fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-borda bg-painel shadow-overlay",
+            "fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-borda bg-painel shadow-overlay",
             LARGURAS[largura],
           )}
         >
           <div className="flex items-start justify-between gap-3 border-b border-borda px-4 py-3">
             <div className="min-w-0">
-              <Dialog.Title className="text-base font-semibold text-tinta">{titulo}</Dialog.Title>
+              <Dialog.Title className="text-lg font-semibold tracking-tight text-tinta">{titulo}</Dialog.Title>
               {descricao ? (
                 <Dialog.Description className="mt-1 text-xs text-tinta-secundaria">
                   {descricao}
@@ -55,7 +55,7 @@ export function Dialogo({
             </div>
             <Dialog.Close
               aria-label="Fechar diálogo"
-              className="inline-flex h-9 w-9 shrink-0 toque:h-11 toque:w-11 items-center justify-center rounded-md border border-transparent text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+              className="inline-flex h-9 w-9 shrink-0 toque:h-11 toque:w-11 items-center justify-center rounded-full border border-transparent bg-secundaria text-tinta-secundaria hover:bg-borda hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
             >
               <X aria-hidden="true" size={18} />
             </Dialog.Close>

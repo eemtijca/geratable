@@ -129,7 +129,7 @@ O Dependabot atualiza semanalmente `github-actions`, NuGet em `/api`, npm/pnpm e
 ## Boas práticas de código
 
 - Respeite as fronteiras de camadas e os invariantes de segurança de [AGENTS.md](AGENTS.md).
-- Mantenha a identidade visual `#008241`, papel mineral `#F7F8F6`, painéis planos, bordas de 1px, Public Sans local, foco visível e `prefers-reduced-motion`; evite gradientes decorativos, glassmorphism, emojis, paleta roxa/índigo e sombras difusas.
+- Mantenha a identidade visual `#008241`, papel mineral `#F7F8F6`, painéis planos, bordas de 1px, a escala de raios e a linguagem de componentes do item 4 do guia de identidade, Public Sans local, foco visível e `prefers-reduced-motion`; evite gradientes decorativos, glassmorphism, emojis, paleta roxa/índigo e sombras difusas.
 - Toda nova regra de negócio deve ter testes puros em `web/src/dominio/` ou na camada correspondente e, quando aplicável, paridade entre Python, C# e Zod.
 - Mudanças em `web/` devem preservar o carregamento sob demanda de ExcelJS/`pdf-lib` e a ausência de URLs externas no build.
 - Mudanças em `infra/` devem rodar `preparar-web.sh`, `validar-configuracao.sh`, Hadolint, auditoria de endurecimento, smoke e, quando afetarem o proxy ou a segurança, o ensaio completo e o E2E de produção.

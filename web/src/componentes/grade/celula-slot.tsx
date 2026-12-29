@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { AlertTriangle, ArrowRightLeft, Check, Lock, X } from "lucide-react";
 import type { SlotGrade } from "../../dominio/tipos";
@@ -19,6 +19,7 @@ export interface CelulaSlotProps {
   arrasto: ArrastoGrade | null;
   children?: ReactNode;
   className?: string;
+  style?: CSSProperties;
   onClick?: () => void;
   idDroppable?: string;
   mostrarMarcador?: boolean;
@@ -29,6 +30,7 @@ export function CelulaSlot({
   arrasto,
   children,
   className,
+  style,
   onClick,
   idDroppable,
   mostrarMarcador = true,
@@ -48,6 +50,7 @@ export function CelulaSlot({
       data-slot-chave={chave}
       data-viabilidade-estado={estado}
       onClick={onClick}
+      style={style}
       className={cn(
         "relative min-h-[52px] min-w-0 border-b border-r border-borda p-1 align-top transition-colors",
         className,

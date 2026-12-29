@@ -73,7 +73,7 @@ export function AvisoAtualizacaoPwa() {
       <button
         type="button"
         onClick={() => ativarAtualizacaoPwa()}
-        className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-md border border-marca bg-marca px-2.5 font-medium text-white hover:bg-marca-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco sm:min-h-8 toque:min-h-10"
+        className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-full border border-marca bg-marca px-3.5 font-medium text-white hover:bg-marca-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco sm:min-h-8 toque:min-h-10"
       >
         <RefreshCw aria-hidden="true" size={13} />
         Atualizar
@@ -82,7 +82,7 @@ export function AvisoAtualizacaoPwa() {
         type="button"
         aria-label="Atualizar depois"
         onClick={() => setAdiada(true)}
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-foco toque:size-10"
+        className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-foco toque:size-10"
       >
         <X aria-hidden="true" size={14} />
       </button>

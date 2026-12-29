@@ -479,7 +479,7 @@ export function AssistenteImportacao() {
 
         {passo === 1 ? (
           <section aria-labelledby="titulo-etapa1" className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <div className="flex flex-col gap-4 rounded-md border border-borda bg-painel p-4">
+            <div className="flex flex-col gap-4 rounded-lg border border-borda bg-painel p-4">
               <h2 id="titulo-etapa1" className="text-sm font-semibold text-tinta">
                 Projeto de destino e arquivo
               </h2>
@@ -617,7 +617,7 @@ export function AssistenteImportacao() {
               </div>
             </div>
 
-            <aside className="flex flex-col gap-3 rounded-md border border-borda bg-painel p-4">
+            <aside className="flex flex-col gap-3 rounded-lg border border-borda bg-painel p-4">
               <h2 className="text-sm font-semibold text-tinta">Modelo de planilha</h2>
               <p className="text-xs leading-relaxed text-tinta-secundaria">
                 Baixe a planilha modelo com as abas Disciplinas, Salas, Turmas, Professores, Matriz e
@@ -637,7 +637,7 @@ export function AssistenteImportacao() {
 
         {passo === 2 ? (
           <section aria-labelledby="titulo-etapa2" className="flex flex-col gap-4">
-            <div className="rounded-md border border-borda bg-painel p-4">
+            <div className="rounded-lg border border-borda bg-painel p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 id="titulo-etapa2" className="text-sm font-semibold text-tinta">
@@ -662,7 +662,7 @@ export function AssistenteImportacao() {
                 }));
                 const preview = aba.linhas.slice(0, 5);
                 return (
-                  <div key={mapeamento.aba} className="rounded-md border border-borda bg-painel p-4">
+                  <div key={mapeamento.aba} className="rounded-lg border border-borda bg-painel p-4">
                     <div className="mb-3 flex flex-wrap items-center gap-2">
                       <h3 className="text-sm font-semibold text-tinta">{mapeamento.aba}</h3>
                       <Etiqueta variante="marca">{mapeamento.categoria}</Etiqueta>
@@ -758,7 +758,7 @@ export function AssistenteImportacao() {
 
         {passo === 3 && dryRun ? (
           <section aria-labelledby="titulo-etapa3" className="flex flex-col gap-4">
-            <div className="rounded-md border border-borda bg-painel p-4">
+            <div className="rounded-lg border border-borda bg-painel p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 id="titulo-etapa3" className="text-sm font-semibold text-tinta">
@@ -800,11 +800,11 @@ export function AssistenteImportacao() {
 
               <PainelAba value="prontas" className="pt-3">
                 {linhasPorStatus.prontas.length === 0 ? (
-                  <p className="rounded-md border border-borda bg-painel p-4 text-sm text-tinta-secundaria">
+                  <p className="rounded-lg border border-borda bg-painel p-4 text-sm text-tinta-secundaria">
                     Nenhuma linha pronta sem ajustes.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-borda rounded-md border border-borda bg-painel">
+                  <ul className="divide-y divide-borda rounded-lg border border-borda bg-painel">
                     {linhasPorStatus.prontas.map((linha) => (
                       <li key={linha.id} className="p-3 text-sm">
                         <div className="flex flex-wrap items-center gap-2">
@@ -821,11 +821,11 @@ export function AssistenteImportacao() {
 
               <PainelAba value="ajustes" className="pt-3">
                 {linhasPorStatus.ajustes.length === 0 ? (
-                  <p className="rounded-md border border-borda bg-painel p-4 text-sm text-tinta-secundaria">
+                  <p className="rounded-lg border border-borda bg-painel p-4 text-sm text-tinta-secundaria">
                     Nenhum ajuste automático necessário.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-borda rounded-md border border-borda bg-painel">
+                  <ul className="divide-y divide-borda rounded-lg border border-borda bg-painel">
                     {linhasPorStatus.ajustes.map((linha) => (
                       <li key={linha.id} className="p-3 text-sm">
                         <div className="flex flex-wrap items-center gap-2">
@@ -851,8 +851,8 @@ export function AssistenteImportacao() {
                                         onClick={() => setDecisoes({ ...decisoes, [chave]: opcao })}
                                         className={
                                           decisao === opcao
-                                            ? "min-h-8 rounded-sm border border-marca bg-marca-tinta px-2 py-1 font-semibold text-marca-texto focus-visible:outline-2 focus-visible:outline-foco toque:min-h-11"
-                                            : "min-h-8 rounded-sm border border-borda-controle bg-painel px-2 py-1 text-tinta-secundaria focus-visible:outline-2 focus-visible:outline-foco toque:min-h-11"
+                                            ? "min-h-8 rounded-full border border-marca bg-marca-tinta px-2 py-1 font-semibold text-marca-texto focus-visible:outline-2 focus-visible:outline-foco toque:min-h-11"
+                                            : "min-h-8 rounded-full border border-borda-controle bg-painel px-2 py-1 text-tinta-secundaria focus-visible:outline-2 focus-visible:outline-foco toque:min-h-11"
                                         }
                                       >
                                         {opcao === "vincular"
@@ -874,11 +874,11 @@ export function AssistenteImportacao() {
 
               <PainelAba value="erros" className="pt-3">
                 {linhasPorStatus.erros.length === 0 ? (
-                  <p className="rounded-md border border-borda bg-painel p-4 text-sm text-tinta-secundaria">
+                  <p className="rounded-lg border border-borda bg-painel p-4 text-sm text-tinta-secundaria">
                     Nenhum erro bloqueante encontrado.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-borda rounded-md border border-borda bg-painel">
+                  <ul className="divide-y divide-borda rounded-lg border border-borda bg-painel">
                     {linhasPorStatus.erros.map((linha) => {
                       const mapeamento = dryRun.mapeamentos.find((m) => m.aba === linha.aba);
                       return (
@@ -945,7 +945,7 @@ export function AssistenteImportacao() {
           <section aria-labelledby="titulo-etapa4" className="flex flex-col gap-4">
             {!resumoAplicado ? (
               <>
-                <div className="rounded-md border border-borda bg-painel p-4">
+                <div className="rounded-lg border border-borda bg-painel p-4">
                   <h2 id="titulo-etapa4" className="text-sm font-semibold text-tinta">
                     Mesclagem e rede de segurança
                   </h2>
@@ -962,7 +962,7 @@ export function AssistenteImportacao() {
                         className={
                           modo === item.valor
                             ? "flex cursor-pointer items-start gap-2 rounded-md border border-marca bg-marca-tinta/60 p-3"
-                            : "flex cursor-pointer items-start gap-2 rounded-md border border-borda bg-painel p-3 hover:bg-papel"
+                            : "flex cursor-pointer items-start gap-2 rounded-lg border border-borda bg-painel p-3 hover:bg-papel"
                         }
                       >
                         <input
@@ -1044,7 +1044,7 @@ export function AssistenteImportacao() {
                       Desfazer importação
                     </Botao>
                   ) : null}
-                  <Botao variante="primario" onClick={() => router.push("/projeto/cadastros")}>
+                  <Botao variante="primario" onClick={() => router.push("/projeto")}>
                     Ir para os cadastros
                     <ArrowRight aria-hidden="true" size={16} />
                   </Botao>

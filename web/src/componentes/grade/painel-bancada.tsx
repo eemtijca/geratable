@@ -1,22 +1,28 @@
 "use client";
 
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { GripVertical, Inbox, MapPin } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { BlocoPendente } from "../../dominio/gradeBlocos";
 import { listarPendentesDoCenario } from "../../dominio/grade";
+import { coresDisciplinaParaFundo } from "../../dominio/identidade";
+import { contar } from "../../dominio/utilidades";
+import { Etiqueta } from "../ui/etiqueta";
 import { cn } from "../ui/utilitarios";
+import { SiglaDisciplina } from "./sigla-disciplina";
 
-function rotuloEvento(projeto: ProjetoGrade, idEvento: string): { titulo: string; detalhe: string } {
+export function descreverPendente(projeto: ProjetoGrade, idEvento: string) {
   const evento = projeto.matrizCurricular.find((e) => e.id === idEvento);
-  if (!evento) return { titulo: idEvento, detalhe: "" };
-  const disciplina = projeto.entidades.disciplinas.find((d) => d.id === evento.idDisciplina);
-  const turmas = evento.idTurmas
-    .map((id) => projeto.entidades.turmas.find((t) => t.id === id)?.nome ?? id)
-    .join(", ");
+  const disciplina = projeto.entidades.disciplinas.find((d) => d.id === evento?.idDisciplina);
+  const nomes = (ids: readonly string[], lista: readonly { id: string; nome: string }[]) =>
+    ids.map((id) => lista.find((item) => item.id === id)?.nome ?? id).join(", ");
+  const turmas = nomes(evento?.idTurmas ?? [], projeto.entidades.turmas);
+  const docentes = nomes(evento?.idProfessores ?? [], projeto.entidades.professores);
   return {
-    titulo: `${disciplina?.sigla ?? "?"} · ${disciplina?.nome ?? evento.idDisciplina}`,
-    detalhe: turmas,
+    nome: disciplina?.nome ?? evento?.idDisciplina ?? idEvento,
+    sigla: disciplina?.sigla ?? "?",
+    cores: coresDisciplinaParaFundo(disciplina?.corHex ?? "#eef0ed"),
+    detalhe: [turmas, docentes || "sem docente"].filter(Boolean).join(", "),
   };
 }
 
@@ -37,7 +43,7 @@ function ItemPendente({
     attributes: { roleDescription: "bloco arrastável" },
     disabled: !permiteArraste,
   });
-  const info = rotuloEvento(projeto, pendente.idEvento);
+  const info = descreverPendente(projeto, pendente.idEvento);
   return (
     <li>
       <button
@@ -45,24 +51,28 @@ function ItemPendente({
         type="button"
         {...(permiteArraste ? { ...attributes, ...listeners } : {})}
         onClick={() => aoSelecionar(pendente)}
-        aria-label={`Alocar bloco pendente de ${info.titulo}, ${info.detalhe}, ${pendente.tamanho} aula(s).`}
+        aria-label={`Alocar bloco pendente de ${info.nome}, ${info.detalhe}, ${contar(pendente.tamanho, "aula", "aulas")}.`}
         className={cn(
-          "flex w-full items-start gap-2 rounded-md border border-borda bg-painel p-2 text-left hover:border-borda-controle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco",
+          "flex min-h-[3.875rem] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-papel active:bg-secundaria focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foco",
           permiteArraste && "touch-manipulation select-none [-webkit-touch-callout:none]",
           isDragging && "opacity-40",
         )}
       >
-        {permiteArraste ? (
-          <GripVertical aria-hidden="true" size={15} className="mt-0.5 shrink-0 text-tinta-auxiliar" />
-        ) : (
-          <MapPin aria-hidden="true" size={15} className="mt-0.5 shrink-0 text-tinta-auxiliar" />
-        )}
+        <SiglaDisciplina sigla={info.sigla} fundo={info.cores.fundo} texto={info.cores.texto} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-xs font-semibold text-tinta">{info.titulo}</span>
-          <span className="block truncate text-[11px] text-tinta-secundaria">{info.detalhe}</span>
-          <span className="mt-1 inline-flex rounded-sm border border-atencao-texto/40 bg-atencao-fundo px-1.5 py-0.5 text-[10px] font-semibold text-atencao-texto tabular-nums">
-            Bloco de {pendente.tamanho} aula(s)
-          </span>
+          <span className="block break-words text-[15px] font-semibold leading-snug text-tinta">{info.nome}</span>
+          <span className="block break-words text-[13px] leading-snug text-tinta-auxiliar">{info.detalhe}</span>
+          {pendente.tamanho > 1 ? (
+            <Etiqueta className="mt-1">
+              {pendente.tamanho === 2 ? "aula dupla" : `${pendente.tamanho} tempos seguidos`}
+            </Etiqueta>
+          ) : null}
+        </span>
+        <span
+          aria-hidden="true"
+          className="grid size-7 shrink-0 place-items-center rounded-full bg-secundaria text-tinta-secundaria"
+        >
+          <ChevronRight size={16} />
         </span>
       </button>
     </li>
@@ -81,54 +91,42 @@ export function PainelBancada({
   aoSelecionarPendente: (pendente: BlocoPendente) => void;
 }) {
   const pendentes = listarPendentesDoCenario(projeto, idCenario);
+  const aulas = pendentes.reduce((soma, pendente) => soma + pendente.tamanho, 0);
   const { setNodeRef, isOver } = useDroppable({ id: "bancada", disabled: !permiteArraste });
   return (
     <section
       ref={setNodeRef}
-      aria-labelledby="titulo-bancada"
+      aria-label="Bancada de não alocadas"
       className={cn(
-        "flex min-h-0 flex-col rounded-md border border-borda bg-papel",
+        "shrink-0 overflow-hidden rounded-lg border border-borda bg-painel",
         isOver && "ring-2 ring-foco ring-offset-1",
       )}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-borda px-2.5 py-2">
-        <h2 id="titulo-bancada" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-tinta-secundaria">
-          <Inbox aria-hidden="true" size={14} />
-          Bancada de não alocadas
-        </h2>
-        <span className="rounded-sm border border-borda bg-painel px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-tinta">
-          {pendentes.length}
-        </span>
+      <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 border-b border-borda px-4 py-2">
+        <h2 className="text-[17px] font-semibold tracking-tight text-tinta">Bancada</h2>
+        <p className="text-[13px] tabular-nums text-tinta-auxiliar">
+          {aulas === 0 ? "vazia" : `${contar(aulas, "aula", "aulas")} para encaixar`}
+        </p>
       </div>
-      <div className="rolagem-fina min-h-0 flex-1 overflow-y-auto p-2">
-        {pendentes.length === 0 ? (
-          <p className="rounded-md border border-dashed border-borda bg-painel px-2.5 py-3 text-xs text-tinta-secundaria">
-            Nenhuma aula fora da grade.{" "}
-            {permiteArraste
-              ? "Arraste uma aula para cá para retirá-la da grade."
-              : "Para retirar uma aula, abra-a na grade e escolha “Enviar bloco para a bancada”."}
-          </p>
-        ) : (
-          <>
-            <p className="mb-2 text-[11px] text-tinta-secundaria">
-              {permiteArraste
-                ? "Arraste um bloco para a grade ou clique para escolher um destino."
-                : "Toque em um bloco para escolher o destino."}
-            </p>
-            <ul className="flex flex-col gap-1.5">
-              {pendentes.map((pendente) => (
-                <ItemPendente
-                  key={pendente.id}
-                  projeto={projeto}
-                  pendente={pendente}
-                  permiteArraste={permiteArraste}
-                  aoSelecionar={aoSelecionarPendente}
-                />
-              ))}
-            </ul>
-          </>
-        )}
-      </div>
+      {pendentes.length === 0 ? (
+        <p className="px-4 py-3.5 text-sm text-tinta-secundaria">
+          {permiteArraste
+            ? "Todas as aulas têm horário. Arraste uma para cá para tirá-la da grade."
+            : "Todas as aulas têm horário. Para tirar uma da grade, toque nela e escolha “Tirar da grade”."}
+        </p>
+      ) : (
+        <ul className="divide-y divide-borda">
+          {pendentes.map((pendente) => (
+            <ItemPendente
+              key={pendente.id}
+              projeto={projeto}
+              pendente={pendente}
+              permiteArraste={permiteArraste}
+              aoSelecionar={aoSelecionarPendente}
+            />
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

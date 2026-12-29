@@ -2,10 +2,10 @@
 
 import { useMemo, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { nomeDiaSemanaCompleto } from "../../dominio/utilidades";
+import { contar, nomeDiaSemanaCompleto } from "../../dominio/utilidades";
 import { useTelaPequena } from "../ui/midia";
 import { CartaoAulaEstatico } from "./cartao-aula";
-import { chavePosicao, type PropsVisaoBase } from "./grade-utils";
+import { chavePosicao, ehDestaque, type PropsVisaoBase } from "./grade-utils";
 
 const LARGURA_TURMA = 172;
 const LARGURA_TURMA_CELULAR = 92;
@@ -80,7 +80,7 @@ export function VisaoGeral({
 
   if (!turno || colunas.length === 0) {
     return (
-      <div className="rounded-md border border-dashed border-borda bg-painel p-6 text-center text-sm text-tinta-secundaria">
+      <div className="rounded-lg border border-dashed border-borda bg-painel p-6 text-center text-sm text-tinta-secundaria">
         Selecione um turno com tempos cadastrados para abrir a Visão Geral.
       </div>
     );
@@ -88,20 +88,17 @@ export function VisaoGeral({
   const larguraTotal = larguraTurma + colunas.length * LARGURA_COLUNA;
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
-      <div className="flex flex-wrap items-center gap-2 px-1 text-xs text-tinta-secundaria">
-        <span className="font-semibold text-tinta">Visão Geral — {turno.nome}</span>
-        <span className="tabular-nums">{turmas.length} turma(s)</span>
-        <span className="tabular-nums">{alocacoes.length} aula(s) no cenário</span>
-        <span>Matriz virtualizada com cabeçalho e primeira coluna fixos</span>
-      </div>
+      <p className="px-1 text-[13px] tabular-nums text-tinta-auxiliar">
+        {turno.nome}, {contar(turmas.length, "turma", "turmas")}
+      </p>
       {turmas.length === 0 ? (
-        <p className="rounded-md border border-dashed border-borda bg-painel p-4 text-sm text-tinta-secundaria">
+        <p className="rounded-lg border border-dashed border-borda bg-painel p-4 text-sm text-tinta-secundaria">
           Nenhuma turma cadastrada neste turno.
         </p>
       ) : (
         <div
           ref={containerRef}
-          className="rolagem-fina relative min-h-0 w-full max-w-full flex-1 overflow-auto rounded-md border border-borda bg-painel focus-visible:outline-2 focus-visible:outline-foco"
+          className="rolagem-fina relative min-h-0 w-full max-w-full flex-1 overflow-auto rounded-lg border border-borda bg-painel focus-visible:outline-2 focus-visible:outline-foco"
           tabIndex={0}
           role="region"
           aria-label={`Visão geral virtualizada das turmas do turno ${turno.nome}`}
@@ -110,7 +107,7 @@ export function VisaoGeral({
             <div className="sticky top-0 z-30 bg-papel">
               <div className="flex border-b border-borda" role="row">
                 <div
-                  className="sticky left-0 z-40 flex items-center border-r border-borda bg-papel px-2 text-xs font-semibold uppercase tracking-wide text-tinta-secundaria"
+                  className="sticky left-0 z-40 flex items-center border-r border-borda bg-papel px-2 text-xs font-semibold text-tinta-secundaria"
                   style={{ width: larguraTurma, minWidth: larguraTurma, height: 28 }}
                 >
                   Turma
@@ -185,10 +182,7 @@ export function VisaoGeral({
                           {lista.map((aloc) => {
                             const detalhe = detalhes.get(aloc.id);
                             if (!detalhe) return null;
-                            const destacado =
-                              destaqueSlot?.dia === aloc.dia &&
-                              destaqueSlot?.idTurno === aloc.idTurno &&
-                              destaqueSlot?.indiceTempo === aloc.indiceTempo;
+                            const destacado = ehDestaque(destaqueSlot, aloc);
                             const movidaDe =
                               destacarAlteracoes ? movidaDePorAlocacao.get(aloc.id) : undefined;
                             return (

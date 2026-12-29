@@ -33,6 +33,8 @@ import { Interruptor } from "../ui/interruptor";
 import { useMidia } from "../ui/midia";
 import { Seletor } from "../ui/seletor";
 import { SeletorMultiplo } from "../ui/seletor-multiplo";
+import { CabecalhoPagina } from "../shell-projeto";
+import { contar } from "../../dominio/utilidades";
 import { Etiqueta } from "../ui/etiqueta";
 import {
   LAYOUTS_PDF,
@@ -226,7 +228,7 @@ export function CentralExportacao() {
   if (!projeto || !preparada) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-8">
-        <p className="rounded-md border border-borda bg-painel px-4 py-3 text-sm text-tinta-secundaria">
+        <p className="rounded-lg border border-borda bg-painel px-4 py-3 text-sm text-tinta-secundaria">
           Abra um projeto para configurar a exportação local.
         </p>
       </div>
@@ -423,22 +425,20 @@ export function CentralExportacao() {
   const algumFiltroAtivo = Object.values(config.filtros).some((valor) => valor !== null);
 
   return (
-    <div className="mx-auto max-w-[1440px] px-3 py-4 sm:px-4">
-      <header className="mb-4 flex flex-wrap items-end justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-tinta sm:text-2xl">
-            Central de Exportação
-          </h1>
-          <p className="mt-1 max-w-3xl text-sm text-tinta-secundaria">
-            PDFs vetoriais, planilha Excel com fórmulas e backup portátil gerados 100% neste dispositivo,
-            sem enviar dados à VPS. Funciona também em modo avião após a primeira carga do aplicativo.
-          </p>
-        </div>
-        <Etiqueta variante="marca" className="shrink-0">
-          <CheckCircle2 aria-hidden="true" size={12} />
-          Geração local · {preparada.resumo.turmas} turma(s) · {preparada.resumo.alocacoes} aula(s)
-        </Etiqueta>
-      </header>
+    <div className="mx-auto max-w-[1440px] px-3 py-2 sm:px-4">
+      <div className="mb-4">
+        <CabecalhoPagina
+          titulo="Central de Exportação"
+          descricao="PDFs vetoriais, planilha Excel com fórmulas e backup portátil gerados 100% neste dispositivo, sem enviar dados à VPS. Funciona também em modo avião após a primeira carga do aplicativo."
+          acoes={
+            <Etiqueta variante="marca" className="shrink-0">
+              <CheckCircle2 aria-hidden="true" size={12} />
+              Geração local, {contar(preparada.resumo.turmas, "turma", "turmas")} e{" "}
+              {contar(preparada.resumo.alocacoes, "aula", "aulas")}
+            </Etiqueta>
+          }
+        />
+      </div>
 
       {aviso}
       {!preparada.temResultado ? (
@@ -454,12 +454,12 @@ export function CentralExportacao() {
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(340px,420px)_minmax(0,1fr)]">
         <section
           aria-label="Configurações de exportação"
-          className="min-w-0 rounded-md border border-borda bg-painel"
+          className="min-w-0 rounded-lg border border-borda bg-painel"
         >
           <div
             role="tablist"
             aria-label="Tipo de exportação"
-            className="rolagem-fina flex gap-1 overflow-x-auto border-b border-borda px-2"
+            className="rolagem-fina m-3 flex gap-0.5 overflow-x-auto rounded-full bg-secundaria p-0.5 sm:mx-4"
           >
             {ABAS.map(({ valor, rotulo, Icone }, indice) => {
               const ativa = aba === valor;
@@ -479,8 +479,8 @@ export function CentralExportacao() {
                   onKeyDown={(evento) => selecionarAbaTeclado(evento, indice)}
                   className={
                     ativa
-                      ? "inline-flex h-11 shrink-0 items-center gap-1.5 border-b-2 border-marca px-2.5 text-xs font-semibold text-marca-texto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco sm:h-10"
-                      : "inline-flex h-11 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-2.5 text-xs font-medium text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco sm:h-10"
+                      ? "inline-flex h-9 flex-auto shrink-0 items-center justify-center gap-1.5 rounded-full border border-borda bg-painel px-3 text-[13px] font-semibold text-tinta focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco toque:h-11"
+                      : "inline-flex h-9 flex-auto shrink-0 items-center justify-center gap-1.5 rounded-full border border-transparent px-3 text-[13px] font-semibold text-tinta-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco toque:h-11"
                   }
                 >
                   <Icone aria-hidden="true" size={14} />
@@ -490,9 +490,9 @@ export function CentralExportacao() {
             })}
           </div>
 
-          <div className="flex flex-col gap-4 p-3 sm:p-4">
+          <div className="flex flex-col gap-4 p-3 pt-1 sm:p-4 sm:pt-1">
             <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-tinta-secundaria">
+              <h2 className="text-xs font-semibold text-tinta-secundaria">
                 Cabeçalho institucional
               </h2>
               <div className="mt-2 grid gap-3 sm:grid-cols-2">
@@ -553,7 +553,7 @@ export function CentralExportacao() {
                   <div className="min-w-0 flex-1">
                     <label
                       htmlFor={inputBrasaoId}
-                      className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-borda-controle bg-painel px-2.5 text-xs font-medium text-tinta hover:bg-secundaria focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-foco sm:min-h-9"
+                      className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-borda-controle bg-painel px-3.5 text-xs font-medium text-tinta hover:bg-secundaria focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-foco sm:min-h-9"
                     >
                       <Upload aria-hidden="true" size={14} />
                       {brasao ? "Trocar brasão" : "Enviar brasão"}
@@ -593,7 +593,7 @@ export function CentralExportacao() {
             </div>
 
             <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-tinta-secundaria">
+              <h2 className="text-xs font-semibold text-tinta-secundaria">
                 Estilo visual
               </h2>
               <div role="group" aria-label="Estilo de impressão" className="mt-2 grid grid-cols-2 gap-2">
@@ -830,7 +830,7 @@ export function CentralExportacao() {
                       Todos
                     </button>
                   </div>
-                  <ul className="divide-y divide-borda rounded-md border border-borda bg-painel">
+                  <ul className="divide-y divide-borda rounded-lg border border-borda bg-painel">
                     {projeto.calendario.turnos.map((turno) => {
                       const selecionados = selecaoExibida(config.filtros.turnos, idsTurnos);
                       const marcado = selecionados.includes(turno.id);
@@ -1147,7 +1147,7 @@ export function CentralExportacao() {
           className="min-w-0 lg:sticky lg:top-[calc(var(--altura-cabecalho)+0.75rem)]"
           aria-label="Pré-visualização e ações de exportação"
         >
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-borda bg-painel px-2.5 py-2">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-borda bg-painel px-2.5 py-2">
             <div className="min-w-0">
               <p className="text-xs font-semibold text-tinta">
                 {aba === "pdf"

@@ -28,7 +28,7 @@ export function ControlePrioridade({ idBase, peso, aoMudarPeso, disabled }: Cont
               disabled={disabled}
               onClick={() => aoMudarPeso(nivel.peso ?? 0)}
               className={cn(
-                "h-9 rounded-md border px-2.5 text-xs font-medium toque:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco disabled:cursor-not-allowed disabled:opacity-60",
+                "h-9 rounded-full border px-3.5 text-xs font-medium toque:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco disabled:cursor-not-allowed disabled:opacity-60",
                 ativo
                   ? "border-marca bg-marca-tinta text-marca-texto"
                   : "border-borda-controle bg-painel text-tinta-secundaria hover:bg-secundaria",
@@ -39,8 +39,8 @@ export function ControlePrioridade({ idBase, peso, aoMudarPeso, disabled }: Cont
           );
         })}
       </div>
-      <div className="flex items-center gap-2">
-        <label htmlFor={`${idBase}-peso`} className="text-xs font-medium text-tinta-secundaria">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <label htmlFor={`${idBase}-peso`} className="shrink-0 text-xs font-medium text-tinta-secundaria">
           Peso exato
         </label>
         <EntradaNumerica

@@ -89,7 +89,7 @@ async function principal() {
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(projeto), "utf8"),
     });
-    await page.waitForURL(/\/projeto\/cadastros/, { timeout: 30000 });
+    await page.waitForURL(/\/projeto\/?$/, { timeout: 30000 });
   }
 
   async function abrirGrade() {
@@ -168,10 +168,11 @@ async function principal() {
 
     // Edição manual: travar e destravar a primeira aula pelo painel.
     await page.locator('button[aria-label*="ações da aula"]:visible').first().click();
-    await page.getByRole("button", { name: "Travar aula", exact: true }).click();
-    await page.getByRole("button", { name: "Destravar aula", exact: true }).waitFor({ timeout: 15000 });
-    await page.getByRole("button", { name: "Destravar aula", exact: true }).click();
-    await page.getByRole("button", { name: "Travar aula", exact: true }).waitFor({ timeout: 15000 });
+    const trava = page.getByRole("switch", { name: "Travar neste horário" });
+    await trava.click();
+    await page.getByRole("switch", { name: "Travar neste horário", checked: true }).waitFor({ timeout: 15000 });
+    await trava.click();
+    await page.getByRole("switch", { name: "Travar neste horário", checked: false }).waitFor({ timeout: 15000 });
     await page.getByRole("button", { name: "Fechar painel" }).first().click();
 
     // 3. Cenário 02 com SSE real e parada graciosa.

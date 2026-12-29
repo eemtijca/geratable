@@ -44,7 +44,7 @@ export function GraficoConvergencia({ pontos }: { pontos: PontoConvergencia[] })
   const descricao = `Gráfico de convergência com ${ultimos.length} solução(ões): objetivo ${formatarNumero(ultimo.objetivo)} e melhor limite ${formatarNumero(ultimo.melhorLimite)} aos ${formatarNumero(ultimo.tempoMs)} ms.`;
 
   return (
-    <figure className="rounded-md border border-borda bg-painel p-2">
+    <figure className="rounded-lg border border-borda bg-painel p-2">
       <svg
         role="img"
         aria-label={descricao}

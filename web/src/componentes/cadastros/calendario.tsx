@@ -370,7 +370,7 @@ export function TelaCalendario() {
 
       {aviso}
 
-      <section aria-labelledby="titulo-dias" className="rounded-md border border-borda bg-painel p-3">
+      <section aria-labelledby="titulo-dias" className="rounded-lg border border-borda bg-painel p-3">
         <h2 id="titulo-dias" className="text-sm font-semibold text-tinta">
           Dias letivos
         </h2>
@@ -384,7 +384,7 @@ export function TelaCalendario() {
             return (
               <label
                 key={dia}
-                className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md border border-borda-controle px-2.5 py-1.5 text-sm has-[:checked]:border-marca has-[:checked]:bg-marca-tinta has-[:checked]:text-marca-texto"
+                className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-borda-controle px-3.5 py-1.5 text-sm has-[:checked]:border-marca has-[:checked]:bg-marca-tinta has-[:checked]:text-marca-texto"
                 title={nomeDiaSemanaCompleto(dia)}
               >
                 <input
@@ -402,7 +402,7 @@ export function TelaCalendario() {
 
       <div className="grid gap-4 xl:grid-cols-2">
         {projeto.calendario.turnos.map((turno) => (
-          <section key={turno.id} aria-labelledby={`turno-${turno.id}`} className="rounded-md border border-borda bg-painel">
+          <section key={turno.id} aria-labelledby={`turno-${turno.id}`} className="rounded-lg border border-borda bg-painel">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-borda px-3 py-2.5">
               <div className="min-w-0">
                 <h2 id={`turno-${turno.id}`} className="truncate text-sm font-semibold text-tinta">
@@ -423,7 +423,7 @@ export function TelaCalendario() {
               </div>
             </div>
             <div className="flex flex-col gap-2 p-3">
-              <div className="grid grid-cols-[2rem_minmax(0,1.4fr)_5.5rem_5.5rem_5.5rem_2.5rem] gap-2 px-0 text-[11px] font-semibold uppercase tracking-wide text-tinta-auxiliar toque:hidden">
+              <div className="grid grid-cols-[2rem_minmax(0,1.4fr)_5.5rem_5.5rem_5.5rem_2.5rem] gap-2 px-0 text-[11px] font-semibold text-tinta-auxiliar toque:hidden">
                 <span className="text-center">#</span>
                 <span>Rótulo</span>
                 <span>Início</span>

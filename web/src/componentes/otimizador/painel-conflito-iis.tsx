@@ -96,7 +96,7 @@ export function PainelConflitoIis({
 
       <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-tinta-secundaria">
+          <h3 className="text-xs font-semibold text-tinta-secundaria">
             Regras no núcleo conflitante
           </h3>
           <ul className="mt-2 flex flex-col gap-2">
@@ -121,7 +121,7 @@ export function PainelConflitoIis({
         </div>
 
         <div>
-          <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-tinta-secundaria">
+          <h3 className="flex items-center gap-1.5 text-xs font-semibold text-tinta-secundaria">
             <Wrench aria-hidden="true" size={14} />
             Ações corretivas de um clique
           </h3>

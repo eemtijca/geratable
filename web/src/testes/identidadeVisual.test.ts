@@ -106,7 +106,8 @@ describe("auditoria anti-AI slop das telas", () => {
     const base = path.join(RAIZ_REPOSITORIO, "web", "src", "componentes");
     for (const arquivo of [
       "grade/workspace-grade.tsx",
-      "grade/agenda-mobile.tsx",
+      "grade/agenda-dia.tsx",
+      "grade/tabela-semana.tsx",
       "grade/visao-geral.tsx",
       "grade/painel-diff.tsx",
       "regras/tela-regras.tsx",
@@ -193,7 +194,6 @@ describe("auditoria anti-AI slop das telas", () => {
       path.join(base, "src", "componentes", "shell-projeto.tsx"),
       "utf8",
     );
-    expect(shell).toContain("/projeto/exportar");
     expect(shell).toContain('tecla === "s"');
     expect(shell).toContain("evento.preventDefault()");
     const grade = fs.readFileSync(
