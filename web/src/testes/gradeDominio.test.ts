@@ -13,6 +13,7 @@ import {
   moverBloco,
   recolocarBlocoDaBancada,
   retirarBlocoParaBancada,
+  sincronizarResultado,
   trocarAlocacoes,
 } from "../dominio/grade";
 import { obterBlocoDaAlocacao, obterBlocosEvento } from "../dominio/gradeBlocos";
@@ -212,6 +213,73 @@ describe("operações puras da grade", () => {
     expect(recolocado.projeto.cenarios[0]!.resultado!.alocacoes.length).toBe(
       cenario.resultado!.alocacoes.length,
     );
+  });
+
+  it("oferece às aulas da bancada só o que a auditoria aceita, com outras ainda fora da grade", () => {
+    const { projeto } = projetoComResultado(1);
+    const cenario = projeto.cenarios[0]!;
+    const idTurma = projeto.entidades.turmas[0]!.id;
+    const eventos = projeto.matrizCurricular.filter((e) => e.idTurmas.includes(idTurma)).map((e) => e.id);
+    cenario.travas = [];
+    cenario.resultado!.alocacoes = cenario.resultado!.alocacoes.filter((a) => !eventos.includes(a.idEvento));
+    // O que falta por ainda haver aula na bancada não conta como problema do horário escolhido.
+    const incompleto = /alocações para aulasSemanais|abaixo de cargaSemanalMinima|não formam os blocos rígidos/;
+    const antes = new Set(sincronizarResultado(projeto, cenario)!.relatorio.erros);
+    const problemas: string[] = [];
+    const aceitosPorEvento = new Map<string, number>();
+    for (const pendente of listarPendentesDoCenario(projeto, cenario.id)) {
+      const calculado = calcularMapaViabilidadePendente(projeto, cenario.id, pendente.idEvento, pendente.tamanho);
+      if (!calculado.ok) throw new Error(calculado.motivo);
+      for (const { dia, idTurno, indiceTempo, estado, chave } of calculado.mapa) {
+        const destino = { dia, idTurno, indiceTempo };
+        const res = recolocarBlocoDaBancada(projeto, cenario.id, pendente.idEvento, pendente.tamanho, destino);
+        expect(res.ok).toBe(estado !== "bloqueado");
+        if (!res.ok) continue;
+        aceitosPorEvento.set(pendente.idEvento, (aceitosPorEvento.get(pendente.idEvento) ?? 0) + 1);
+        for (const erro of res.avisos.filter((e) => !incompleto.test(e) && !antes.has(e))) problemas.push(`${pendente.id} ${chave}: ${erro}`);
+      }
+    }
+    expect(problemas).toEqual([]);
+    expect([...aceitosPorEvento.keys()].sort()).toEqual([...eventos].sort());
+  });
+
+  it.each([1, 2, 3, 4, 5, 8])("devolve ao horário de origem uma aula retirada no Cenário 0%i", (numero) => {
+    const { projeto } = projetoComResultado(numero);
+    const cenario = projeto.cenarios[0]!;
+    cenario.travas = [];
+    const eventos = projeto.matrizCurricular;
+    const recusas: string[] = [];
+    for (let i = 0; i < eventos.length; i += Math.ceil(eventos.length / 12)) {
+      const evento = eventos[i]!;
+      const alocacoes = cenario.resultado!.alocacoes.filter((a) => a.idEvento === evento.id);
+      const bloco = obterBlocosEvento(evento, alocacoes)[0]!;
+      const retirado = retirarBlocoParaBancada(projeto, cenario.id, bloco.idsAlocacoes[0]!);
+      if (!retirado.ok) throw new Error(retirado.motivo);
+      const [pendente] = listarPendentesDoCenario(retirado.projeto, cenario.id);
+      const res = recolocarBlocoDaBancada(retirado.projeto, cenario.id, evento.id, pendente!.tamanho, bloco.slots[0]!);
+      if (!res.ok) recusas.push(`${evento.id}: ${res.motivo}`);
+    }
+    expect(recusas).toEqual([]);
+  });
+
+  it("esvazia uma bancada de vários blocos, um de cada vez, e a grade volta a passar na auditoria", () => {
+    const { projeto } = projetoComResultado(1);
+    const cenario = projeto.cenarios[0]!;
+    const originais = structuredClone(cenario.resultado!.alocacoes);
+    const rigidos = projeto.matrizCurricular.filter((e) => e.modoGeminacao === "rigido").slice(0, 3);
+    cenario.travas = [];
+    const blocos = rigidos.flatMap((evento) => obterBlocosEvento(evento, originais.filter((a) => a.idEvento === evento.id)));
+    cenario.resultado!.alocacoes = originais.filter((a) => !rigidos.some((e) => e.id === a.idEvento));
+    let atual: ProjetoGrade = projeto;
+    for (const bloco of blocos) {
+      const { dia, idTurno, indiceTempo } = bloco.slots[0]!;
+      const res = recolocarBlocoDaBancada(atual, cenario.id, bloco.idEvento, bloco.tamanho, { dia, idTurno, indiceTempo });
+      if (!res.ok) throw new Error(res.motivo);
+      atual = res.projeto;
+      if (bloco === blocos.at(-1)) expect(res.avisos).toEqual([]);
+    }
+    expect(blocos.length).toBeGreaterThan(3);
+    expect(listarPendentesDoCenario(atual, cenario.id)).toEqual([]);
   });
 
   it("alterna trava individual, bloqueia movimento e aplica travas em lote por turma e por dia", () => {

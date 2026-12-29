@@ -46,6 +46,8 @@ export interface ContextoViabilidade {
   basePorEvento: Map<string, Alocacao[]>;
   pesosPerturbacao: PesosPerturbacao;
   chaveVazia: Map<string, SlotGrade>;
+  /** A grade sem a aula avaliada, quando ela ainda está fora: é o “antes” na comparação das regras. */
+  semAulaNova?: ContextoViabilidade;
 }
 
 interface AlocVirtual extends SlotGrade {
@@ -369,6 +371,7 @@ function validarSlotNoEvento(
   return null;
 }
 
+/** Com aulas do evento ainda fora da grade, sobram blocos do padrão: basta que os alocados estejam inteiros. */
 function particionaBlocosRigidos(
   ctx: ContextoViabilidade,
   evento: EventoMatriz,
@@ -380,10 +383,7 @@ function particionaBlocosRigidos(
   const ordenados = [...slots].sort((a, b) => a.dia - b.dia || a.idTurno.localeCompare(b.idTurno) || a.indiceTempo - b.indiceTempo);
   const memo = new Map<string, boolean>();
   function rec(rest: SlotGrade[], cnt: Map<number, number>): boolean {
-    if (rest.length === 0) {
-      for (const valor of cnt.values()) if (valor !== 0) return false;
-      return true;
-    }
+    if (rest.length === 0) return true;
     const chaveCnt = [...cnt.entries()].filter(([, v]) => v > 0).sort(([a], [b]) => a - b).map(([k, v]) => `${k}:${v}`).join(",");
     const chaveRest = rest.map((s) => `${s.dia},${s.idTurno},${s.indiceTempo}`).join(";");
     const chave = `${chaveRest}|${chaveCnt}`;
@@ -1032,6 +1032,7 @@ function calcularDeltaRegras(
   overrides: Map<string, SlotGrade>,
 ): DeltaRegras {
   const original = ctx.chaveVazia;
+  const anterior = ctx.semAulaNova ?? ctx;
   const eventosAfetados = new Set<string>();
   const professoresAfetados = new Set<string>();
   const turmasAfetadas = new Set<string>();
@@ -1057,17 +1058,14 @@ function calcularDeltaRegras(
   if (globais.janelasProfessores.ativa) {
     let deltaJanelas = 0;
     for (const idProf of professoresAfetados) {
-      const antes = janelasDoProfessor(ctx, idProf, original);
+      const antes = janelasDoProfessor(anterior, idProf, original);
       const depois = janelasDoProfessor(ctx, idProf, overrides);
       deltaJanelas += depois.total - antes.total;
       const limite = globais.janelasProfessores.limiteJanelasPorDia;
       if (limite !== undefined) {
         for (const [chave, q] of depois.grupos) {
-          if (q > limite) {
-            const anterior = antes.grupos.get(chave) ?? 0;
-            if (anterior <= limite) {
-              motivoJanelaLimite = `Limite de janelas por dia excedido`;
-            }
+          if (q > limite && q > (antes.grupos.get(chave) ?? 0)) {
+            motivoJanelaLimite = `Limite de janelas por dia excedido`;
           }
         }
       }
@@ -1081,12 +1079,12 @@ function calcularDeltaRegras(
   }
   if (globais.compactacaoDiasProfessores.ativa) {
     let d = 0;
-    for (const idProf of professoresAfetados) d += compactacaoProfessor(ctx, idProf, overrides) - compactacaoProfessor(ctx, idProf, original);
+    for (const idProf of professoresAfetados) d += compactacaoProfessor(ctx, idProf, overrides) - compactacaoProfessor(anterior, idProf, original);
     registrar(d, globais.compactacaoDiasProfessores.peso, globais.compactacaoDiasProfessores.rigor, "compactação de dias");
   }
   if (globais.evitarMesmaDisciplinaDiasConsecutivos.ativa) {
     let d = 0;
-    for (const idTurma of turmasAfetadas) d += evitarConsecutivasTurma(ctx, idTurma, overrides) - evitarConsecutivasTurma(ctx, idTurma, original);
+    for (const idTurma of turmasAfetadas) d += evitarConsecutivasTurma(ctx, idTurma, overrides) - evitarConsecutivasTurma(anterior, idTurma, original);
     registrar(d, globais.evitarMesmaDisciplinaDiasConsecutivos.peso, globais.evitarMesmaDisciplinaDiasConsecutivos.rigor, "disciplina em dias consecutivos");
   }
   if (globais.priorizarCargaCognitivaAltaInicio.ativa) {
@@ -1097,7 +1095,7 @@ function calcularDeltaRegras(
       const evento = ctx.eventos.get(aloc.idEvento);
       const disciplina = ctx.requisicao.entidades.disciplinas.find((disc) => disc.id === evento?.idDisciplina);
       if (disciplina?.cargaCognitiva !== "alta") continue;
-      const antes = aloc.indiceTempo > limite ? 1 : 0;
+      const antes = !ctx.semAulaNova && aloc.indiceTempo > limite ? 1 : 0;
       const depois = overrides.get(id)!.indiceTempo > limite ? 1 : 0;
       d += depois - antes;
     }
@@ -1105,12 +1103,12 @@ function calcularDeltaRegras(
   }
   if (globais.proibirAulaIsoladaProfessor.ativa) {
     let d = 0;
-    for (const idProf of professoresAfetados) d += isoladaProfessor(ctx, idProf, overrides) - isoladaProfessor(ctx, idProf, original);
+    for (const idProf of professoresAfetados) d += isoladaProfessor(ctx, idProf, overrides) - isoladaProfessor(anterior, idProf, original);
     registrar(d, globais.proibirAulaIsoladaProfessor.peso, globais.proibirAulaIsoladaProfessor.rigor, "aula isolada");
   }
   if (globais.respeitarPreferenciasProfessores.ativa) {
     let d = 0;
-    for (const idProf of professoresAfetados) d += preferenciasProfessor(ctx, idProf, overrides) - preferenciasProfessor(ctx, idProf, original);
+    for (const idProf of professoresAfetados) d += preferenciasProfessor(ctx, idProf, overrides) - preferenciasProfessor(anterior, idProf, original);
     registrar(d, globais.respeitarPreferenciasProfessores.peso, globais.respeitarPreferenciasProfessores.rigor, "preferências de professores");
   }
 
@@ -1124,8 +1122,8 @@ function calcularDeltaRegras(
           : [...turmasAfetadas].filter((id) => regra.idsAlvos.includes(id));
         for (const id of alvos) {
           const antes = regra.tipoAlvo === "professor"
-            ? maxConsecutivasProfessor(ctx, id, regra.maximoTempos, original)
-            : maxConsecutivasTurma(ctx, id, regra.maximoTempos, original);
+            ? maxConsecutivasProfessor(anterior, id, regra.maximoTempos, original)
+            : maxConsecutivasTurma(anterior, id, regra.maximoTempos, original);
           const depois = regra.tipoAlvo === "professor"
             ? maxConsecutivasProfessor(ctx, id, regra.maximoTempos, overrides)
             : maxConsecutivasTurma(ctx, id, regra.maximoTempos, overrides);
@@ -1135,7 +1133,7 @@ function calcularDeltaRegras(
       }
       case "maximo_dias_trabalho": {
         for (const id of [...professoresAfetados].filter((p) => regra.idsProfessores.includes(p))) {
-          deltaRegra += maxDiasProfessor(ctx, id, regra.maximoDias, overrides) - maxDiasProfessor(ctx, id, regra.maximoDias, original);
+          deltaRegra += maxDiasProfessor(ctx, id, regra.maximoDias, overrides) - maxDiasProfessor(anterior, id, regra.maximoDias, original);
         }
         break;
       }
@@ -1145,20 +1143,20 @@ function calcularDeltaRegras(
         );
         if (disciplinasAfetadas.has(regra.idDisciplinaPrimeira) || disciplinasAfetadas.has(regra.idDisciplinaSegunda)) {
           for (const id of [...turmasAfetadas].filter((t) => regra.idsTurmas.includes(t))) {
-            deltaRegra += evitarAposTurma(ctx, regra, id, overrides) - evitarAposTurma(ctx, regra, id, original);
+            deltaRegra += evitarAposTurma(ctx, regra, id, overrides) - evitarAposTurma(anterior, regra, id, original);
           }
         }
         break;
       }
       case "descanso_interjornada": {
         for (const id of [...professoresAfetados].filter((p) => regra.idsProfessores.includes(p))) {
-          deltaRegra += descansoProfessor(ctx, regra, id, overrides) - descansoProfessor(ctx, regra, id, original);
+          deltaRegra += descansoProfessor(ctx, regra, id, overrides) - descansoProfessor(anterior, regra, id, original);
         }
         break;
       }
       case "eventos_sincronizados": {
         if ([...eventosAfetados].some((id) => regra.idsEventos.includes(id))) {
-          deltaRegra += eventosSincronizadosTotal(ctx, regra, overrides) - eventosSincronizadosTotal(ctx, regra, original);
+          deltaRegra += eventosSincronizadosTotal(ctx, regra, overrides) - eventosSincronizadosTotal(anterior, regra, original);
         }
         break;
       }
@@ -1175,7 +1173,7 @@ function calcularDeltaRegras(
             if (regra.acao === "proibir" || regra.acao === "evitar") return contem ? 1 : 0;
             return contem ? 0 : 1;
           };
-          deltaRegra += viola(novo) - viola(antigo);
+          deltaRegra += viola(novo) - (ctx.semAulaNova ? 0 : viola(antigo));
         }
         break;
       }
@@ -1183,7 +1181,7 @@ function calcularDeltaRegras(
         const disciplinasAfetadas = new Set([...eventosAfetados].map((id) => ctx.eventos.get(id)?.idDisciplina));
         if (disciplinasAfetadas.has(regra.idDisciplina)) {
           for (const id of [...turmasAfetadas].filter((t) => regra.idsTurmas.includes(t))) {
-            deltaRegra += intervaloMinimoTurma(ctx, regra, id, overrides) - intervaloMinimoTurma(ctx, regra, id, original);
+            deltaRegra += intervaloMinimoTurma(ctx, regra, id, overrides) - intervaloMinimoTurma(anterior, regra, id, original);
           }
         }
         break;
@@ -1192,7 +1190,7 @@ function calcularDeltaRegras(
         const disciplinasAfetadas = new Set([...eventosAfetados].map((id) => ctx.eventos.get(id)?.idDisciplina));
         if (disciplinasAfetadas.has(regra.idDisciplina)) {
           for (const id of [...turmasAfetadas].filter((t) => regra.idsTurmas.includes(t))) {
-            deltaRegra += maxAulasDiaTurma(ctx, regra, id, overrides) - maxAulasDiaTurma(ctx, regra, id, original);
+            deltaRegra += maxAulasDiaTurma(ctx, regra, id, overrides) - maxAulasDiaTurma(anterior, regra, id, original);
           }
         }
         break;
@@ -1206,7 +1204,7 @@ function calcularDeltaRegras(
     if (!evento || evento.modoGeminacao !== "preferencial") continue;
     const desejados = evento.padraoBlocos.reduce((s, b) => s + Math.max(0, b - 1), 0);
     if (desejados <= 0) continue;
-    const slotsAntes = alocacoesDoEvento(ctx, idEvento, original);
+    const slotsAntes = alocacoesDoEvento(anterior, idEvento, original);
     const slotsDepois = alocacoesDoEvento(ctx, idEvento, overrides);
     const omissosAntes = Math.max(0, desejados - bondesEvento(ctx, evento, slotsAntes));
     const omissosDepois = Math.max(0, desejados - bondesEvento(ctx, evento, slotsDepois));
@@ -1215,7 +1213,7 @@ function calcularDeltaRegras(
 
   if (ctx.requisicao.perturbacao.ativa) {
     for (const idEvento of eventosAfetados) {
-      delta += custoPerturbacaoEvento(ctx, idEvento, overrides) - custoPerturbacaoEvento(ctx, idEvento, original);
+      delta += custoPerturbacaoEvento(ctx, idEvento, overrides) - custoPerturbacaoEvento(anterior, idEvento, original);
     }
   }
 
@@ -1362,7 +1360,7 @@ export function avaliarMapaViabilidadeBloco(
   opcoes?: { idSalaAlvo?: string },
 ): ResultadoSlotViabilidade[] {
   if (idsAlocacoes.length === 0) return [];
-  if (idsAlocacoes.length === 1 && opcoes?.idSalaAlvo === undefined) {
+  if (idsAlocacoes.length === 1 && opcoes?.idSalaAlvo === undefined && !ctx.semAulaNova) {
     return avaliarMapaViabilidade(ctx, idsAlocacoes[0]!);
   }
   const idAncora = idsAlocacoes[0]!;
@@ -1420,7 +1418,7 @@ export function avaliarMapaViabilidadeBloco(
         (opcoes?.idSalaAlvo === undefined || original.idSala === opcoes.idSalaAlvo)
       );
     });
-    if (igualAoAtual) {
+    if (igualAoAtual && !ctx.semAulaNova) {
       resultado.push({ ...alvo, chave, estado: "livre", deltaPontuacao: 0 });
       continue;
     }
