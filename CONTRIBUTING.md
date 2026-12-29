@@ -74,7 +74,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo/web \
   '
 ```
 
-A bateria E2E completa da grade, regras, SSE, exportação e PWA offline fica em `web/e2e/executar-e2e.sh` e roda Playwright em contêiner descartável. O Playwright não faz parte de `web/package.json` nem do lockfile de produção; os validadores `pdf-lib`/`exceljs` são instalados apenas no contêiner E2E.
+A bateria E2E completa da grade, regras, SSE, exportação, PWA offline e telas de toque (celular e tablet emulados, nas duas orientações) fica em `web/e2e/executar-e2e.sh` e roda Playwright em contêiner descartável. O Playwright não faz parte de `web/package.json` nem do lockfile de produção; os validadores `pdf-lib`/`exceljs` são instalados apenas no contêiner E2E.
 
 ### Infraestrutura e produção
 
