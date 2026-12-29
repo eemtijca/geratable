@@ -54,6 +54,17 @@ describe("estado Local-First com IndexedDB e Zundo", () => {
     repoRecarga.fechar();
   });
 
+  it("a carga inicial não fecha o projeto aberto enquanto ela lia o banco", async () => {
+    const repo = criarRepositorioLocal(nomeBancoUnico("corrida"));
+    const store = criarArmazenamentoProjeto(repo, 5);
+    const carga = store.getState().carregarInicial();
+    const id = await store.getState().criarProjeto(criarModeloFundamental(dataFixa));
+    await carga;
+    expect(store.getState().carregado).toBe(true);
+    expect(store.getState().projetoAtivo?.projeto.id).toBe(id);
+    repo.fechar();
+  });
+
   it("desfaz e refaz criação de turmas em lote e clonagem de matriz sem referências órfãs", async () => {
     const nome = nomeBancoUnico("undo");
     const repo = criarRepositorioLocal(nome);

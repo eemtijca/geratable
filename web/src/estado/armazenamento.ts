@@ -167,6 +167,11 @@ export function criarArmazenamentoProjeto(
               projeto ? await repositorio.obterCenarioAtivoId(projeto.projeto.id) : null,
             );
             const backup = projeto ? await repositorio.obterEstadoBackup(projeto.projeto.id) : null;
+            // Um projeto aberto durante a leitura é a escolha mais recente: a carga não o substitui.
+            if (get().projetoAtivo) {
+              set({ carregado: true });
+              return;
+            }
             set({
               projetos,
               projetoAtivo: projeto,
