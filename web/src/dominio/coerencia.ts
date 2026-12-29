@@ -289,7 +289,10 @@ export function conferirProjeto(candidato: ProjetoGrade): ResultadoConferencia {
       ),
     };
   }
-  const { projeto, idsAjustados, avisos } = soltarDaGrade(regras.projeto);
+  const { projeto: solto, idsAjustados, avisos } = soltarDaGrade(regras.projeto);
+  const regraMudou = regras.ajustadas.length > 0;
+  // Uma regra ajustada muda a auditoria de todos os cenários; a cópia preserva o projeto recebido.
+  const projeto = regraMudou ? { ...solto, cenarios: structuredClone(solto.cenarios) } : solto;
   const motivo = motivoDeRecusa(projeto);
   if (motivo) return { ok: false, motivo };
   const validado = projetoGradeSchema.safeParse(projeto);
@@ -299,11 +302,11 @@ export function conferirProjeto(candidato: ProjetoGrade): ResultadoConferencia {
     return { ok: false, motivo: `A alteração não foi aplicada porque deixaria o projeto inválido (${detalhe}).` };
   }
   for (const cenario of projeto.cenarios) {
-    if (idsAjustados.includes(cenario.id) && cenario.resultado?.status !== "inviavel") {
+    if ((regraMudou || idsAjustados.includes(cenario.id)) && cenario.resultado?.status !== "inviavel") {
       sincronizarResultado(projeto, cenario);
     }
   }
-  if (regras.ajustadas.length > 0) {
+  if (regraMudou) {
     avisos.push(sobreRegras(regras.ajustadas, "foi ajustada.", "foram ajustadas."));
   }
   return { ok: true, projeto, avisos };
@@ -321,6 +324,7 @@ export function recuperarProjeto(gravado: ProjetoGrade): { projeto: ProjetoGrade
 
     if (Date.parse(projeto.projeto.atualizadoEm) < Date.parse(projeto.projeto.criadoEm)) {
       projeto.projeto.atualizadoEm = projeto.projeto.criadoEm;
+      ajustes.push("A data da última edição era anterior à da criação e foi corrigida.");
     }
     const turnosUsados = new Set(entidades.turmas.map((turma) => turma.idTurno));
     if (calendario.turnos.length > 6) {
@@ -341,12 +345,17 @@ export function recuperarProjeto(gravado: ProjetoGrade): { projeto: ProjetoGrade
 
     const existentes = indexarExistentes(projeto);
     for (const professor of entidades.professores) {
-      professor.disponibilidade = professor.disponibilidade.filter((item) => existentes.slots.has(chaveSlot(item)));
+      const validos = professor.disponibilidade.filter((item) => existentes.slots.has(chaveSlot(item)));
+      if (validos.length === professor.disponibilidade.length) continue;
+      professor.disponibilidade = validos;
+      ajustes.push(`A disponibilidade de ${professor.nome} perdeu os horários que não existem mais.`);
     }
     for (const turma of entidades.turmas) {
+      if (turma.idSalaBase === undefined) continue;
       const sala = entidades.salas.find((item) => item.id === turma.idSalaBase);
       if (!sala) {
         delete turma.idSalaBase;
+        ajustes.push(`${turma.nome} ficou sem sala base, porque a sala não existe mais.`);
       } else if (sala.capacidade < turma.quantidadeAlunos || sala.idUnidade !== turma.idUnidade) {
         sala.capacidade = Math.max(sala.capacidade, turma.quantidadeAlunos);
         sala.idUnidade = turma.idUnidade;

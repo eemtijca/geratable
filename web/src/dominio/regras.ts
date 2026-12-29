@@ -3,7 +3,6 @@ import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { RegraPersonalizada, RestricoesGlobais } from "../contratos/restricoes";
 import { regraPersonalizadaSchema } from "../contratos/restricoes";
 import { projetoGradeSchema } from "../contratos/indice";
-import { conferirProjeto } from "./coerencia";
 import { gerarId, nomeDiaSemana, normalizarTexto } from "./utilidades";
 
 export type ChaveDiretrizGlobal = keyof RestricoesGlobais;
@@ -392,6 +391,7 @@ export function salvarRegraPersonalizada(
   return { ok: true, projeto, regra };
 }
 
+/** A grade acompanha a exclusão quando ela é gravada: conferir aqui esconderia os avisos do que mudou. */
 export function excluirRegraPersonalizada(
   projetoEntrada: ProjetoGrade,
   idRegra: string,
@@ -401,8 +401,7 @@ export function excluirRegraPersonalizada(
   }
   const projeto = structuredClone(projetoEntrada);
   projeto.restricoes.regrasPersonalizadas = projeto.restricoes.regrasPersonalizadas.filter((r) => r.id !== idRegra);
-  const conferido = conferirProjeto(projeto);
-  return conferido.ok ? { ok: true, projeto: conferido.projeto } : { ok: false, motivos: [conferido.motivo] };
+  return { ok: true, projeto };
 }
 
 export function alternarAtivacaoRegraPersonalizada(

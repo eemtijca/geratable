@@ -7,6 +7,7 @@ import { projetarRequisicaoOtimizacao, projetoGradeSchema, type ProjetoGrade } f
 import { auditarGrade } from "../dominio/auditor";
 import { alterarTempo } from "../dominio/calendario";
 import { conferirProjeto, recuperarProjeto } from "../dominio/coerencia";
+import { sincronizarResultado } from "../dominio/grade";
 import { excluirRegraPersonalizada } from "../dominio/regras";
 import { dataHoraIsoLocal } from "../dominio/utilidades";
 import { criarArmazenamentoProjeto, descreverEdicao } from "../estado/armazenamento";
@@ -175,7 +176,9 @@ describe("conferência de cada edição antes de gravar", () => {
     for (const id of conflitantes) {
       const excluida = excluirRegraPersonalizada(projeto, id);
       if (!excluida.ok) throw new Error(`${id}: ${excluida.motivos.join("; ")}`);
-      expect(aceitar(excluida.projeto).projeto.cenarios[0]!.resultado).toBeUndefined();
+      const gravada = aceitar(excluida.projeto);
+      expect(gravada.projeto.cenarios[0]!.resultado).toBeUndefined();
+      expect(gravada.avisos).toEqual(["O diagnóstico de inviabilidade anterior foi descartado."]);
 
       const direta = aceitar(
         editar(projeto, (r) => {
@@ -184,6 +187,43 @@ describe("conferência de cada edição antes de gravar", () => {
       );
       expect(direta.projeto.cenarios[0]!.resultado).toBeUndefined();
       expect(direta.avisos).toEqual(["O diagnóstico de inviabilidade anterior foi descartado."]);
+    }
+  });
+
+  it("recalcula a auditoria de todos os cenários quando uma regra é só ajustada", () => {
+    const projeto = editar(projetoComResultado(8).projeto, (r) => {
+      const [primeiro, segundo] = r.matrizCurricular;
+      // Um evento sem aulas na grade: excluí-lo não solta nada, só encurta a regra.
+      r.matrizCurricular.push({ ...structuredClone(primeiro!), id: "ev_sem_aulas" });
+      r.restricoes.regrasPersonalizadas = [
+        {
+          id: "regra_sincronia",
+          rotulo: "Juntos",
+          tipo: "eventos_sincronizados",
+          ativa: true,
+          rigor: "preferencial",
+          peso: 100,
+          idsEventos: [primeiro!.id, segundo!.id, "ev_sem_aulas"],
+        },
+      ];
+      const cenario = r.cenarios[0]!;
+      cenario.resultado!.auditoria = cenario.resultado!.auditoria.filter((item) => item.origem !== "personalizada");
+      sincronizarResultado(r, cenario);
+      r.cenarios.push({ ...structuredClone(cenario), id: "copia", nome: "Cópia" });
+    });
+    const semEvento = editar(projeto, (r) => {
+      r.matrizCurricular = r.matrizCurricular.filter((evento) => evento.id !== "ev_sem_aulas");
+    });
+    const recebido = structuredClone(semEvento);
+    const { projeto: novo, avisos } = aceitar(semEvento);
+    expect(avisos).toEqual(["A regra “Juntos” foi ajustada."]);
+    expect(semEvento).toEqual(recebido);
+    const item = (p: ProjetoGrade) => p.cenarios[0]!.resultado!.auditoria.find((a) => a.idRegra === "regra_sincronia");
+    expect(item(novo)).not.toEqual(item(projeto));
+    for (const cenario of novo.cenarios) {
+      const esperado = auditarGrade(projetarRequisicaoOtimizacao(novo, cenario.id), cenario.resultado!);
+      expect(cenario.resultado!.auditoria).toEqual(esperado.itens);
+      expect(cenario.resultado!.metricas.custoTotal).toBe(esperado.custoTotal);
     }
   });
 
@@ -296,6 +336,18 @@ describe("projeto que já estava gravado com inconsistência", () => {
       const regra = r.restricoes.regrasPersonalizadas.find((item) => item.tipo === "intervalo_minimo_dias")!;
       if (regra.tipo === "intervalo_minimo_dias") regra.idDisciplina = "disciplina_excluida";
     },
+    "edição antes da criação": (r) => {
+      r.projeto.criadoEm = "2026-02-02T08:00:00-03:00";
+      r.projeto.atualizadoEm = "2026-02-01T08:00:00-03:00";
+    },
+    "disponibilidade em horário ausente": (r) =>
+      void r.entidades.professores[0]!.disponibilidade.push({
+        dia: 1,
+        idTurno: r.calendario.turnos[0]!.id,
+        indiceTempo: 14,
+        status: "indisponivel",
+      }),
+    "sala base excluída": (r) => (r.entidades.turmas[0]!.idSalaBase = "sala_excluida"),
     "matriz vazia": (r) => (r.matrizCurricular = []),
   };
 
