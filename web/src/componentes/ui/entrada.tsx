@@ -5,7 +5,7 @@ const BASE_ENTRADA =
   "w-full rounded-md border border-borda-controle bg-painel px-2.5 py-1.5 text-sm text-tinta placeholder:text-tinta-auxiliar hover:border-tinta-secundaria focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco disabled:cursor-not-allowed disabled:bg-secundaria disabled:text-tinta-auxiliar aria-invalid:border-erro-texto aria-invalid:bg-erro-fundo/40";
 
 export function Entrada({ className, ...props }: ComponentProps<"input">) {
-  return <input className={cn(BASE_ENTRADA, "h-10 sm:h-9", className)} {...props} />;
+  return <input className={cn(BASE_ENTRADA, "h-9 toque:h-11", className)} {...props} />;
 }
 
 export function AreaTexto({ className, ...props }: ComponentProps<"textarea">) {
@@ -13,7 +13,7 @@ export function AreaTexto({ className, ...props }: ComponentProps<"textarea">) {
 }
 
 export function SelecaoNativa({ className, ...props }: ComponentProps<"select">) {
-  return <select className={cn(BASE_ENTRADA, "h-10 pr-8 sm:h-9", className)} {...props} />;
+  return <select className={cn(BASE_ENTRADA, "h-9 pr-8 toque:h-11", className)} {...props} />;
 }
 
 interface PropsCampo {

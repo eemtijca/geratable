@@ -19,6 +19,8 @@ export interface DialogoProps {
   descricao?: string;
   children: ReactNode;
   rodape?: ReactNode;
+  /** Falha da ação do rodapé. Fica fora da área rolável, junto do botão que a disparou. */
+  erro?: string | null;
   largura?: keyof typeof LARGURAS;
 }
 
@@ -29,6 +31,7 @@ export function Dialogo({
   descricao,
   children,
   rodape,
+  erro,
   largura = "md",
 }: DialogoProps) {
   return (
@@ -52,12 +55,17 @@ export function Dialogo({
             </div>
             <Dialog.Close
               aria-label="Fechar diálogo"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-transparent text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+              className="inline-flex h-9 w-9 shrink-0 toque:h-11 toque:w-11 items-center justify-center rounded-md border border-transparent text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
             >
               <X aria-hidden="true" size={18} />
             </Dialog.Close>
           </div>
-          <div className="rolagem-fina min-h-0 flex-1 overflow-y-auto px-4 py-3">{children}</div>
+          <div className="rolagem-fina min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">{children}</div>
+          {erro ? (
+            <p role="alert" className="border-t border-erro-texto/40 bg-erro-fundo px-4 py-2 text-xs text-erro-texto">
+              {erro}
+            </p>
+          ) : null}
           {rodape ? (
             <div className="flex flex-wrap justify-end gap-2 border-t border-borda bg-papel px-4 py-3">
               {rodape}

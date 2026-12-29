@@ -37,7 +37,7 @@ export function Popovero({
         <Popover.Positioner sideOffset={6} collisionPadding={8} className="z-50">
           <Popover.Popup
             className={cn(
-              "max-h-[min(70dvh,34rem)] overflow-y-auto rounded-lg border border-borda bg-painel p-3 shadow-overlay focus-visible:outline-2 focus-visible:outline-foco",
+              "rolagem-fina max-h-[min(70dvh,34rem)] overflow-y-auto overscroll-contain rounded-lg border border-borda bg-painel p-3 shadow-overlay focus-visible:outline-2 focus-visible:outline-foco",
               largura,
             )}
           >
@@ -52,7 +52,7 @@ export function Popovero({
               </div>
               <Popover.Close
                 aria-label="Fechar edição rápida"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-foco"
+                className="inline-flex h-8 w-8 shrink-0 toque:h-10 toque:w-10 items-center justify-center rounded-md text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-foco"
               >
                 <X aria-hidden="true" size={16} />
               </Popover.Close>

@@ -17,11 +17,25 @@ export function Monograma({ className }: { className?: string }) {
   );
 }
 
-export function MarcaGeraTable({ href = "/", compacta = false }: { href?: string; compacta?: boolean }) {
+export function MarcaGeraTable({
+  href = "/",
+  compacta = false,
+  soMonogramaNoCelular = false,
+}: {
+  href?: string;
+  compacta?: boolean;
+  soMonogramaNoCelular?: boolean;
+}) {
   const conteudo = (
     <span className="inline-flex items-center gap-2 text-tinta">
       <Monograma />
-      <span className={cn("flex flex-col leading-none", compacta ? "gap-0" : "gap-0.5")}>
+      <span
+        className={cn(
+          "flex flex-col leading-none",
+          compacta ? "gap-0" : "gap-0.5",
+          soMonogramaNoCelular && "max-md:sr-only",
+        )}
+      >
         <span className="text-base font-bold tracking-tight">
           Gera<span className="text-marca-texto">Table</span>
         </span>
@@ -38,7 +52,7 @@ export function MarcaGeraTable({ href = "/", compacta = false }: { href?: string
     <Link
       href={href}
       prefetch={false}
-      className="inline-flex rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+      className="inline-flex shrink-0 rounded-md toque:min-h-11 toque:min-w-10 toque:items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
     >
       {conteudo}
     </Link>

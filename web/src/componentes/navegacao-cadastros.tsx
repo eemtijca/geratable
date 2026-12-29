@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
@@ -47,6 +47,17 @@ export function NavegacaoCadastros() {
   const pathname = usePathname() ?? "";
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
   const prontidao = useMemo(() => (projeto ? calcularProntidao(projeto) : null), [projeto]);
+  const faixaRef = useRef<HTMLElement>(null);
+  const montada = prontidao !== null;
+
+  // A faixa mostra cerca de duas das seis etapas no celular: traz a atual para o centro.
+  useEffect(() => {
+    const faixa = faixaRef.current;
+    const atual = faixa?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!faixa || !atual) return;
+    faixa.scrollLeft = atual.offsetLeft - (faixa.clientWidth - atual.offsetWidth) / 2;
+  }, [pathname, montada]);
+
   if (!prontidao) return null;
 
   const porChave = new Map(prontidao.etapas.map((e) => [e.chave, e]));
@@ -85,7 +96,7 @@ export function NavegacaoCadastros() {
             />
           ))}
         </div>
-        <nav aria-label="Etapas de cadastro" className="rolagem-fina flex gap-2 overflow-x-auto pb-1">
+        <nav ref={faixaRef} aria-label="Etapas de cadastro" className="rolagem-fina flex gap-2 overflow-x-auto pb-1">
           {ROTAS_ETAPAS.map((etapa, indice) => {
             const dados = porChave.get(etapa.chave);
             const ativo = ehAtivo(etapa.href);
@@ -117,7 +128,7 @@ export function NavegacaoCadastros() {
       </div>
 
       <aside className="hidden w-64 shrink-0 border-r border-borda bg-painel md:block">
-        <div className="sticky top-[97px] max-h-[calc(100dvh-97px)] overflow-y-auto px-3 py-4">
+        <div className="rolagem-fina sticky top-[var(--altura-cabecalho)] max-h-[calc(100dvh-var(--altura-cabecalho))] overflow-y-auto px-3 py-4">
           <div className="mb-3 rounded-md border border-borda bg-papel p-3">
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="text-xs font-semibold uppercase tracking-wide text-tinta-secundaria">
@@ -161,7 +172,7 @@ export function NavegacaoCadastros() {
                   prefetch={false}
                   aria-current={ativo ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-2 rounded-md px-2 py-2 text-sm transition-colors",
+                    "flex items-center gap-2 rounded-md px-2 py-2 text-sm transition-colors toque:min-h-11",
                     ativo
                       ? "bg-marca-tinta font-semibold text-marca-texto"
                       : "text-tinta-secundaria hover:bg-secundaria hover:text-tinta",

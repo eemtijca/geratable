@@ -81,7 +81,7 @@ export function SeletorMultiplo({
       <ul
         id={id}
         aria-label={ariaLabel}
-        className={`rolagem-fina ${maxAltura} divide-y divide-borda overflow-y-auto`}
+        className={`rolagem-fina ${maxAltura} divide-y divide-borda overflow-y-auto overscroll-contain`}
       >
         {filtradas.length === 0 ? (
           <li className="px-3 py-2 text-xs text-tinta-secundaria">Nenhuma opção encontrada.</li>
@@ -90,7 +90,7 @@ export function SeletorMultiplo({
             const marcado = selecionadosSet.has(opcao.valor);
             return (
               <li key={opcao.valor}>
-                <label className="flex min-h-10 cursor-pointer items-center gap-2 px-3 py-1.5 text-sm text-tinta hover:bg-papel">
+                <label className="flex min-h-10 cursor-pointer toque:min-h-11 items-center gap-2 px-3 py-1.5 text-sm text-tinta hover:bg-papel">
                   <input
                     type="checkbox"
                     checked={marcado}

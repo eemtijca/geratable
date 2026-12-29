@@ -43,7 +43,7 @@ export function GavetaInferior({
                   <X aria-hidden="true" size={18} />
                 </Drawer.Close>
               </div>
-              <div className="rolagem-fina min-h-0 flex-1 overflow-y-auto px-4 py-3">{children}</div>
+              <div className="rolagem-fina min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">{children}</div>
             </Drawer.Content>
           </Drawer.Popup>
         </Drawer.Viewport>
