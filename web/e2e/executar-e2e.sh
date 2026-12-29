@@ -137,7 +137,7 @@ docker run --rm --network host -e PORTA_WEB="$PORTA_WEB" node:24-bookworm-slim n
   })();
 '
 
-echo "Executando Playwright em 1280×800 e 360×800..."
+echo "Executando Playwright em 1280×800, 360×800 e aparelhos de toque emulados..."
 docker run --rm --network host \
   -v "$REPO:/repo:ro" -v "$ARTEFATOS:/artefatos" \
   -e E2E_BASE_URL="http://localhost:$PORTA_WEB" \
