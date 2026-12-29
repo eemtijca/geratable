@@ -29,7 +29,8 @@ import {
 import { salvarBackupProjetoAtivo, type ResultadoBackupProjeto } from "../servicos/backup-projeto";
 import { ControladorOtimizacao } from "./otimizador/controlador-otimizacao";
 import { PainelOtimizacao } from "./otimizador/painel-otimizacao";
-import { IndicadorRede } from "./pwa";
+import { useMidia, useTelaPequena } from "./ui/midia";
+import { IndicadorRede, useRedeDisponivel } from "./pwa";
 
 const AREAS = [
   { href: "/projeto/cadastros", rotulo: "Cadastros", Icone: LayoutList },
@@ -59,7 +60,29 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
   const [salvandoBackup, setSalvandoBackup] = useState(false);
   const ultimoId = useRef<string | null>(null);
   const timerFeedback = useRef<number | null>(null);
+  const cabecalhoRef = useRef<HTMLElement>(null);
   const backupPendente = edicoesSemBackup >= LIMITE_EDICOES_BACKUP;
+  const telaPequena = useTelaPequena();
+  const telaBaixa = useMidia("(height < 30rem)");
+  const online = useRedeDisponivel();
+  const temFaixaDeEstado =
+    telaPequena && (Boolean(feedbackBackup) || salvamento === "erro" || !online || (backupPendente && Boolean(projeto)));
+
+  // Avisos e navegação fixos ficam logo abaixo do cabeçalho, cuja altura varia com a faixa de estado. Em
+  // tela baixa ele deixa de ser fixo sem mudar de tamanho, e só a troca de consulta avisa disso.
+  useEffect(() => {
+    const cabecalho = cabecalhoRef.current;
+    if (!cabecalho) return;
+    const observador = new ResizeObserver(() => {
+      const fixo = getComputedStyle(cabecalho).position === "sticky";
+      cabecalho.parentElement?.style.setProperty(
+        "--altura-cabecalho",
+        `${fixo ? cabecalho.offsetHeight : 0}px`,
+      );
+    });
+    observador.observe(cabecalho);
+    return () => observador.disconnect();
+  }, [telaBaixa]);
 
   const tratarResultadoBackup = useCallback((resultado: ResultadoBackupProjeto) => {
     if (resultado.tipo === "cancelado") return;
@@ -162,10 +185,13 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col bg-papel">
-      <header className="sticky top-0 z-30 border-b border-borda bg-painel">
+    <div className="flex min-h-dvh flex-col bg-papel [--altura-cabecalho:3.5625rem] md:[--altura-cabecalho:6.0625rem]">
+      <header
+        ref={cabecalhoRef}
+        className="sticky top-0 z-30 border-b border-borda bg-painel tela-baixa:static"
+      >
         <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-2 px-3 sm:gap-3 sm:px-4">
-          <MarcaGeraTable href="/" compacta />
+          <MarcaGeraTable href="/" compacta soMonogramaNoCelular={Boolean(projeto)} />
           <span className="hidden h-6 w-px bg-borda md:block" aria-hidden="true" />
           {projeto ? (
             <div className="flex min-w-0 flex-1 items-center">
@@ -186,7 +212,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
                     evento.currentTarget.blur();
                   }
                 }}
-                className="w-full min-w-0 max-w-[24rem] truncate rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-tinta hover:border-borda focus:border-borda-controle focus-visible:outline-2 focus-visible:outline-foco"
+                className="w-full min-w-0 max-w-[24rem] truncate rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold toque:h-10 text-tinta hover:border-borda focus:border-borda-controle focus-visible:outline-2 focus-visible:outline-foco"
                 title="Editar nome do projeto"
               />
             </div>
@@ -194,8 +220,8 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
             <span className="text-sm font-medium text-tinta-secundaria">Projetos locais</span>
           )}
           <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
-            <IndicadorRede className="inline-flex items-center gap-1 rounded-sm border border-atencao-texto/40 bg-atencao-fundo px-1.5 py-0.5 text-[11px] font-medium text-atencao-texto" />
-            {feedbackBackup ? (
+            {!telaPequena ? <IndicadorRede /> : null}
+            {feedbackBackup && !telaPequena ? (
               <span
                 role={feedbackBackup.tipo === "erro" ? "alert" : "status"}
                 aria-live={feedbackBackup.tipo === "erro" ? "assertive" : "polite"}
@@ -208,7 +234,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
                 {feedbackBackup.texto}
               </span>
             ) : null}
-            {backupPendente ? (
+            {backupPendente && !telaPequena ? (
               <button
                 type="button"
                 onClick={() => void salvarBackupAtual()}
@@ -309,6 +335,34 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
             ) : null}
           </div>
         </div>
+        {temFaixaDeEstado ? (
+          <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 border-t border-borda px-3 py-1 text-[11px] font-medium md:hidden">
+            {feedbackBackup ? (
+              <span
+                role={feedbackBackup.tipo === "erro" ? "alert" : "status"}
+                className={cn(
+                  "min-w-0 break-words",
+                  feedbackBackup.tipo === "erro" ? "text-erro-texto" : "text-valido-texto",
+                )}
+              >
+                {feedbackBackup.texto}
+              </span>
+            ) : null}
+            {salvamento === "erro" ? (
+              <span role="alert" className="min-w-0 break-words text-erro-texto">
+                {textoSalvamento}
+                {erroPersistencia ? `: ${erroPersistencia}` : null}
+              </span>
+            ) : null}
+            <IndicadorRede />
+            {backupPendente && projeto ? (
+              <span className="inline-flex items-center gap-1 text-atencao-texto">
+                <AlertTriangle aria-hidden="true" size={13} />
+                Backup pendente <span className="tabular-nums">({edicoesSemBackup})</span>
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         {projeto ? (
           <nav
             aria-label="Áreas principais"
@@ -364,13 +418,17 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
             </section>
           </div>
         ) : (
-          children
+          <>
+            <AjustesAoAbrir />
+            {children}
+          </>
         )}
       </main>
 
       {projeto ? (
         <nav
           aria-label="Áreas principais no celular"
+          data-base-fixa="navegacao"
           className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-borda bg-painel md:hidden"
         >
           {AREAS.map(({ href, rotulo, Icone }) => {
@@ -382,7 +440,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
                 prefetch={false}
                 aria-current={ativo ? "page" : undefined}
                 className={cn(
-                  "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium",
+                  "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium tela-baixa:min-h-11 tela-baixa:flex-row tela-baixa:gap-1.5",
                   ativo ? "text-marca-texto" : "text-tinta-secundaria",
                 )}
               >
@@ -395,6 +453,37 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
       ) : null}
       <ControladorOtimizacao />
       <PainelOtimizacao />
+    </div>
+  );
+}
+
+/** O que mudou para um projeto inconsistente voltar a abrir. Fica no topo de toda área até ser lido. */
+function AjustesAoAbrir() {
+  const ajustes = useArmazenamentoProjeto((s) => s.ajustesAoAbrir);
+  if (ajustes.length === 0) return null;
+  return (
+    <div className="mx-auto max-w-[1440px] px-3 pt-4 sm:px-4">
+      <section
+        aria-labelledby="titulo-ajustes-ao-abrir"
+        className="rounded-md border border-atencao-texto/40 bg-atencao-fundo p-3 text-sm text-atencao-texto"
+      >
+        <h2 id="titulo-ajustes-ao-abrir" className="font-semibold">
+          O projeto salvo tinha dados inconsistentes e foi ajustado para abrir
+        </h2>
+        <ul className="mt-1.5 list-outside list-disc space-y-0.5 pl-4 text-xs">
+          {ajustes.map((ajuste) => (
+            <li key={ajuste}>{ajuste}</li>
+          ))}
+        </ul>
+        <Botao
+          variante="secundario"
+          tamanho="sm"
+          className="mt-3"
+          onClick={() => useArmazenamentoProjeto.getState().dispensarAjustes()}
+        >
+          Entendi
+        </Botao>
+      </section>
     </div>
   );
 }

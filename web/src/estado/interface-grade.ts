@@ -12,7 +12,7 @@ export interface DestaqueSlot {
 }
 
 export interface NotificacaoInterface {
-  tipo: "sucesso" | "info" | "erro";
+  tipo: "sucesso" | "info" | "atencao" | "erro";
   texto: string;
 }
 
@@ -36,7 +36,8 @@ interface EstadoInterfaceGrade {
   bancadaAberta: boolean;
   professorDestaqueDisponibilidade: string | null;
   reotimizacaoPendente: ReotimizacaoPendente | null;
-  notificacao: NotificacaoInterface | null;
+  /** `vez` muda a cada aviso, mesmo quando o texto se repete. */
+  notificacao: (NotificacaoInterface & { vez: number }) | null;
   definirVisao: (visao: VisaoGrade) => void;
   selecionarTurma: (id: string | null) => void;
   selecionarProfessor: (id: string | null) => void;
@@ -60,6 +61,8 @@ interface EstadoInterfaceGrade {
   notificar: (notificacao: NotificacaoInterface | null) => void;
   limparSelecoes: () => void;
 }
+
+let avisosEmitidos = 0;
 
 export const useInterfaceGrade = create<EstadoInterfaceGrade>((set) => ({
   visao: "turma",
@@ -100,7 +103,8 @@ export const useInterfaceGrade = create<EstadoInterfaceGrade>((set) => ({
   definirProfessorDestaqueDisponibilidade: (professorDestaqueDisponibilidade) =>
     set({ professorDestaqueDisponibilidade }),
   definirReotimizacaoPendente: (reotimizacaoPendente) => set({ reotimizacaoPendente }),
-  notificar: (notificacao) => set({ notificacao }),
+  notificar: (notificacao) =>
+    set({ notificacao: notificacao && { ...notificacao, vez: ++avisosEmitidos } }),
   limparSelecoes: () =>
     set({
       destaqueSlot: null,

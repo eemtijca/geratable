@@ -21,7 +21,7 @@ export function PainelAuditoria({ projeto, idCenario }: { projeto: ProjetoGrade;
         </Etiqueta>
       </div>
       <div className="rolagem-fina min-h-0 flex-1 overflow-y-auto p-2.5">
-        <dl className="grid grid-cols-3 gap-2 text-xs">
+        <dl className="grid grid-cols-[auto_auto_auto] gap-2 text-xs">
           <div className="rounded-md border border-borda bg-painel p-2">
             <dt className="text-[10px] font-semibold uppercase tracking-wide text-tinta-secundaria">Obrigatória</dt>
             <dd className="mt-0.5 font-semibold tabular-nums text-tinta">{resumo.penalidadeObrigatoria}</dd>

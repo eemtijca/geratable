@@ -713,7 +713,7 @@ function PreviaExcel({ preparada }: { preparada: ExportacaoPreparada }) {
       />
       <div className="flex flex-wrap gap-1">
         {abas.map((aba) => (
-          <span key={aba} className="rounded-sm border border-borda bg-secundaria px-1.5 py-0.5 text-[8px] font-medium text-tinta">
+          <span key={aba} className="max-w-full rounded-sm border border-borda bg-secundaria px-1.5 py-0.5 text-[8px] font-medium text-tinta">
             {aba}
           </span>
         ))}

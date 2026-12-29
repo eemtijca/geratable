@@ -31,12 +31,12 @@ export function Gaveta({ aberto, aoMudarAberto, titulo, descricao, children }: G
                 </div>
                 <Drawer.Close
                   aria-label="Fechar painel"
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-transparent text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+                  className="inline-flex h-10 w-10 shrink-0 toque:h-11 toque:w-11 items-center justify-center rounded-md border border-transparent text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
                 >
                   <X aria-hidden="true" size={18} />
                 </Drawer.Close>
               </div>
-              <div className="rolagem-fina min-h-0 flex-1 overflow-y-auto px-4 py-3">{children}</div>
+              <div className="rolagem-fina min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">{children}</div>
             </Drawer.Content>
           </Drawer.Popup>
         </Drawer.Viewport>

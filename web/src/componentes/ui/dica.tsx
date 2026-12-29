@@ -25,7 +25,7 @@ export function BotaoDica({
         aria-label={rotulo}
         className={cn(
           "inline-flex shrink-0 items-center justify-center rounded-md border border-transparent text-tinta-secundaria hover:bg-secundaria hover:text-tinta disabled:cursor-not-allowed disabled:text-tinta-auxiliar focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco",
-          tamanhoIcone === "md" ? "h-10 w-10 sm:h-9 sm:w-9" : "h-8 w-8",
+          tamanhoIcone === "md" ? "h-9 w-9 toque:h-10 toque:w-10" : "h-8 w-8 toque:h-10 toque:w-10",
           className,
         )}
         {...props}

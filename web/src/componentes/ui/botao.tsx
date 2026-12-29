@@ -16,9 +16,9 @@ const VARIANTES: Record<Variante, string> = {
 };
 
 const TAMANHOS: Record<Tamanho, string> = {
-  sm: "h-8 gap-1.5 px-2.5 text-xs",
-  md: "h-10 gap-2 px-3 text-sm sm:h-9",
-  icone: "h-10 w-10 justify-center p-0 sm:h-9 sm:w-9",
+  sm: "h-8 gap-1.5 px-2.5 text-xs toque:h-10",
+  md: "h-9 gap-2 px-3 text-sm toque:h-11",
+  icone: "h-9 w-9 justify-center p-0 toque:h-11 toque:w-11",
 };
 
 export interface BotaoProps extends ComponentProps<"button"> {

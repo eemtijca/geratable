@@ -34,6 +34,7 @@ function ItemPendente({
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `pendente:${pendente.id}`,
     data: { tipo: "pendente", pendente },
+    attributes: { roleDescription: "bloco arrastável" },
     disabled: !permiteArraste,
   });
   const info = rotuloEvento(projeto, pendente.idEvento);
@@ -42,12 +43,12 @@ function ItemPendente({
       <button
         ref={setNodeRef}
         type="button"
-        {...attributes}
-        {...listeners}
+        {...(permiteArraste ? { ...attributes, ...listeners } : {})}
         onClick={() => aoSelecionar(pendente)}
         aria-label={`Alocar bloco pendente de ${info.titulo}, ${info.detalhe}, ${pendente.tamanho} aula(s).`}
         className={cn(
           "flex w-full items-start gap-2 rounded-md border border-borda bg-painel p-2 text-left hover:border-borda-controle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco",
+          permiteArraste && "touch-manipulation select-none [-webkit-touch-callout:none]",
           isDragging && "opacity-40",
         )}
       >
@@ -102,7 +103,10 @@ export function PainelBancada({
       <div className="rolagem-fina min-h-0 flex-1 overflow-y-auto p-2">
         {pendentes.length === 0 ? (
           <p className="rounded-md border border-dashed border-borda bg-painel px-2.5 py-3 text-xs text-tinta-secundaria">
-            Nenhuma aula fora da grade. Arraste uma aula para cá para retirá-la da grade.
+            Nenhuma aula fora da grade.{" "}
+            {permiteArraste
+              ? "Arraste uma aula para cá para retirá-la da grade."
+              : "Para retirar uma aula, abra-a na grade e escolha “Enviar bloco para a bancada”."}
           </p>
         ) : (
           <>

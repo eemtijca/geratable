@@ -49,8 +49,13 @@ export function dataHoraIsoLocal(data = new Date()): string {
   const abs = Math.abs(deslocamentoMin);
   const hh = String(Math.floor(abs / 60)).padStart(2, "0");
   const mm = String(abs % 60).padStart(2, "0");
-  const base = new Date(data.getTime() - deslocamentoMin * 60000).toISOString().slice(0, 19);
+  const base = new Date(data.getTime() + deslocamentoMin * 60000).toISOString().slice(0, 19);
   return `${base}${sinal}${hh}:${mm}`;
+}
+
+/** Quantidade com o texto já concordando: “1 aula voltou”, “3 aulas voltaram”. */
+export function contar(quantidade: number, singular: string, plural: string): string {
+  return `${quantidade} ${quantidade === 1 ? singular : plural}`;
 }
 
 export function nomeDiaSemana(dia: number): string {
@@ -77,4 +82,19 @@ export function nomeDiaSemanaCompleto(dia: number): string {
     7: "Domingo",
   };
   return nomes[dia] ?? `Dia ${dia}`;
+}
+
+/** Horário como a escola o chama ("Terça-feira, 1º tempo, Manhã"), sem identificadores internos. */
+export function descreverHorario(
+  turnos: readonly { id: string; nome: string; tempos: readonly { indice: number; rotulo: string }[] }[],
+  horario: { dia: number; idTurno: string; indiceTempo: number },
+): string {
+  const turno = turnos.find((item) => item.id === horario.idTurno);
+  const tempo = turno?.tempos.find((item) => item.indice === horario.indiceTempo);
+  const partes = [
+    nomeDiaSemanaCompleto(horario.dia),
+    tempo?.rotulo ?? `${horario.indiceTempo + 1}º tempo`,
+    turno?.nome,
+  ];
+  return partes.filter(Boolean).join(", ");
 }

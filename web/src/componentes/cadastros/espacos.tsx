@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-table/legacy";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
+import { useEdicao } from "../edicao";
 import { Botao } from "../ui/botao";
 import { BotaoDica } from "../ui/dica";
 import { Dialogo } from "../ui/dialogo";
@@ -39,6 +40,16 @@ const TIPOS: { valor: Sala["tipo"]; rotulo: string }[] = [
   { valor: "outro", rotulo: "Outro" },
 ];
 
+/** Como cada coluna aparece quando a linha vira cartão no celular. */
+const CELULA_NO_CARTAO: Record<string, { "data-rotulo"?: string; "data-celula"?: string }> = {
+  nome: { "data-celula": "titulo" },
+  unidade: { "data-rotulo": "Unidade" },
+  tipo: { "data-rotulo": "Tipo" },
+  capacidade: { "data-rotulo": "Capacidade" },
+  exclusivas: { "data-rotulo": "Disciplinas exclusivas" },
+  acoes: { "data-celula": "acoes" },
+};
+
 interface FormSala {
   id?: string;
   nome: string;
@@ -59,7 +70,7 @@ function DialogoSala({
   aoMudarAberto: (aberto: boolean) => void;
   salaInicial: Sala | null;
   projeto: ProjetoGrade;
-  aoConcluir: (projetoNovo: ProjetoGrade) => void;
+  aoConcluir: (projetoNovo: ProjetoGrade) => string | null;
 }) {
   const primeiro = projeto.entidades.unidades[0];
   const [form, setForm] = useState<FormSala>(() =>
@@ -115,8 +126,8 @@ function DialogoSala({
         disciplinasExclusivas: form.disciplinasExclusivas,
       });
     }
-    setErro(null);
-    aoConcluir(copia);
+    const motivo = aoConcluir(copia);
+    if (motivo) return setErro(motivo);
     aoMudarAberto(false);
   };
 
@@ -126,6 +137,7 @@ function DialogoSala({
       aoMudarAberto={aoMudarAberto}
       titulo={salaInicial ? "Editar sala" : "Nova sala"}
       descricao="Salas podem ser regulares, laboratórios, quadras, auditórios ou outros espaços."
+      erro={erro}
       rodape={
         <>
           <Botao variante="secundario" onClick={() => aoMudarAberto(false)}>
@@ -138,11 +150,6 @@ function DialogoSala({
       }
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        {erro ? (
-          <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto sm:col-span-2">
-            {erro}
-          </p>
-        ) : null}
         <Campo id="sala-nome" rotulo="Nome" obrigatorio className="sm:col-span-2">
           <Entrada
             id="sala-nome"
@@ -185,7 +192,7 @@ function DialogoSala({
           </legend>
           <div className="flex flex-wrap gap-x-4 gap-y-1.5">
             {projeto.entidades.disciplinas.map((disciplina) => (
-              <label key={disciplina.id} className="inline-flex min-h-8 items-center gap-1.5 text-sm text-tinta">
+              <label key={disciplina.id} className="inline-flex min-h-8 items-center gap-1.5 text-sm text-tinta toque:min-h-11">
                 <input
                   type="checkbox"
                   className="size-4 accent-[#008241]"
@@ -220,7 +227,7 @@ function DialogoGrupo({
   aoMudarAberto: (aberto: boolean) => void;
   grupoInicial: GrupoRecursos | null;
   projeto: ProjetoGrade;
-  aoConcluir: (projetoNovo: ProjetoGrade) => void;
+  aoConcluir: (projetoNovo: ProjetoGrade) => string | null;
 }) {
   const [nome, setNome] = useState(grupoInicial?.nome ?? "");
   const [idsSalas, setIdsSalas] = useState<string[]>(grupoInicial?.idsSalas ?? []);
@@ -241,8 +248,8 @@ function DialogoGrupo({
       const id = gerarId(`grupo_${nome}`, copia.entidades.gruposRecursos.map((g) => g.id));
       copia.entidades.gruposRecursos.push({ id, nome: nome.trim(), idsSalas });
     }
-    setErro(null);
-    aoConcluir(copia);
+    const motivo = aoConcluir(copia);
+    if (motivo) return setErro(motivo);
     aoMudarAberto(false);
   };
 
@@ -252,6 +259,7 @@ function DialogoGrupo({
       aoMudarAberto={aoMudarAberto}
       titulo={grupoInicial ? "Editar grupo de recursos" : "Novo grupo de recursos"}
       descricao="Agrupe salas intercambiáveis, como laboratórios ou quadras, para eventos que usam qualquer uma delas."
+      erro={erro}
       rodape={
         <>
           <Botao variante="secundario" onClick={() => aoMudarAberto(false)}>
@@ -264,11 +272,6 @@ function DialogoGrupo({
       }
     >
       <div className="flex flex-col gap-3">
-        {erro ? (
-          <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto">
-            {erro}
-          </p>
-        ) : null}
         <Campo id="grupo-nome" rotulo="Nome" obrigatorio>
           <Entrada
             id="grupo-nome"
@@ -283,9 +286,9 @@ function DialogoGrupo({
           <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">
             Salas do grupo
           </legend>
-          <div className="grid max-h-56 gap-1 overflow-y-auto rounded-md border border-borda p-2 sm:grid-cols-2">
+          <div className="rolagem-fina grid max-h-56 gap-1 overflow-y-auto rounded-md border border-borda p-2 sm:grid-cols-2">
             {projeto.entidades.salas.map((sala) => (
-              <label key={sala.id} className="inline-flex min-h-8 items-center gap-2 text-sm text-tinta">
+              <label key={sala.id} className="inline-flex min-h-8 items-center gap-2 text-sm text-tinta toque:min-h-11">
                 <input
                   type="checkbox"
                   className="size-4 accent-[#008241]"
@@ -315,8 +318,7 @@ export function TelaEspacos() {
   const [salaEditando, setSalaEditando] = useState<Sala | null>(null);
   const [dialogoGrupo, setDialogoGrupo] = useState(false);
   const [grupoEditando, setGrupoEditando] = useState<GrupoRecursos | null>(null);
-  const [mensagem, setMensagem] = useState<string | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
+  const { aviso, avisar, gravar, tentarGravar } = useEdicao();
 
   const salasFiltradas = useMemo(() => {
     if (!projeto) return [];
@@ -353,7 +355,7 @@ export function TelaEspacos() {
         accessorKey: "capacidade",
         header: () => <span className="block text-right">Capacidade</span>,
         cell: ({ row }) => (
-          <span className="block text-right tabular-nums">{row.original.capacidade}</span>
+          <span className="block text-right tabular-nums cartao:text-left">{row.original.capacidade}</span>
         ),
       },
       {
@@ -391,14 +393,12 @@ export function TelaEspacos() {
                 if (projeto.entidades.gruposRecursos.some((g) => g.idsSalas.includes(row.original.id))) usos.push("grupo(s)");
                 if (projeto.matrizCurricular.some((e) => e.requisitoSala.idSala === row.original.id)) usos.push("matriz curricular");
                 if (usos.length > 0) {
-                  setErro(`Não é possível excluir a sala: vinculada a ${usos.join(", ")}.`);
+                  avisar("erro", `Não é possível excluir a sala: vinculada a ${usos.join(", ")}.`);
                   return;
                 }
                 const copia = structuredClone(projeto);
                 copia.entidades.salas = copia.entidades.salas.filter((s) => s.id !== row.original.id);
-                setErro(null);
-                useArmazenamentoProjeto.getState().substituirProjeto(copia);
-                setMensagem(`Sala "${row.original.nome}" excluída.`);
+                gravar(copia, `Sala "${row.original.nome}" excluída.`);
               }}
             >
               <Trash2 aria-hidden="true" size={14} />
@@ -407,7 +407,7 @@ export function TelaEspacos() {
         ),
       },
     ],
-    [projeto],
+    [projeto, avisar, gravar],
   );
 
   const tabela = useLegacyTable({
@@ -422,14 +422,15 @@ export function TelaEspacos() {
     try {
       const resultado = gerarSalasBaseParaTurmasSemSala(projeto);
       if (resultado.idsSalasCriadas.length === 0) {
-        setMensagem("Todas as turmas já possuem sala base compatível.");
+        avisar("info", "Todas as turmas já possuem sala base compatível.");
         return;
       }
-      useArmazenamentoProjeto.getState().substituirProjeto(resultado.projeto);
-      setMensagem(`${resultado.idsSalasCriadas.length} sala(s) base gerada(s) e vinculada(s) às turmas.`);
-      setErro(null);
+      gravar(
+        resultado.projeto,
+        `${resultado.idsSalasCriadas.length} sala(s) base gerada(s) e vinculada(s) às turmas.`,
+      );
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Não foi possível gerar as salas base.");
+      avisar("erro", e instanceof Error ? e.message : "Não foi possível gerar as salas base.");
     }
   };
 
@@ -440,16 +441,7 @@ export function TelaEspacos() {
         descricao="Cadastre salas individuais e grupos de recursos intercambiáveis usados pelas aulas."
       />
 
-      {erro ? (
-        <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto">
-          {erro}
-        </p>
-      ) : null}
-      {mensagem ? (
-        <p role="status" className="rounded-md border border-valido-texto/40 bg-valido-fundo px-3 py-2 text-xs text-valido-texto">
-          {mensagem}
-        </p>
-      ) : null}
+      {aviso}
 
       <Abas defaultValue="salas">
         <AbasLista>
@@ -493,10 +485,10 @@ export function TelaEspacos() {
               descricao={busca ? "Limpe a busca para ver todas as salas." : "Cadastre a primeira sala ou gere salas base para as turmas."}
             />
           ) : (
-            <ContainerTabela legenda="Salas cadastradas">
+            <ContainerTabela legenda="Salas cadastradas" emCartoes>
               <CabecalhoTabela>
                 {tabela.getHeaderGroups().map((grupo) => (
-                  <tr key={grupo.id}>
+                  <tr key={grupo.id} role="row">
                     {grupo.headers.map((header) => (
                       <CelulaCabecalho key={header.id} className={header.column.id === "capacidade" ? "text-right" : undefined}>
                         {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
@@ -505,11 +497,11 @@ export function TelaEspacos() {
                   </tr>
                 ))}
               </CabecalhoTabela>
-              <tbody>
+              <tbody role="rowgroup">
                 {tabela.getRowModel().rows.map((linha) => (
                   <LinhaTabela key={linha.id}>
                     {linha.getVisibleCells().map((celula) => (
-                      <CelulaTabela key={celula.id}>
+                      <CelulaTabela key={celula.id} {...CELULA_NO_CARTAO[celula.column.id]}>
                         {flexRender(celula.column.columnDef.cell, celula.getContext())}
                       </CelulaTabela>
                     ))}
@@ -539,20 +531,20 @@ export function TelaEspacos() {
               descricao="Crie grupos como “Laboratórios” ou “Quadras” para permitir que eventos usem qualquer sala disponível do conjunto."
             />
           ) : (
-            <ContainerTabela legenda="Grupos de recursos intercambiáveis">
+            <ContainerTabela legenda="Grupos de recursos intercambiáveis" emCartoes>
               <CabecalhoTabela>
-                <tr>
+                <tr role="row">
                   <CelulaCabecalho>Grupo</CelulaCabecalho>
                   <CelulaCabecalho>Salas</CelulaCabecalho>
                   <CelulaCabecalho className="text-right">Quantidade</CelulaCabecalho>
                   <CelulaCabecalho className="text-right">Ações</CelulaCabecalho>
                 </tr>
               </CabecalhoTabela>
-              <tbody>
+              <tbody role="rowgroup">
                 {projeto.entidades.gruposRecursos.map((grupo) => (
                   <LinhaTabela key={grupo.id}>
-                    <CelulaCabecalhoLinha>{grupo.nome}</CelulaCabecalhoLinha>
-                    <CelulaTabela>
+                    <CelulaCabecalhoLinha data-celula="titulo">{grupo.nome}</CelulaCabecalhoLinha>
+                    <CelulaTabela data-rotulo="Salas" data-celula="larga">
                       <div className="flex flex-wrap gap-1">
                         {grupo.idsSalas.map((id) => (
                           <Etiqueta key={id}>
@@ -561,8 +553,8 @@ export function TelaEspacos() {
                         ))}
                       </div>
                     </CelulaTabela>
-                    <CelulaTabela className="text-right tabular-nums">{grupo.idsSalas.length}</CelulaTabela>
-                    <CelulaTabela>
+                    <CelulaTabela data-rotulo="Quantidade" className="text-right tabular-nums">{grupo.idsSalas.length}</CelulaTabela>
+                    <CelulaTabela data-celula="acoes">
                       <div className="flex justify-end gap-1">
                         <BotaoDica
                           rotulo={`Editar grupo ${grupo.nome}`}
@@ -582,16 +574,14 @@ export function TelaEspacos() {
                               (e) => e.requisitoSala.idGrupoRecursos === grupo.id,
                             );
                             if (emUso) {
-                              setErro("Não é possível excluir o grupo: ele é usado na matriz curricular.");
+                              avisar("erro", "Não é possível excluir o grupo: ele é usado na matriz curricular.");
                               return;
                             }
                             const copia = structuredClone(projeto);
                             copia.entidades.gruposRecursos = copia.entidades.gruposRecursos.filter(
                               (g) => g.id !== grupo.id,
                             );
-                            setErro(null);
-                            useArmazenamentoProjeto.getState().substituirProjeto(copia);
-                            setMensagem(`Grupo "${grupo.nome}" excluído.`);
+                            gravar(copia, `Grupo "${grupo.nome}" excluído.`);
                           }}
                         >
                           <Trash2 aria-hidden="true" size={14} />
@@ -613,11 +603,7 @@ export function TelaEspacos() {
           aoMudarAberto={setDialogoSala}
           salaInicial={salaEditando}
           projeto={projeto}
-          aoConcluir={(novo) => {
-            setErro(null);
-            useArmazenamentoProjeto.getState().substituirProjeto(novo);
-            setMensagem(salaEditando ? "Sala atualizada." : "Sala cadastrada.");
-          }}
+          aoConcluir={(novo) => tentarGravar(novo, salaEditando ? "Sala atualizada." : "Sala cadastrada.")}
         />
       ) : null}
       {dialogoGrupo ? (
@@ -627,11 +613,7 @@ export function TelaEspacos() {
           aoMudarAberto={setDialogoGrupo}
           grupoInicial={grupoEditando}
           projeto={projeto}
-          aoConcluir={(novo) => {
-            setErro(null);
-            useArmazenamentoProjeto.getState().substituirProjeto(novo);
-            setMensagem(grupoEditando ? "Grupo atualizado." : "Grupo cadastrado.");
-          }}
+          aoConcluir={(novo) => tentarGravar(novo, grupoEditando ? "Grupo atualizado." : "Grupo cadastrado.")}
         />
       ) : null}
     </div>

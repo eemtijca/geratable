@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, ShieldAlert, Wrench } from "lucide-react";
 import { Botao } from "../ui/botao";
 import { Etiqueta } from "../ui/etiqueta";
-import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import { useInterfaceGrade } from "../../estado/interface-grade";
+import { aplicarNaGrade } from "../edicao";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import {
   aplicarAcaoCorretiva,
@@ -56,13 +56,13 @@ export function PainelConflitoIis({
       return;
     }
     if (resultado.projeto) {
-      useArmazenamentoProjeto.getState().substituirProjeto(resultado.projeto);
+      const { projeto: corrigido, descricao } = resultado;
+      if (aplicarNaGrade({ ok: true, projeto: corrigido, descricao }) !== null) return;
       useInterfaceGrade.getState().definirReotimizacaoPendente({
         idProjeto: projeto.projeto.id,
         idCenario,
-        descricao: resultado.descricao,
+        descricao,
       });
-      useInterfaceGrade.getState().notificar({ tipo: "sucesso", texto: resultado.descricao });
     }
   };
 

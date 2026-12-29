@@ -62,6 +62,27 @@
   --font-sans: var(--fonte-public-sans), "Public Sans", system-ui, sans-serif;
 }
 
+/* Aparelho de toque ou tela estreita: alvos de 40–44px e campos que não disparam zoom. */
+@custom-variant toque {
+  @media (pointer: coarse), (width < 48rem) {
+    @slot;
+  }
+}
+
+/* Tabela de cadastro sem largura para todas as colunas: cada linha vira um cartão. */
+@custom-variant cartao {
+  @container tabela (width < 44rem) {
+    @slot;
+  }
+}
+
+/* Celular deitado ou teclado aberto: a altura é o recurso escasso. */
+@custom-variant tela-baixa {
+  @media (height < 30rem) {
+    @slot;
+  }
+}
+
 @layer base {
   html {
     color-scheme: light;
@@ -77,6 +98,20 @@
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    overflow-wrap: break-word;
+  }
+
+  /*
+   * A coluna implícita do grid cresce até caber o texto sem quebra: um nome longo, mesmo com reticências,
+   * alargaria a página inteira. Partindo de uma coluna que encolhe, `grid-cols-*` continua valendo por cima.
+   */
+  :where(.grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Ícone ao lado de texto comprido: quem cede espaço é o texto. */
+  :where(svg) {
+    flex-shrink: 0;
   }
 
   h1,
@@ -138,9 +173,131 @@
   }
 }
 
+@layer components {
+  /*
+   * Todo contêiner rolável é a referência de posição dos seus descendentes. Sem isso, um rótulo
+   * `sr-only` (absoluto) escapa do recorte, alarga o documento e empurra a barra inferior, os
+   * diálogos e as gavetas para fora da tela do celular.
+   */
+  .rolagem-fina {
+    position: relative;
+  }
+}
+
+/*
+ * O que fica preso na base da tela. Quem se posiciona acima soma as alturas do que estiver presente:
+ * sem isso, o convite para atualizar o aplicativo cobre os avisos e os botões das etapas.
+ */
+:root {
+  --altura-nav: 0px;
+  --altura-convite: 0px;
+}
+
+:root:has([data-convite-atualizacao]) {
+  --altura-convite: 4.125rem;
+}
+
+/* Com o convite aberto, a página rola o bastante para o último botão sair de baixo dele. */
+:root:has([data-convite-atualizacao]) body {
+  padding-bottom: var(--altura-convite);
+}
+
+@media (width < 48rem) {
+  :root:has([data-base-fixa="navegacao"]) {
+    --altura-nav: 3.5625rem;
+  }
+}
+
+@media (width < 48rem) and (height < 30rem) {
+  :root:has([data-base-fixa="navegacao"]) {
+    --altura-nav: 2.8125rem;
+  }
+}
+
 @layer utilities {
   .rolagem-fina {
     scrollbar-color: var(--cor-borda-controle) transparent;
     scrollbar-width: thin;
+  }
+}
+
+/* O iOS amplia a página ao focar um campo com menos de 16px. Fora de camada para vencer utilitários. */
+@media (pointer: coarse), (width < 48rem) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}
+
+/*
+ * Sem largura para todas as colunas, cada linha vira um cartão: nenhum campo ou ação fica escondido
+ * fora da tela. A medida é a do contêiner, porque em tablets e no celular deitado a navegação lateral
+ * ocupa parte da tela. Mesma condição da variante `cartao`. Fora de camada para vencer larguras e
+ * espaçamentos que as células definem para a tabela.
+ */
+@container tabela (width < 44rem) {
+  .tabela-cartoes,
+  .tabela-cartoes > caption,
+  .tabela-cartoes > tbody {
+    display: block;
+  }
+
+  .tabela-cartoes > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .tabela-cartoes > tbody > tr {
+    display: grid;
+    grid-template-columns: var(--colunas-cartao, repeat(auto-fill, minmax(min(9rem, 40%), 1fr)));
+    align-items: start;
+    gap: 0.625rem 0.75rem;
+    padding: 0.75rem;
+  }
+
+  .tabela-cartoes > tbody > tr > :is(td, th) {
+    display: block;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    text-align: left;
+  }
+
+  .tabela-cartoes > tbody > tr > [data-rotulo]::before {
+    content: attr(data-rotulo);
+    display: block;
+    margin-bottom: 0.125rem;
+    color: var(--cor-tinta-auxiliar);
+    font-size: 0.6875rem;
+    font-weight: 600;
+  }
+
+  .tabela-cartoes > tbody > tr > [data-celula="larga"] {
+    grid-column: 1 / -1;
+  }
+
+  /* Título e ações dividem a primeira linha do cartão, com as ações sempre à direita. */
+  .tabela-cartoes > tbody > tr > [data-celula="titulo"] {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    align-self: center;
+    padding-right: var(--largura-acoes, 6rem);
+    font-size: 0.9375rem;
+  }
+
+  .tabela-cartoes > tbody > tr > [data-celula="acoes"] {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+
+  /* Linha editável, sem título: a ação alinha com a base dos campos da última linha. */
+  .tabela-cartoes > tbody > tr > [data-celula="acoes-base"] {
+    place-self: end;
   }
 }

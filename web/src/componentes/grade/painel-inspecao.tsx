@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRightLeft,
@@ -26,8 +26,8 @@ import {
 import { obterBlocoDaAlocacao } from "../../dominio/gradeBlocos";
 import { inspecionarAlocacao } from "../../dominio/gradeAnalise";
 import { nomeDiaSemanaCompleto } from "../../dominio/utilidades";
-import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import { useInterfaceGrade } from "../../estado/interface-grade";
+import { aplicarNaGrade, gravarOperacao } from "../edicao";
 import { Botao } from "../ui/botao";
 import { Etiqueta } from "../ui/etiqueta";
 import { SeletorDestino } from "./seletor-destino";
@@ -50,8 +50,16 @@ export function PainelInspecao({
   const inspecao = inspecionarAlocacao(projeto, idCenario, idAlocacao);
   const [modoMover, setModoMover] = useState(false);
   const [mapa, setMapa] = useState<ResultadoSlotViabilidade[] | null>(null);
-  const [erroLocal, setErroLocal] = useState<string | null>(null);
+  const [erroLocal, setErroLocal] = useState<{ texto: string } | null>(null);
+  const [retornoLote, setRetornoLote] = useState<ReturnType<typeof gravarOperacao> | null>(null);
   const [aguardando, setAguardando] = useState(false);
+  const [voltouDoMapa, setVoltouDoMapa] = useState(false);
+  const alerta = useRef<HTMLParagraphElement>(null);
+
+  // O botão que falhou pode estar no fim de uma lista longa: a gaveta rola até a explicação.
+  useEffect(() => {
+    if (erroLocal) alerta.current?.scrollIntoView({ block: "nearest" });
+  }, [erroLocal]);
 
   if (!inspecao) {
     return (
@@ -73,73 +81,56 @@ export function PainelInspecao({
       alt.destino.indiceTempo === detalhe.indiceTempo,
   );
 
-  const aplicarResultado = (resultado: ResultadoOperacaoGrade) => {
-    if (!resultado.ok) {
-      setErroLocal(resultado.motivo);
-      useInterfaceGrade.getState().notificar({ tipo: "erro", texto: resultado.motivo });
-      return;
-    }
-    setErroLocal(null);
-    useArmazenamentoProjeto.getState().substituirProjeto(resultado.projeto);
-    useInterfaceGrade.getState().notificar({ tipo: "sucesso", texto: resultado.descricao });
+  const aplicarResultado = (resultado: ResultadoOperacaoGrade): boolean => {
+    const motivo = aplicarNaGrade(resultado);
+    setRetornoLote(null);
+    setErroLocal(motivo === null ? null : { texto: motivo });
+    return motivo === null;
   };
 
   const alternarTrava = () => {
-    const resultado = alternarTravaAlocacao(projeto, idCenario, idAlocacao);
-    aplicarResultado(resultado);
+    aplicarResultado(alternarTravaAlocacao(projeto, idCenario, idAlocacao));
   };
 
   const enviarParaBancada = () => {
-    const resultado = retirarBlocoParaBancada(projeto, idCenario, idAlocacao);
-    if (resultado.ok) {
-      aplicarResultado(resultado);
-      aoFechar?.();
-    } else {
-      aplicarResultado(resultado);
-    }
+    if (aplicarResultado(retirarBlocoParaBancada(projeto, idCenario, idAlocacao))) aoFechar?.();
   };
 
   const entrarModoMover = () => {
     if (mapa === null) {
       const calculado = calcularMapaViabilidadeDaAlocacao(projeto, idCenario, idAlocacao, idSalaAlvo);
       if (!calculado.ok) {
-        setErroLocal(calculado.motivo);
+        setErroLocal({ texto: calculado.motivo });
         return;
       }
       setMapa(calculado.mapa);
     }
+    setErroLocal(null);
     setModoMover(true);
+  };
+
+  const concluirMovimento = (resultado: ResultadoOperacaoGrade) => {
+    if (!aplicarResultado(resultado)) return;
+    setModoMover(false);
+    aoFechar?.();
   };
 
   const escolherDestino = (destino: { dia: number; idTurno: string; indiceTempo: number; idSala?: string }) => {
     setAguardando(true);
     const resultado = moverBloco(projeto, idCenario, idAlocacao, destino);
     setAguardando(false);
-    if (resultado.ok) {
-      aplicarResultado(resultado);
-      setModoMover(false);
-      aoFechar?.();
-    } else {
-      aplicarResultado(resultado);
-    }
+    concluirMovimento(resultado);
   };
 
   const forcarDestino = (destino: { dia: number; idTurno: string; indiceTempo: number; idSala?: string }) => {
     setAguardando(true);
     const resultado = forcarAlocacaoBloco(projeto, idCenario, idAlocacao, destino);
     setAguardando(false);
-    if (resultado.ok) {
-      aplicarResultado(resultado);
-      setModoMover(false);
-      aoFechar?.();
-    } else {
-      aplicarResultado(resultado);
-    }
+    concluirMovimento(resultado);
   };
 
   const aplicarLote = (escopo: Parameters<typeof aplicarTravaEmLote>[2], travar: boolean) => {
-    const resultado = aplicarTravaEmLote(projeto, idCenario, escopo, travar);
-    aplicarResultado(resultado);
+    setRetornoLote(gravarOperacao(aplicarTravaEmLote(projeto, idCenario, escopo, travar)));
   };
 
   const irPara = (visao: "turma" | "professor" | "sala", id: string) => {
@@ -164,7 +155,12 @@ export function PainelInspecao({
       <div className="flex flex-col gap-3">
         <button
           type="button"
-          onClick={() => setModoMover(false)}
+          autoFocus
+          onClick={() => {
+            setErroLocal(null);
+            setVoltouDoMapa(true);
+            setModoMover(false);
+          }}
           className="inline-flex h-10 w-fit items-center gap-1.5 rounded-md border border-borda-controle bg-painel px-2.5 text-xs font-medium text-tinta hover:bg-secundaria focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
         >
           <ArrowLeft aria-hidden="true" size={14} />
@@ -177,8 +173,12 @@ export function PainelInspecao({
           </p>
         </div>
         {erroLocal ? (
-          <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto">
-            {erroLocal}
+          <p
+            ref={alerta}
+            role="alert"
+            className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto"
+          >
+            {erroLocal.texto}
           </p>
         ) : null}
         <SeletorDestino
@@ -199,18 +199,24 @@ export function PainelInspecao({
       <div className="rounded-md border border-borda bg-papel p-3">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-tinta-secundaria">Aula selecionada</p>
         <p className="mt-1 text-base font-semibold text-tinta">{detalhe.nomeDisciplina}</p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-tinta-secundaria">
-          <Clock3 aria-hidden="true" size={13} />
-          {nomeDiaSemanaCompleto(detalhe.dia)}, {tempo?.rotulo ?? `${detalhe.indiceTempo + 1}º tempo`} · {turno?.nome ?? detalhe.idTurno}
+        <p className="mt-0.5 flex items-start gap-1.5 text-xs text-tinta-secundaria">
+          <Clock3 aria-hidden="true" size={13} className="mt-px" />
+          <span className="min-w-0">
+            {nomeDiaSemanaCompleto(detalhe.dia)}, {tempo?.rotulo ?? `${detalhe.indiceTempo + 1}º tempo`} · {turno?.nome ?? detalhe.idTurno}
+          </span>
         </p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-tinta-secundaria">
-          <MapPin aria-hidden="true" size={13} />
-          {detalhe.nomeSala} · {detalhe.quantidadeAlunos} alunos
-          {detalhe.capacidadeSala !== undefined ? ` / ${detalhe.capacidadeSala} lugares` : ""}
+        <p className="mt-0.5 flex items-start gap-1.5 text-xs text-tinta-secundaria">
+          <MapPin aria-hidden="true" size={13} className="mt-px" />
+          <span className="min-w-0">
+            {detalhe.nomeSala} · {detalhe.quantidadeAlunos} alunos
+            {detalhe.capacidadeSala !== undefined ? ` / ${detalhe.capacidadeSala} lugares` : ""}
+          </span>
         </p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-tinta-secundaria">
-          <Users aria-hidden="true" size={13} />
-          {detalhe.nomesTurmas.join(", ")} · {detalhe.nomesProfessores.join(", ")}
+        <p className="mt-0.5 flex items-start gap-1.5 text-xs text-tinta-secundaria">
+          <Users aria-hidden="true" size={13} className="mt-px" />
+          <span className="min-w-0">
+            {detalhe.nomesTurmas.join(", ")} · {detalhe.nomesProfessores.join(", ")}
+          </span>
         </p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {travada ? (
@@ -234,8 +240,12 @@ export function PainelInspecao({
       </div>
 
       {erroLocal ? (
-        <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto">
-          {erroLocal}
+        <p
+          ref={alerta}
+          role="alert"
+          className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto"
+        >
+          {erroLocal.texto}
         </p>
       ) : null}
 
@@ -271,7 +281,12 @@ export function PainelInspecao({
       ) : null}
 
       <div className="grid gap-2">
-        <Botao variante="primario" className="h-12 w-full justify-start" onClick={entrarModoMover}>
+        <Botao
+          variante="primario"
+          autoFocus={voltouDoMapa}
+          className="h-12 w-full justify-start"
+          onClick={entrarModoMover}
+        >
           <ArrowRightLeft aria-hidden="true" size={16} />
           Mover ou trocar de horário
         </Botao>
@@ -381,6 +396,18 @@ export function PainelInspecao({
               </Botao>
             </span>
           </div>
+          {retornoLote ? (
+            <p
+              role={retornoLote.tipo === "erro" ? "alert" : "status"}
+              className={
+                retornoLote.tipo === "erro"
+                  ? "text-xs font-medium text-erro-texto"
+                  : "text-xs font-medium text-valido-texto"
+              }
+            >
+              {retornoLote.texto}
+            </p>
+          ) : null}
         </div>
       </div>
     </div>
