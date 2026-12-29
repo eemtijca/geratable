@@ -74,7 +74,7 @@ export function Seletor({
                   key={opcao.valor}
                   value={opcao.valor}
                   disabled={opcao.desabilitado}
-                  className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm text-tinta toque:min-h-11 toque:text-base data-disabled:cursor-not-allowed data-disabled:text-tinta-auxiliar data-highlighted:bg-marca-tinta data-selected:text-marca-texto data-selected:font-semibold focus-visible:outline-2 focus-visible:outline-foco"
+                  className="flex cursor-pointer items-center gap-2 rounded-bloco px-2 py-1.5 text-sm text-tinta toque:min-h-11 toque:text-base data-disabled:cursor-not-allowed data-disabled:text-tinta-auxiliar data-highlighted:bg-marca-tinta data-selected:text-marca-texto data-selected:font-semibold focus-visible:outline-2 focus-visible:outline-foco"
                 >
                   <Select.ItemIndicator className="inline-flex w-4 shrink-0 text-marca-texto">
                     <Check aria-hidden="true" size={14} />

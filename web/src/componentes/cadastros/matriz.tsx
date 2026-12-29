@@ -974,7 +974,7 @@ export function TelaMatriz() {
 
       <div className="sticky bottom-[var(--altura-nav)] z-20 -mx-3 border-t border-borda bg-painel px-3 py-2 sm:-mx-4 sm:px-4 tela-baixa:static">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="text-xs font-semibold uppercase tracking-wide text-tinta-secundaria">
+          <span className="text-xs font-semibold text-tinta-secundaria">
             Saldo de carga
           </span>
           <div className="rolagem-fina flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-0.5">

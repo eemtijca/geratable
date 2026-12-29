@@ -99,7 +99,7 @@ export function PainelOtimizacao() {
       <div className="flex flex-col gap-4" data-estado-otimizacao={estado} data-pontos={pontos.length}>
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-md border border-borda bg-papel p-2.5">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-tinta-secundaria">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-tinta-secundaria">
               <Activity aria-hidden="true" size={14} />
               Estado
             </p>
@@ -112,7 +112,7 @@ export function PainelOtimizacao() {
             ) : null}
           </div>
           <div className="rounded-md border border-borda bg-papel p-2.5">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-tinta-secundaria">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-tinta-secundaria">
               <Clock3 aria-hidden="true" size={14} />
               Tempo decorrido
             </p>
@@ -124,7 +124,7 @@ export function PainelOtimizacao() {
             ) : null}
           </div>
           <div className="rounded-md border border-borda bg-papel p-2.5">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-tinta-secundaria">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-tinta-secundaria">
               <ListOrdered aria-hidden="true" size={14} />
               Fila
             </p>
@@ -142,7 +142,7 @@ export function PainelOtimizacao() {
             ) : null}
           </div>
           <div className="rounded-md border border-borda bg-papel p-2.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-tinta-secundaria">Soluções</p>
+            <p className="text-[11px] font-semibold text-tinta-secundaria">Soluções</p>
             <p className="mt-1 text-sm font-semibold tabular-nums text-tinta">
               {ultimoProgresso?.numeroSolucao ?? 0}
             </p>

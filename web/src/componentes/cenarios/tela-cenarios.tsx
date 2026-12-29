@@ -125,7 +125,7 @@ function ConfiguracaoCenarioAtivo({
   };
 
   return (
-    <section aria-labelledby="titulo-config-cenario" className="rounded-md border border-borda bg-painel p-3 sm:p-4">
+    <section aria-labelledby="titulo-config-cenario" className="rounded-lg border border-borda bg-painel p-3 sm:p-4">
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-borda pb-3">
         <div className="min-w-0">
           <h2 id="titulo-config-cenario" className="text-base font-semibold text-tinta">
@@ -150,7 +150,7 @@ function ConfiguracaoCenarioAtivo({
           <Link
             href="/projeto/grade"
             prefetch={false}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-marca bg-marca px-2.5 text-xs font-medium text-white toque:h-10 hover:bg-marca-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-marca bg-marca px-3.5 text-xs font-medium text-white toque:h-10 hover:bg-marca-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
           >
             Abrir na grade
           </Link>
@@ -245,7 +245,7 @@ function ConfiguracaoCenarioAtivo({
                     placeholder="Escolha um cenário base"
                   />
                 ) : (
-                  <p className="rounded-md border border-dashed border-borda bg-painel p-2.5 text-xs text-tinta-secundaria">
+                  <p className="rounded-lg border border-dashed border-borda bg-painel p-2.5 text-xs text-tinta-secundaria">
                     Nenhum cenário publicado com grade disponível. Publique um cenário com resultado para usá-lo como base.
                   </p>
                 )}
@@ -299,7 +299,7 @@ function ConfiguracaoCenarioAtivo({
               </p>
             </div>
           ) : (
-            <p className="mt-3 rounded-md border border-dashed border-borda bg-painel p-2.5 text-xs text-tinta-secundaria">
+            <p className="mt-3 rounded-lg border border-dashed border-borda bg-painel p-2.5 text-xs text-tinta-secundaria">
               Selecione o modo “Perturbação mínima” para escolher um cenário base e ajustar os pesos hierárquicos.
             </p>
           )}
@@ -451,7 +451,7 @@ export function TelaCenarios() {
   };
 
   return (
-    <div className="mx-auto flex max-w-[1440px] flex-col gap-5 px-3 py-4 sm:px-4">
+    <div className="mx-auto flex max-w-[1440px] flex-col gap-5 px-3 py-2 sm:px-4">
       <CabecalhoPagina
         titulo="Cenários A/B e perturbação mínima"
         descricao="Compare grades, alterne o cenário ativo, publique versões e configure a reotimização que preserva a grade vigente."
@@ -484,7 +484,7 @@ export function TelaCenarios() {
                 className={
                   ativo
                     ? "flex flex-col gap-3 rounded-md border border-marca bg-marca-tinta p-3"
-                    : "flex flex-col gap-3 rounded-md border border-borda bg-painel p-3"
+                    : "flex flex-col gap-3 rounded-lg border border-borda bg-painel p-3"
                 }
               >
                 <div className="flex items-start justify-between gap-2">
@@ -578,7 +578,7 @@ export function TelaCenarios() {
           </p>
         </div>
         <div
-          className="rolagem-fina max-w-full overflow-x-auto rounded-md border border-borda bg-painel focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco"
+          className="rolagem-fina max-w-full overflow-x-auto rounded-lg border border-borda bg-painel focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco"
           tabIndex={0}
           role="region"
           aria-label="Tabela comparativa de cenários A/B"
@@ -586,7 +586,7 @@ export function TelaCenarios() {
           <table className="w-full min-w-[42rem] border-collapse text-sm">
             <caption className="sr-only">Comparação objetiva entre cenários</caption>
             <thead>
-              <tr className="bg-papel text-left text-xs uppercase tracking-wide text-tinta-secundaria">
+              <tr className="bg-papel text-left text-xs text-tinta-secundaria">
                 <th scope="col" className="sticky left-0 z-10 border-b border-r border-borda bg-papel px-3 py-2 font-semibold">
                   Métrica
                 </th>

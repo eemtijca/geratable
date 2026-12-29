@@ -25,7 +25,7 @@ export function ContainerTabela({
   return (
     <div
       className={cn(
-        "rolagem-fina max-w-full overflow-x-auto rounded-md border border-borda bg-painel focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco",
+        "rolagem-fina max-w-full overflow-x-auto rounded-lg border border-borda bg-painel focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco",
         emCartoes && "@container/tabela",
         containerClassName,
       )}
@@ -44,7 +44,7 @@ export function ContainerTabela({
 }
 
 export function CabecalhoTabela(props: ComponentProps<"thead">) {
-  return <thead role="rowgroup" className="bg-papel text-left text-xs uppercase tracking-wide text-tinta-secundaria" {...props} />;
+  return <thead role="rowgroup" className="bg-papel text-left text-xs text-tinta-secundaria" {...props} />;
 }
 
 export function CelulaCabecalho({ className, ...props }: ComponentProps<"th">) {
@@ -82,7 +82,7 @@ export function CelulaCabecalhoLinha({ className, ...props }: ComponentProps<"th
 
 export function EstadoVazio({ titulo, descricao, acao }: { titulo: string; descricao: string; acao?: ReactNode }) {
   return (
-    <div className="rounded-md border border-dashed border-borda bg-painel px-4 py-6 text-center">
+    <div className="rounded-lg border border-dashed border-borda bg-painel px-4 py-6 text-center">
       <p className="text-sm font-semibold text-tinta">{titulo}</p>
       <p className="mx-auto mt-1 max-w-xl text-xs text-tinta-secundaria">{descricao}</p>
       {acao ? <div className="mt-4 flex justify-center">{acao}</div> : null}

@@ -17,16 +17,17 @@ export interface AvisoProps {
   tipo: keyof typeof VARIANTES;
   children: ReactNode;
   aoFechar: () => void;
+  aoDesfazer?: () => void;
   className?: string;
 }
 
 /**
- * Retorno de uma ação da página. Em telas de toque o aviso fica fixo acima da navegação inferior:
+ * Retorno de uma ação da página. Em telas de toque o aviso fica fixo no pé da tela:
  * o botão que o disparou costuma estar várias telas abaixo do topo, e uma faixa no fluxo
  * deslocaria o conteúdo sob o dedo. Os de sucesso saem sozinhos; os demais esperam o fechamento.
  * Cada mensagem precisa de uma `key` própria, para o tempo contar de novo mesmo se o texto se repetir.
  */
-export function Aviso({ tipo, children, aoFechar, className }: AvisoProps) {
+export function Aviso({ tipo, children, aoFechar, aoDesfazer, className }: AvisoProps) {
   const fecharSozinho = useEffectEvent(() => aoFechar());
 
   useEffect(() => {
@@ -48,11 +49,20 @@ export function Aviso({ tipo, children, aoFechar, className }: AvisoProps) {
       )}
     >
       <div className="min-w-0 flex-1 break-words">{children}</div>
+      {aoDesfazer ? (
+        <button
+          type="button"
+          onClick={aoDesfazer}
+          className="-my-1 inline-flex h-7 shrink-0 items-center rounded-full bg-painel px-3 font-semibold hover:bg-secundaria focus-visible:outline-2 focus-visible:outline-foco toque:h-10"
+        >
+          Desfazer
+        </button>
+      ) : null}
       <button
         type="button"
         aria-label="Fechar aviso"
         onClick={aoFechar}
-        className="-my-1 -mr-1.5 inline-flex size-6 shrink-0 items-center justify-center rounded-sm hover:bg-painel/60 focus-visible:outline-2 focus-visible:outline-foco toque:size-10"
+        className="-my-1 -mr-1.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-painel/60 focus-visible:outline-2 focus-visible:outline-foco toque:size-10"
       >
         <X aria-hidden="true" size={14} />
       </button>

@@ -208,7 +208,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
   const regrasNoLimite = projeto.restricoes.regrasPersonalizadas.length >= 100;
 
   return (
-    <div className="mx-auto flex max-w-[1440px] flex-col gap-5 px-3 py-4 sm:px-4">
+    <div className="mx-auto flex max-w-[1440px] flex-col gap-5 px-3 py-2 sm:px-4">
       <CabecalhoPagina
         titulo="Regras e diretrizes"
         descricao="Ajuste as seis diretrizes globais e monte regras personalizadas em quatro blocos, com prévia em português antes de salvar."
@@ -238,7 +238,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
               indiceMaximoTempo?: number;
             };
             return (
-              <article key={info.chave} className="rounded-md border border-borda bg-painel p-3">
+              <article key={info.chave} className="rounded-lg border border-borda bg-painel p-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-sm font-semibold text-tinta">{info.titulo}</h3>
@@ -275,8 +275,8 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                           }
                           className={
                             diretriz.rigor === rigor
-                              ? "h-9 rounded-md border border-marca bg-marca-tinta px-2.5 text-xs font-medium text-marca-texto disabled:opacity-60 toque:h-11"
-                              : "h-9 rounded-md border border-borda-controle bg-painel px-2.5 text-xs font-medium text-tinta-secundaria hover:bg-secundaria disabled:opacity-60 toque:h-11"
+                              ? "h-9 rounded-full border border-marca bg-marca-tinta px-3.5 text-xs font-medium text-marca-texto disabled:opacity-60 toque:h-11"
+                              : "h-9 rounded-full border border-borda-controle bg-painel px-3.5 text-xs font-medium text-tinta-secundaria hover:bg-secundaria disabled:opacity-60 toque:h-11"
                           }
                         >
                           {rigor === "obrigatoria" ? "Obrigatória" : "Preferencial"}
@@ -353,7 +353,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
       </section>
 
       <section aria-labelledby="titulo-construtor-regras" className="grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-        <div className="flex min-w-0 flex-col gap-3 rounded-md border border-borda bg-painel p-3 sm:p-4">
+        <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-borda bg-painel p-3 sm:p-4">
           <div className="flex flex-wrap items-start justify-between gap-2 border-b border-borda pb-3">
             <div>
               <h2
@@ -769,7 +769,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                           <p className="mt-2 text-xs text-tinta-secundaria">
                             Selecione as células para incluir ou remover horários. Selecionados: {rascunho.horarios.length}
                           </p>
-                          <div className="rolagem-fina mt-2 max-h-64 overflow-auto rounded-md border border-borda bg-painel">
+                          <div className="rolagem-fina mt-2 max-h-64 overflow-auto rounded-lg border border-borda bg-painel">
                             <table className="w-full border-collapse text-xs">
                               <caption className="sr-only">Seleção de horários da faixa</caption>
                               <thead>
@@ -924,8 +924,8 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                             onClick={() => mudarRascunho((regra) => ({ ...regra, rigor }))}
                             className={
                               rascunho.rigor === rigor
-                                ? "h-9 rounded-md border border-marca bg-marca-tinta px-2.5 text-xs font-medium text-marca-texto toque:h-11"
-                                : "h-9 rounded-md border border-borda-controle bg-painel px-2.5 text-xs font-medium text-tinta-secundaria hover:bg-secundaria toque:h-11"
+                                ? "h-9 rounded-full border border-marca bg-marca-tinta px-3.5 text-xs font-medium text-marca-texto toque:h-11"
+                                : "h-9 rounded-full border border-borda-controle bg-painel px-3.5 text-xs font-medium text-tinta-secundaria hover:bg-secundaria toque:h-11"
                             }
                           >
                             {rigor === "obrigatoria" ? "Obrigatória" : "Preferencial"}
@@ -951,7 +951,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
               </div>
 
               <div className="rounded-md border border-marca bg-marca-tinta p-3" aria-live="polite">
-                <p className="text-xs font-semibold uppercase tracking-wide text-marca-texto">Prévia da regra</p>
+                <p className="text-xs font-semibold text-marca-texto">Prévia da regra</p>
                 <p className="mt-1 text-sm font-medium text-marca-texto">{preview}</p>
               </div>
 
@@ -970,7 +970,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
           )}
         </div>
 
-        <div className="flex min-w-0 flex-col gap-3 rounded-md border border-borda bg-painel p-3 sm:p-4">
+        <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-borda bg-painel p-3 sm:p-4">
           <div className="flex flex-wrap items-end gap-2 border-b border-borda pb-3">
             <div className="min-w-[10rem] flex-1">
               <Campo id="filtro-regras-busca" rotulo="Buscar regra">
@@ -1040,7 +1040,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                     className={
                       editando
                         ? "rounded-md border border-marca bg-marca-tinta p-3"
-                        : "rounded-md border border-borda bg-painel p-3"
+                        : "rounded-lg border border-borda bg-painel p-3"
                     }
                   >
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -1069,7 +1069,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                           type="button"
                           aria-label={`Editar regra ${regra.rotulo}`}
                           onClick={() => editarRegra(regra)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-transparent text-tinta-secundaria toque:h-11 toque:w-11 hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-transparent text-tinta-secundaria toque:h-11 toque:w-11 hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
                         >
                           <Pencil aria-hidden="true" size={15} />
                         </button>
@@ -1077,7 +1077,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                           type="button"
                           aria-label={`Duplicar regra ${regra.rotulo}`}
                           onClick={() => duplicarRegra(regra)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-transparent text-tinta-secundaria toque:h-11 toque:w-11 hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-transparent text-tinta-secundaria toque:h-11 toque:w-11 hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
                         >
                           <Copy aria-hidden="true" size={15} />
                         </button>
@@ -1085,7 +1085,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                           type="button"
                           aria-label={`Excluir regra ${regra.rotulo}`}
                           onClick={() => excluirRegra(regra)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-transparent text-erro-texto toque:h-11 toque:w-11 hover:bg-erro-fundo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-transparent text-erro-texto toque:h-11 toque:w-11 hover:bg-erro-fundo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
                         >
                           <Trash2 aria-hidden="true" size={15} />
                         </button>

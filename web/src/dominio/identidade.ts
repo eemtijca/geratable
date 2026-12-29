@@ -1,4 +1,6 @@
 // Tokens canônicos da identidade visual ancorada no verde institucional #008241.
+import { atendeContraste } from "./contraste";
+
 export const TOKENS_IDENTIDADE = {
   marca: {
     principal: "#008241",
@@ -53,6 +55,11 @@ export const PALETA_DISCIPLINAS: readonly ParDisciplina[] = [
   { id: "filosofia", nome: "Filosofia", sigla: "FIL", corHex: "#EFEAF4", corTexto: "#4A3B63", cargaCognitiva: "media" },
 ] as const;
 
+/** A tinta da interface quando ela se lê; em cores escuras, branco; no meio-termo, preto. */
+function textoLegivelSobre(corHex: string): string {
+  return ["#18201B", "#FFFFFF"].find((texto) => atendeContraste(corHex, texto)) ?? "#000000";
+}
+
 export function coresDisciplinaParaFundo(corHex: string): { fundo: string; texto: string } {
   const conhecido = PALETA_DISCIPLINAS.find(
     (item) => item.corHex.toLowerCase() === corHex.toLowerCase(),
@@ -60,7 +67,7 @@ export function coresDisciplinaParaFundo(corHex: string): { fundo: string; texto
   if (conhecido) {
     return { fundo: conhecido.corHex, texto: conhecido.corTexto };
   }
-  return { fundo: corHex, texto: "#18201B" };
+  return { fundo: corHex, texto: textoLegivelSobre(corHex) };
 }
 
 export function proximaCorDisciplina(coresUsadas: readonly string[]): ParDisciplina {

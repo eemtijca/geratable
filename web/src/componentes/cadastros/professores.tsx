@@ -308,7 +308,7 @@ function GradeDisponibilidade({
   const turnosComTempos = projeto.calendario.turnos;
 
   return (
-    <section aria-labelledby="titulo-disponibilidade" className="rounded-md border border-borda bg-painel">
+    <section aria-labelledby="titulo-disponibilidade" className="rounded-lg border border-borda bg-painel">
       <div className="border-b border-borda px-3 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id="titulo-disponibilidade" className="text-sm font-semibold text-tinta">
@@ -323,8 +323,8 @@ function GradeDisponibilidade({
                 onClick={() => aoMudarPincel(status)}
                 className={
                   pincel === status
-                    ? "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-marca bg-marca-tinta px-1.5 text-xs font-semibold text-marca-texto focus-visible:outline-2 focus-visible:outline-foco toque:min-h-11 max-sm:flex-col max-sm:gap-0.5 max-sm:py-1 sm:px-2.5"
-                    : "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-borda-controle bg-painel px-1.5 text-xs text-tinta-secundaria hover:bg-secundaria focus-visible:outline-2 focus-visible:outline-foco toque:min-h-11 max-sm:flex-col max-sm:gap-0.5 max-sm:py-1 sm:px-2.5"
+                    ? "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-marca bg-marca-tinta px-1.5 text-xs font-semibold text-marca-texto focus-visible:outline-2 focus-visible:outline-foco toque:min-h-11 max-sm:flex-col max-sm:gap-0.5 max-sm:py-1 sm:px-3.5"
+                    : "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-borda-controle bg-painel px-1.5 text-xs text-tinta-secundaria hover:bg-secundaria focus-visible:outline-2 focus-visible:outline-foco toque:min-h-11 max-sm:flex-col max-sm:gap-0.5 max-sm:py-1 sm:px-3.5"
                 }
               >
                 <IconeStatus status={status} />
@@ -628,7 +628,7 @@ function DetalheProfessor({
         aoAtualizar={aoAtualizar}
       />
 
-      <section aria-labelledby="titulo-parametros" className="rounded-md border border-borda bg-painel p-3">
+      <section aria-labelledby="titulo-parametros" className="rounded-lg border border-borda bg-painel p-3">
         <h3 id="titulo-parametros" className="text-sm font-semibold text-tinta">
           Parâmetros contratuais
         </h3>
@@ -814,7 +814,7 @@ export function TelaProfessores() {
       gaveta={telaEstreita ? { aberta: gavetaAbertaEfetiva, aoFechar: fecharGaveta, aviso } : null}
     />
   ) : telaEstreita ? null : (
-    <div className="rounded-md border border-dashed border-borda bg-painel p-6 text-center text-sm text-tinta-secundaria">
+    <div className="rounded-lg border border-dashed border-borda bg-painel p-6 text-center text-sm text-tinta-secundaria">
       Cadastre um professor para editar disponibilidade e parâmetros contratuais.
     </div>
   );
@@ -841,7 +841,7 @@ export function TelaProfessores() {
       {!gavetaAbertaEfetiva ? aviso : null}
 
       <div className="grid gap-4 lg:grid-cols-[270px_minmax(0,1fr)]">
-        <section aria-labelledby="titulo-lista-professores" className="min-w-0 rounded-md border border-borda bg-painel">
+        <section aria-labelledby="titulo-lista-professores" className="min-w-0 rounded-lg border border-borda bg-painel">
           <div className="border-b border-borda p-2.5">
             <label htmlFor="busca-professores" className="mb-1 block text-xs font-semibold text-tinta-secundaria">
               Buscar professor

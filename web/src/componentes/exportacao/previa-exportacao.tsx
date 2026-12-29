@@ -285,7 +285,7 @@ function PreviaProfessor({
       ) : (
         professor.turnos.map((turno) => (
           <section key={turno.idTurno} aria-label={`${professor.nome} · ${turno.nomeTurno}`}>
-            <p className="mb-1 text-[9px] font-semibold uppercase tracking-wide text-tinta-secundaria">
+            <p className="mb-1 text-[9px] font-semibold text-tinta-secundaria">
               {turno.nomeTurno}
             </p>
             <TabelaGrade
@@ -374,7 +374,7 @@ function PreviaSala({
       ) : (
         sala.turnos.map((turno) => (
           <section key={turno.idTurno} aria-label={`${sala.nomeSala} · ${turno.nomeTurno}`}>
-            <p className="mb-1 text-[9px] font-semibold uppercase tracking-wide text-tinta-secundaria">
+            <p className="mb-1 text-[9px] font-semibold text-tinta-secundaria">
               {turno.nomeTurno}
             </p>
             <TabelaGrade

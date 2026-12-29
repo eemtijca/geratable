@@ -18,7 +18,7 @@ export function useMidia(consulta: string): boolean {
   );
 }
 
-/** Abaixo do breakpoint `md`: navegação inferior, agenda do dia e gavetas. */
+/** Abaixo do breakpoint `md`: agenda do dia e folhas no pé da tela. */
 export function useTelaPequena(): boolean {
   return useMidia("(width < 48rem)");
 }
