@@ -19,6 +19,8 @@ export interface CartaoAulaProps {
   aoAbrir?: () => void;
   className?: string;
   compacto?: boolean;
+  /** Sala que a visão já informa no topo: no cartão aparece só a que foge dela. */
+  idSalaPadrao?: string;
   /** Continua a aula do tempo de cima: o bloco se emenda e não repete o texto. */
   continuaAcima?: boolean;
   /** Segue no tempo de baixo. */
@@ -35,13 +37,18 @@ function ConteudoCartao({
   travada,
   movidaDe,
   compacto = false,
+  idSalaPadrao,
   continuaAcima = false,
-}: Pick<CartaoAulaProps, "detalhe" | "contexto" | "travada" | "movidaDe" | "compacto" | "continuaAcima">) {
+}: Pick<
+  CartaoAulaProps,
+  "detalhe" | "contexto" | "travada" | "movidaDe" | "compacto" | "idSalaPadrao" | "continuaAcima"
+>) {
   const turmas = detalhe.nomesTurmas.join(", ");
   const nomesDocentes = compacto ? detalhe.nomesProfessores.map(primeiroNome) : detalhe.nomesProfessores;
   const docentes = nomesDocentes.join(", ") || "Sem docente";
   const principal = contexto === "professor" || contexto === "sala" ? turmas : docentes;
   const complemento = contexto === "sala" ? docentes : detalhe.nomeSala;
+  const mostrarComplemento = !compacto && (contexto === "sala" || !idSalaPadrao || detalhe.idSala !== idSalaPadrao);
   const cadeado = travada ? (
     <Lock aria-hidden="true" size={12} className="absolute bottom-1.5 right-1.5" />
   ) : null;
@@ -57,7 +64,7 @@ function ConteudoCartao({
         {compacto ? detalhe.siglaDisciplina : detalhe.nomeDisciplina}
       </span>
       <span className={cn("leading-tight", "text-[11px]", !compacto && "mt-0.5", compacto && (contexto === "professor" || contexto === "sala") ? "line-clamp-2 break-words" : "truncate")}>{principal}</span>
-      {!compacto ? <span className="truncate text-[11px] leading-tight">{complemento}</span> : null}
+      {mostrarComplemento ? <span className="truncate text-[11px] leading-tight">{complemento}</span> : null}
       {movidaDe ? (
         <span className="mt-0.5 w-fit max-w-full truncate rounded-sm bg-painel px-1 text-[10px] font-semibold leading-4 text-atencao-texto">
           De: {movidaDe}

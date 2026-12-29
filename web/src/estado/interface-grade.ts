@@ -20,12 +20,6 @@ export interface NotificacaoInterface {
   aoDesfazer?: () => void;
 }
 
-export interface ReotimizacaoPendente {
-  idProjeto: string;
-  idCenario: string;
-  descricao: string;
-}
-
 interface EstadoInterfaceGrade {
   visao: VisaoGrade;
   escalaCelular: EscalaCelular;
@@ -34,13 +28,11 @@ interface EstadoInterfaceGrade {
   idSalaSelecionada: string | null;
   diaAgenda: number | null;
   destacarAlteracoes: boolean;
-  filtroSeveridade: string | null;
   destaqueSlot: DestaqueSlot | null;
   painelOtimizadorAberto: boolean;
   painelAuditoriaAberto: boolean;
   bancadaAberta: boolean;
   professorDestaqueDisponibilidade: string | null;
-  reotimizacaoPendente: ReotimizacaoPendente | null;
   /** `vez` muda a cada aviso, mesmo quando o texto se repete. */
   notificacao: (NotificacaoInterface & { vez: number }) | null;
   definirVisao: (visao: VisaoGrade) => void;
@@ -50,7 +42,6 @@ interface EstadoInterfaceGrade {
   selecionarSala: (id: string | null) => void;
   definirDiaAgenda: (dia: number | null) => void;
   alternarDestacarAlteracoes: (valor?: boolean) => void;
-  definirFiltroSeveridade: (valor: string | null) => void;
   definirDestaqueSlot: (destaque: DestaqueSlot | null) => void;
   irPara: (destino: {
     visao?: VisaoGrade;
@@ -63,7 +54,6 @@ interface EstadoInterfaceGrade {
   abrirPainelAuditoria: (aberto: boolean) => void;
   abrirBancada: (aberto: boolean) => void;
   definirProfessorDestaqueDisponibilidade: (id: string | null) => void;
-  definirReotimizacaoPendente: (valor: ReotimizacaoPendente | null) => void;
   notificar: (notificacao: NotificacaoInterface | null) => void;
   limparSelecoes: () => void;
 }
@@ -78,13 +68,11 @@ export const useInterfaceGrade = create<EstadoInterfaceGrade>((set) => ({
   idSalaSelecionada: null,
   diaAgenda: null,
   destacarAlteracoes: false,
-  filtroSeveridade: null,
   destaqueSlot: null,
   painelOtimizadorAberto: false,
   painelAuditoriaAberto: false,
   bancadaAberta: false,
   professorDestaqueDisponibilidade: null,
-  reotimizacaoPendente: null,
   notificacao: null,
   definirVisao: (visao) => set({ visao }),
   definirEscalaCelular: (escalaCelular) => set({ escalaCelular }),
@@ -94,7 +82,6 @@ export const useInterfaceGrade = create<EstadoInterfaceGrade>((set) => ({
   definirDiaAgenda: (diaAgenda) => set({ diaAgenda }),
   alternarDestacarAlteracoes: (valor) =>
     set((estado) => ({ destacarAlteracoes: valor ?? !estado.destacarAlteracoes })),
-  definirFiltroSeveridade: (filtroSeveridade) => set({ filtroSeveridade }),
   definirDestaqueSlot: (destaqueSlot) => set({ destaqueSlot }),
   irPara: (destino) =>
     set((estado) => ({
@@ -110,7 +97,6 @@ export const useInterfaceGrade = create<EstadoInterfaceGrade>((set) => ({
   abrirBancada: (bancadaAberta) => set({ bancadaAberta }),
   definirProfessorDestaqueDisponibilidade: (professorDestaqueDisponibilidade) =>
     set({ professorDestaqueDisponibilidade }),
-  definirReotimizacaoPendente: (reotimizacaoPendente) => set({ reotimizacaoPendente }),
   notificar: (notificacao) =>
     set({ notificacao: notificacao && { ...notificacao, vez: ++avisosEmitidos } }),
   limparSelecoes: () =>

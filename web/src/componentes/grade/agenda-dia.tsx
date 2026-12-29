@@ -13,11 +13,13 @@ import {
   ehDestaque,
   janelasDoDia,
   recortarEntidade,
+  rotuloDeBloco,
   rotuloIntervalo,
   trechosDoDia,
   type PropsVisaoBase,
   type VisaoEntidade,
 } from "./grade-utils";
+import { SalaBase } from "./sala-base";
 
 const DESLOCAMENTO_MINIMO_PX = 52;
 const LINHA = "relative grid w-full grid-cols-[2.875rem_1.25rem_minmax(0,1fr)] items-stretch gap-x-2 px-4 text-left";
@@ -70,10 +72,10 @@ export function AgendaDia({
   if (dias.length === 0) return null;
   const diaAtual = diaAgenda && dias.includes(diaAgenda) ? diaAgenda : dias[0]!;
   const recorte = recortarEntidade(projeto, alocacoes, visao, idEntidade);
+  const idSalaBase =
+    visao === "turma" ? projeto.entidades.turmas.find((t) => t.id === recorte.id)?.idSalaBase : undefined;
   const doDia = recorte.alocacoes.filter((a) => a.dia === diaAtual);
   const porSlot = agruparPorSlot(doDia);
-  const ocupados = porSlot.size;
-  const tempos = recorte.turnos.reduce((soma, turno) => soma + turno.tempos.length, 0);
 
   const trocarDia = (delta: number) => {
     const proximo = dias[dias.indexOf(diaAtual) + delta];
@@ -128,14 +130,11 @@ export function AgendaDia({
       </div>
 
       <section aria-labelledby="titulo-dia-agenda" className="overflow-hidden rounded-lg border border-borda bg-painel">
-        <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 border-b border-borda px-4 py-2">
+        <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 border-b border-borda px-4 py-2">
           <h2 id="titulo-dia-agenda" aria-live="polite" className="text-[17px] font-semibold tracking-tight text-tinta">
             {nomeDiaSemanaCompleto(diaAtual)}
           </h2>
-          <p className="text-[13px] tabular-nums text-tinta-auxiliar">
-            {contar(doDia.length, "aula", "aulas")}
-            {tempos > ocupados ? `, ${contar(tempos - ocupados, "livre", "livres")}` : ""}
-          </p>
+          {visao === "turma" && recorte.id ? <SalaBase projeto={projeto} idTurma={recorte.id} /> : null}
         </div>
         {recorte.turnos.map((turno) => {
           const trechos = trechosDoDia(turno.tempos, porSlot, diaAtual, turno.id);
@@ -197,13 +196,11 @@ export function AgendaDia({
                                   {travada ? <Lock aria-hidden="true" size={14} className="text-tinta-auxiliar" /> : null}
                                 </span>
                                 <span className="break-words text-[13px] leading-snug text-tinta-auxiliar">
-                                  {pessoas}, {complemento}
+                                  {idSalaBase && detalhe.idSala === idSalaBase ? pessoas : `${pessoas}, ${complemento}`}
                                 </span>
                                 {extensao > 1 || movidaDe || detalhe.excessoLotacao || status === "indisponivel" ? (
                                   <span className="mt-0.5 flex flex-wrap gap-1">
-                                    {extensao > 1 ? (
-                                      <Etiqueta>{extensao === 2 ? "aula dupla" : `${extensao} tempos seguidos`}</Etiqueta>
-                                    ) : null}
+                                    {extensao > 1 ? <Etiqueta>{rotuloDeBloco(extensao)}</Etiqueta> : null}
                                     {movidaDe ? <Etiqueta variante="atencao">De: {movidaDe}</Etiqueta> : null}
                                     {detalhe.excessoLotacao ? <Etiqueta variante="erro">Excesso de lotação</Etiqueta> : null}
                                     {status === "indisponivel" ? (
@@ -239,7 +236,7 @@ export function AgendaDia({
                                     {janelas.has(tempo.indice) ? (
                                       <Etiqueta variante="info">
                                         <Clock3 aria-hidden="true" size={12} />
-                                        Janela real
+                                        Janela
                                       </Etiqueta>
                                     ) : status === "disponivel" ? (
                                       "Livre"

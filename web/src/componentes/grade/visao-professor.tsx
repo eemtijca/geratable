@@ -22,7 +22,7 @@ export function VisaoProfessor({
   if (!professor || !turno) {
     return (
       <div className="rounded-lg border border-dashed border-borda bg-painel p-6 text-center text-sm text-tinta-secundaria">
-        Selecione um professor para visualizar a grade.
+        Nenhum professor cadastrado.
       </div>
     );
   }
@@ -40,14 +40,11 @@ export function VisaoProfessor({
         <Etiqueta variante="neutra" className="tabular-nums">
           {contar(resumo.diasTrabalhados, "dia", "dias")}
         </Etiqueta>
-        <Etiqueta variante={resumo.totalJanelas > 0 ? "info" : "valida"} className="tabular-nums">
-          <Clock3 aria-hidden="true" size={12} />
-          {resumo.totalJanelas === 0 ? "sem janelas" : contar(resumo.totalJanelas, "janela", "janelas")}
-        </Etiqueta>
-        {resumo.janelas.length > 0 ? (
-          <span className="text-xs text-tinta-secundaria">
-            {resumo.janelas.map((j) => `${nomeDiaSemanaCompleto(j.dia)} (${j.quantidade})`).join(", ")}
-          </span>
+        {resumo.totalJanelas > 0 ? (
+          <Etiqueta variante="info" className="tabular-nums">
+            <Clock3 aria-hidden="true" size={12} />
+            {contar(resumo.totalJanelas, "janela", "janelas")}
+          </Etiqueta>
         ) : null}
         {recorte.turnos.length > 1 ? (
           <Seletor
@@ -92,7 +89,7 @@ export function VisaoProfessor({
               >
                 <span className="flex items-center gap-1 font-semibold">
                   {janela ? <Clock3 aria-hidden="true" size={12} /> : <Star aria-hidden="true" size={12} />}
-                  <span className={compacta ? "sr-only" : undefined}>{janela ? "Janela real" : "Preferencial"}</span>
+                  <span className={compacta ? "sr-only" : undefined}>{janela ? "Janela" : "Preferencial"}</span>
                 </span>
               </VagaLivre>
             ),

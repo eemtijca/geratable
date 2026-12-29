@@ -130,7 +130,7 @@ describe("cliente HTTP de otimização", () => {
         corpo: { codigo: "limite_abuso", mensagem: "x" },
         headers: { "Retry-After": "75" },
         tipo: "limite",
-        trecho: "75 s",
+        trecho: "fila de otimização",
       },
     ];
     for (const caso of casos) {
@@ -146,6 +146,16 @@ describe("cliente HTTP de otimização", () => {
         expect((erro as ErroOtimizacao).message).toContain(caso.trecho);
       }
     }
+    // O painel lista os problemas e conta os segundos ao lado da mensagem: ela não repete nenhum dos dois.
+    await expect(
+      criarOtimizacao({ projeto, idCenario }, { fetchImpl: async () => respostaJson(casos[0]!.corpo, 400) }),
+    ).rejects.toMatchObject({ message: "A requisição excede os tetos.", problemas: ["turmas: máximo 60"] });
+    await expect(
+      criarOtimizacao({ projeto, idCenario }, { fetchImpl: async () => respostaJson(casos[4]!.corpo, 429, casos[4]!.headers) }),
+    ).rejects.toMatchObject({ message: expect.not.stringMatching(/\d/), retryAfterSegundos: 75 });
+    await expect(
+      criarOtimizacao({ projeto, idCenario }, { fetchImpl: async () => respostaJson(casos[4]!.corpo, 429) }),
+    ).rejects.toMatchObject({ message: expect.stringContaining("Aguarde um pouco") });
     const fetchRede: ImplementacaoFetch = async () => {
       throw new TypeError("Failed to fetch");
     };

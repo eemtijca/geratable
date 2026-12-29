@@ -1,12 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import {
   ArrowLeft,
   ArrowRightLeft,
-  ChevronDown,
   ChevronRight,
-  CircleCheck,
   Clock3,
   DoorOpen,
   Inbox,
@@ -34,6 +32,8 @@ import { useInterfaceGrade } from "../../estado/interface-grade";
 import { aplicarNaGrade, gravarOperacao } from "../edicao";
 import { Botao } from "../ui/botao";
 import { Interruptor } from "../ui/interruptor";
+import { Recolhido } from "../ui/recolhido";
+import { rotuloDeBloco } from "./grade-utils";
 import { SeletorDestino } from "./seletor-destino";
 
 export interface PainelInspecaoProps {
@@ -56,7 +56,6 @@ export function PainelInspecao({
   const [mapa, setMapa] = useState<ResultadoSlotViabilidade[] | null>(null);
   const [erroLocal, setErroLocal] = useState<{ texto: string } | null>(null);
   const [retornoLote, setRetornoLote] = useState<ReturnType<typeof gravarOperacao> | null>(null);
-  const [aguardando, setAguardando] = useState(false);
   const [voltouDoMapa, setVoltouDoMapa] = useState(false);
   const alerta = useRef<HTMLParagraphElement>(null);
 
@@ -68,11 +67,11 @@ export function PainelInspecao({
   if (!inspecao) {
     return (
       <p className="rounded-md border border-dashed border-borda bg-papel p-3 text-sm text-tinta-secundaria">
-        Esta aula não está mais alocada na grade atual.
+        Esta aula não está mais na grade.
       </p>
     );
   }
-  const { detalhe, conflitos, itensViolados, travada } = inspecao;
+  const { detalhe, conflitos, idsProfessoresNoPreferencial, travada } = inspecao;
   const bloco = obterBlocoDaAlocacao(projeto.matrizCurricular, projeto.cenarios.find((c) => c.id === idCenario)?.resultado?.alocacoes ?? [], idAlocacao);
   const turno = projeto.calendario.turnos.find((t) => t.id === detalhe.idTurno);
   const tempo = turno?.tempos.find((t) => t.indice === detalhe.indiceTempo);
@@ -120,17 +119,11 @@ export function PainelInspecao({
   };
 
   const escolherDestino = (destino: { dia: number; idTurno: string; indiceTempo: number; idSala?: string }) => {
-    setAguardando(true);
-    const resultado = moverBloco(projeto, idCenario, idAlocacao, destino);
-    setAguardando(false);
-    concluirMovimento(resultado);
+    concluirMovimento(moverBloco(projeto, idCenario, idAlocacao, destino));
   };
 
   const forcarDestino = (destino: { dia: number; idTurno: string; indiceTempo: number; idSala?: string }) => {
-    setAguardando(true);
-    const resultado = forcarAlocacaoBloco(projeto, idCenario, idAlocacao, destino);
-    setAguardando(false);
-    concluirMovimento(resultado);
+    concluirMovimento(forcarAlocacaoBloco(projeto, idCenario, idAlocacao, destino));
   };
 
   const aplicarLote = (escopo: Parameters<typeof aplicarTravaEmLote>[2], travar: boolean) => {
@@ -188,7 +181,6 @@ export function PainelInspecao({
             return `${nomeDisciplina}, ${nomesTurmas.join(", ")}`;
           }}
         />
-        {aguardando ? <p className="text-xs text-tinta-secundaria">Aplicando…</p> : null}
       </div>
     );
   }
@@ -205,8 +197,8 @@ export function PainelInspecao({
             valor={`${nomeDiaSemanaCompleto(detalhe.dia)}, ${nomeTempo}`}
             complemento={[
               tempo ? `${formatarMinutos(tempo.inicioMinutos)} a ${formatarMinutos(tempo.fimMinutos)}` : null,
-              turno?.nome ?? detalhe.idTurno,
-              bloco && bloco.tamanho > 1 ? `bloco de ${bloco.tamanho} tempos` : null,
+              projeto.calendario.turnos.length > 1 ? turno?.nome : null,
+              bloco && bloco.tamanho > 1 ? rotuloDeBloco(bloco.tamanho) : null,
             ]
               .filter(Boolean)
               .join(", ")}
@@ -227,6 +219,7 @@ export function PainelInspecao({
               Icone={Users}
               rotulo="Professor"
               valor={detalhe.nomesProfessores[indice] ?? id}
+              {...(idsProfessoresNoPreferencial.includes(id) ? { complemento: "Horário preferencial" } : {})}
               aoAbrir={() => irPara("professor", id)}
             />
           ))}
@@ -240,7 +233,7 @@ export function PainelInspecao({
             {...(detalhe.idSala ? { aoAbrir: () => irPara("sala", detalhe.idSala!) } : {})}
           />
           {alteracao ? (
-            <Fato Icone={ArrowRightLeft} rotulo="Movida nesta versão" valor={`De ${alteracao.origemResumo}`} />
+            <Fato Icone={ArrowRightLeft} rotulo="Movida" valor={`Era ${alteracao.origemResumo}`} />
           ) : null}
         </dl>
         <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 border-t border-borda px-4 py-2">
@@ -257,19 +250,14 @@ export function PainelInspecao({
 
       {conflitos.length > 0 ? (
         <div className="rounded-md bg-erro-fundo px-4 py-3 text-[13px] text-erro-texto">
-          <p className="font-semibold">Conflitos e alertas desta aula</p>
+          <p className="font-semibold">Conflitos</p>
           <ul className="mt-1 list-outside list-disc pl-4">
             {conflitos.map((conflito) => (
               <li key={`${conflito.tipo}:${conflito.descricao}`}>{conflito.descricao}</li>
             ))}
           </ul>
         </div>
-      ) : (
-        <p className="flex items-center gap-2 px-1 text-[13px] font-medium text-valido-texto">
-          <CircleCheck aria-hidden="true" size={15} />
-          Nenhum conflito nesta aula
-        </p>
-      )}
+      ) : null}
 
       <div className="flex flex-wrap gap-2">
         <Botao
@@ -287,38 +275,22 @@ export function PainelInspecao({
         </Botao>
       </div>
 
-      {itensViolados.length > 0 ? (
-        <Recolhido titulo="Penalidades do cenário" resumo={contar(itensViolados.length, "regra", "regras")}>
-          <ul className="flex flex-col gap-1.5 px-4 py-3 text-[13px] text-tinta-secundaria">
-            {itensViolados.map((item) => (
-              <li key={item.id} className="flex justify-between gap-2">
-                <span>{item.descricao}</span>
-                <span className="shrink-0 font-semibold tabular-nums text-tinta">{item.penalidade}</span>
-              </li>
-            ))}
-          </ul>
-        </Recolhido>
-      ) : null}
-
-      <Recolhido titulo="Travas em lote" resumo="Turma, professor ou dia inteiro">
+      <Recolhido titulo="Travas em lote">
         <div className="flex flex-col gap-3 px-4 py-3">
           {detalhe.idTurmas[0] ? (
             <LinhaDeLote
               nome={detalhe.nomesTurmas[0] ?? "Turma"}
-              alvo="turma"
               aoAplicar={(travar) => aplicarLote({ tipo: "turma", idTurma: detalhe.idTurmas[0]! }, travar)}
             />
           ) : null}
           {detalhe.idProfessores[0] ? (
             <LinhaDeLote
               nome={detalhe.nomesProfessores[0] ?? "Professor"}
-              alvo="professor"
               aoAplicar={(travar) => aplicarLote({ tipo: "professor", idProfessor: detalhe.idProfessores[0]! }, travar)}
             />
           ) : null}
           <LinhaDeLote
             nome={nomeDiaSemanaCompleto(detalhe.dia)}
-            alvo="dia"
             aoAplicar={(travar) => aplicarLote({ tipo: "dia", dia: detalhe.dia }, travar)}
           />
           {retornoLote ? (
@@ -378,7 +350,6 @@ function Fato({
           <button
             type="button"
             onClick={aoAbrir}
-            title={`Ver a grade de ${valor}`}
             className="flex w-full items-center gap-2 text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-foco"
           >
             <span className="min-w-0 flex-1">{texto}</span>
@@ -393,39 +364,17 @@ function Fato({
   );
 }
 
-function Recolhido({ titulo, resumo, children }: { titulo: string; resumo: string; children: ReactNode }) {
-  return (
-    <details className="group overflow-hidden rounded-lg border border-borda bg-painel">
-      <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 hover:bg-papel focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foco [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0">
-          <span className="block text-[15px] font-semibold text-tinta">{titulo}</span>
-          <span className="block text-[13px] text-tinta-auxiliar">{resumo}</span>
-        </span>
-        <ChevronDown aria-hidden="true" size={18} className="text-tinta-auxiliar group-open:rotate-180" />
-      </summary>
-      <div className="border-t border-borda">{children}</div>
-    </details>
-  );
-}
-
-function LinhaDeLote({
-  nome,
-  alvo,
-  aoAplicar,
-}: {
-  nome: string;
-  alvo: string;
-  aoAplicar: (travar: boolean) => void;
-}) {
+/** Trava ou destrava todas as aulas da turma, do professor ou do dia. */
+function LinhaDeLote({ nome, aoAplicar }: { nome: string; aoAplicar: (travar: boolean) => void }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="min-w-0 break-words text-sm font-medium text-tinta">{nome}</span>
       <span className="flex gap-2">
-        <Botao tamanho="sm" onClick={() => aoAplicar(true)}>
-          Travar {alvo}
+        <Botao tamanho="sm" aria-label={`Travar ${nome}`} onClick={() => aoAplicar(true)}>
+          Travar
         </Botao>
-        <Botao tamanho="sm" onClick={() => aoAplicar(false)}>
-          Destravar {alvo}
+        <Botao tamanho="sm" aria-label={`Destravar ${nome}`} onClick={() => aoAplicar(false)}>
+          Destravar
         </Botao>
       </span>
     </div>

@@ -9,6 +9,8 @@ import { coresDisciplinaParaFundo } from "../../dominio/identidade";
 import { contar } from "../../dominio/utilidades";
 import { Etiqueta } from "../ui/etiqueta";
 import { cn } from "../ui/utilitarios";
+import { rotuloDeBloco } from "./grade-utils";
+import { PainelDaGrade } from "./painel-da-grade";
 import { SiglaDisciplina } from "./sigla-disciplina";
 
 export function descreverPendente(projeto: ProjetoGrade, idEvento: string) {
@@ -44,6 +46,7 @@ function ItemPendente({
     disabled: !permiteArraste,
   });
   const info = descreverPendente(projeto, pendente.idEvento);
+  const bloco = pendente.tamanho > 1 ? rotuloDeBloco(pendente.tamanho) : null;
   return (
     <li>
       <button
@@ -51,7 +54,7 @@ function ItemPendente({
         type="button"
         {...(permiteArraste ? { ...attributes, ...listeners } : {})}
         onClick={() => aoSelecionar(pendente)}
-        aria-label={`Alocar bloco pendente de ${info.nome}, ${info.detalhe}, ${contar(pendente.tamanho, "aula", "aulas")}.`}
+        aria-label={["Encaixar " + info.nome, info.detalhe, bloco].filter(Boolean).join(", ")}
         className={cn(
           "flex min-h-[3.875rem] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-papel active:bg-secundaria focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foco",
           permiteArraste && "touch-manipulation select-none [-webkit-touch-callout:none]",
@@ -62,11 +65,7 @@ function ItemPendente({
         <span className="min-w-0 flex-1">
           <span className="block break-words text-[15px] font-semibold leading-snug text-tinta">{info.nome}</span>
           <span className="block break-words text-[13px] leading-snug text-tinta-auxiliar">{info.detalhe}</span>
-          {pendente.tamanho > 1 ? (
-            <Etiqueta className="mt-1">
-              {pendente.tamanho === 2 ? "aula dupla" : `${pendente.tamanho} tempos seguidos`}
-            </Etiqueta>
-          ) : null}
+          {bloco ? <Etiqueta className="mt-1">{bloco}</Etiqueta> : null}
         </span>
         <span
           aria-hidden="true"
@@ -79,43 +78,41 @@ function ItemPendente({
   );
 }
 
+/** As aulas sem horário. Sem nenhuma, o painel só fica onde serve de destino para o arraste. */
 export function PainelBancada({
   projeto,
   idCenario,
   permiteArraste = true,
+  emGaveta = false,
   aoSelecionarPendente,
 }: {
   projeto: ProjetoGrade;
   idCenario: string;
   permiteArraste?: boolean;
+  emGaveta?: boolean;
   aoSelecionarPendente: (pendente: BlocoPendente) => void;
 }) {
   const pendentes = listarPendentesDoCenario(projeto, idCenario);
   const aulas = pendentes.reduce((soma, pendente) => soma + pendente.tamanho, 0);
   const { setNodeRef, isOver } = useDroppable({ id: "bancada", disabled: !permiteArraste });
+  if (aulas === 0 && !permiteArraste) return null;
   return (
-    <section
+    <PainelDaGrade
       ref={setNodeRef}
+      titulo="Bancada"
       aria-label="Bancada de não alocadas"
-      className={cn(
-        "shrink-0 overflow-hidden rounded-lg border border-borda bg-painel",
-        isOver && "ring-2 ring-foco ring-offset-1",
-      )}
-    >
-      <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 border-b border-borda px-4 py-2">
-        <h2 className="text-[17px] font-semibold tracking-tight text-tinta">Bancada</h2>
+      emGaveta={emGaveta}
+      resumo={
         <p className="text-[13px] tabular-nums text-tinta-auxiliar">
           {aulas === 0 ? "vazia" : `${contar(aulas, "aula", "aulas")} para encaixar`}
         </p>
-      </div>
-      {pendentes.length === 0 ? (
-        <p className="px-4 py-3.5 text-sm text-tinta-secundaria">
-          {permiteArraste
-            ? "Todas as aulas têm horário. Arraste uma para cá para tirá-la da grade."
-            : "Todas as aulas têm horário. Para tirar uma da grade, toque nela e escolha “Tirar da grade”."}
-        </p>
+      }
+      className={cn(isOver && "ring-2 ring-foco ring-offset-1")}
+    >
+      {aulas === 0 ? (
+        <p className="px-4 py-3 text-sm text-tinta-secundaria">Arraste uma aula para cá para tirá-la da grade.</p>
       ) : (
-        <ul className="divide-y divide-borda">
+        <ul className={cn("divide-y divide-borda", emGaveta && "overflow-hidden rounded-lg border border-borda")}>
           {pendentes.map((pendente) => (
             <ItemPendente
               key={pendente.id}
@@ -127,6 +124,6 @@ export function PainelBancada({
           ))}
         </ul>
       )}
-    </section>
+    </PainelDaGrade>
   );
 }

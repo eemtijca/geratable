@@ -88,6 +88,15 @@ export function larguraMinimaSemana(quantidadeDias: number): number {
   return 96 + quantidadeDias * 125;
 }
 
+/** Quanto a mudança pesa nas regras. Sem diferença não há o que dizer. */
+export function efeitoNoCusto(delta: number | undefined): string | null {
+  return delta ? `${delta > 0 ? "+" : "−"}${Math.abs(delta).toLocaleString("pt-BR")} no custo` : null;
+}
+
+export function rotuloDeBloco(tempos: number): string {
+  return tempos === 2 ? "aula dupla" : `${tempos} tempos seguidos`;
+}
+
 export function rotuloIntervalo(minutos: number): string {
   return `${minutos >= 30 ? "Intervalo / almoço" : "Intervalo"} de ${minutos} min`;
 }

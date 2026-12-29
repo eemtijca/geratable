@@ -8,7 +8,7 @@ import type { BlocoPendente } from "../../dominio/gradeBlocos";
 import type { SlotGrade } from "../../dominio/tipos";
 import type { ResultadoSlotViabilidade } from "../../dominio/viabilidade";
 import { Etiqueta } from "../ui/etiqueta";
-import { chavePosicao, VISUAL_ESTADO } from "./grade-utils";
+import { chavePosicao, efeitoNoCusto, rotuloDeBloco } from "./grade-utils";
 import { descreverPendente } from "./painel-bancada";
 import { SiglaDisciplina } from "./sigla-disciplina";
 
@@ -61,7 +61,6 @@ export function EncaixeNaVaga({
         <ul className="divide-y divide-borda overflow-hidden rounded-lg border border-borda bg-painel">
           {cabem.map(({ pendente, avaliacao }) => {
             const info = descreverPendente(projeto, pendente.idEvento);
-            const visual = VISUAL_ESTADO[avaliacao.estado];
             const idSala = avaliacao.idSala ?? idSalaAlvo;
             return (
               <li key={pendente.id}>
@@ -74,11 +73,11 @@ export function EncaixeNaVaga({
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-[15px] font-semibold leading-snug text-tinta">{info.nome}</span>
                     <span className="block break-words text-[13px] leading-snug text-tinta-auxiliar">{info.detalhe}</span>
-                    {pendente.tamanho > 1 ? <Etiqueta className="mt-1">{pendente.tamanho} tempos seguidos</Etiqueta> : null}
+                    {pendente.tamanho > 1 ? <Etiqueta className="mt-1">{rotuloDeBloco(pendente.tamanho)}</Etiqueta> : null}
                   </span>
-                  <span className={`shrink-0 rounded-sm px-2 py-0.5 text-xs font-semibold ${visual.classe}`}>
-                    {avaliacao.estado === "livre" ? "Cabe" : visual.rotulo}
-                  </span>
+                  <Etiqueta variante={avaliacao.estado === "aviso" ? "atencao" : "valida"} className="shrink-0">
+                    {["Cabe", efeitoNoCusto(avaliacao.deltaPontuacao)].filter(Boolean).join(", ")}
+                  </Etiqueta>
                   <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-tinta-auxiliar" />
                 </button>
               </li>
