@@ -39,6 +39,7 @@ import { criarArmazenamentoProjeto } from "../estado/armazenamento";
 import { criarRepositorioLocal } from "../servicos/banco-local";
 import { projetoComResultado, projetoComResultadoSemValidar } from "./auxiliaresGrade";
 import { criarProjetoMinimo } from "../dominio/modelos";
+import { descreverHorario } from "../dominio/utilidades";
 
 const DATA_FIXA = new Date("2026-02-02T10:00:00-03:00");
 
@@ -96,6 +97,8 @@ describe("operações puras da grade", () => {
     expect(resultado.ok).toBe(true);
     if (!resultado.ok) return;
     expect(projetoGradeSchema.safeParse(resultado.projeto).success).toBe(true);
+    expect(resultado.descricao).toBe(`Aula movida: ${descreverHorario(projeto.calendario.turnos, destino)}.`);
+    expect(resultado.descricao).not.toContain(destino.idTurno);
     const novas = resultado.projeto.cenarios[0]!.resultado!.alocacoes;
     bloco.idsAlocacoes.forEach((id, indice) => {
       const movida = novas.find((a) => a.id === id)!;

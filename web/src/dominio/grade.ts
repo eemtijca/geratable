@@ -21,7 +21,7 @@ import {
   type ContextoViabilidade,
   type ResultadoSlotViabilidade,
 } from "./viabilidade";
-import { gerarId } from "./utilidades";
+import { descreverHorario, gerarId } from "./utilidades";
 import type { SlotGrade } from "./tipos";
 
 export type ResultadoOperacaoGrade =
@@ -83,7 +83,8 @@ function blocoTravado(cenario: Cenario, alocacoes: readonly Alocacao[], bloco: B
   });
 }
 
-function sincronizarResultado(
+/** Recalcula a diferença de perturbação, a auditoria e as métricas do cenário depois de mexer nas alocações. */
+export function sincronizarResultado(
   projeto: ProjetoGrade,
   cenario: Cenario,
 ): { relatorio: ReturnType<typeof auditarGrade>; requisicao: RequisicaoOtimizacao } | null {
@@ -255,7 +256,7 @@ export function moverBloco(
         else delete aloc.idSala;
       }
     },
-    `Aula movida para ${destino.dia}/${destino.idTurno}/${destino.indiceTempo + 1}.`,
+    `Aula movida: ${descreverHorario(projeto.calendario.turnos, destino)}.`,
   );
 }
 

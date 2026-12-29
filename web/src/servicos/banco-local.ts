@@ -1,6 +1,7 @@
 // Persistência local em IndexedDB via Dexie.js. Nenhum dado sai do dispositivo.
 import Dexie, { type Table } from "dexie";
 import { projetoGradeSchema, type ProjetoGrade } from "../contratos/projetoGrade";
+import { recuperarProjeto } from "../dominio/coerencia";
 import type { BrasaoArmazenado, ConfiguracaoExportacao } from "../dominio/exportacao/tipos";
 
 export interface RegistroProjetoLocal {
@@ -59,9 +60,15 @@ class BancoGeratable extends Dexie {
   }
 }
 
+export interface LeituraProjeto {
+  projeto: ProjetoGrade;
+  /** Vazio quando o registro estava íntegro. */
+  ajustes: string[];
+}
+
 export interface RepositorioLocal {
   listarResumos(): Promise<ResumoProjetoLocal[]>;
-  obterProjeto(id: string): Promise<ProjetoGrade | null>;
+  obterProjeto(id: string): Promise<LeituraProjeto | null>;
   salvarProjeto(projeto: ProjetoGrade): Promise<void>;
   excluirProjeto(id: string): Promise<void>;
   obterProjetoAtivoId(): Promise<string | null>;
@@ -109,8 +116,8 @@ export function criarRepositorioLocal(nomeBanco = "geratable-local"): Repositori
     async obterProjeto(id: string) {
       const registro = await obterBanco().projetos.get(id);
       if (!registro) return null;
-      const validado = projetoGradeSchema.safeParse(registro.projeto);
-      return validado.success ? (registro.projeto as ProjetoGrade) : null;
+      const { projeto } = registro;
+      return projetoGradeSchema.safeParse(projeto).success ? { projeto, ajustes: [] } : recuperarProjeto(projeto);
     },
     async salvarProjeto(projeto: ProjetoGrade) {
       const id = projeto.projeto.id;

@@ -419,6 +419,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
           </div>
         ) : (
           <>
+            <AjustesAoAbrir />
             {children}
           </>
         )}
@@ -452,6 +453,37 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
       ) : null}
       <ControladorOtimizacao />
       <PainelOtimizacao />
+    </div>
+  );
+}
+
+/** O que mudou para um projeto inconsistente voltar a abrir. Fica no topo de toda área até ser lido. */
+function AjustesAoAbrir() {
+  const ajustes = useArmazenamentoProjeto((s) => s.ajustesAoAbrir);
+  if (ajustes.length === 0) return null;
+  return (
+    <div className="mx-auto max-w-[1440px] px-3 pt-4 sm:px-4">
+      <section
+        aria-labelledby="titulo-ajustes-ao-abrir"
+        className="rounded-md border border-atencao-texto/40 bg-atencao-fundo p-3 text-sm text-atencao-texto"
+      >
+        <h2 id="titulo-ajustes-ao-abrir" className="font-semibold">
+          O projeto salvo tinha dados inconsistentes e foi ajustado para abrir
+        </h2>
+        <ul className="mt-1.5 list-outside list-disc space-y-0.5 pl-4 text-xs">
+          {ajustes.map((ajuste) => (
+            <li key={ajuste}>{ajuste}</li>
+          ))}
+        </ul>
+        <Botao
+          variante="secundario"
+          tamanho="sm"
+          className="mt-3"
+          onClick={() => useArmazenamentoProjeto.getState().dispensarAjustes()}
+        >
+          Entendi
+        </Botao>
+      </section>
     </div>
   );
 }
