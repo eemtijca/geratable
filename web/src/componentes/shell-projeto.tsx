@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AlertTriangle, Loader2, Menu, Redo2, Save, Undo2 } from "lucide-react";
+import { Loader2, Menu, Redo2, Save, Undo2 } from "lucide-react";
 import { MarcaGeraTable } from "./marca";
 import { MenuGaveta, MenuLateral, tituloDaArea } from "./menu-projeto";
 import { BotaoDica } from "./ui/dica";
@@ -45,8 +45,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
   const telaPequena = useTelaPequena();
   const telaBaixa = useMidia("(height < 30rem)");
   const online = useRedeDisponivel();
-  const temFaixaDeEstado =
-    telaPequena && (Boolean(feedbackBackup) || salvamento === "erro" || !online || (backupPendente && Boolean(projeto)));
+  const temFaixaDeEstado = telaPequena && (Boolean(feedbackBackup) || salvamento === "erro" || !online);
 
   // Avisos e navegação fixos ficam logo abaixo do cabeçalho, cuja altura varia com a faixa de estado. Em
   // tela baixa ele deixa de ser fixo sem mudar de tamanho, e só a troca de consulta avisa disso.
@@ -145,33 +144,26 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
         ? "Salvo localmente"
         : salvamento === "erro"
           ? "Erro ao salvar"
-          : "Sem alterações";
+          : null;
 
   const nomeCenario =
     projeto?.cenarios.find((c) => c.id === idCenarioAtivo)?.nome ?? projeto?.cenarios[0]?.nome ?? null;
   const rotuloBackup = backupPendente
-    ? "Salvar backup .grade.json pendente (Ctrl+S)"
-    : "Salvar backup .grade.json (Ctrl+S)";
+    ? "Salvar backup pendente (Ctrl+S)"
+    : "Salvar backup (Ctrl+S)";
   const iconeBackup = salvandoBackup ? (
     <Loader2 aria-hidden="true" size={16} className="animate-spin" />
   ) : (
     <Save aria-hidden="true" size={16} />
   );
+  // Na gaveta, o que a barra larga já mostra: o estado do salvamento e o botão de backup.
   const rodapeMenu = (
     <>
-      <p
-        className={cn(
-          "text-xs",
-          salvamento === "erro"
-            ? "text-erro-texto"
-            : backupPendente
-              ? "text-atencao-texto"
-              : "text-tinta-secundaria",
-        )}
-      >
-        {textoSalvamento}
-        {backupPendente ? ", backup pendente" : ""}
-      </p>
+      {textoSalvamento ? (
+        <p className={cn("text-xs", salvamento === "erro" ? "text-erro-texto" : "text-tinta-secundaria")}>
+          {textoSalvamento}
+        </p>
+      ) : null}
       <Botao
         variante="secundario"
         tamanho="sm"
@@ -180,14 +172,14 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
         disabled={salvandoBackup}
       >
         {iconeBackup}
-        Salvar backup .grade.json
+        Salvar backup
       </Botao>
     </>
   );
 
   return (
     <div className="flex min-h-dvh bg-papel [--altura-cabecalho:3.5rem]">
-      {projeto ? <MenuLateral projeto={projeto} nomeCenario={nomeCenario} rodape={rodapeMenu} /> : null}
+      {projeto ? <MenuLateral projeto={projeto} nomeCenario={nomeCenario} /> : null}
       <div className="flex min-w-0 flex-1 flex-col">
         <header ref={cabecalhoRef} className="sticky top-0 z-30 bg-papel tela-baixa:static">
           <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-2 px-3 sm:gap-3 sm:px-4">
@@ -228,27 +220,28 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
               <span
                 role="status"
                 aria-live="polite"
-                aria-label={textoSalvamento}
-                title={erroPersistencia ?? textoSalvamento}
+                title={erroPersistencia ?? undefined}
                 className={cn(
                   "hidden items-center gap-1.5 px-2 py-1 text-xs font-medium lg:inline-flex",
                   salvamento === "erro" ? "text-erro-texto" : "text-tinta-secundaria",
                 )}
               >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "inline-block size-2 rounded-full",
-                    salvamento === "erro"
-                      ? "bg-erro-texto"
-                      : salvamento === "salvo"
-                        ? "bg-valido-texto"
-                        : salvamento === "salvando"
-                          ? "bg-atencao-texto"
-                          : "bg-borda-controle",
-                  )}
-                />
-                {textoSalvamento}
+                {textoSalvamento ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "inline-block size-2 rounded-full",
+                        salvamento === "erro"
+                          ? "bg-erro-texto"
+                          : salvamento === "salvo"
+                            ? "bg-valido-texto"
+                            : "bg-atencao-texto",
+                      )}
+                    />
+                    {textoSalvamento}
+                  </>
+                ) : null}
               </span>
               {projeto ? (
                 <>
@@ -282,7 +275,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
                     }
                   >
                     {iconeBackup}
-                    Salvar backup .grade.json
+                    Salvar backup
                   </Botao>
                   {backupPendente ? (
                     <BotaoDica
@@ -321,12 +314,6 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
                 </span>
               ) : null}
               <IndicadorRede />
-              {backupPendente && projeto ? (
-                <span className="inline-flex items-center gap-1 text-atencao-texto">
-                  <AlertTriangle aria-hidden="true" size={13} />
-                  Backup pendente <span className="tabular-nums">({edicoesSemBackup})</span>
-                </span>
-              ) : null}
             </div>
           ) : null}
         </header>
@@ -342,16 +329,13 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
             <div className="mx-auto max-w-xl px-4 py-12">
               <section className="rounded-lg border border-borda bg-painel p-5">
                 <h1 className="text-lg font-semibold text-tinta">Nenhum projeto ativo</h1>
-                <p className="mt-2 text-sm text-tinta-secundaria">
-                  Abra um projeto salvo neste dispositivo ou crie um novo a partir de um modelo da rede pública.
-                </p>
                 <div className="mt-4">
                   <Link
                     href="/"
                     prefetch={false}
                     className="inline-flex h-11 items-center rounded-full border border-marca bg-marca px-4.5 text-sm font-semibold text-white hover:bg-marca-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
                   >
-                    Ir para projetos locais
+                    Abrir ou criar um projeto
                   </Link>
                 </div>
               </section>
@@ -391,7 +375,7 @@ function AjustesAoAbrir() {
         className="rounded-md border border-atencao-texto/40 bg-atencao-fundo p-3 text-sm text-atencao-texto"
       >
         <h2 id="titulo-ajustes-ao-abrir" className="font-semibold">
-          O projeto salvo tinha dados inconsistentes e foi ajustado para abrir
+          O projeto tinha dados inconsistentes e foi ajustado
         </h2>
         <ul className="mt-1.5 list-outside list-disc space-y-0.5 pl-4 text-xs">
           {ajustes.map((ajuste) => (
@@ -412,22 +396,11 @@ function AjustesAoAbrir() {
 }
 
 /** O nome curto da área já está na barra; o título completo fica para leitores de tela. */
-export function CabecalhoPagina({
-  titulo,
-  descricao,
-  acoes,
-}: {
-  titulo: string;
-  descricao?: string;
-  acoes?: ReactNode;
-}) {
+export function CabecalhoPagina({ titulo, acoes }: { titulo: string; acoes?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <div className="min-w-0 max-w-3xl flex-1 basis-80">
-        <h1 className="sr-only">{titulo}</h1>
-        {descricao ? <p className="text-pretty text-sm text-tinta-secundaria">{descricao}</p> : null}
-      </div>
-      {acoes ? <div className="flex flex-wrap items-center gap-2">{acoes}</div> : null}
-    </div>
+    <>
+      <h1 className="sr-only">{titulo}</h1>
+      {acoes ? <div className="flex flex-wrap items-center gap-2 sm:justify-end">{acoes}</div> : null}
+    </>
   );
 }

@@ -35,10 +35,10 @@ export function CampoBusca({ rotulo, className, ...props }: ComponentProps<"inpu
 
 interface PropsCampo {
   id: string;
+  /** Quase todo campo é obrigatório, então só o opcional se identifica, com “(opcional)” no fim. */
   rotulo: string;
   erro?: string;
   dica?: string;
-  obrigatorio?: boolean;
   className?: string;
   children: ReactNode;
 }
@@ -48,7 +48,6 @@ export function Campo({
   rotulo,
   erro,
   dica,
-  obrigatorio,
   className,
   children,
 }: PropsCampo) {
@@ -72,7 +71,6 @@ export function Campo({
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
       <label htmlFor={id} className="text-xs font-semibold tracking-wide text-tinta-secundaria">
         {rotulo}
-        {obrigatorio ? <span aria-hidden="true"> *</span> : null}
       </label>
       {conteudo}
       {dica ? (
