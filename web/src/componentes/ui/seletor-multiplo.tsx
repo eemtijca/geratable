@@ -1,8 +1,7 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
-import { Search } from "lucide-react";
-import { Entrada } from "./entrada";
+import { useMemo, useState } from "react";
+import { CampoBusca, ITENS_PARA_BUSCAR } from "./entrada";
 import { normalizarTexto } from "../../dominio/utilidades";
 
 export interface OpcaoMultipla {
@@ -27,13 +26,12 @@ export function SeletorMultiplo({
   opcoes,
   selecionados,
   aoMudarSelecionados,
-  placeholderBusca = "Filtrar opções",
+  placeholderBusca = "Buscar",
   maxAltura = "max-h-48",
   disabled,
   ariaLabel,
 }: SeletorMultiploProps) {
   const [busca, setBusca] = useState("");
-  const idBusca = useId();
   const selecionadosSet = useMemo(() => new Set(selecionados), [selecionados]);
   const filtradas = useMemo(() => {
     const termo = normalizarTexto(busca);
@@ -54,30 +52,23 @@ export function SeletorMultiplo({
 
   return (
     <div className="rounded-md border border-borda bg-painel">
-      <div className="border-b border-borda p-2">
-        <label htmlFor={idBusca} className="sr-only">
-          {placeholderBusca}
-        </label>
-        <div className="relative">
-          <Search
-            aria-hidden="true"
-            size={14}
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-tinta-auxiliar"
-          />
-          <Entrada
-            id={idBusca}
-            type="search"
+      {opcoes.length >= ITENS_PARA_BUSCAR ? (
+        <div className="flex items-center gap-2 border-b border-borda p-2">
+          <CampoBusca
+            rotulo={placeholderBusca}
+            className="min-w-0 flex-1"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder={placeholderBusca}
-            className="h-9 pl-8 text-xs"
             disabled={disabled}
           />
+          {selecionados.length > 0 ? (
+            <span className="text-xs tabular-nums text-tinta-secundaria">
+              {selecionados.length} de {opcoes.length}
+              <span className="sr-only"> opções marcadas</span>
+            </span>
+          ) : null}
         </div>
-        <p className="mt-1 text-[11px] text-tinta-auxiliar tabular-nums">
-          {selecionados.length} selecionado(s) de {opcoes.length}
-        </p>
-      </div>
+      ) : null}
       <ul
         id={id}
         aria-label={ariaLabel}

@@ -129,7 +129,7 @@ describe("gestos na grade e na disponibilidade", () => {
     const slot = { dia: 2, idTurno: turno.id, indiceTempo: turno.tempos[0]!.indice };
     const anuncios = anunciosDoArraste(projeto);
     const evento = (over: unknown) => ({ active: {}, over }) as unknown as Parameters<typeof anuncios.onDragOver>[0];
-    const horario = `Terça-feira, ${turno.tempos[0]!.rotulo}, ${turno.nome}`;
+    const horario = `Terça-feira, ${turno.tempos[0]!.rotulo}`;
 
     expect(descreverHorario(projeto.calendario.turnos, slot)).toBe(horario);
     expect(anuncios.onDragOver(evento({ id: "slot-1", data: { current: { slot } } }))).toBe(horario);
@@ -137,6 +137,17 @@ describe("gestos na grade e na disponibilidade", () => {
     expect(anuncios.onDragOver(evento(null))).toBe("Fora da grade");
     expect(anuncios.onDragEnd(evento(null))).toBe("Arraste cancelado. Nada mudou.");
     expect(INSTRUCOES_DO_ARRASTE.draggable).toContain("segurar e arrastar");
+  });
+
+  it("o horário só cita o turno quando a escola tem mais de um", () => {
+    const { turnos } = projetoComResultado(5).projeto.calendario;
+    expect(turnos.length).toBeGreaterThan(1);
+    const [manha, tarde] = turnos;
+    for (const turno of [manha!, tarde!]) {
+      const slot = { dia: 3, idTurno: turno.id, indiceTempo: turno.tempos[0]!.indice };
+      expect(descreverHorario(turnos, slot)).toBe(`Quarta-feira, ${turno.tempos[0]!.rotulo}, ${turno.nome}`);
+      expect(descreverHorario([turno], slot)).toBe(`Quarta-feira, ${turno.tempos[0]!.rotulo}`);
+    }
   });
 
   it("nomeia o intervalo pela duração", () => {

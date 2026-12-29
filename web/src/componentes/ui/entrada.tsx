@@ -1,4 +1,5 @@
 import { cloneElement, isValidElement, type ComponentProps, type ReactNode } from "react";
+import { Search } from "lucide-react";
 import { cn } from "./utilitarios";
 
 const BASE_ENTRADA =
@@ -14,6 +15,22 @@ export function AreaTexto({ className, ...props }: ComponentProps<"textarea">) {
 
 export function SelecaoNativa({ className, ...props }: ComponentProps<"select">) {
   return <select className={cn(BASE_ENTRADA, "h-9 pr-8 toque:h-11", className)} {...props} />;
+}
+
+/** A partir de quantos itens uma lista ganha campo de busca. */
+export const ITENS_PARA_BUSCAR = 9;
+
+export function CampoBusca({ rotulo, className, ...props }: ComponentProps<"input"> & { rotulo: string }) {
+  return (
+    <div className={cn("relative", className)}>
+      <Search
+        aria-hidden="true"
+        size={15}
+        className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-tinta-auxiliar"
+      />
+      <Entrada type="search" aria-label={rotulo} placeholder={rotulo} className="pl-8" {...props} />
+    </div>
+  );
 }
 
 interface PropsCampo {
