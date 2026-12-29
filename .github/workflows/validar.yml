@@ -1,4 +1,4 @@
-# Valida título e etiquetas em pull_request, sem depender de pull_request_target.
+# Valida nome da branch, título e etiquetas em pull_request, sem depender de pull_request_target.
 # O etiquetas.yml cuida apenas de aplicar as etiquetas.
 name: Validação de PR
 
@@ -25,7 +25,7 @@ jobs:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
-      - name: Validar título e etiquetas
+      - name: Validar branch, título e etiquetas
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -40,6 +40,10 @@ jobs:
               'desempenho',
               'manutencao',
             ];
+            // Tipos do CONTRIBUTING.md; em release/, a descrição pode ser uma versão, como em release/1.2.0.
+            const PADRAO_BRANCH =
+              /^(?:(?:feat|fix|hotfix|docs|test|refactor|perf|chore|ci|release)\/[a-z0-9]+(?:-[a-z0-9]+)*|release\/v?\d+\.\d+\.\d+)$/;
+            const branch = context.payload.pull_request.head.ref;
             const titulo = context.payload.pull_request.title;
             const convencional = /^[a-z]+(?:\([^)]+\))?!?: .+/.test(titulo);
             const correspondencia = titulo.match(/^([a-z]+)(?:\([^)]+\))?(!)?:/);
@@ -62,6 +66,9 @@ jobs:
               problemas.push('O título deve seguir o padrão Conventional Commits, como em "fix(motor): corrige a contagem de janelas".');
             }
             if (!ehDependabot && !ehReleasePlease) {
+              if (!PADRAO_BRANCH.test(branch)) {
+                problemas.push(`A branch "${branch}" foge do padrão tipo/descricao-curta, como em "fix/contagem-de-janelas". Envie os commits em uma branch com o nome correto e abra outro pull request a partir dela.`);
+              }
               if (!etiquetas.some((etiqueta) => TIPOS.includes(etiqueta))) {
                 problemas.push('Falta uma etiqueta de tipo: bug, enhancement, documentation, refactor, testes, ci, desempenho ou manutencao.');
               }
@@ -86,5 +93,5 @@ jobs:
             if (problemas.length > 0) {
               core.setFailed(problemas.join(' '));
             } else {
-              await core.summary.addRaw('Título e etiquetas em conformidade.').write();
+              await core.summary.addRaw('Branch, título e etiquetas em conformidade.').write();
             }
