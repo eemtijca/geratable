@@ -38,6 +38,20 @@ describe("decodificação e parsing de CSV", () => {
     expect(arquivo.abas[0]?.linhas[0]?.[0]).toBe("História");
   });
 
+  it("a lista dentro da célula não se confunde com o separador das colunas", () => {
+    const celulas = (texto: string) => csvArquivo(texto).abas[0]?.linhas[0];
+    for (const [separador, lista] of [
+      [";", "Matemática, Física, Química"],
+      [",", "Matemática; Física; Química"],
+      ["\t", "Matemática, Física; Química"],
+    ] as const) {
+      const linhas = [["Professor", "Disciplinas"], ["Pessoa Um", lista]].map((linha) => linha.join(separador));
+      expect(celulas(linhas.join("\n"))).toEqual(["Pessoa Um", lista]);
+    }
+    expect(celulas('"Nome, completo";Sigla\nHistória;HIS\n')).toEqual(["História", "HIS"]);
+    expect(celulas("Nome\nSala 1, bloco A\n")).toEqual(["Sala 1, bloco A"]);
+  });
+
   it("decodifica ISO-8859-1/Windows-1252 com ponto e vírgula", () => {
     const texto = "Nome;Sigla\nHistória;HIS\nEducação Física;EF\n";
     const arquivo = lerCsv(bytesLatin1(texto), "latin.csv");
@@ -187,7 +201,7 @@ describe("conferência das linhas", () => {
   });
 
   it("o nome que não existe no projeto rende um erro só", () => {
-    const [professor] = analisar("Professor;Disciplinas\nPessoa Nova;Alquimia\n").linhas;
+    const [professor] = analisar("Professor;Disciplinas\nPessoa Nova;Alquimia, Alquimia\n").linhas;
     expect(professor!.erros).toEqual(["Disciplina habilitada inexistente: Alquimia"]);
     const [aula] = analisar("Disciplina;Turmas;Aulas semanais\nMatemática;Turma que não existe;3\n").linhas;
     expect(aula!.erros).toEqual(["Turma inexistente: Turma que não existe"]);

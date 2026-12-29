@@ -59,32 +59,14 @@ export function decodificarTexto(bytes: Uint8Array): TextoDecodificado {
   }
 }
 
-export function detectarSeparador(texto: string): "," | ";" | "\t" {
-  const linhas = texto.split(/\r?\n/).filter((l) => l.trim().length > 0).slice(0, 10);
-  const candidatos: ("," | ";" | "\t")[] = [",", ";", "\t"];
-  let melhor: "," | ";" | "\t" = ",";
-  let melhorPontuacao = -1;
-  for (const separador of candidatos) {
-    let totalForaDeAspas = 0;
-    let consistente = 0;
-    for (const linha of linhas) {
-      let dentro = false;
-      let contagem = 0;
-      for (let i = 0; i < linha.length; i++) {
-        const c = linha[i];
-        if (c === '"') dentro = !dentro;
-        else if (!dentro && c === separador) contagem++;
-      }
-      totalForaDeAspas += contagem;
-      if (contagem > 0) consistente++;
-    }
-    const pontuacao = consistente === 0 ? 0 : totalForaDeAspas / Math.max(1, consistente);
-    if (totalForaDeAspas > 0 && pontuacao > melhorPontuacao) {
-      melhorPontuacao = pontuacao;
-      melhor = separador;
-    }
-  }
-  return melhor;
+const SEPARADORES = [";", "\t", ","] as const;
+
+/** Quem decide é o cabeçalho: as listas dentro das células usam os mesmos sinais que separam as colunas. */
+export function detectarSeparador(texto: string): (typeof SEPARADORES)[number] {
+  const cabecalho = texto.split(/\r?\n/).find((linha) => linha.trim() !== "") ?? "";
+  const foraDeAspas = cabecalho.replace(/"[^"]*"/g, "");
+  const partes = (separador: string) => foraDeAspas.split(separador).length;
+  return SEPARADORES.reduce((melhor, atual) => (partes(atual) > partes(melhor) ? atual : melhor));
 }
 
 function limparCelula(valor: unknown): string {
