@@ -52,8 +52,8 @@ flowchart LR
 | :--- | :--- |
 | **Cadastros e importação** | Calendário e turnos, espaços, disciplinas, turmas e subgrupos, professores com disponibilidade, matriz curricular, modelos prontos e importação CSV/Excel em quatro etapas com pré-validação e desfazer. |
 | **Grade interativa** | Quatro visões sincronizadas (Turma, Professor, Sala e Visão Geral virtualizada), travas individuais e em lote, Pick & Jump, arrastar-e-soltar com viabilidade, Pick & Place acessível e, no celular, o dia em linha do tempo e a semana inteira na largura da tela. |
-| **Regras e cenários** | Construtor visual das seis diretrizes globais e oito templates polimórficos com prévia em português; cenários A/B com perturbação mínima, diff visual e comparação. |
-| **Otimização** | CP-SAT com 4 threads, parada graciosa, watchdog, IIS (Conflict Debugger) com ações de um clique, SSE com reconexão e snapshot mobile. |
+| **Regras e cenários** | Seis diretrizes globais e oito modelos de regra com prévia em português; cenários A/B com perturbação mínima, alterações destacadas na grade e comparação. |
+| **Otimização** | CP-SAT com 4 threads, parada graciosa, watchdog, regras em conflito (IIS) com ações de um clique, SSE com reconexão e snapshot mobile. |
 | **Exportação e PWA** | Cinco PDFs vetoriais, Excel com fórmulas `COUNTIF`/`SUM`/`MAX`, backup `.grade.json`, compartilhamento mobile, modo offline e atualização controlada. |
 
 ## Monorepo
