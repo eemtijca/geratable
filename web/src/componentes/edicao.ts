@@ -56,6 +56,23 @@ export function gravarOperacao(operacao: Operacao) {
 /** Grava uma operação e a conta no aviso da grade. Devolve o motivo quando ela é recusada. */
 export function aplicarNaGrade(operacao: Operacao): string | null {
   const retorno = gravarOperacao(operacao);
-  useInterfaceGrade.getState().notificar(retorno);
-  return retorno.tipo === "erro" ? retorno.texto : null;
+  const { notificar } = useInterfaceGrade.getState();
+  if (retorno.tipo === "erro") {
+    notificar(retorno);
+    return retorno.texto;
+  }
+  const gravado = useArmazenamentoProjeto.getState().projetoAtivo;
+  notificar({
+    ...retorno,
+    aoDesfazer: () => {
+      const { projetoAtivo, desfazer } = useArmazenamentoProjeto.getState();
+      if (projetoAtivo !== gravado) {
+        notificar({ tipo: "info", texto: "Houve outra edição depois desta. Use o Desfazer da barra." });
+        return;
+      }
+      desfazer();
+      notificar({ tipo: "sucesso", texto: "Operação desfeita." });
+    },
+  });
+  return null;
 }

@@ -1,9 +1,11 @@
 "use client";
 
 import { useMemo } from "react";
-import { ArrowRightLeft, Filter } from "lucide-react";
+import { Filter } from "lucide-react";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import { enriquecerDiferencaPerturbacao } from "../../dominio/cenarios";
+import { coresDisciplinaParaFundo } from "../../dominio/identidade";
+import { contar } from "../../dominio/utilidades";
 import { useInterfaceGrade } from "../../estado/interface-grade";
 import { Etiqueta } from "../ui/etiqueta";
 import { Interruptor } from "../ui/interruptor";
@@ -71,19 +73,19 @@ export function PainelDiff({
   };
 
   return (
-    <section aria-labelledby="titulo-painel-diff" className="flex min-h-0 flex-col rounded-md border border-borda bg-papel">
-      <div className="border-b border-borda px-2.5 py-2">
+    <section aria-labelledby="titulo-painel-diff" className="shrink-0 overflow-hidden rounded-lg border border-borda bg-painel">
+      <div className="border-b border-borda px-4 py-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 id="titulo-painel-diff" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-tinta-secundaria">
-            <ArrowRightLeft aria-hidden="true" size={14} />
-            Diff de perturbação
+          <h2 id="titulo-painel-diff" className="text-[17px] font-semibold tracking-tight text-tinta">
+            Alterações
           </h2>
           <Etiqueta variante="atencao" className="tabular-nums">
             {new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(diff.percentualPreservado)}% preservado
           </Etiqueta>
         </div>
-        <p className="mt-1 text-[11px] tabular-nums text-tinta-secundaria">
-          {diff.totaisPreservados} preservada(s) · {diff.totaisAlterados} alterada(s)
+        <p className="mt-1 text-[13px] tabular-nums text-tinta-secundaria">
+          {contar(diff.totaisPreservados, "aula preservada", "aulas preservadas")}, {diff.totaisAlterados}{" "}
+          {diff.totaisAlterados === 1 ? "alterada" : "alteradas"}
         </p>
         <div className="mt-1.5 flex flex-wrap gap-1">
           <Etiqueta variante="erro" className="tabular-nums">
@@ -105,8 +107,8 @@ export function PainelDiff({
           />
         </label>
       </div>
-      <div className="rolagem-fina min-h-0 flex-1 overflow-y-auto p-2.5">
-        <label htmlFor="filtro-severidade-diff" className="flex items-center gap-1.5 text-[11px] font-semibold text-tinta-secundaria">
+      <div className="p-4">
+        <label htmlFor="filtro-severidade-diff" className="flex items-center gap-1.5 text-[13px] font-semibold text-tinta-secundaria">
           <Filter aria-hidden="true" size={12} />
           Filtrar alterações
         </label>
@@ -114,7 +116,7 @@ export function PainelDiff({
           id="filtro-severidade-diff"
           value={filtroSeveridade ?? ""}
           onChange={(e) => definirFiltro(e.target.value || null)}
-          className="mt-1 h-8 text-xs"
+          className="mt-1 h-9 text-[13px]"
         >
           <option value="">Todas as severidades</option>
           <option value="novo_dia_professor">Novo dia do docente</option>
@@ -132,26 +134,26 @@ export function PainelDiff({
                   <button
                     type="button"
                     onClick={() => saltarPara(indice)}
-                    className="w-full rounded-md border border-borda bg-painel p-2 text-left hover:border-borda-controle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco"
+                    className="w-full rounded-md border border-borda bg-painel p-3 text-left hover:border-borda-controle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco"
                     aria-label={`Ir para alteração de ${alt.nomeDisciplina}, ${alt.nomesTurmas.join(", ")}, destino ${alt.destinoResumo}`}
                   >
                     <span className="flex flex-wrap items-center gap-1.5">
                       <span
-                        className="inline-flex rounded-sm px-1 py-0.5 text-[10px] font-semibold"
-                        style={{ backgroundColor: alt.corDisciplina, color: "#18201B" }}
+                        className="inline-flex rounded-sm px-1.5 py-0.5 text-[11px] font-semibold"
+                        style={{ backgroundColor: alt.corDisciplina, color: coresDisciplinaParaFundo(alt.corDisciplina).texto }}
                       >
                         {alt.siglaDisciplina}
                       </span>
-                      <span className="truncate text-xs font-semibold text-tinta">{alt.nomeDisciplina}</span>
+                      <span className="min-w-0 break-words text-sm font-semibold text-tinta">{alt.nomeDisciplina}</span>
                       <Etiqueta variante={COR_SEVERIDADE[alt.severidade]}>{ROTULO_SEVERIDADE[alt.severidade]}</Etiqueta>
                     </span>
-                    <span className="mt-1 block truncate text-[11px] text-tinta-secundaria">
+                    <span className="mt-1 block break-words text-[13px] text-tinta-secundaria">
                       {alt.nomesTurmas.join(", ")}
                     </span>
-                    <span className="mt-0.5 block text-[11px] text-tinta-secundaria">
+                    <span className="mt-0.5 block text-[13px] text-tinta-secundaria">
                       De: {alt.origemResumo}
                     </span>
-                    <span className="block text-[11px] text-tinta-secundaria">
+                    <span className="block text-[13px] text-tinta-secundaria">
                       Para: {alt.destinoResumo}
                     </span>
                   </button>

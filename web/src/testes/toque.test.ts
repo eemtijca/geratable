@@ -57,10 +57,11 @@ describe("largura do documento no celular", () => {
   it("as três visões semanais dividem a largura por igual em vez de crescer com o texto", () => {
     expect(larguraMinimaSemana(5)).toBe(721);
     expect(larguraMinimaSemana(6)).toBe(846);
+    const tabela = ler("componentes", "grade", "tabela-semana.tsx");
+    expect(tabela).toMatch(/<table[^>]*table-fixed/);
+    expect(tabela).toContain("larguraMinimaSemana(dias.length)");
     for (const visao of ["visao-turma.tsx", "visao-professor.tsx", "visao-sala.tsx"]) {
-      const fonte = ler("componentes", "grade", visao);
-      expect(fonte, visao).toMatch(/<table[^>]*table-fixed/);
-      expect(fonte, visao).toContain("larguraMinimaSemana(dias.length)");
+      expect(ler("componentes", "grade", visao), visao).toContain("<TabelaSemana");
     }
   });
 
