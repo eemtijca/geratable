@@ -2,160 +2,121 @@
 
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, ShieldAlert, Wrench } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 import { Botao } from "../ui/botao";
-import { Etiqueta } from "../ui/etiqueta";
 import { useInterfaceGrade } from "../../estado/interface-grade";
 import { aplicarNaGrade } from "../edicao";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import {
   aplicarAcaoCorretiva,
-  dadoDiagnosticoInviabilidade,
   derivarAcoesCorretivas,
-  resolverRegrasConflitantes,
+  lerImpedimentos,
   type AcaoCorretivaDerivada,
+  type ImpedimentosDaGrade,
 } from "../../dominio/iis";
 
-function rotuloEntidade(projeto: ProjetoGrade, id: string): string {
-  return (
-    projeto.entidades.turmas.find((t) => t.id === id)?.nome ??
-    projeto.entidades.professores.find((p) => p.id === id)?.nome ??
-    projeto.calendario.turnos.find((t) => t.id === id)?.nome ??
-    projeto.matrizCurricular.find((e) => e.id === id)?.id ??
-    id
-  );
+function explicar({ regras, limites, umaBasta }: ImpedimentosDaGrade): string {
+  if (regras.length > 1) {
+    return `Estas regras não podem ser cumpridas juntas.${umaBasta ? " Mudar qualquer uma já resolve." : ""}`;
+  }
+  if (regras.length === 1) return "Esta regra não cabe nos limites do cadastro.";
+  return limites.length > 0
+    ? "O cadastro não comporta todas as aulas."
+    : "Reveja a capacidade das salas, a disponibilidade dos professores e as travas.";
 }
 
-export function PainelConflitoIis({
-  projeto,
-  idCenario,
-}: {
-  projeto: ProjetoGrade;
-  idCenario: string;
-}) {
+/** Por que nenhuma grade é possível e o que mexer: cada regra em conflito ao lado das próprias correções. */
+export function PainelConflitoIis({ projeto, idCenario }: { projeto: ProjetoGrade; idCenario: string }) {
   const router = useRouter();
-  const diagnostico = dadoDiagnosticoInviabilidade(projeto, idCenario);
-  const acoes = useMemo(() => derivarAcoesCorretivas(projeto, idCenario), [projeto, idCenario]);
-  const conflitos = useMemo(
-    () => (diagnostico ? resolverRegrasConflitantes(projeto, diagnostico) : []),
-    [projeto, diagnostico],
+  const [impedimentos, acoes] = useMemo(
+    () => [lerImpedimentos(projeto, idCenario), derivarAcoesCorretivas(projeto, idCenario)] as const,
+    [projeto, idCenario],
   );
-  if (!diagnostico) return null;
+  const { regras, limites } = impedimentos;
+  const acoesDoCadastro = acoes.filter((acao) => acao.idRegra === undefined);
 
   const executar = (acao: AcaoCorretivaDerivada) => {
     const resultado = aplicarAcaoCorretiva(projeto, idCenario, acao);
     if (!resultado.ok) {
       useInterfaceGrade.getState().notificar({ tipo: "erro", texto: resultado.motivo });
-      return;
-    }
-    if (resultado.navegacao) {
+    } else if (resultado.navegacao) {
       if (resultado.navegacao.idProfessor) {
         useInterfaceGrade.getState().definirProfessorDestaqueDisponibilidade(resultado.navegacao.idProfessor);
       }
       router.push(resultado.navegacao.rota);
-      return;
-    }
-    if (resultado.projeto) {
-      const { projeto: corrigido, descricao } = resultado;
-      if (aplicarNaGrade({ ok: true, projeto: corrigido, descricao }) !== null) return;
-      useInterfaceGrade.getState().definirReotimizacaoPendente({
-        idProjeto: projeto.projeto.id,
-        idCenario,
-        descricao,
-      });
+    } else if (resultado.projeto) {
+      aplicarNaGrade({ ok: true, projeto: resultado.projeto, descricao: resultado.descricao });
     }
   };
 
   return (
     <section
-      aria-labelledby="titulo-conflict-debugger"
-      className="rounded-md border border-erro-texto/40 bg-painel p-3 sm:p-4"
+      aria-labelledby="titulo-regras-em-conflito"
+      className="mx-auto max-w-3xl rounded-lg border border-borda bg-painel"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 id="titulo-conflict-debugger" className="flex items-center gap-2 text-base font-semibold text-tinta">
-            <ShieldAlert aria-hidden="true" size={18} className="text-erro-texto" />
-            Conflict Debugger (IIS)
-          </h2>
-          <p className="mt-1 max-w-3xl text-sm text-tinta-secundaria">{diagnostico.resumo}</p>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <Etiqueta variante={diagnostico.minimalidadeVerificada ? "valida" : "atencao"}>
-            {diagnostico.minimalidadeVerificada ? (
-              <CheckCircle2 aria-hidden="true" size={13} />
-            ) : (
-              <AlertTriangle aria-hidden="true" size={13} />
-            )}
-            {diagnostico.minimalidadeVerificada ? "Núcleo mínimo verificado" : "Minimalidade não comprovada"}
-          </Etiqueta>
-          <Etiqueta variante="neutra" className="tabular-nums">
-            {diagnostico.tempoCalculoMs} ms
-          </Etiqueta>
-        </div>
+      <div className="border-b border-borda px-4 py-3">
+        <h2 id="titulo-regras-em-conflito" className="flex items-center gap-2 text-[17px] font-semibold text-tinta">
+          <ShieldAlert aria-hidden="true" size={18} className="shrink-0 text-erro-texto" />
+          {regras.length > 0 ? "Regras em conflito" : "Nenhuma grade possível"}
+        </h2>
+        <p role="status" className="mt-0.5 text-sm text-tinta-secundaria">
+          {explicar(impedimentos)}
+        </p>
       </div>
-
-      <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div>
-          <h3 className="text-xs font-semibold text-tinta-secundaria">
-            Regras no núcleo conflitante
-          </h3>
-          <ul className="mt-2 flex flex-col gap-2">
-            {conflitos.map((conflito) => (
-              <li key={`${conflito.origem}:${conflito.idRegra}`} className="rounded-md border border-borda bg-papel p-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Etiqueta variante={conflito.origem === "global" ? "info" : "atencao"}>
-                    {conflito.origem === "global" ? "Diretriz global" : "Regra personalizada"}
-                  </Etiqueta>
-                  <span className="font-mono text-[11px] text-tinta-auxiliar">{conflito.idRegra}</span>
+      <ul className="divide-y divide-borda">
+        {regras.map((regra) => {
+          const daRegra = acoes.filter((acao) => acao.idRegra === regra.idRegra);
+          const disponiveis = daRegra.filter((acao) => acao.disponivel);
+          const idTitulo = `conflito-${regra.idRegra}`;
+          return (
+            <li key={regra.idRegra} className="flex flex-col gap-2 px-4 py-3">
+              <p id={idTitulo} className="break-words text-sm font-medium text-tinta">
+                {regra.titulo}
+              </p>
+              {disponiveis.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {disponiveis.map((acao) => (
+                    <Botao
+                      key={acao.id}
+                      tamanho="sm"
+                      variante={acao.tipo === "relaxar_regra" ? "primario" : "secundario"}
+                      aria-describedby={idTitulo}
+                      onClick={() => executar(acao)}
+                    >
+                      {acao.rotulo}
+                    </Botao>
+                  ))}
                 </div>
-                <p className="mt-1 text-sm font-medium text-tinta">{conflito.rotulo}</p>
-                <p className="mt-0.5 text-xs text-tinta-secundaria">{conflito.descricao}</p>
-                {conflito.entidades.length > 0 ? (
-                  <p className="mt-1 text-[11px] text-tinta-auxiliar">
-                    Entidades: {conflito.entidades.map((id) => rotuloEntidade(projeto, id)).join(", ")}
-                  </p>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div>
-          <h3 className="flex items-center gap-1.5 text-xs font-semibold text-tinta-secundaria">
-            <Wrench aria-hidden="true" size={14} />
-            Ações corretivas de um clique
-          </h3>
-          <div className="mt-2 flex flex-col gap-2">
-            {acoes.map((acao) => (
-              <div key={acao.id} className="rounded-md border border-borda bg-papel p-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-tinta">{acao.rotulo}</p>
-                    <p className="text-xs text-tinta-secundaria">{acao.descricao}</p>
-                  </div>
-                  <Botao
-                    variante={acao.tipo === "desativar_regra" ? "secundario" : "primario"}
-                    tamanho="sm"
-                    disabled={!acao.disponivel}
-                    title={acao.motivoIndisponivel}
-                    onClick={() => executar(acao)}
-                  >
+              ) : (
+                <p className="text-[13px] text-tinta-auxiliar">{daRegra[0]?.motivoIndisponivel}</p>
+              )}
+            </li>
+          );
+        })}
+        {limites.length > 0 || acoesDoCadastro.length > 0 ? (
+          <li className="flex flex-col gap-2 px-4 py-3">
+            <h3 className="text-[13px] font-semibold text-tinta-secundaria">Limites do cadastro</h3>
+            {limites.length > 0 ? (
+              <ul className="list-inside list-disc text-sm text-tinta">
+                {limites.map((limite) => (
+                  <li key={limite} className="break-words">
+                    {limite}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {acoesDoCadastro.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {acoesDoCadastro.map((acao) => (
+                  <Botao key={acao.id} tamanho="sm" onClick={() => executar(acao)}>
                     {acao.rotulo}
                   </Botao>
-                </div>
-                {!acao.disponivel && acao.motivoIndisponivel ? (
-                  <p className="mt-1 text-[11px] text-tinta-auxiliar">{acao.motivoIndisponivel}</p>
-                ) : null}
+                ))}
               </div>
-            ))}
-            {acoes.length === 0 ? (
-              <p className="rounded-md border border-dashed border-borda bg-papel p-3 text-xs text-tinta-secundaria">
-                O diagnóstico não trouxe ações sugeridas para este núcleo. Revise as regras e as travas do cenário.
-              </p>
             ) : null}
-          </div>
-        </div>
-      </div>
+          </li>
+        ) : null}
+      </ul>
     </section>
   );
 }

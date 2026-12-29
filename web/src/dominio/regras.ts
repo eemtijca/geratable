@@ -3,7 +3,7 @@ import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { RegraPersonalizada, RestricoesGlobais } from "../contratos/restricoes";
 import { regraPersonalizadaSchema } from "../contratos/restricoes";
 import { projetoGradeSchema } from "../contratos/indice";
-import { gerarId, nomeDiaSemana, normalizarTexto } from "./utilidades";
+import { contar, gerarId, nomeDiaSemana, normalizarTexto } from "./utilidades";
 
 export type ChaveDiretrizGlobal = keyof RestricoesGlobais;
 export type TipoRegraPersonalizada = RegraPersonalizada["tipo"];
@@ -12,15 +12,14 @@ export interface NivelPrioridade {
   chave: "baixa" | "media" | "alta" | "critica" | "personalizada";
   rotulo: string;
   peso?: number;
-  descricao: string;
 }
 
 export const NIVEIS_PRIORIDADE: readonly NivelPrioridade[] = [
-  { chave: "baixa", rotulo: "Baixa", peso: 25, descricao: "Ajuste fino, cede facilmente." },
-  { chave: "media", rotulo: "Média", peso: 100, descricao: "Preferência comum da escola." },
-  { chave: "alta", rotulo: "Alta", peso: 500, descricao: "Evita incômodo relevante para turmas ou docentes." },
-  { chave: "critica", rotulo: "Crítica", peso: 2000, descricao: "Só deve ceder quando não houver alternativa." },
-  { chave: "personalizada", rotulo: "Personalizada", descricao: "Peso numérico informado manualmente." },
+  { chave: "baixa", rotulo: "Prioridade baixa", peso: 25 },
+  { chave: "media", rotulo: "Prioridade média", peso: 100 },
+  { chave: "alta", rotulo: "Prioridade alta", peso: 500 },
+  { chave: "critica", rotulo: "Prioridade crítica", peso: 2000 },
+  { chave: "personalizada", rotulo: "Outro peso" },
 ] as const;
 
 export function nivelPorPeso(peso: number): NivelPrioridade {
@@ -28,190 +27,174 @@ export function nivelPorPeso(peso: number): NivelPrioridade {
     ?? NIVEIS_PRIORIDADE[NIVEIS_PRIORIDADE.length - 1]!;
 }
 
-export const DIRETRIZES_GLOBAIS: readonly {
-  chave: ChaveDiretrizGlobal;
-  titulo: string;
-  descricao: string;
-  parametro?: "janelas" | "cognitiva";
-}[] = [
-  {
-    chave: "janelasProfessores",
-    titulo: "Janelas de professores",
-    descricao: "Evita tempos vagos entre a primeira e a última aula do docente no mesmo turno.",
-    parametro: "janelas",
-  },
-  {
-    chave: "compactacaoDiasProfessores",
-    titulo: "Compactar dias de trabalho",
-    descricao: "Concentra as aulas do docente no menor número possível de dias.",
-  },
-  {
-    chave: "evitarMesmaDisciplinaDiasConsecutivos",
-    titulo: "Evitar disciplina em dias seguidos",
-    descricao: "Distribui a mesma disciplina ao longo da semana, sem dias consecutivos.",
-  },
-  {
-    chave: "priorizarCargaCognitivaAltaInicio",
-    titulo: "Carga cognitiva alta no início",
-    descricao: "Prefere disciplinas de alta carga cognitiva nos primeiros tempos do turno.",
-    parametro: "cognitiva",
-  },
-  {
-    chave: "proibirAulaIsoladaProfessor",
-    titulo: "Evitar aula isolada",
-    descricao: "Evita docentes com exatamente uma aula em um turno/dia.",
-  },
-  {
-    chave: "respeitarPreferenciasProfessores",
-    titulo: "Respeitar preferências docentes",
-    descricao: "Penaliza aulas alocadas fora dos horários preferenciais informados.",
-  },
+/** Títulos completos: quem lê a diretriz não precisa de uma segunda frase para saber o que ela faz. */
+export const DIRETRIZES_GLOBAIS: readonly { chave: ChaveDiretrizGlobal; titulo: string }[] = [
+  { chave: "janelasProfessores", titulo: "Evitar janelas de professores" },
+  { chave: "compactacaoDiasProfessores", titulo: "Concentrar as aulas do professor em menos dias" },
+  { chave: "evitarMesmaDisciplinaDiasConsecutivos", titulo: "Evitar a mesma disciplina em dias seguidos" },
+  { chave: "priorizarCargaCognitivaAltaInicio", titulo: "Disciplinas de carga alta no início do turno" },
+  { chave: "proibirAulaIsoladaProfessor", titulo: "Evitar professor com uma só aula no turno" },
+  { chave: "respeitarPreferenciasProfessores", titulo: "Seguir os horários preferenciais dos professores" },
 ];
 
-export const TIPOS_REGRA: readonly { tipo: TipoRegraPersonalizada; rotulo: string; descricao: string }[] = [
-  { tipo: "maximo_consecutivas", rotulo: "Máximo de aulas consecutivas", descricao: "Limita sequência de aulas seguidas de professor ou turma." },
-  { tipo: "maximo_dias_trabalho", rotulo: "Máximo de dias de trabalho", descricao: "Limita quantos dias da semana um docente pode trabalhar." },
-  { tipo: "evitar_apos_disciplina", rotulo: "Evitar disciplina após outra", descricao: "Impede ou penaliza uma disciplina logo depois de outra." },
-  { tipo: "descanso_interjornada", rotulo: "Descanso interjornada", descricao: "Protege o intervalo entre o fim de um turno e o início do próximo." },
-  { tipo: "eventos_sincronizados", rotulo: "Eventos sincronizados", descricao: "Mantém aulas de eventos diferentes no mesmo horário." },
-  { tipo: "preferencia_faixa_horaria", rotulo: "Faixa horária preferida ou proibida", descricao: "Proíbe, evita ou prioriza horários específicos para um alvo." },
-  { tipo: "intervalo_minimo_dias", rotulo: "Intervalo mínimo entre aulas", descricao: "Exige dias mínimos entre aulas da mesma disciplina na turma." },
-  { tipo: "maximo_aulas_dia_disciplina", rotulo: "Máximo de aulas por dia", descricao: "Limita quantas aulas de uma disciplina cabem no mesmo dia." },
+export const TIPOS_REGRA: readonly { tipo: TipoRegraPersonalizada; rotulo: string }[] = [
+  { tipo: "maximo_consecutivas", rotulo: "Máximo de aulas seguidas" },
+  { tipo: "maximo_dias_trabalho", rotulo: "Máximo de dias de trabalho" },
+  { tipo: "evitar_apos_disciplina", rotulo: "Evitar disciplina após outra" },
+  { tipo: "descanso_interjornada", rotulo: "Descanso entre um dia e o seguinte" },
+  { tipo: "eventos_sincronizados", rotulo: "Eventos no mesmo horário" },
+  { tipo: "preferencia_faixa_horaria", rotulo: "Horários proibidos ou preferidos" },
+  { tipo: "intervalo_minimo_dias", rotulo: "Intervalo mínimo entre aulas" },
+  { tipo: "maximo_aulas_dia_disciplina", rotulo: "Máximo de aulas por dia" },
 ];
 
-function nomesDe(
-  projeto: ProjetoGrade,
-  ids: readonly string[],
-  buscar: (id: string) => string | undefined,
-): string {
-  const nomes = ids.map((id) => buscar(id) ?? id);
-  if (nomes.length === 0) return "nenhuma entidade";
-  if (nomes.length === 1) return nomes[0]!;
-  if (nomes.length === 2) return `${nomes[0]} e ${nomes[1]}`;
-  return `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`;
+export const ACOES_FAIXA = { proibir: "Proibir", evitar: "Evitar", priorizar: "Priorizar" } as const;
+
+/** Acima disso a frase cita os primeiros nomes e conta os demais. */
+const NOMES_NA_FRASE = 5;
+
+function enumerar(nomes: readonly string[], maximo: number): string {
+  if (nomes.length === 0) return "…";
+  if (nomes.length > maximo) return `${nomes.slice(0, maximo).join(", ")} e mais ${nomes.length - maximo}`;
+  return nomes.length === 1 ? nomes[0]! : `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}`;
 }
 
-function nomeDisciplina(projeto: ProjetoGrade, id: string): string | undefined {
-  return projeto.entidades.disciplinas.find((d) => d.id === id)?.nome;
+function nomeDisciplina(projeto: ProjetoGrade, id: string): string {
+  return projeto.entidades.disciplinas.find((d) => d.id === id)?.nome ?? id;
 }
 
-function nomeTurma(projeto: ProjetoGrade, id: string): string | undefined {
-  return projeto.entidades.turmas.find((t) => t.id === id)?.nome;
+function nomeTurma(projeto: ProjetoGrade, id: string): string {
+  return projeto.entidades.turmas.find((t) => t.id === id)?.nome ?? id;
 }
 
-function nomeProfessor(projeto: ProjetoGrade, id: string): string | undefined {
-  return projeto.entidades.professores.find((p) => p.id === id)?.nome;
+function nomeProfessor(projeto: ProjetoGrade, id: string): string {
+  return projeto.entidades.professores.find((p) => p.id === id)?.nome ?? id;
 }
 
-function nomeEvento(projeto: ProjetoGrade, id: string): string | undefined {
+export function nomeEvento(projeto: ProjetoGrade, id: string): string {
   const evento = projeto.matrizCurricular.find((e) => e.id === id);
   if (!evento) return id;
-  const disciplina = nomeDisciplina(projeto, evento.idDisciplina) ?? evento.idDisciplina;
-  const turmas = nomesDe(projeto, evento.idTurmas, (t) => nomeTurma(projeto, t));
-  return `${disciplina} (${turmas})`;
+  const turmas = enumerar(evento.idTurmas.map((idTurma) => nomeTurma(projeto, idTurma)), Infinity);
+  return `${nomeDisciplina(projeto, evento.idDisciplina)} (${turmas})`;
 }
 
-function rotuloTempo(projeto: ProjetoGrade, idTurno: string, indice: number): string {
+/** O turno só entra na frase quando há mais de um para confundir. */
+function nomeTurno(projeto: ProjetoGrade, idTurno: string): string {
+  if (projeto.calendario.turnos.length < 2) return "";
+  return ` (${projeto.calendario.turnos.find((t) => t.id === idTurno)?.nome ?? idTurno})`;
+}
+
+function nomeTempo(projeto: ProjetoGrade, idTurno: string, indice: number): string {
   const turno = projeto.calendario.turnos.find((t) => t.id === idTurno);
-  const tempo = turno?.tempos.find((t) => t.indice === indice);
-  return `${tempo?.rotulo ?? `${indice + 1}º tempo`} do turno ${turno?.nome ?? idTurno}`;
+  return turno?.tempos.find((t) => t.indice === indice)?.rotulo ?? `${indice + 1}º tempo`;
 }
 
-function resumirLista(itens: string[], maximo = 4): string {
-  if (itens.length <= maximo) return itens.join("; ");
-  return `${itens.slice(0, maximo).join("; ")}; e mais ${itens.length - maximo}`;
-}
+/** A regra em uma frase. `maximoNomes` limita quantas turmas, professores ou horários são citados. */
+export function descreverCondicaoRegra(
+  regra: RegraPersonalizada,
+  projeto: ProjetoGrade,
+  maximoNomes = NOMES_NA_FRASE,
+): string {
+  const professores = (ids: readonly string[]) =>
+    enumerar(ids.map((id) => nomeProfessor(projeto, id)), maximoNomes);
+  const asTurmas = (ids: readonly string[]) =>
+    `${ids.length > 1 ? "as turmas" : "a turma"} ${enumerar(ids.map((id) => nomeTurma(projeto, id)), maximoNomes)}`;
+  const nasTurmas = (ids: readonly string[]) => `n${asTurmas(ids)}`;
+  const tempos = (idTurno: string, indices: readonly number[]) =>
+    `${enumerar(indices.map((indice) => nomeTempo(projeto, idTurno, indice)), Infinity)}${nomeTurno(projeto, idTurno)}`;
 
-export function descreverCondicaoRegra(regra: RegraPersonalizada, projeto: ProjetoGrade): string {
   switch (regra.tipo) {
     case "maximo_consecutivas": {
-      const alvos = nomesDe(projeto, regra.idsAlvos, (id) =>
-        regra.tipoAlvo === "professor" ? nomeProfessor(projeto, id) : nomeTurma(projeto, id),
-      );
-      const sujeito = regra.tipoAlvo === "professor" ? "o professor" : "a turma";
-      const plural = regra.idsAlvos.length > 1 ? (regra.tipoAlvo === "professor" ? "os professores" : "as turmas") : sujeito;
-      return `Limitar ${plural} ${alvos} a no máximo ${regra.maximoTempos} aula(s) consecutiva(s)`;
+      const alvos = regra.tipoAlvo === "professor" ? professores(regra.idsAlvos) : asTurmas(regra.idsAlvos);
+      return `Limitar ${alvos} a ${contar(regra.maximoTempos, "aula por vez", "aulas seguidas")}`;
     }
-    case "maximo_dias_trabalho": {
-      const professores = nomesDe(projeto, regra.idsProfessores, (id) => nomeProfessor(projeto, id));
-      return `Limitar ${regra.idsProfessores.length > 1 ? "os professores" : "o professor"} ${professores} a no máximo ${regra.maximoDias} dia(s) de trabalho por semana`;
-    }
+    case "maximo_dias_trabalho":
+      return `Limitar ${professores(regra.idsProfessores)} a ${contar(regra.maximoDias, "dia", "dias")} de trabalho por semana`;
     case "evitar_apos_disciplina": {
-      const primeira = nomeDisciplina(projeto, regra.idDisciplinaPrimeira) ?? regra.idDisciplinaPrimeira;
-      const segunda = nomeDisciplina(projeto, regra.idDisciplinaSegunda) ?? regra.idDisciplinaSegunda;
-      const turmas = nomesDe(projeto, regra.idsTurmas, (id) => nomeTurma(projeto, id));
-      const sufixo = regra.ignorarSeSeparadasPorIntervalo
-        ? " (ignorando quando separadas por intervalo)"
-        : " (inclusive através de intervalo)";
-      return `Proibir ${segunda} logo após ${primeira} ${regra.idsTurmas.length > 1 ? "nas turmas" : "na turma"} ${turmas}${sufixo}`;
+      const primeira = nomeDisciplina(projeto, regra.idDisciplinaPrimeira);
+      const segunda = nomeDisciplina(projeto, regra.idDisciplinaSegunda);
+      const excecao = regra.ignorarSeSeparadasPorIntervalo ? ", exceto com intervalo entre elas" : "";
+      return `Proibir ${segunda} logo após ${primeira} ${nasTurmas(regra.idsTurmas)}${excecao}`;
     }
-    case "descanso_interjornada": {
-      const professores = nomesDe(projeto, regra.idsProfessores, (id) => nomeProfessor(projeto, id));
-      const finais = regra.indicesTemposFinais.map((i) => rotuloTempo(projeto, regra.idTurnoFinal, i)).join(", ");
-      const iniciais = regra.indicesTemposIniciais.map((i) => rotuloTempo(projeto, regra.idTurnoInicial, i)).join(", ");
-      return `Garantir descanso interjornada para ${professores}, sem aulas em ${finais} antes de ${iniciais}`;
-    }
-    case "eventos_sincronizados": {
-      const eventos = nomesDe(projeto, regra.idsEventos, (id) => nomeEvento(projeto, id));
-      return `Sincronizar no mesmo horário os eventos ${eventos}`;
-    }
-    case "preferencia_faixa_horaria": {
-      const alvos = nomesDe(projeto, regra.idsAlvos, (id) => {
-        switch (regra.tipoAlvo) {
-          case "professor":
-            return nomeProfessor(projeto, id);
-          case "turma":
-            return nomeTurma(projeto, id);
-          case "disciplina":
-            return nomeDisciplina(projeto, id);
-          case "evento":
-            return nomeEvento(projeto, id);
-        }
-      });
-      const alvoRotulo =
-        regra.tipoAlvo === "professor"
-          ? `${regra.idsAlvos.length > 1 ? "professores" : "professor"} ${alvos}`
-          : regra.tipoAlvo === "turma"
-            ? `${regra.idsAlvos.length > 1 ? "turmas" : "turma"} ${alvos}`
-            : regra.tipoAlvo === "disciplina"
-              ? `${regra.idsAlvos.length > 1 ? "disciplinas" : "disciplina"} ${alvos}`
-              : `${regra.idsAlvos.length > 1 ? "eventos" : "evento"} ${alvos}`;
-      const acao =
-        regra.acao === "proibir" ? "Proibir" : regra.acao === "priorizar" ? "Priorizar" : "Evitar";
-      const horarios = resumirLista(
-        regra.horarios.map(
-          (h) =>
-            `${nomeDiaSemana(h.dia)} ${rotuloTempo(projeto, h.idTurno, h.indiceTempo)}`,
-        ),
+    case "descanso_interjornada":
+      return (
+        `Após ${tempos(regra.idTurnoFinal, regra.indicesTemposFinais)}, garantir descanso em ` +
+        `${tempos(regra.idTurnoInicial, regra.indicesTemposIniciais)} do dia seguinte para ${professores(regra.idsProfessores)}`
       );
-      return `${acao} ${alvoRotulo} nos horários: ${horarios}`;
+    case "eventos_sincronizados":
+      return `Manter no mesmo horário ${enumerar(regra.idsEventos.map((id) => nomeEvento(projeto, id)), maximoNomes)}`;
+    case "preferencia_faixa_horaria": {
+      const alvos = {
+        professor: () => professores(regra.idsAlvos),
+        turma: () => asTurmas(regra.idsAlvos),
+        disciplina: () => enumerar(regra.idsAlvos.map((id) => nomeDisciplina(projeto, id)), maximoNomes),
+        evento: () => enumerar(regra.idsAlvos.map((id) => nomeEvento(projeto, id)), maximoNomes),
+      }[regra.tipoAlvo]();
+      const [primeiro, ...outros] = regra.horarios;
+      const noMesmoTurno = primeiro !== undefined && outros.every((h) => h.idTurno === primeiro.idTurno);
+      const horarios = regra.horarios.map(
+        (h) =>
+          `${nomeDiaSemana(h.dia)} ${nomeTempo(projeto, h.idTurno, h.indiceTempo)}${noMesmoTurno ? "" : nomeTurno(projeto, h.idTurno)}`,
+      );
+      const turno = noMesmoTurno ? nomeTurno(projeto, primeiro.idTurno) : "";
+      return `${ACOES_FAIXA[regra.acao]} ${alvos} em ${enumerar(horarios, maximoNomes)}${turno}`;
     }
-    case "intervalo_minimo_dias": {
-      const turmas = nomesDe(projeto, regra.idsTurmas, (id) => nomeTurma(projeto, id));
-      const disciplina = nomeDisciplina(projeto, regra.idDisciplina) ?? regra.idDisciplina;
-      return `Manter pelo menos ${regra.minimoDias} dia(s) de intervalo entre aulas de ${disciplina} ${regra.idsTurmas.length > 1 ? "nas turmas" : "na turma"} ${turmas}`;
-    }
-    case "maximo_aulas_dia_disciplina": {
-      const turmas = nomesDe(projeto, regra.idsTurmas, (id) => nomeTurma(projeto, id));
-      const disciplina = nomeDisciplina(projeto, regra.idDisciplina) ?? regra.idDisciplina;
-      return `Permitir no máximo ${regra.maximoAulasPorDia} aula(s) de ${disciplina} por dia ${regra.idsTurmas.length > 1 ? "nas turmas" : "na turma"} ${turmas}`;
-    }
+    case "intervalo_minimo_dias":
+      return `Manter ao menos ${contar(regra.minimoDias, "dia", "dias")} de intervalo entre aulas de ${nomeDisciplina(projeto, regra.idDisciplina)} ${nasTurmas(regra.idsTurmas)}`;
+    case "maximo_aulas_dia_disciplina":
+      return `Limitar ${nomeDisciplina(projeto, regra.idDisciplina)} a ${contar(regra.maximoAulasPorDia, "aula", "aulas")} por dia ${nasTurmas(regra.idsTurmas)}`;
   }
 }
 
-export function descreverNaturezaRegra(regra: Pick<RegraPersonalizada, "rigor" | "peso" | "ativa">): string {
-  const rigor = regra.rigor === "obrigatoria" ? "Obrigatória" : "Preferencial";
-  const base = `${rigor}, peso ${regra.peso}`;
-  return regra.ativa ? base : `Desativada — ${base}`;
+/** A regra citada fora da tela de Regras, com a mesma frase de lá. */
+export function nomearRegra(
+  projeto: ProjetoGrade,
+  { origem, idRegra }: { origem: string; idRegra: string },
+): string | undefined {
+  if (origem !== "personalizada") return DIRETRIZES_GLOBAIS.find(({ chave }) => chave === idRegra)?.titulo;
+  const regra = projeto.restricoes.regrasPersonalizadas.find(({ id }) => id === idRegra);
+  return regra && descreverCondicaoRegra(regra, projeto);
 }
 
-export function gerarPreviewRegra(regra: RegraPersonalizada, projeto: ProjetoGrade): string {
-  return `${descreverCondicaoRegra(regra, projeto)} — ${descreverNaturezaRegra(regra)}.`;
+/** O peso só aparece onde conta: a regra obrigatória é cumprida sempre, seja ele qual for. */
+export function descreverNaturezaRegra(regra: Pick<RegraPersonalizada, "rigor" | "peso">): string {
+  if (regra.rigor === "obrigatoria") return "Obrigatória";
+  const nivel = nivelPorPeso(regra.peso);
+  return `Preferencial, ${nivel.chave === "personalizada" ? `peso ${regra.peso}` : nivel.rotulo.toLowerCase()}`;
+}
+
+/** O que ainda falta escolher na regra; `null` quando ela está completa. */
+export function faltaNaRegra(regra: RegraPersonalizada): string | null {
+  if ("idsAlvos" in regra && regra.idsAlvos.length === 0) return "Escolha a quem a regra se aplica.";
+  if ("idsProfessores" in regra && regra.idsProfessores.length === 0) return "Escolha ao menos um professor.";
+  if ("idsTurmas" in regra && regra.idsTurmas.length === 0) return "Escolha ao menos uma turma.";
+  switch (regra.tipo) {
+    case "evitar_apos_disciplina":
+      return regra.idDisciplinaPrimeira === regra.idDisciplinaSegunda ? "Escolha duas disciplinas diferentes." : null;
+    case "descanso_interjornada":
+      return regra.indicesTemposFinais.length === 0 || regra.indicesTemposIniciais.length === 0
+        ? "Escolha os tempos dos dois dias."
+        : null;
+    case "eventos_sincronizados":
+      return regra.idsEventos.length < 2 ? "Escolha ao menos dois eventos." : null;
+    case "preferencia_faixa_horaria":
+      return regra.horarios.length === 0 ? "Marque ao menos um horário." : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Na diretriz obrigatória o peso não tem efeito, salvo nas janelas com teto diário: o teto é o que obriga,
+ * e as janelas dentro dele continuam sendo reduzidas pelo peso.
+ */
+export function pesoTemEfeito(diretriz: { rigor: RegraPersonalizada["rigor"]; limiteJanelasPorDia?: number }): boolean {
+  return diretriz.rigor === "preferencial" || diretriz.limiteJanelasPorDia !== undefined;
 }
 
 export function rotuloSugeridoRegra(regra: RegraPersonalizada, projeto: ProjetoGrade): string {
   const texto = descreverCondicaoRegra(regra, projeto);
-  return texto.length > 160 ? `${texto.slice(0, 157)}...` : texto;
+  return texto.length > 160 ? `${texto.slice(0, 159)}…` : texto;
 }
 
 export function criarRegraPadrao(
@@ -315,8 +298,7 @@ export function regraCombinaBusca(regra: RegraPersonalizada, projeto: ProjetoGra
   if (!alvo) return true;
   return (
     normalizarTexto(regra.rotulo).includes(alvo) ||
-    normalizarTexto(regra.tipo).includes(alvo) ||
-    normalizarTexto(gerarPreviewRegra(regra, projeto)).includes(alvo)
+    normalizarTexto(`${descreverCondicaoRegra(regra, projeto, Infinity)} ${descreverNaturezaRegra(regra)}`).includes(alvo)
   );
 }
 

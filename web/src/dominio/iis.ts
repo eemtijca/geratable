@@ -1,10 +1,11 @@
-// Derivação e aplicação das ações corretivas de um clique do Conflict Debugger (IIS).
+// Diagnóstico da grade impossível (IIS) nas palavras da escola e correções de um clique.
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { Cenario } from "../contratos/cenarios";
 import type { DiagnosticoInviabilidade } from "../contratos/resultado";
-import type { RegraPersonalizada, RestricoesGlobais } from "../contratos/restricoes";
+import type { RestricoesGlobais } from "../contratos/restricoes";
 import { projetoGradeSchema } from "../contratos/indice";
-import { normalizarTexto } from "./utilidades";
+import { nivelPorPeso, nomearRegra, nomeEvento } from "./regras";
+import { contar, descreverHorario, normalizarTexto } from "./utilidades";
 
 export const PESO_SUGERIDO_RELACHAMENTO = 100;
 
@@ -19,7 +20,6 @@ export interface AcaoCorretivaDerivada {
   idAcaoSugerida: string;
   tipo: TipoAcaoCorretiva;
   rotulo: string;
-  descricao: string;
   idRegra?: string;
   origemRegra?: "global" | "personalizada";
   entidadesConflitantes: string[];
@@ -95,6 +95,7 @@ export function derivarAcoesCorretivas(
     if (ehEstrutural) {
       const entidades = [...new Set(acao.idsRegras.flatMap((id) => conflitosPorRegra.get(id) ?? []))];
       const idProfessor = professorDeEventos(projeto, entidades);
+      const nome = idProfessor && nomeDoProfessor(projeto, idProfessor);
       const chaveEdit = `${acao.id}:disponibilidade`;
       if (!vistos.has(chaveEdit)) {
         vistos.add(chaveEdit);
@@ -102,10 +103,7 @@ export function derivarAcoesCorretivas(
           id: chaveEdit,
           idAcaoSugerida: acao.id,
           tipo: "editar_disponibilidade",
-          rotulo: idProfessor ? "Abrir disponibilidade do docente" : "Abrir cadastro de professores",
-          descricao: idProfessor
-            ? "Ir para a matriz de disponibilidade do professor relacionado ao conflito."
-            : "Revisar a disponibilidade dos docentes envolvidos no núcleo.",
+          rotulo: `Rever disponibilidade ${nome ? `de ${nome}` : "dos professores"}`,
           entidadesConflitantes: entidades,
           ...(idProfessor ? { idProfessorAlvo: idProfessor } : {}),
           disponivel: true,
@@ -127,8 +125,7 @@ export function derivarAcoesCorretivas(
             id: chaveTrava,
             idAcaoSugerida: acao.id,
             tipo: "destravar_aulas",
-            rotulo: `Destravar ${alvo.length} aula(s)`,
-            descricao: "Remove as travas relacionadas ao conflito para permitir uma nova grade.",
+            rotulo: `Destravar ${contar(alvo.length, "aula", "aulas")}`,
             entidadesConflitantes: entidades,
             idsTravasAlvo: alvo.map((t) => t.id),
             disponivel: true,
@@ -148,7 +145,6 @@ export function derivarAcoesCorretivas(
       const rigor = regraCustom
         ? regraCustom.rigor
         : projeto.restricoes.globais[idRegra as keyof RestricoesGlobais].rigor;
-      const rotuloRegra = regraCustom?.rotulo ?? idRegra;
       const chaveRelaxar = `${acao.id}:${idRegra}:relaxar`;
       if (!vistos.has(chaveRelaxar)) {
         vistos.add(chaveRelaxar);
@@ -158,7 +154,6 @@ export function derivarAcoesCorretivas(
           idAcaoSugerida: acao.id,
           tipo: "relaxar_regra",
           rotulo: "Relaxar para preferencial",
-          descricao: `“${rotuloRegra}” passa a ser preferencial com peso ${PESO_SUGERIDO_RELACHAMENTO}.`,
           idRegra,
           origemRegra: origem,
           entidadesConflitantes: entidades,
@@ -176,7 +171,6 @@ export function derivarAcoesCorretivas(
           idAcaoSugerida: acao.id,
           tipo: "desativar_regra",
           rotulo: "Desativar regra",
-          descricao: `Desativa temporariamente “${rotuloRegra}” neste cenário.`,
           idRegra,
           origemRegra: origem,
           entidadesConflitantes: entidades,
@@ -272,10 +266,10 @@ export function aplicarAcaoCorretiva(
       projeto: copia,
       descricao:
         acao.tipo === "relaxar_regra"
-          ? "Regra relaxada para preferencial. O cenário está pronto para uma nova otimização."
+          ? `Regra relaxada para preferencial, ${nivelPorPeso(PESO_SUGERIDO_RELACHAMENTO).rotulo.toLowerCase()}.`
           : acao.tipo === "desativar_regra"
-            ? "Regra desativada temporariamente. O cenário está pronto para uma nova otimização."
-            : "Travas relacionadas ao conflito removidas. O cenário está pronto para uma nova otimização.",
+            ? "Regra desativada."
+            : `${contar(acao.idsTravasAlvo?.length ?? 0, "aula destravada", "aulas destravadas")}.`,
       limparResultadoInviavel: limpou,
     };
   } catch (erro) {
@@ -283,33 +277,64 @@ export function aplicarAcaoCorretiva(
   }
 }
 
-export function descricaoRegraCorretiva(regra: RegraPersonalizada): string {
-  return `${regra.rotulo} (${regra.rigor === "obrigatoria" ? "obrigatória" : "preferencial"})`;
+export interface ImpedimentosDaGrade {
+  regras: { idRegra: string; titulo: string }[];
+  /** Limites do cadastro que entram no conflito sem ser regra: sala disputada, carga do professor, trava. */
+  limites: string[];
+  /** O motor comprovou que mexer em uma só das regras já basta. */
+  umaBasta: boolean;
 }
 
-export interface ResumoRegraConflitante {
-  idRegra: string;
-  origem: "global" | "personalizada";
-  descricao: string;
-  entidades: string[];
-  rotulo: string;
-}
+type Nomear = (projeto: ProjetoGrade, id: string) => string | undefined;
 
-export function resolverRegrasConflitantes(
-  projeto: ProjetoGrade,
-  diagnostico: DiagnosticoInviabilidade,
-): ResumoRegraConflitante[] {
-  return diagnostico.regrasConflitantes.map((conflito) => {
-    const regra = projeto.restricoes.regrasPersonalizadas.find((r) => r.id === conflito.idRegra);
-    return {
-      idRegra: conflito.idRegra,
-      origem: conflito.origem === "global" ? "global" : "personalizada",
-      descricao: conflito.descricao,
-      entidades: conflito.entidades,
-      rotulo: regra?.rotulo ?? conflito.idRegra,
-    };
+const nomeDoProfessor: Nomear = (projeto, id) => projeto.entidades.professores.find((p) => p.id === id)?.nome;
+const nomeDoEvento: Nomear = (projeto, id) =>
+  projeto.matrizCurricular.some((e) => e.id === id) ? nomeEvento(projeto, id) : undefined;
+
+/** O motor cita os limites do cadastro no resumo por um nome interno: o prefixo e o id do que é limitado. */
+const LIMITES: readonly (readonly [prefixo: string, nomear: Nomear, limite: string])[] = [
+  ["capacidade_sala_", (projeto, id) => projeto.entidades.salas.find((s) => s.id === id)?.nome, "uma aula por vez"],
+  ["capacidade_grupo_", (projeto, id) => projeto.entidades.gruposRecursos.find((g) => g.id === id)?.nome, "salas do grupo"],
+  ["carga_semanal_", nomeDoProfessor, "carga semanal"],
+  ["limite_diario_", nomeDoProfessor, "aulas por dia"],
+  ["limite_dias_", nomeDoProfessor, "dias de trabalho"],
+  ["limite_consecutivas_", nomeDoProfessor, "aulas seguidas"],
+  ["deslocamento_", nomeDoProfessor, "deslocamento entre unidades"],
+  ["geminacao_proibida_", nomeDoEvento, "aulas seguidas proibidas"],
+  ["maximo_aulas_dia_evento_", nomeDoEvento, "aulas por dia"],
+  [
+    "trava_",
+    (projeto, id) => {
+      const trava = projeto.cenarios.flatMap((cenario) => cenario.travas).find((t) => t.id === id);
+      return trava && `${nomeEvento(projeto, trava.idEvento)}, ${descreverHorario(projeto.calendario.turnos, trava)}`;
+    },
+    "aula travada",
+  ],
+];
+
+function lerLimites(projeto: ProjetoGrade, resumo: string): string[] {
+  const citados = /Restrições estruturais envolvidas: (.+?)\.(?= |$)/.exec(resumo)?.[1]?.split(", ") ?? [];
+  const limites = citados.flatMap((citado) => {
+    for (const [prefixo, nomear, limite] of LIMITES) {
+      const nome = citado.startsWith(prefixo) && nomear(projeto, citado.slice(prefixo.length));
+      if (nome) return [`${nome}: ${limite}`];
+    }
+    return [];
   });
+  return [...new Set(limites)];
 }
 
-// Mantém a compatibilidade de enumeração de regras personalizadas sem expor tipos do contrato.
-export type { RegraPersonalizada };
+/** Sem regra no conflito, o motor preenche a lista com uma qualquer, "como referência": ela não é a causa. */
+const APENAS_REFERENCIA = /registrada como referência|^Restrições estruturais de recursos/;
+
+export function lerImpedimentos(projeto: ProjetoGrade, idCenario: string): ImpedimentosDaGrade {
+  const diagnostico = dadoDiagnosticoInviabilidade(projeto, idCenario);
+  if (!diagnostico) return { regras: [], limites: [], umaBasta: false };
+  return {
+    regras: diagnostico.regrasConflitantes
+      .filter((conflito) => !APENAS_REFERENCIA.test(conflito.descricao))
+      .map((conflito) => ({ idRegra: conflito.idRegra, titulo: nomearRegra(projeto, conflito) ?? conflito.idRegra })),
+    limites: lerLimites(projeto, diagnostico.resumo),
+    umaBasta: diagnostico.minimalidadeVerificada,
+  };
+}
