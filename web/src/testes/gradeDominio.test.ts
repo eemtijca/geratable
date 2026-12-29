@@ -262,6 +262,50 @@ describe("operações puras da grade", () => {
     expect(recusas).toEqual([]);
   });
 
+  it("não encaixa aula que passe da carga semanal máxima, sem impedir de mover as que já estão na grade", () => {
+    const { projeto } = projetoComResultado(1);
+    const cenario = projeto.cenarios[0]!;
+    cenario.travas = [];
+    const { alocacoes } = cenario.resultado!;
+    const evento = projeto.matrizCurricular.find((e) => e.modoGeminacao !== "rigido" && e.idProfessores.length === 1)!;
+    const professor = projeto.entidades.professores.find((p) => p.id === evento.idProfessores[0])!;
+    const doProfessor = new Set(
+      projeto.matrizCurricular.filter((e) => e.idProfessores.includes(professor.id)).map((e) => e.id),
+    );
+    const carga = alocacoes.filter((a) => doProfessor.has(a.idEvento)).length;
+    // Uma aula sai da turma para abrir vaga; o evento passa a pedir uma aula a mais do que o teto comporta.
+    const outra = alocacoes.findIndex((a) => {
+      const e = projeto.matrizCurricular.find((item) => item.id === a.idEvento)!;
+      return !doProfessor.has(e.id) && e.idTurmas.some((id) => evento.idTurmas.includes(id));
+    });
+    alocacoes.splice(outra, 1);
+    evento.aulasSemanais += 1;
+    evento.padraoBlocos = [...evento.padraoBlocos, 1];
+    evento.modoGeminacao = "livre";
+    evento.maximoAulasPorDia = Math.min(5, evento.aulasSemanais);
+    professor.disponibilidade = [];
+    professor.maximoAulasDiarias = professor.maximoAulasConsecutivas = 6;
+    projeto.restricoes.globais.janelasProfessores.ativa = false;
+
+    const destinos = (maxima: number) => {
+      professor.cargaSemanalMaxima = maxima;
+      const calculado = calcularMapaViabilidadePendente(projeto, cenario.id, evento.id, 1);
+      if (!calculado.ok) throw new Error(calculado.motivo);
+      return calculado.mapa;
+    };
+    const livre = destinos(carga + 1).find((item) => item.estado !== "bloqueado")!;
+    const { dia, idTurno, indiceTempo } = livre;
+    const encaixar = () => recolocarBlocoDaBancada(projeto, cenario.id, evento.id, 1, { dia, idTurno, indiceTempo });
+    expect(encaixar().ok).toBe(true);
+
+    expect(destinos(carga).every((item) => item.estado === "bloqueado")).toBe(true);
+    expect(encaixar()).toEqual({ ok: false, motivo: "Carga semanal máxima do professor excedida" });
+
+    professor.cargaSemanalMaxima = carga - 1;
+    const naGrade = alocacoes.find((a) => a.idEvento === evento.id)!;
+    expect(moverBloco(projeto, cenario.id, naGrade.id, { dia, idTurno, indiceTempo }).ok).toBe(true);
+  });
+
   it("esvazia uma bancada de vários blocos, um de cada vez, e a grade volta a passar na auditoria", () => {
     const { projeto } = projetoComResultado(1);
     const cenario = projeto.cenarios[0]!;

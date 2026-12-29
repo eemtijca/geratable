@@ -559,6 +559,10 @@ function verificarEstrutura(
           }
         }
         if (prof) {
+          // Só uma aula que entra na grade aumenta a carga; mover não pode travar quem já está acima do teto.
+          if (ctx.semAulaNova && allocsProf.length > prof.cargaSemanalMaxima) {
+            return "Carga semanal máxima do professor excedida";
+          }
           const diasTrabalho = new Set(allocsProf.map((a) => a.dia));
           if (diasTrabalho.size > prof.maximoDiasTrabalho) return "Limite de dias de trabalho excedido";
           const porDiaProf = new Map<number, number>();
