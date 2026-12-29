@@ -82,7 +82,7 @@ export function PaginaInicial() {
     }
   }, []);
 
-  const irParaProjeto = () => router.push("/projeto/cadastros");
+  const irParaProjeto = () => router.push("/projeto");
 
   function avisarErro(mensagem: string, detalhes: string[] = []) {
     avisar(
@@ -253,7 +253,7 @@ export function PaginaInicial() {
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
           <section aria-labelledby="titulo-projetos" className="min-w-0">
             <div className="mb-2 flex items-baseline justify-between gap-2">
-              <h2 id="titulo-projetos" className="text-sm font-semibold uppercase tracking-wide text-tinta-secundaria">
+              <h2 id="titulo-projetos" className="text-sm font-semibold text-tinta-secundaria">
                 Seus projetos
               </h2>
               <span className="text-xs tabular-nums text-tinta-auxiliar">
@@ -262,7 +262,7 @@ export function PaginaInicial() {
             </div>
 
             {!carregado ? (
-              <div role="status" aria-live="polite" className="rounded-md border border-borda bg-painel p-4">
+              <div role="status" aria-live="polite" className="rounded-lg border border-borda bg-painel p-4">
                 <div className="h-4 w-48 rounded-sm bg-secundaria" />
                 <div className="mt-2 h-4 w-72 max-w-full rounded-sm bg-secundaria" />
                 <span className="sr-only">Carregando projetos locais…</span>
@@ -279,7 +279,7 @@ export function PaginaInicial() {
                 }
               />
             ) : (
-              <ul className="divide-y divide-borda rounded-md border border-borda bg-painel">
+              <ul className="divide-y divide-borda rounded-lg border border-borda bg-painel">
                 {projetos.map((projeto) => (
                   <li key={projeto.id} className="p-3 sm:p-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -340,7 +340,7 @@ export function PaginaInicial() {
           </section>
 
           <aside aria-labelledby="titulo-comecar" className="min-w-0">
-            <div className="rounded-md border border-borda bg-painel">
+            <div className="rounded-lg border border-borda bg-painel">
               <div className="border-b border-borda px-4 py-3">
                 <h2 id="titulo-comecar" className="text-sm font-semibold text-tinta">
                   Começar um projeto
@@ -454,7 +454,7 @@ export function PaginaInicial() {
               type="button"
               disabled={ocupado}
               onClick={() => void criarDoModelo(modelo.tipo)}
-              className="rounded-md border border-borda bg-painel px-3 py-2.5 text-left hover:border-marca hover:bg-marca-tinta/40 focus-visible:outline-2 focus-visible:outline-foco disabled:opacity-60"
+              className="rounded-lg border border-borda bg-painel px-3 py-2.5 text-left hover:border-marca hover:bg-marca-tinta/40 focus-visible:outline-2 focus-visible:outline-foco disabled:opacity-60"
             >
               <span className="block text-sm font-semibold text-tinta">{modelo.titulo}</span>
               <span className="mt-0.5 block text-xs text-tinta-secundaria">{modelo.descricao}</span>
