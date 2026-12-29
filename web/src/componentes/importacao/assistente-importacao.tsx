@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -15,12 +15,15 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { MarcaGeraTable } from "../marca";
+import { useAviso } from "../ui/aviso";
 import { Botao } from "../ui/botao";
 import { Etiqueta } from "../ui/etiqueta";
 import { Aba, Abas, AbasLista, PainelAba } from "../ui/abas";
 import { Campo, Entrada } from "../ui/entrada";
+import { EntradaNumerica } from "../ui/entrada-numerica";
 import { Seletor } from "../ui/seletor";
 import { Interruptor } from "../ui/interruptor";
+import { useMidia } from "../ui/midia";
 import {
   CabecalhoTabela,
   CelulaCabecalho,
@@ -47,6 +50,16 @@ import type {
 } from "../../dominio/importacao/tipos";
 import { baixarPlanilhaXlsx } from "../../servicos/arquivo-grade";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
+
+// O seletor de arquivos do Android filtra pelo tipo MIME e registra .csv como
+// text/comma-separated-values; só com a extensão, a planilha aparece desabilitada na lista.
+const TIPOS_ACEITOS = [
+  ".csv",
+  "text/csv",
+  "text/comma-separated-values",
+  ".xlsx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+].join(",");
 
 const PASSOS = [
   { numero: 1, titulo: "Origem e modelo" },
@@ -126,6 +139,36 @@ function EditorLinhaErro({
   );
 }
 
+/**
+ * Ações da etapa, presas à base da tela no toque. A altura muda com o motivo do bloqueio, e o convite de
+ * atualização e os avisos se apoiam em `--altura-nav` para não cobrir nenhum dos dois.
+ */
+function BarraDaEtapa({ children }: { children: ReactNode }) {
+  const barraRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const barra = barraRef.current;
+    if (!barra) return;
+    const raiz = document.documentElement;
+    const observador = new ResizeObserver(() => {
+      const fixa = getComputedStyle(barra).position === "sticky";
+      raiz.style.setProperty("--altura-nav", `${fixa ? barra.offsetHeight : 0}px`);
+    });
+    observador.observe(barra);
+    return () => {
+      observador.disconnect();
+      raiz.style.removeProperty("--altura-nav");
+    };
+  }, []);
+  return (
+    <div
+      ref={barraRef}
+      className="flex flex-wrap justify-between gap-2 toque:sticky toque:bottom-0 toque:z-20 toque:-mx-4 toque:border-t toque:border-borda toque:bg-painel toque:px-4 toque:py-2.5"
+    >
+      {children}
+    </div>
+  );
+}
+
 export function AssistenteImportacao() {
   const router = useRouter();
   const carregado = useArmazenamentoProjeto((s) => s.carregado);
@@ -133,7 +176,7 @@ export function AssistenteImportacao() {
   const [passo, setPasso] = useState<1 | 2 | 3 | 4>(1);
   const [alvo, setAlvo] = useState("novo");
   const [nomeNovo, setNomeNovo] = useState("Minha escola");
-  const [anoNovo, setAnoNovo] = useState(String(new Date().getFullYear()));
+  const [anoNovo, setAnoNovo] = useState(() => new Date().getFullYear());
   const [projetoExistente, setProjetoExistente] = useState<ProjetoGrade | null>(null);
   const [arquivo, setArquivo] = useState<ArquivoImportacao | null>(null);
   const [abasSelecionadas, setAbasSelecionadas] = useState<string[]>([]);
@@ -143,8 +186,7 @@ export function AssistenteImportacao() {
   const [ignorarErros, setIgnorarErros] = useState(false);
   const [abaResumo, setAbaResumo] = useState<"prontas" | "ajustes" | "erros">("prontas");
   const [modo, setModo] = useState<ModoMesclagem>("substituir");
-  const [erro, setErro] = useState<string | null>(null);
-  const [mensagem, setMensagem] = useState<string | null>(null);
+  const { aviso, avisar, limparAviso } = useAviso("mb-4 toque:mb-0");
   const [ocupado, setOcupado] = useState(false);
   const [arrastando, setArrastando] = useState(false);
   const [resumoAplicado, setResumoAplicado] = useState<{
@@ -154,6 +196,17 @@ export function AssistenteImportacao() {
     desfeito: boolean;
   } | null>(null);
   const inputArquivo = useRef<HTMLInputElement | null>(null);
+  const etapas = useRef<HTMLOListElement | null>(null);
+  const passoVisto = useRef(passo);
+  const toque = useMidia("(pointer: coarse)");
+
+  // O botão de avançar fica no fim da etapa: a seguinte precisa abrir do começo, não do rodapé.
+  useEffect(() => {
+    if (passoVisto.current === passo) return;
+    passoVisto.current = passo;
+    etapas.current?.scrollIntoView({ block: "start" });
+    etapas.current?.focus({ preventScroll: true });
+  }, [passo]);
 
   useEffect(() => {
     if (!useArmazenamentoProjeto.getState().carregado) {
@@ -176,10 +229,7 @@ export function AssistenteImportacao() {
   }, [alvo]);
 
   const projetoDestino = useMemo<ProjetoGrade | null>(() => {
-    if (alvo === "novo") {
-      const ano = Number(anoNovo);
-      return criarProjetoMinimo(nomeNovo || "Minha escola", Number.isInteger(ano) ? ano : new Date().getFullYear());
-    }
+    if (alvo === "novo") return criarProjetoMinimo(nomeNovo || "Minha escola", anoNovo);
     return projetoExistente;
   }, [alvo, nomeNovo, anoNovo, projetoExistente]);
 
@@ -199,8 +249,7 @@ export function AssistenteImportacao() {
   }
 
   const lerArquivo = async (file: File) => {
-    setErro(null);
-    setMensagem(null);
+    limparAviso();
     setResumoAplicado(null);
     setOcupado(true);
     try {
@@ -226,7 +275,7 @@ export function AssistenteImportacao() {
       setIgnorarErros(false);
     } catch (e) {
       setArquivo(null);
-      setErro(e instanceof Error ? e.message : "Não foi possível ler o arquivo.");
+      avisar("erro", e instanceof Error ? e.message : "Não foi possível ler o arquivo.");
     } finally {
       setOcupado(false);
       if (inputArquivo.current) inputArquivo.current.value = "";
@@ -234,15 +283,18 @@ export function AssistenteImportacao() {
   };
 
   const baixarModelo = async () => {
-    setErro(null);
+    limparAviso();
     setOcupado(true);
     try {
       const moduloPlanilha = await import("../../dominio/importacao/planilha");
       const bytes = await moduloPlanilha.gerarPlanilhaModeloXlsx();
       baixarPlanilhaXlsx(bytes);
-      setMensagem("Planilha modelo (.xlsx) gerada com as abas Disciplinas, Salas, Turmas, Professores, Matriz e Exemplos.");
+      avisar(
+        "sucesso",
+        "Planilha modelo (.xlsx) gerada com as abas Disciplinas, Salas, Turmas, Professores, Matriz e Exemplos.",
+      );
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Falha ao gerar a planilha modelo.");
+      avisar("erro", e instanceof Error ? e.message : "Falha ao gerar a planilha modelo.");
     } finally {
       setOcupado(false);
     }
@@ -265,33 +317,33 @@ export function AssistenteImportacao() {
   const avancarPasso1 = () => {
     if (!arquivo || !arquivoFiltrado) return;
     if (abasSelecionadas.length === 0) {
-      setErro("Selecione ao menos uma aba para importar.");
+      avisar("erro", "Selecione ao menos uma aba para importar.");
       return;
     }
     if (!projetoDestino) {
-      setErro("Selecione um projeto de destino válido.");
+      avisar("erro", "Selecione um projeto de destino válido.");
       return;
     }
     if (alvo === "novo" && !nomeNovo.trim()) {
-      setErro("Informe o nome da escola para o novo projeto.");
+      avisar("erro", "Informe o nome da escola para o novo projeto.");
       return;
     }
     const mapa = detectarMapeamentos(arquivoFiltrado);
     setMapeamentos(mapa);
-    setErro(null);
+    limparAviso();
     setPasso(2);
   };
 
   const avancarPasso2 = () => {
     if (!arquivo || !arquivoFiltrado || !projetoDestino) return;
     if (mapeamentos.every((m) => m.categoria === "Exemplos" || m.colunas.every((c) => c.campo === null))) {
-      setErro("Mapeie ao menos uma coluna para continuar.");
+      avisar("erro", "Mapeie ao menos uma coluna para continuar.");
       return;
     }
     const resultado = recalcularDryRun(arquivo, mapeamentos, projetoDestino);
     void resultado;
     setDecisoes({});
-    setErro(null);
+    limparAviso();
     setPasso(3);
   };
 
@@ -316,7 +368,7 @@ export function AssistenteImportacao() {
   const aplicar = async () => {
     if (!dryRun) return;
     setOcupado(true);
-    setErro(null);
+    limparAviso();
     let projetoCriadoId: string | null = null;
     const anteriorId = useArmazenamentoProjeto.getState().idProjetoAtivo;
     try {
@@ -326,7 +378,7 @@ export function AssistenteImportacao() {
       let projetoBase: ProjetoGrade;
       if (alvo === "novo") {
         projetoCriadoId = await useArmazenamentoProjeto.getState().criarProjeto(
-          criarProjetoMinimo(nomeNovo || "Minha escola", Number(anoNovo) || new Date().getFullYear()),
+          criarProjetoMinimo(nomeNovo || "Minha escola", anoNovo),
         );
         projetoBase = useArmazenamentoProjeto.getState().projetoAtivo!;
       } else {
@@ -339,7 +391,9 @@ export function AssistenteImportacao() {
         ignorarLinhasComErro: ignorarErros,
         decisoesAjustes: decisoes,
       });
-      useArmazenamentoProjeto.getState().substituirProjeto(resultado.projeto);
+      const gravado = useArmazenamentoProjeto.getState().substituirProjeto(resultado.projeto);
+      if (!gravado.ok) throw new Error(gravado.motivo);
+      if (gravado.aviso) avisar("atencao", gravado.aviso);
       setResumoAplicado({
         resumo: resultado.resumo,
         projetoId: resultado.projeto.projeto.id,
@@ -355,7 +409,7 @@ export function AssistenteImportacao() {
           // mantém erro original
         }
       }
-      setErro(e instanceof Error ? e.message : "Falha ao aplicar importação.");
+      avisar("erro", e instanceof Error ? e.message : "Falha ao aplicar importação.");
     } finally {
       setOcupado(false);
     }
@@ -364,7 +418,7 @@ export function AssistenteImportacao() {
   const desfazerImportacao = () => {
     useArmazenamentoProjeto.getState().desfazer();
     setResumoAplicado((atual) => (atual ? { ...atual, desfeito: true } : atual));
-    setMensagem("Importação desfeita. O projeto foi restaurado ao estado anterior.");
+    avisar("sucesso", "Importação desfeita. O projeto foi restaurado ao estado anterior.");
   };
 
   const linhasPorStatus = {
@@ -378,7 +432,7 @@ export function AssistenteImportacao() {
       <header className="border-b border-borda bg-painel">
         <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-3 px-4">
           <MarcaGeraTable href="/" compacta />
-          <Link href="/" prefetch={false} className="text-sm font-medium text-marca-texto underline-offset-2 hover:underline">
+          <Link href="/" prefetch={false} className="text-sm font-medium text-marca-texto underline-offset-2 hover:underline toque:inline-flex toque:min-h-11 toque:items-center">
             Voltar aos projetos
           </Link>
         </div>
@@ -393,7 +447,12 @@ export function AssistenteImportacao() {
           </p>
         </div>
 
-        <ol className="mb-5 grid gap-2 sm:grid-cols-4" aria-label="Etapas da importação">
+        <ol
+          ref={etapas}
+          tabIndex={-1}
+          className="mb-5 grid scroll-mt-4 grid-cols-2 gap-2 outline-none sm:grid-cols-4"
+          aria-label="Etapas da importação"
+        >
           {PASSOS.map((item) => {
             const atual = passo === item.numero;
             const concluido = passo > item.numero;
@@ -416,16 +475,7 @@ export function AssistenteImportacao() {
           })}
         </ol>
 
-        {erro ? (
-          <div role="alert" className="mb-4 rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-sm text-erro-texto">
-            {erro}
-          </div>
-        ) : null}
-        {mensagem ? (
-          <div role="status" className="mb-4 rounded-md border border-valido-texto/40 bg-valido-fundo px-3 py-2 text-sm text-valido-texto">
-            {mensagem}
-          </div>
-        ) : null}
+        {aviso}
 
         {passo === 1 ? (
           <section aria-labelledby="titulo-etapa1" className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -456,13 +506,12 @@ export function AssistenteImportacao() {
                       />
                     </Campo>
                     <Campo id="importar-ano" rotulo="Ano letivo" obrigatorio>
-                      <Entrada
+                      <EntradaNumerica
                         id="importar-ano"
-                        type="number"
-                        min={2000}
-                        max={2100}
-                        value={anoNovo}
-                        onChange={(e) => setAnoNovo(e.target.value)}
+                        minimo={2000}
+                        maximo={2100}
+                        valor={anoNovo}
+                        aoMudarValor={setAnoNovo}
                       />
                     </Campo>
                   </>
@@ -493,10 +542,11 @@ export function AssistenteImportacao() {
               >
                 <Upload aria-hidden="true" size={22} className="mx-auto text-marca-texto" />
                 <p className="mt-2 text-sm font-medium text-tinta">
-                  Arraste um arquivo .xlsx ou .csv aqui
+                  {toque ? "Escolha um arquivo .xlsx ou .csv" : "Arraste um arquivo .xlsx ou .csv aqui"}
                 </p>
                 <p className="mt-1 text-xs text-tinta-secundaria">
-                  Ou selecione o arquivo no dispositivo. Detectamos separador e codificação automaticamente.
+                  {toque ? "" : "Ou selecione o arquivo no dispositivo. "}
+                  Detectamos separador e codificação automaticamente.
                 </p>
                 <div className="mt-3 flex justify-center">
                   <Botao variante="primario" onClick={() => inputArquivo.current?.click()} disabled={ocupado}>
@@ -506,7 +556,7 @@ export function AssistenteImportacao() {
                 <input
                   ref={inputArquivo}
                   type="file"
-                  accept=".csv,.xlsx"
+                  accept={TIPOS_ACEITOS}
                   className="sr-only"
                   aria-label="Selecionar arquivo CSV ou XLSX"
                   onChange={(e) => {
@@ -520,7 +570,7 @@ export function AssistenteImportacao() {
                 <div className="rounded-md border border-borda bg-papel p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <FileSpreadsheet aria-hidden="true" size={16} className="text-marca-texto" />
-                    <span className="text-sm font-semibold text-tinta">{arquivo.nome}</span>
+                    <span className="min-w-0 text-sm font-semibold break-all text-tinta">{arquivo.nome}</span>
                     <Etiqueta variante="marca">{arquivo.tipo.toUpperCase()}</Etiqueta>
                     {arquivo.codificacao ? <Etiqueta>Codificação: {arquivo.codificacao}</Etiqueta> : null}
                     {arquivo.separador ? (
@@ -533,7 +583,7 @@ export function AssistenteImportacao() {
                     </legend>
                     <div className="flex flex-wrap gap-x-4 gap-y-1.5">
                       {arquivo.abas.map((aba) => (
-                        <label key={aba.nome} className="inline-flex min-h-8 items-center gap-1.5 text-sm text-tinta">
+                        <label key={aba.nome} className="inline-flex min-h-8 items-center gap-1.5 text-sm text-tinta toque:min-h-11">
                           <input
                             type="checkbox"
                             className="size-4 accent-[#008241]"
@@ -801,8 +851,8 @@ export function AssistenteImportacao() {
                                         onClick={() => setDecisoes({ ...decisoes, [chave]: opcao })}
                                         className={
                                           decisao === opcao
-                                            ? "min-h-8 rounded-sm border border-marca bg-marca-tinta px-2 py-1 font-semibold text-marca-texto focus-visible:outline-2 focus-visible:outline-foco"
-                                            : "min-h-8 rounded-sm border border-borda-controle bg-painel px-2 py-1 text-tinta-secundaria focus-visible:outline-2 focus-visible:outline-foco"
+                                            ? "min-h-8 rounded-sm border border-marca bg-marca-tinta px-2 py-1 font-semibold text-marca-texto focus-visible:outline-2 focus-visible:outline-foco toque:min-h-11"
+                                            : "min-h-8 rounded-sm border border-borda-controle bg-painel px-2 py-1 text-tinta-secundaria focus-visible:outline-2 focus-visible:outline-foco toque:min-h-11"
                                         }
                                       >
                                         {opcao === "vincular"
@@ -860,14 +910,17 @@ export function AssistenteImportacao() {
               </PainelAba>
             </Abas>
 
-            <div className="flex flex-wrap justify-between gap-2">
+            {/* A lista pode ter centenas de linhas: no toque as ações ficam à mão, e não só no fim dela. */}
+            <BarraDaEtapa>
               <Botao variante="secundario" onClick={() => setPasso(2)}>
                 <ArrowLeft aria-hidden="true" size={16} />
-                Voltar ao mapeamento
+                <span>
+                  Voltar<span className="max-sm:sr-only"> ao mapeamento</span>
+                </span>
               </Botao>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 toque:contents">
                 {linhasPorStatus.erros.length > 0 && !ignorarErros ? (
-                  <span role="status" className="text-xs font-medium text-erro-texto">
+                  <span role="status" className="text-xs font-medium text-erro-texto toque:order-first toque:basis-full">
                     Corrija os erros ou ative “Ignorar linhas com erro” para continuar.
                   </span>
                 ) : null}
@@ -876,7 +929,7 @@ export function AssistenteImportacao() {
                   disabled={linhasPorStatus.erros.length > 0 && !ignorarErros}
                   onClick={() => {
                     setModo(alvo === "novo" ? "substituir" : "atualizar");
-                    setErro(null);
+                    limparAviso();
                     setPasso(4);
                   }}
                 >
@@ -884,7 +937,7 @@ export function AssistenteImportacao() {
                   <ArrowRight aria-hidden="true" size={16} />
                 </Botao>
               </div>
-            </div>
+            </BarraDaEtapa>
           </section>
         ) : null}
 

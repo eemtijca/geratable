@@ -6,14 +6,15 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "../../contratos/zod";
 import { Clock, Copy, Plus, Trash2 } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
+import { useEdicao } from "../edicao";
 import { Botao } from "../ui/botao";
 import { BotaoDica } from "../ui/dica";
 import { Dialogo } from "../ui/dialogo";
 import { Campo, Entrada, descricaoCampo } from "../ui/entrada";
 import { Seletor } from "../ui/seletor";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
-import type { ProjetoGrade } from "../../contratos/projetoGrade";
-import type { TempoTurno } from "../../contratos/calendario";
+import type { TempoTurno, Turno } from "../../contratos/calendario";
+import { alterarTempo } from "../../dominio/calendario";
 import {
   converterHoraParaMinutos,
   formatarMinutos,
@@ -64,15 +65,9 @@ const esquemaGerador = z
 
 type DadosGerador = z.infer<typeof esquemaGerador>;
 
-function novoTempo(rotulo: string, inicio: number, duracao: number, intervalo = 0): TempoTurno {
-  return {
-    indice: 0,
-    rotulo,
-    inicioMinutos: inicio,
-    fimMinutos: inicio + duracao,
-    intervaloAposMinutos: intervalo,
-  };
-}
+/** No mouse o cabeçalho da tabela nomeia as colunas; no toque a linha se dobra e cada campo leva o rótulo. */
+const CLASSE_ROTULO_TEMPO =
+  "sr-only text-[11px] text-tinta-auxiliar toque:not-sr-only toque:mb-0.5 toque:block";
 
 function LinhaTempo({
   tempo,
@@ -83,7 +78,8 @@ function LinhaTempo({
 }: {
   tempo: TempoTurno;
   turnoId: string;
-  aoAlterar: (tempo: TempoTurno) => void;
+  /** Devolve se a alteração foi aceita. */
+  aoAlterar: (tempo: TempoTurno) => boolean;
   aoRemover: () => void;
   podeRemover: boolean;
 }) {
@@ -92,54 +88,41 @@ function LinhaTempo({
   const [fim, setFim] = useState(formatarMinutos(tempo.fimMinutos));
   const [intervalo, setIntervalo] = useState(String(tempo.intervaloAposMinutos));
 
+  const mostrarSalvo = () => {
+    setRotulo(tempo.rotulo);
+    setInicio(formatarMinutos(tempo.inicioMinutos));
+    setFim(formatarMinutos(tempo.fimMinutos));
+    setIntervalo(String(tempo.intervaloAposMinutos));
+  };
+
+  // Acompanha desfazer/refazer sem recriar a linha: recriá-la ao salvar um campo derrubaria o foco
+  // do campo seguinte e, no celular, fecharia o teclado.
+  const salvo = `${tempo.rotulo}|${tempo.inicioMinutos}|${tempo.fimMinutos}|${tempo.intervaloAposMinutos}`;
+  const [salvoAnterior, setSalvoAnterior] = useState(salvo);
+  if (salvo !== salvoAnterior) {
+    setSalvoAnterior(salvo);
+    mostrarSalvo();
+  }
+
+  /** Campo apagado volta ao valor salvo; troca recusada também, com o motivo no aviso da página. */
   const confirmar = (campo: "rotulo" | "inicio" | "fim" | "intervalo") => {
-    const inicioMin = converterHoraParaMinutos(inicio);
-    const fimMin = converterHoraParaMinutos(fim);
-    const intervaloMin = Number(intervalo);
-    if (
-      campo === "inicio" &&
-      (inicioMin === null || inicioMin >= tempo.fimMinutos || inicioMin < 0)
-    ) {
-      setInicio(formatarMinutos(tempo.inicioMinutos));
-      return;
-    }
-    if (campo === "fim" && (fimMin === null || fimMin <= tempo.inicioMinutos || fimMin > 1440)) {
-      setFim(formatarMinutos(tempo.fimMinutos));
-      return;
-    }
-    if (
-      campo === "intervalo" &&
-      (!Number.isInteger(intervaloMin) || intervaloMin < 0 || intervaloMin > 240)
-    ) {
-      setIntervalo(String(tempo.intervaloAposMinutos));
-      return;
-    }
-    const novo: TempoTurno = {
-      ...tempo,
-      rotulo: rotulo.trim() || tempo.rotulo,
-      inicioMinutos: campo === "inicio" ? (inicioMin === null ? tempo.inicioMinutos : inicioMin) : tempo.inicioMinutos,
-      fimMinutos: campo === "fim" ? (fimMin === null ? tempo.fimMinutos : fimMin) : tempo.fimMinutos,
-      intervaloAposMinutos:
-        campo === "intervalo" && Number.isInteger(intervaloMin) ? intervaloMin : tempo.intervaloAposMinutos,
-    };
-    if (
-      novo.rotulo !== tempo.rotulo ||
-      novo.inicioMinutos !== tempo.inicioMinutos ||
-      novo.fimMinutos !== tempo.fimMinutos ||
-      novo.intervaloAposMinutos !== tempo.intervaloAposMinutos
-    ) {
-      aoAlterar(novo);
-    }
+    const novo = { ...tempo };
+    if (campo === "rotulo") novo.rotulo = rotulo.trim() || tempo.rotulo;
+    if (campo === "inicio") novo.inicioMinutos = converterHoraParaMinutos(inicio) ?? tempo.inicioMinutos;
+    if (campo === "fim") novo.fimMinutos = converterHoraParaMinutos(fim) ?? tempo.fimMinutos;
+    if (campo === "intervalo" && intervalo) novo.intervaloAposMinutos = Number(intervalo);
+    const mudou = Object.entries(novo).some(([chave, valor]) => tempo[chave as keyof TempoTurno] !== valor);
+    if (!mudou || !aoAlterar(novo)) mostrarSalvo();
   };
 
   const idBase = `tempo-${turnoId}-${tempo.indice}`;
   return (
-    <div className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2 sm:grid-cols-[2rem_minmax(0,1.4fr)_5.5rem_5.5rem_5.5rem_2.5rem] sm:items-end">
-      <div className="flex h-9 items-center justify-center text-xs font-semibold tabular-nums text-tinta-auxiliar">
+    <div className="grid grid-cols-[2rem_minmax(0,1.4fr)_5.5rem_5.5rem_5.5rem_2.5rem] items-end gap-2 toque:grid-cols-6">
+      <div className="flex h-9 items-center justify-center text-xs font-semibold tabular-nums text-tinta-auxiliar toque:hidden">
         {tempo.indice + 1}º
       </div>
-      <div className="min-w-0">
-        <label htmlFor={`${idBase}-rotulo`} className="sr-only">
+      <div className="min-w-0 toque:col-span-5">
+        <label htmlFor={`${idBase}-rotulo`} className={CLASSE_ROTULO_TEMPO}>
           Rótulo do tempo {tempo.indice + 1}
         </label>
         <Entrada
@@ -151,8 +134,8 @@ function LinhaTempo({
           className="h-9"
         />
       </div>
-      <div>
-        <label htmlFor={`${idBase}-inicio`} className="mb-0.5 block text-[11px] text-tinta-auxiliar sm:sr-only">
+      <div className="min-w-0 toque:col-span-2">
+        <label htmlFor={`${idBase}-inicio`} className={CLASSE_ROTULO_TEMPO}>
           Início
         </label>
         <Entrada
@@ -164,8 +147,8 @@ function LinhaTempo({
           className="h-9"
         />
       </div>
-      <div>
-        <label htmlFor={`${idBase}-fim`} className="mb-0.5 block text-[11px] text-tinta-auxiliar sm:sr-only">
+      <div className="min-w-0 toque:col-span-2">
+        <label htmlFor={`${idBase}-fim`} className={CLASSE_ROTULO_TEMPO}>
           Fim
         </label>
         <Entrada
@@ -177,9 +160,9 @@ function LinhaTempo({
           className="h-9"
         />
       </div>
-      <div>
-        <label htmlFor={`${idBase}-intervalo`} className="mb-0.5 block text-[11px] text-tinta-auxiliar sm:sr-only">
-          Intervalo após (min)
+      <div className="min-w-0 toque:col-span-2">
+        <label htmlFor={`${idBase}-intervalo`} className={CLASSE_ROTULO_TEMPO}>
+          Intervalo (min)
         </label>
         <Entrada
           id={`${idBase}-intervalo`}
@@ -198,7 +181,7 @@ function LinhaTempo({
         tamanhoIcone="sm"
         disabled={!podeRemover}
         onClick={aoRemover}
-        className="justify-self-start sm:justify-self-center"
+        className="justify-self-center toque:col-start-6 toque:row-start-1 toque:justify-self-end"
       >
         <Trash2 aria-hidden="true" size={15} />
       </BotaoDica>
@@ -209,7 +192,8 @@ function LinhaTempo({
 export function TelaCalendario() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
   const [dialogoAberto, setDialogoAberto] = useState(false);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [erroTurno, setErroTurno] = useState<string | null>(null);
+  const { aviso, avisar, gravar, tentarGravar } = useEdicao();
 
   const {
     register,
@@ -231,18 +215,13 @@ export function TelaCalendario() {
 
   if (!projeto) return null;
 
-  const alterar = (mutador: (rascunho: ProjetoGrade) => void) => {
-    useArmazenamentoProjeto.getState().alterarProjeto(mutador);
-  };
-
   const toggleDia = (dia: number) => {
     const existe = projeto.calendario.diasLetivos.includes(dia);
     if (existe && projeto.calendario.diasLetivos.length === 1) {
-      setAviso("O calendário deve manter ao menos um dia letivo.");
+      avisar("atencao", "O calendário deve manter ao menos um dia letivo.");
       return;
     }
-    setAviso(null);
-    alterar((rascunho) => {
+    gravar((rascunho) => {
       if (existe) {
         rascunho.calendario.diasLetivos = rascunho.calendario.diasLetivos.filter((d) => d !== dia);
         for (const professor of rascunho.entidades.professores) {
@@ -271,9 +250,12 @@ export function TelaCalendario() {
     }
     const ids = projeto.calendario.turnos.map((t) => t.id);
     const id = gerarId(dados.nomeTurno, ids);
-    alterar((rascunho) => {
-      rascunho.calendario.turnos.push({ id, nome: dados.nomeTurno.trim(), tempos });
-    });
+    const nome = dados.nomeTurno.trim();
+    const motivo = tentarGravar((rascunho) => {
+      rascunho.calendario.turnos.push({ id, nome, tempos });
+    }, `Turno “${nome}” criado.`);
+    setErroTurno(motivo);
+    if (motivo) return;
     setDialogoAberto(false);
     reset();
   };
@@ -282,74 +264,80 @@ export function TelaCalendario() {
     const original = projeto.calendario.turnos.find((t) => t.id === idTurno);
     if (!original) return;
     const id = gerarId(`${original.id}_copia`, projeto.calendario.turnos.map((t) => t.id));
-    alterar((rascunho) => {
+    gravar((rascunho) => {
       rascunho.calendario.turnos.push({
         id,
         nome: `${original.nome} (cópia)`.slice(0, 80),
         tempos: structuredClone(original.tempos),
       });
-    });
+    }, `Turno “${original.nome}” duplicado no fim da lista.`);
   };
 
   const removerTurno = (idTurno: string) => {
     if (projeto.calendario.turnos.length <= 1) {
-      setAviso("Mantenha ao menos um turno no calendário.");
+      avisar("atencao", "Mantenha ao menos um turno no calendário.");
       return;
     }
     if (projeto.entidades.turmas.some((t) => t.idTurno === idTurno)) {
-      setAviso("Não é possível remover um turno que possui turmas vinculadas.");
+      avisar("atencao", "Não é possível remover um turno que possui turmas vinculadas.");
       return;
     }
     if (projeto.entidades.professores.some((p) => p.disponibilidade.some((d) => d.idTurno === idTurno))) {
-      setAviso("Remova antes as exceções de disponibilidade vinculadas a este turno.");
+      avisar("atencao", "Remova antes as exceções de disponibilidade vinculadas a este turno.");
       return;
     }
-    setAviso(null);
-    alterar((rascunho) => {
+    gravar((rascunho) => {
       rascunho.calendario.turnos = rascunho.calendario.turnos.filter((t) => t.id !== idTurno);
     });
   };
 
-  const alterarTempo = (idTurno: string, indice: number, novoTempo: TempoTurno) => {
-    alterar((rascunho) => {
-      const turno = rascunho.calendario.turnos.find((t) => t.id === idTurno);
-      if (!turno) return;
-      const alvo = turno.tempos.find((t) => t.indice === indice);
-      if (alvo) Object.assign(alvo, novoTempo);
-    });
+  const trocarTempo = (turno: Turno, alterado: TempoTurno): boolean => {
+    const resultado = alterarTempo(turno.tempos, alterado);
+    if (!resultado.ok) {
+      avisar("erro", resultado.motivo);
+      return false;
+    }
+    return gravar((rascunho) => {
+      const alvo = rascunho.calendario.turnos.find((t) => t.id === turno.id);
+      if (alvo) alvo.tempos = resultado.tempos;
+    }, resultado.aviso ?? undefined);
   };
 
   const adicionarTempo = (idTurno: string) => {
     const turno = projeto.calendario.turnos.find((t) => t.id === idTurno);
     if (!turno) return;
     if (turno.tempos.length >= 15) {
-      setAviso("Cada turno pode ter no máximo 15 tempos.");
+      avisar("atencao", "Cada turno pode ter no máximo 15 tempos.");
       return;
     }
     const ultimo = turno.tempos[turno.tempos.length - 1];
     const duracao = ultimo ? ultimo.fimMinutos - ultimo.inicioMinutos : 50;
     const inicio = ultimo ? ultimo.fimMinutos + ultimo.intervaloAposMinutos : 420;
     if (inicio + duracao > 1440) {
-      setAviso("Novo tempo ultrapassaria 24:00.");
+      avisar("atencao", "Novo tempo ultrapassaria 24:00.");
       return;
     }
-    setAviso(null);
-    alterar((rascunho) => {
+    gravar((rascunho) => {
       const t = rascunho.calendario.turnos.find((x) => x.id === idTurno);
       if (!t) return;
-      t.tempos.push(novoTempo(`${t.tempos.length + 1}º tempo`, inicio, duracao));
+      t.tempos.push({
+        indice: t.tempos.length,
+        rotulo: `${t.tempos.length + 1}º tempo`,
+        inicioMinutos: inicio,
+        fimMinutos: inicio + duracao,
+        intervaloAposMinutos: 0,
+      });
     });
   };
 
   const removerUltimoTempo = (idTurno: string) => {
     const turno = projeto.calendario.turnos.find((t) => t.id === idTurno);
     if (!turno || turno.tempos.length <= 1) {
-      setAviso("Cada turno precisa de ao menos um tempo.");
+      avisar("atencao", "Cada turno precisa de ao menos um tempo.");
       return;
     }
     const indiceRemovido = turno.tempos.length - 1;
-    setAviso(null);
-    alterar((rascunho) => {
+    gravar((rascunho) => {
       const t = rascunho.calendario.turnos.find((x) => x.id === idTurno);
       if (!t) return;
       t.tempos.pop();
@@ -367,25 +355,28 @@ export function TelaCalendario() {
         titulo="Calendário e turnos"
         descricao="Defina os dias letivos e a linha do tempo de cada turno. Intervalos e almoços quebram blocos geminados por padrão."
         acoes={
-          <Botao variante="primario" onClick={() => setDialogoAberto(true)}>
+          <Botao
+            variante="primario"
+            onClick={() => {
+              setErroTurno(null);
+              setDialogoAberto(true);
+            }}
+          >
             <Plus aria-hidden="true" size={16} />
             Novo turno
           </Botao>
         }
       />
 
-      {aviso ? (
-        <p role="alert" className="rounded-md border border-atencao-texto/40 bg-atencao-fundo px-3 py-2 text-xs text-atencao-texto">
-          {aviso}
-        </p>
-      ) : null}
+      {aviso}
 
       <section aria-labelledby="titulo-dias" className="rounded-md border border-borda bg-painel p-3">
         <h2 id="titulo-dias" className="text-sm font-semibold text-tinta">
           Dias letivos
         </h2>
         <p className="mt-0.5 text-xs text-tinta-secundaria">
-          Selecione os dias de aula da semana. Ao remover um dia, exceções de disponibilidade desse dia são limpas.
+          Selecione os dias de aula da semana. Ao remover um dia, as aulas dele voltam para a bancada e as
+          exceções de disponibilidade desse dia são limpas.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {(projeto.calendario.diasLetivos.includes(7) ? [...DIAS_BASE, 7] : DIAS_BASE).map((dia) => {
@@ -432,7 +423,7 @@ export function TelaCalendario() {
               </div>
             </div>
             <div className="flex flex-col gap-2 p-3">
-              <div className="hidden gap-2 px-0 text-[11px] font-semibold uppercase tracking-wide text-tinta-auxiliar sm:grid sm:grid-cols-[2rem_minmax(0,1.4fr)_5.5rem_5.5rem_5.5rem_2.5rem]">
+              <div className="grid grid-cols-[2rem_minmax(0,1.4fr)_5.5rem_5.5rem_5.5rem_2.5rem] gap-2 px-0 text-[11px] font-semibold uppercase tracking-wide text-tinta-auxiliar toque:hidden">
                 <span className="text-center">#</span>
                 <span>Rótulo</span>
                 <span>Início</span>
@@ -441,16 +432,16 @@ export function TelaCalendario() {
                 <span className="sr-only">Ações</span>
               </div>
               {turno.tempos.map((tempo) => (
-                <div key={`${turno.id}-${tempo.indice}-${tempo.rotulo}-${tempo.inicioMinutos}-${tempo.fimMinutos}-${tempo.intervaloAposMinutos}`} className="flex flex-col gap-1">
+                <div key={`${turno.id}-${tempo.indice}`} className="flex flex-col gap-1 toque:border-b toque:border-borda toque:pb-2">
                   <LinhaTempo
                     tempo={tempo}
                     turnoId={turno.id}
                     podeRemover={tempo.indice === turno.tempos.length - 1 && turno.tempos.length > 1}
-                    aoAlterar={(novo) => alterarTempo(turno.id, tempo.indice, novo)}
+                    aoAlterar={(novo) => trocarTempo(turno, novo)}
                     aoRemover={() => removerUltimoTempo(turno.id)}
                   />
                   {tempo.intervaloAposMinutos > 0 ? (
-                    <div className="ml-10 flex items-center gap-1.5 rounded-sm border border-dashed border-borda-controle bg-papel px-2 py-1 text-xs text-tinta-secundaria">
+                    <div className="ml-10 flex flex-wrap items-center gap-x-1.5 rounded-sm border border-dashed border-borda-controle bg-papel px-2 py-1 text-xs text-tinta-secundaria toque:ml-0">
                       <Clock aria-hidden="true" size={13} />
                       <span className="font-medium">
                         {tempo.intervaloAposMinutos >= 45 ? "Almoço" : "Intervalo"} ·{" "}
@@ -478,8 +469,20 @@ export function TelaCalendario() {
         titulo="Novo turno"
         descricao="Gere a linha do tempo inicial e ajuste cada tempo depois, se necessário."
         largura="md"
+        erro={erroTurno}
+        rodape={
+          <>
+            <Botao variante="secundario" onClick={() => setDialogoAberto(false)}>
+              Cancelar
+            </Botao>
+            <Botao type="submit" form="form-turno" variante="primario">
+              Criar turno
+            </Botao>
+          </>
+        }
       >
         <form
+          id="form-turno"
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={handleSubmit((dados) => adicionarTurno(dados))}
           noValidate
@@ -566,14 +569,6 @@ export function TelaCalendario() {
               {...register("duracaoPausa", { valueAsNumber: true })}
             />
           </Campo>
-          <div className="flex justify-end gap-2 border-t border-borda pt-3 sm:col-span-2">
-            <Botao variante="secundario" onClick={() => setDialogoAberto(false)}>
-              Cancelar
-            </Botao>
-            <Botao type="submit" variante="primario">
-              Criar turno
-            </Botao>
-          </div>
         </form>
       </Dialogo>
     </div>
