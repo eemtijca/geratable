@@ -2,8 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import fontkit from "@pdf-lib/fontkit";
-import { PDFDict, PDFDocument, PDFName } from "pdf-lib";
-import { describe, expect, it } from "vitest";
+import { PDFDict, PDFDocument, PDFName, PDFPage } from "pdf-lib";
+import { describe, expect, it, vi } from "vitest";
 import { RAIZ_REPOSITORIO } from "./auxiliares";
 import { projetoComResultado } from "./auxiliaresGrade";
 import { criarConfiguracaoPadrao } from "../dominio/exportacao/configuracao";
@@ -62,6 +62,17 @@ function configurar(
       subtituloVigencia: "Válido a partir de 02/02/2027",
     },
   };
+}
+
+/** Os textos do documento, na ordem em que são escritos. */
+async function textosDoPdf(preparada: ReturnType<typeof prepararExportacao>): Promise<string[]> {
+  const escrita = vi.spyOn(PDFPage.prototype, "drawText");
+  try {
+    await gerarPdfExportacao(preparada, FONTES);
+    return escrita.mock.calls.map(([texto]) => texto);
+  } finally {
+    escrita.mockRestore();
+  }
 }
 
 describe("geração vetorial de PDF", () => {
@@ -171,6 +182,33 @@ describe("geração vetorial de PDF", () => {
     expect(fontes.temToUnicode).toBe(true);
     expect(fontes.temEncodingWinAnsi).toBe(false);
     expect(fontes.baseFonts.some((fonte) => /Helvetica|Times|Courier/i.test(fonte))).toBe(false);
+  });
+
+  it("diz a situação do cenário, só reclama da grade que falta e não mostra identificadores", async () => {
+    const { projeto } = projetoComResultado(8, 0);
+    const base = criarConfiguracaoPadrao(projeto);
+    const ler = async (layout: LayoutPdf) =>
+      (await textosDoPdf(prepararExportacao(projeto, projeto.cenarios[0]!.id, configurar(base, layout)))).join("\n");
+
+    const auditoria = await ler("auditoria");
+    expect(auditoria).toContain("Rascunho");
+    expect(auditoria).not.toMatch(/publicad|sem grade/i);
+    // Nenhum id de regra, professor ou sala, nem chave de diretriz.
+    expect(auditoria).not.toMatch(/\b(?:regra|prof|sala|turma|disc|ev)_|[a-z][A-Z][a-z]/);
+
+    // Cada ficha leva o nome do professor uma vez, no título, e as aulas dizem a turma.
+    const { nome } = projeto.entidades.professores[0]!;
+    const config = configurar(base, "professores");
+    config.pdf.incluirLinhaAssinatura = false;
+    config.filtros.professores = [projeto.entidades.professores[0]!.id];
+    const ficha = await textosDoPdf(prepararExportacao(projeto, projeto.cenarios[0]!.id, config));
+    expect(ficha.filter((texto) => texto.includes(nome))).toHaveLength(1);
+    const evento = projeto.matrizCurricular.find(({ idProfessores }) => idProfessores.includes(projeto.entidades.professores[0]!.id))!;
+    expect(ficha.join("\n")).toContain(projeto.entidades.turmas.find(({ id }) => id === evento.idTurmas[0])!.nome);
+
+    delete projeto.cenarios[0]!.resultado;
+    expect(await ler("mural_turmas")).toContain("Cenário ainda sem grade");
+    expect(await ler("auditoria")).toContain("Este cenário ainda não tem grade para auditar.");
   });
 
   it("mescla blocos geminados sem atravessar intervalo e aceita brasão PNG opcional", async () => {

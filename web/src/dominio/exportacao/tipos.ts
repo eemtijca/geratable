@@ -1,5 +1,6 @@
 // Tipos puros da exportação local (PDF, Excel e backup), sem dependências de UI ou navegador.
 import type { Disciplina } from "../../contratos/entidades";
+import type { ItemAuditoriaLegivel } from "../auditoriaLegivel";
 
 type CargaCognitiva = Disciplina["cargaCognitiva"];
 
@@ -74,6 +75,20 @@ export const ROTULOS_TIPO_SALA: Record<TipoSalaExportacao, string> = {
   outro: "Outro espaço",
 };
 
+export type SituacaoCarga = "abaixo" | "adequada" | "acima" | "sem_carga";
+
+export const ROTULOS_SITUACAO_CARGA: Record<SituacaoCarga, string> = {
+  abaixo: "Abaixo da carga",
+  adequada: "Adequada",
+  acima: "Acima da carga",
+  sem_carga: "Sem carga",
+};
+
+/** No papel só quem está fora da carga recebe texto: com “Adequada” em toda linha, a exceção some no meio. */
+export function destacarSituacaoCarga(situacao: SituacaoCarga): string {
+  return situacao === "adequada" ? "" : ROTULOS_SITUACAO_CARGA[situacao];
+}
+
 export const DIAS_SEMANA_COMPLETOS: Record<number, string> = {
   1: "Segunda-feira",
   2: "Terça-feira",
@@ -113,14 +128,9 @@ export interface CelulaBloco {
   idDisciplina: string;
   siglaDisciplina: string;
   nomeDisciplina: string;
-  nomesTurmas: string[];
-  nomesProfessores: string[];
+  /** Linhas abaixo da disciplina, sem o nome que já dá título à grade. */
+  detalhes: string[];
   iniciaisProfessores: string;
-  nomeSala: string;
-  quantidadeAlunos: number;
-  capacidadeSala?: number;
-  taxaOcupacaoSala?: number;
-  excessoLotacao: boolean;
   corFundo: string;
   corTexto: string;
   cargaCognitiva: CargaCognitiva;
@@ -142,7 +152,8 @@ export interface PaginaMural {
   tipo: "mural";
   idTurma: string;
   nomeTurma: string;
-  nomeTurno: string;
+  /** Turno e, quando as salas aparecem, a sala base. */
+  complemento: string;
   dias: number[];
   linhas: LinhaGrade[];
   blocos: CelulaBloco[];
@@ -196,8 +207,6 @@ export interface BlocoQuadroMestre {
   siglaDisciplina: string;
   nomeDisciplina: string;
   textoProfessor: string;
-  nomesTurmas: string[];
-  nomeSala: string;
   corFundo: string;
   corTexto: string;
 }
@@ -221,7 +230,7 @@ export interface LinhaResumoDocente {
   aulasAlocadas: number;
   diasTrabalhados: number;
   totalJanelas: number;
-  situacaoCarga: "abaixo" | "adequada" | "acima" | "sem_carga";
+  situacaoCarga: SituacaoCarga;
 }
 
 export interface LinhaResumoSala {
@@ -235,20 +244,12 @@ export interface LinhaResumoSala {
   excessosLotacao: number;
 }
 
-export interface LinhaViolacaoAuditoria {
-  id: string;
-  idRegra: string;
-  origem: string;
-  rigor: string;
-  violacoes: number;
-  penalidade: number;
-  descricao: string;
-}
-
 export interface RelatorioAuditoriaExportacao {
   professores: LinhaResumoDocente[];
   salas: LinhaResumoSala[];
-  violacoes: LinhaViolacaoAuditoria[];
+  /** O mesmo que o painel de auditoria da Grade mostra. */
+  problemas: string[];
+  violados: ItemAuditoriaLegivel[];
   totalAlocacoes: number;
   totalTurmas: number;
   totalProfessores: number;
@@ -277,7 +278,7 @@ export interface ResumoPlanilhaDocente {
   aulasAlocadas: number;
   diasTrabalhados: number;
   totalJanelas: number;
-  situacaoCarga: LinhaResumoDocente["situacaoCarga"];
+  situacaoCarga: SituacaoCarga;
 }
 
 export interface QuadroPlanilhaTurno {
@@ -291,6 +292,7 @@ export interface QuadroPlanilhaTurno {
 export interface GradePlanilhaEntidade {
   id: string;
   titulo: string;
+  complemento?: string;
   linhas: LinhaGrade[];
   dias: number[];
   blocos: CelulaBloco[];

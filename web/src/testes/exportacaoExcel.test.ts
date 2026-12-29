@@ -27,6 +27,12 @@ function formulasDaAba(sheet: ExcelJS.Worksheet): string[] {
   return formulas;
 }
 
+function textosDaAba(sheet: ExcelJS.Worksheet): string[] {
+  const textos: string[] = [];
+  sheet.eachRow((row) => row.eachCell((cell) => textos.push(cell.text)));
+  return textos;
+}
+
 describe("geração da pasta de trabalho Excel", () => {
   it("gera o Cenário 05 com todas as abas, fórmulas nativas, painéis congelados e Base Plana sem mesclagens", async () => {
     const { projeto } = projetoComResultado(5, 0);
@@ -106,6 +112,34 @@ describe("geração da pasta de trabalho Excel", () => {
     console.log(
       `EXPORTACAO_XLSX_MS=${duracao.toFixed(1)} BYTES=${bytes.byteLength} ABAS=${nomes.length} LINHAS_BASE=${preparada.planilha.basePlana.length}`,
     );
+  }, 60_000);
+
+  it("a grade do professor diz a turma sem repetir o nome dele, e ocultar os professores vale na aba Turmas", async () => {
+    const { projeto } = projetoComResultado(1, 0);
+    const config = criarConfiguracaoPadrao(projeto);
+    const gerar = async (ocultarProfessores: boolean) => {
+      const detalhes = { ...config.detalhes, ocultarProfessores };
+      const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, { ...config, detalhes });
+      return abrir(await gerarPlanilhaExportacao(preparada));
+    };
+    const professores = projeto.entidades.professores.map(({ nome }) => nome);
+    const turmas = projeto.entidades.turmas.map(({ nome }) => nome);
+    const cita = (textos: string[], nomes: string[]) => textos.some((texto) => nomes.some((nome) => texto.includes(nome)));
+
+    const comNomes = await gerar(false);
+    const doProfessor = textosDaAba(comNomes.getWorksheet("Professores")!);
+    expect(cita(doProfessor, turmas)).toBe(true);
+    // O nome só aparece no título da grade; dentro das aulas, com quebra de linha, ele seria repetição.
+    const aulas = doProfessor.filter((texto) => texto.includes("\n"));
+    expect(aulas.length).toBeGreaterThan(0);
+    expect(cita(aulas, professores)).toBe(false);
+    expect(cita(textosDaAba(comNomes.getWorksheet("Turmas")!), professores)).toBe(true);
+
+    const semNomes = await gerar(true);
+    expect(cita(textosDaAba(semNomes.getWorksheet("Turmas")!), professores)).toBe(false);
+    for (const aba of ["Resumo e Lotação", "Professores", "Base Plana (Dados)"]) {
+      expect(cita(textosDaAba(semNomes.getWorksheet(aba)!), professores), aba).toBe(true);
+    }
   }, 60_000);
 
   it("aceita modo econômico P&B e abas individuais por turma/professor em escola menor", async () => {
