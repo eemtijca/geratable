@@ -123,7 +123,7 @@ export function SeletorDestino({
                         type="button"
                         onClick={() => aoForcar(destino)}
                         aria-label={`Forçar alocação em ${rotuloLocal}`}
-                        className="inline-flex h-11 items-center justify-center rounded-md border border-erro-texto bg-painel px-3 text-xs font-semibold text-erro-texto hover:bg-erro-fundo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco sm:h-9"
+                        className="inline-flex h-11 items-center justify-center rounded-md border border-erro-texto bg-painel px-3 text-xs font-semibold text-erro-texto hover:bg-erro-fundo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco sm:h-9 toque:h-11"
                       >
                         Forçar alocação
                       </button>
@@ -134,7 +134,7 @@ export function SeletorDestino({
                       disabled={mesmoAtual}
                       onClick={() => aoEscolher(destino)}
                       aria-label={`${item.estado === "troca" ? "Trocar com" : textoAcao} ${rotuloLocal}`}
-                      className="inline-flex h-11 items-center justify-center rounded-md border border-current bg-painel px-3 text-xs font-semibold hover:bg-papel disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco sm:h-9"
+                      className="inline-flex h-11 items-center justify-center rounded-md border border-current bg-painel px-3 text-xs font-semibold hover:bg-papel disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco sm:h-9 toque:h-11"
                     >
                       {mesmoAtual ? "Horário atual" : item.estado === "troca" ? "Trocar" : textoAcao}
                     </button>

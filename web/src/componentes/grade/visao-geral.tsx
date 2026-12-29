@@ -3,10 +3,12 @@
 import { useMemo, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { nomeDiaSemanaCompleto } from "../../dominio/utilidades";
+import { useTelaPequena } from "../ui/midia";
 import { CartaoAulaEstatico } from "./cartao-aula";
 import { chavePosicao, type PropsVisaoBase } from "./grade-utils";
 
-const LARGURA_PRIMEIRA_COLUNA = 172;
+const LARGURA_TURMA = 172;
+const LARGURA_TURMA_CELULAR = 92;
 const LARGURA_COLUNA = 108;
 const ALTURA_LINHA = 70;
 
@@ -25,6 +27,7 @@ export function VisaoGeral({
     destaqueSlot,
   } = base;
   const containerRef = useRef<HTMLDivElement>(null);
+  const larguraTurma = useTelaPequena() ? LARGURA_TURMA_CELULAR : LARGURA_TURMA;
   const turno = projeto.calendario.turnos.find((t) => t.id === idTurno) ?? projeto.calendario.turnos[0];
   const turmas = useMemo(
     () => (turno ? projeto.entidades.turmas.filter((t) => t.idTurno === turno.id) : []),
@@ -82,7 +85,7 @@ export function VisaoGeral({
       </div>
     );
   }
-  const larguraTotal = LARGURA_PRIMEIRA_COLUNA + colunas.length * LARGURA_COLUNA;
+  const larguraTotal = larguraTurma + colunas.length * LARGURA_COLUNA;
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
       <div className="flex flex-wrap items-center gap-2 px-1 text-xs text-tinta-secundaria">
@@ -108,24 +111,27 @@ export function VisaoGeral({
               <div className="flex border-b border-borda" role="row">
                 <div
                   className="sticky left-0 z-40 flex items-center border-r border-borda bg-papel px-2 text-xs font-semibold uppercase tracking-wide text-tinta-secundaria"
-                  style={{ width: LARGURA_PRIMEIRA_COLUNA, minWidth: LARGURA_PRIMEIRA_COLUNA, height: 28 }}
+                  style={{ width: larguraTurma, minWidth: larguraTurma, height: 28 }}
                 >
                   Turma
                 </div>
                 {dias.map((dia) => (
                   <div
                     key={dia}
-                    className="flex items-center justify-center border-r border-borda px-2 text-xs font-semibold text-tinta-secundaria"
+                    className="flex items-center justify-center border-r border-borda px-2 text-xs font-semibold text-tinta-secundaria max-md:justify-start"
                     style={{ width: tempos.length * LARGURA_COLUNA, minWidth: tempos.length * LARGURA_COLUNA, height: 28 }}
                   >
-                    {nomeDiaSemanaCompleto(dia)}
+                    {/* O bloco de um dia é mais largo que a tela do celular: o nome acompanha a rolagem. */}
+                    <span className="sticky" style={{ left: larguraTurma + 8 }}>
+                      {nomeDiaSemanaCompleto(dia)}
+                    </span>
                   </div>
                 ))}
               </div>
               <div className="flex border-b border-borda" role="row">
                 <div
                   className="sticky left-0 z-40 border-r border-borda bg-papel px-2 py-1 text-[10px] text-tinta-auxiliar"
-                  style={{ width: LARGURA_PRIMEIRA_COLUNA, minWidth: LARGURA_PRIMEIRA_COLUNA, height: 26 }}
+                  style={{ width: larguraTurma, minWidth: larguraTurma, height: 26 }}
                 >
                   dia × tempo
                 </div>
@@ -135,7 +141,9 @@ export function VisaoGeral({
                     className="flex items-center justify-center border-r border-borda bg-papel px-1 text-[10px] font-medium tabular-nums text-tinta-secundaria"
                     style={{ width: LARGURA_COLUNA, minWidth: LARGURA_COLUNA, height: 26 }}
                   >
-                    {coluna.rotulo}
+                    <span className="truncate" title={coluna.rotulo}>
+                      {coluna.rotulo}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -157,7 +165,7 @@ export function VisaoGeral({
                     <div
                       role="rowheader"
                       className="sticky left-0 z-20 flex flex-col justify-center border-r border-borda bg-painel px-2"
-                      style={{ width: LARGURA_PRIMEIRA_COLUNA, minWidth: LARGURA_PRIMEIRA_COLUNA }}
+                      style={{ width: larguraTurma, minWidth: larguraTurma }}
                     >
                       <span className="truncate text-xs font-semibold text-tinta">{turma.nome}</span>
                       <span className="truncate text-[10px] text-tinta-secundaria">

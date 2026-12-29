@@ -74,6 +74,18 @@ export function agruparPorSlot(alocacoes: readonly Alocacao[]): Map<string, Aloc
   return mapa;
 }
 
+/**
+ * Largura mínima da tabela semanal: 96 px para os tempos e 125 px por dia. As colunas têm largura
+ * igual, então um nome longo se abrevia em vez de empurrar os outros dias para fora da tela.
+ */
+export function larguraMinimaSemana(quantidadeDias: number): number {
+  return 96 + quantidadeDias * 125;
+}
+
+export function rotuloIntervalo(minutos: number): string {
+  return `${minutos >= 30 ? "Intervalo / almoço" : "Intervalo"} de ${minutos} min`;
+}
+
 export function nomeCurtoDia(dia: number): string {
   return ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"][dia - 1] ?? `D${dia}`;
 }

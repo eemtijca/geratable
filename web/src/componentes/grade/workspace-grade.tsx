@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   pointerWithin,
   useSensor,
   useSensors,
@@ -21,7 +22,6 @@ import {
   Play,
   ShieldCheck,
   Users,
-  X,
 } from "lucide-react";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { Alocacao } from "../../contratos/resultado";
@@ -42,14 +42,18 @@ import type { ResultadoSlotViabilidade } from "../../dominio/viabilidade";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import { useInterfaceGrade, type VisaoGrade } from "../../estado/interface-grade";
 import { useOtimizacao } from "../../estado/otimizacao";
+import { aplicarNaGrade } from "../edicao";
+import { Aviso } from "../ui/aviso";
 import { Botao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
 import { Gaveta } from "../ui/gaveta";
 import { GavetaInferior } from "../ui/gaveta-inferior";
 import { Interruptor } from "../ui/interruptor";
+import { useTelaPequena } from "../ui/midia";
 import { Seletor } from "../ui/seletor";
 import { PainelConflitoIis } from "../otimizador/painel-conflito-iis";
 import { AgendaMobile } from "./agenda-mobile";
+import { anunciosDoArraste, INSTRUCOES_DO_ARRASTE } from "./anuncios-arraste";
 import { PainelAuditoria } from "./painel-auditoria";
 import { PainelBancada } from "./painel-bancada";
 import { PainelDiff } from "./painel-diff";
@@ -73,19 +77,8 @@ const VISÕES: { valor: VisaoGrade; rotulo: string }[] = [
   { valor: "geral", rotulo: "Visão geral" },
 ];
 
-function assinarTelaPequena(callback: () => void): () => void {
-  const midia = window.matchMedia("(max-width: 767px)");
-  midia.addEventListener("change", callback);
-  return () => midia.removeEventListener("change", callback);
-}
-
-function useTelaPequena(): boolean {
-  return useSyncExternalStore(
-    assinarTelaPequena,
-    () => window.matchMedia("(max-width: 767px)").matches,
-    () => false,
-  );
-}
+/** Soltar a menos disto do ponto inicial é um toque demorado, não um movimento. */
+const DESLOCAMENTO_DE_TOQUE_PX = 8;
 
 function calcularTravadas(cenario: ProjetoGrade["cenarios"][number] | undefined, alocacoes: Alocacao[]): Set<string> {
   const set = new Set<string>();
@@ -108,7 +101,6 @@ export function WorkspaceGrade() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
   const idCenario = useArmazenamentoProjeto((s) => s.idCenarioAtivo);
   const definirCenarioAtivo = useArmazenamentoProjeto((s) => s.definirCenarioAtivo);
-  const substituirProjeto = useArmazenamentoProjeto((s) => s.substituirProjeto);
   const visao = useInterfaceGrade((s) => s.visao);
   const idTurma = useInterfaceGrade((s) => s.idTurmaSelecionada);
   const idProfessor = useInterfaceGrade((s) => s.idProfessorSelecionado);
@@ -136,7 +128,12 @@ export function WorkspaceGrade() {
   } | null>(null);
   const [painelDiffAberto, setPainelDiffAberto] = useState(false);
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  // No toque, arrastar o dedo rola a grade; segurar por um instante é o que levanta a aula. Um sensor
+  // de ponteiro único não serve: o navegador cancela o ponteiro assim que a rolagem começa.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
+  );
 
   const cenario = projeto?.cenarios.find((c) => c.id === idCenario) ?? projeto?.cenarios[0];
   const resultado = cenario?.resultado;
@@ -200,19 +197,33 @@ export function WorkspaceGrade() {
     }
   }, [reotimizacaoPendente, projeto?.projeto.id, idCenario, resultado]);
 
+  // Um salto troca de dia, de visão ou de turma: sem rolar até a aula, o destaque fica fora da tela
+  // do celular. A espera deixa a gaveta fechar e devolver a rolagem à página.
+  const destaqueVisto = useRef(destaqueSlot);
+  useEffect(() => {
+    if (destaqueVisto.current === destaqueSlot) return;
+    destaqueVisto.current = destaqueSlot;
+    if (!destaqueSlot) return;
+    const temporizador = window.setTimeout(() => {
+      const visivel = [...document.querySelectorAll<HTMLElement>("[data-aula-destacada]")].find(
+        (elemento) => elemento.offsetParent !== null,
+      );
+      visivel?.scrollIntoView({ block: "center", inline: "center" });
+    }, 80);
+    return () => window.clearTimeout(temporizador);
+  }, [destaqueSlot]);
+
+  // O aviso pertence à visita: ao voltar de outra tela, uma mensagem antiga não reaparece.
+  useEffect(() => () => useInterfaceGrade.getState().notificar(null), []);
+
   if (!projeto || !idCenario || !cenario) {
     return null;
   }
 
   const aplicarResultado = (result: ResultadoOperacaoGrade, fechar?: boolean): boolean => {
-    if (!result.ok) {
-      notificar({ tipo: "erro", texto: result.motivo });
-      return false;
-    }
-    substituirProjeto(result.projeto);
-    notificar({ tipo: "sucesso", texto: result.descricao });
-    if (fechar) setIdAberto(null);
-    return true;
+    const aceito = aplicarNaGrade(result) === null;
+    if (aceito && fechar) setIdAberto(null);
+    return aceito;
   };
 
   const aplicarDestino = (
@@ -230,6 +241,7 @@ export function WorkspaceGrade() {
       notificar({ tipo: "erro", texto: calculado.motivo });
       return;
     }
+    notificar(null);
     setPendenteSelecionado({ pendente, mapa: calculado.mapa });
   };
 
@@ -279,7 +291,14 @@ export function WorkspaceGrade() {
   const aoTerminarArraste = (evento: DragEndEvent) => {
     const arrastoAtual = arrasto;
     setArrasto(null);
-    if (!arrastoAtual || !evento.over) return;
+    if (!arrastoAtual) return;
+    if (Math.hypot(evento.delta.x, evento.delta.y) < DESLOCAMENTO_DE_TOQUE_PX) {
+      const dados = evento.active.data.current as { pendente?: BlocoPendente } | undefined;
+      if (arrastoAtual.idAlocacao) setIdAberto(arrastoAtual.idAlocacao);
+      else if (dados?.pendente) abrirPendente(dados.pendente);
+      return;
+    }
+    if (!evento.over) return;
     const overId = String(evento.over.id);
     if (overId === "bancada") {
       if (arrastoAtual.tipo === "alocacao" && arrastoAtual.idAlocacao) {
@@ -309,9 +328,16 @@ export function WorkspaceGrade() {
       return;
     }
     if (arrastoAtual.tipo === "alocacao" && arrastoAtual.idAlocacao) {
+      const origem = alocacoes.find((a) => a.id === arrastoAtual.idAlocacao);
+      const voltouAoLugar =
+        origem !== undefined &&
+        chavePosicao(origem) === chavePosicao(slot) &&
+        (!arrastoAtual.idSalaAlvo || arrastoAtual.idSalaAlvo === origem.idSala);
+      if (voltouAoLugar) return;
       const avaliacao = arrastoAtual.mapa.get(chavePosicao(slot));
       if (!avaliacao) return;
       if (avaliacao.estado === "bloqueado") {
+        notificar(null);
         setConfirmacaoForca({
           idAlocacao: arrastoAtual.idAlocacao,
           destino,
@@ -342,6 +368,9 @@ export function WorkspaceGrade() {
       ? reotimizacaoPendente
       : null;
 
+  // Com um diálogo aberto o aviso da página fica atrás dele: a falha aparece dentro do próprio diálogo.
+  const erroDaOperacao = notificacao?.tipo === "erro" ? notificacao.texto : null;
+
   const propsVisao: PropsVisaoBase = {
     projeto,
     idCenario,
@@ -355,7 +384,7 @@ export function WorkspaceGrade() {
     aoAbrirAlocacao: (id) => setIdAberto(id),
   };
 
-  const renderizarVisaoDesktop = () => {
+  const renderizarVisaoSemanal = () => {
     switch (visao) {
       case "turma":
         return <VisaoTurma key={`turma:${turmaSelecionada}`} {...propsVisao} idTurma={turmaSelecionada} />;
@@ -386,7 +415,7 @@ export function WorkspaceGrade() {
         valor={turmaSelecionada ?? ""}
         aoMudarValor={(valor) => useInterfaceGrade.getState().selecionarTurma(valor)}
         opcoes={projeto.entidades.turmas.map((t) => ({ valor: t.id, rotulo: t.nome }))}
-        className="h-9 w-full min-w-[9rem] sm:w-48"
+        className="h-9 w-full max-w-full md:w-48"
         aria-label="Turma exibida"
       />
     ) : visao === "professor" ? (
@@ -395,7 +424,7 @@ export function WorkspaceGrade() {
         valor={professorSelecionado ?? ""}
         aoMudarValor={(valor) => useInterfaceGrade.getState().selecionarProfessor(valor)}
         opcoes={projeto.entidades.professores.map((p) => ({ valor: p.id, rotulo: p.nome }))}
-        className="h-9 w-full min-w-[9rem] sm:w-52"
+        className="h-9 w-full max-w-full md:w-52"
         aria-label="Professor exibido"
       />
     ) : visao === "sala" ? (
@@ -404,7 +433,7 @@ export function WorkspaceGrade() {
         valor={salaSelecionada ?? ""}
         aoMudarValor={(valor) => useInterfaceGrade.getState().selecionarSala(valor)}
         opcoes={projeto.entidades.salas.map((s) => ({ valor: s.id, rotulo: s.nome }))}
-        className="h-9 w-full min-w-[9rem] sm:w-48"
+        className="h-9 w-full max-w-full md:w-48"
         aria-label="Sala exibida"
       />
     ) : (
@@ -413,7 +442,7 @@ export function WorkspaceGrade() {
         valor={turnoGeralSelecionado ?? ""}
         aoMudarValor={setTurnoGeral}
         opcoes={projeto.calendario.turnos.map((t) => ({ valor: t.id, rotulo: t.nome }))}
-        className="h-9 w-full min-w-[9rem] sm:w-44"
+        className="h-9 w-full max-w-full md:w-44"
         aria-label="Turno exibido na visão geral"
       />
     );
@@ -422,14 +451,18 @@ export function WorkspaceGrade() {
     <DndContext
       sensors={sensors}
       collisionDetection={pointerWithin}
+      accessibility={{
+        announcements: anunciosDoArraste(projeto),
+        screenReaderInstructions: INSTRUCOES_DO_ARRASTE,
+      }}
       onDragStart={aoIniciarArraste}
       onDragEnd={aoTerminarArraste}
       onDragCancel={() => setArrasto(null)}
     >
       <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-col gap-2 px-2 py-2 sm:px-3 xl:h-[calc(100dvh-7.75rem)]">
         <h1 className="sr-only">Grade interativa</h1>
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-borda bg-painel px-2.5 py-2">
-          <div className="w-full min-w-[10rem] sm:w-52">
+        <div className="grid grid-cols-2 items-center gap-2 rounded-md border border-borda bg-painel px-2.5 py-2 md:flex md:flex-wrap">
+          <div className="min-w-0 md:w-52">
             <Seletor
               id="seletor-cenario-grade"
               valor={idCenario}
@@ -447,7 +480,11 @@ export function WorkspaceGrade() {
               aria-label="Cenário ativo"
             />
           </div>
-          <div role="group" aria-label="Visão da grade" className="flex flex-wrap gap-1">
+          <div
+            role="group"
+            aria-label="Visão da grade"
+            className="order-first col-span-2 grid grid-cols-4 gap-1 md:order-none md:flex md:flex-wrap"
+          >
             {VISÕES.map((item) => (
               <button
                 key={item.valor}
@@ -456,18 +493,18 @@ export function WorkspaceGrade() {
                 onClick={() => useInterfaceGrade.getState().definirVisao(item.valor)}
                 className={
                   visao === item.valor
-                    ? "inline-flex h-9 items-center gap-1.5 rounded-md border border-marca bg-marca-tinta px-2.5 text-xs font-semibold text-marca-texto"
-                    : "inline-flex h-9 items-center gap-1.5 rounded-md border border-borda-controle bg-painel px-2.5 text-xs font-medium text-tinta-secundaria hover:bg-secundaria"
+                    ? "inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-marca bg-marca-tinta px-1 text-xs leading-tight font-semibold text-marca-texto md:px-2.5 toque:h-11"
+                    : "inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-borda-controle bg-painel px-1 text-xs leading-tight font-medium text-tinta-secundaria hover:bg-secundaria md:px-2.5 toque:h-11"
                 }
               >
-                {item.valor === "geral" ? <LayoutGrid aria-hidden="true" size={13} /> : null}
-                {item.valor === "professor" ? <Users aria-hidden="true" size={13} /> : null}
+                {item.valor === "geral" ? <LayoutGrid aria-hidden="true" size={13} className="max-md:hidden" /> : null}
+                {item.valor === "professor" ? <Users aria-hidden="true" size={13} className="max-md:hidden" /> : null}
                 {item.rotulo}
               </button>
             ))}
           </div>
-          <div className="min-w-[9rem] flex-1 sm:max-w-[14rem]">{entidadeSeletor}</div>
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <div className="min-w-0 md:max-w-[14rem] md:min-w-[9rem] md:flex-1">{entidadeSeletor}</div>
+          <div className="rolagem-fina col-span-2 -mx-2.5 -my-1 flex items-center gap-1.5 overflow-x-auto px-2.5 py-1 md:m-0 md:ml-auto md:flex-wrap md:overflow-visible md:p-0">
             <Botao
               variante="primario"
               tamanho="sm"
@@ -489,13 +526,13 @@ export function WorkspaceGrade() {
               href="/projeto/exportar"
               prefetch={false}
               aria-label="Exportar PDF, Excel ou backup .grade.json"
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-borda-controle bg-painel px-2.5 text-xs font-medium text-tinta hover:bg-secundaria focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-borda-controle bg-painel px-2.5 text-xs font-medium text-tinta hover:bg-secundaria focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco toque:h-10"
             >
               <FileText aria-hidden="true" size={14} />
               Exportar
             </Link>
             {temDiff ? (
-              <label className="hidden items-center gap-1.5 text-xs font-medium text-tinta sm:inline-flex">
+              <label className="hidden shrink-0 items-center gap-1.5 text-xs font-medium text-tinta sm:inline-flex">
                 <Interruptor
                   marcado={destacarAlteracoes}
                   aoMudarMarcado={() => useInterfaceGrade.getState().alternarDestacarAlteracoes()}
@@ -537,26 +574,9 @@ export function WorkspaceGrade() {
         </div>
 
         {notificacao ? (
-          <div
-            role={notificacao.tipo === "erro" ? "alert" : "status"}
-            className={
-              notificacao.tipo === "erro"
-                ? "flex items-start justify-between gap-2 rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto"
-                : notificacao.tipo === "sucesso"
-                  ? "flex items-start justify-between gap-2 rounded-md border border-valido-texto/40 bg-valido-fundo px-3 py-2 text-xs text-valido-texto"
-                  : "flex items-start justify-between gap-2 rounded-md border border-info-texto/40 bg-info-fundo px-3 py-2 text-xs text-info-texto"
-            }
-          >
-            <span>{notificacao.texto}</span>
-            <button
-              type="button"
-              aria-label="Fechar aviso"
-              onClick={() => notificar(null)}
-              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm hover:bg-painel/50 focus-visible:outline-2 focus-visible:outline-foco"
-            >
-              <X aria-hidden="true" size={13} />
-            </button>
-          </div>
+          <Aviso key={notificacao.vez} tipo={notificacao.tipo} aoFechar={() => notificar(null)}>
+            {notificacao.texto}
+          </Aviso>
         ) : null}
 
         {pendenteAtivo ? (
@@ -612,25 +632,20 @@ export function WorkspaceGrade() {
               aria-label="Workspace da grade"
               className="flex min-h-[30rem] min-w-0 flex-1 flex-col rounded-md border border-borda bg-painel p-2 xl:min-h-0"
             >
-              <div className="hidden min-h-0 min-w-0 flex-1 md:flex">{renderizarVisaoDesktop()}</div>
-              <div className={visao === "geral" ? "h-[68dvh] min-h-[22rem] md:hidden" : "min-h-0 flex-1 md:hidden"}>
-                {visao === "geral" ? (
-                  <VisaoGeral
-                    key={`geral-mobile:${turnoGeralSelecionado}`}
-                    {...propsVisao}
-                    idTurno={turnoGeralSelecionado}
-                  />
-                ) : (
-                  <AgendaMobile
-                    key={`agenda:${visao}:${turmaSelecionada}:${professorSelecionado}:${salaSelecionada}`}
-                    {...propsVisao}
-                    visao={visao}
-                    idTurma={turmaSelecionada}
-                    idProfessor={professorSelecionado}
-                    idSala={salaSelecionada}
-                  />
-                )}
-              </div>
+              {!telaPequena ? (
+                <div className="flex min-h-0 min-w-0 flex-1">{renderizarVisaoSemanal()}</div>
+              ) : visao === "geral" ? (
+                <div className="h-[68dvh] min-h-[22rem]">{renderizarVisaoSemanal()}</div>
+              ) : (
+                <AgendaMobile
+                  key={`agenda:${visao}:${turmaSelecionada}:${professorSelecionado}:${salaSelecionada}`}
+                  {...propsVisao}
+                  visao={visao}
+                  idTurma={turmaSelecionada}
+                  idProfessor={professorSelecionado}
+                  idSala={salaSelecionada}
+                />
+              )}
             </section>
             <aside
               className="rolagem-fina hidden min-h-0 w-[300px] shrink-0 flex-col gap-2 overflow-y-auto pr-0.5 lg:flex"
@@ -711,7 +726,7 @@ export function WorkspaceGrade() {
             titulo="Alterações de perturbação"
             descricao="Resumo, filtro e saltos para cada mudança"
           >
-            <PainelDiff projeto={projeto} idCenario={idCenario} />
+            <PainelDiff projeto={projeto} idCenario={idCenario} aoSaltar={() => setPainelDiffAberto(false)} />
           </GavetaInferior>
         ) : null}
 
@@ -723,6 +738,7 @@ export function WorkspaceGrade() {
           titulo="Forçar alocação"
           descricao="O destino está bloqueado. Ao forçar, ocupantes conflitantes são enviados para a bancada de não alocadas e a violação fica destacada na auditoria."
           largura="sm"
+          erro={erroDaOperacao}
           rodape={
             <>
               <Botao variante="secundario" onClick={() => setConfirmacaoForca(null)}>
@@ -761,6 +777,7 @@ export function WorkspaceGrade() {
           titulo="Alocar bloco da bancada"
           descricao="Escolha um destino disponível. O bloco inteiro será recolocado e a auditoria será atualizada."
           largura="lg"
+          erro={erroDaOperacao}
         >
           {pendenteSelecionado ? (
             <SeletorDestino

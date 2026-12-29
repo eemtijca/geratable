@@ -21,7 +21,16 @@ const COR_SEVERIDADE: Record<string, "erro" | "atencao" | "info"> = {
   troca_horario_mesmo_dia: "info",
 };
 
-export function PainelDiff({ projeto, idCenario }: { projeto: ProjetoGrade; idCenario: string }) {
+export function PainelDiff({
+  projeto,
+  idCenario,
+  aoSaltar,
+}: {
+  projeto: ProjetoGrade;
+  idCenario: string;
+  /** Chamado depois de levar a grade até a alteração; fecha a gaveta que cobre o destino. */
+  aoSaltar?: () => void;
+}) {
   const diferenca = useMemo(() => enriquecerDiferencaPerturbacao(projeto, idCenario), [projeto, idCenario]);
   const destacar = useInterfaceGrade((s) => s.destacarAlteracoes);
   const alternarDestaque = useInterfaceGrade((s) => s.alternarDestacarAlteracoes);
@@ -58,6 +67,7 @@ export function PainelDiff({ projeto, idCenario }: { projeto: ProjetoGrade; idCe
     } else if (alt.idTurmas[0]) {
       irPara({ visao: "turma", idTurma: alt.idTurmas[0], destaque });
     }
+    aoSaltar?.();
   };
 
   return (
@@ -86,7 +96,7 @@ export function PainelDiff({ projeto, idCenario }: { projeto: ProjetoGrade; idCe
             Troca no mesmo dia: {diff.contagemPorSeveridade.trocaHorarioMesmoDia}
           </Etiqueta>
         </div>
-        <label className="mt-2 flex items-center justify-between gap-2 text-xs font-medium text-tinta">
+        <label className="mt-2 flex items-center justify-between gap-2 text-xs font-medium text-tinta toque:min-h-11">
           Destacar alterações na grade
           <Interruptor
             marcado={destacar}
@@ -95,7 +105,7 @@ export function PainelDiff({ projeto, idCenario }: { projeto: ProjetoGrade; idCe
           />
         </label>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
+      <div className="rolagem-fina min-h-0 flex-1 overflow-y-auto p-2.5">
         <label htmlFor="filtro-severidade-diff" className="flex items-center gap-1.5 text-[11px] font-semibold text-tinta-secundaria">
           <Filter aria-hidden="true" size={12} />
           Filtrar alterações

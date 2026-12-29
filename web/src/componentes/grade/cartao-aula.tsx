@@ -45,8 +45,10 @@ function ConteudoCartao({
         : contexto === "sala"
           ? `${detalhe.nomesTurmas.join(", ")} · ${detalhe.nomesProfessores.join(", ")}`
           : detalhe.nomesProfessores.join(", ");
+  const detalhes = `${linhaSecundaria || "Sem docente"} · ${detalhe.nomeSala}`;
   return (
     <span
+      title={`${detalhe.nomeDisciplina} — ${detalhes}`}
       className={cn(
         "flex min-w-0 flex-1 flex-col gap-0.5 border-l-4 py-1 pl-1.5 pr-1 text-left",
         destacado && "rounded-sm ring-2 ring-foco",
@@ -55,7 +57,7 @@ function ConteudoCartao({
     >
       <span className="flex items-center gap-1">
         <span
-          className="inline-flex shrink-0 items-center rounded-sm border border-transparent px-1 py-0.5 text-[10px] font-semibold leading-none"
+          className="max-w-full shrink-0 truncate rounded-sm border border-transparent px-1 py-0.5 text-[10px] font-semibold leading-none"
           style={{ backgroundColor: detalhe.corDisciplina, color: detalhe.corTextoDisciplina }}
         >
           {detalhe.siglaDisciplina}
@@ -68,9 +70,7 @@ function ConteudoCartao({
         ) : null}
       </span>
       {!compacto ? (
-        <span className="truncate text-[11px] leading-tight text-tinta-secundaria">
-          {linhaSecundaria || "Sem docente"} · {detalhe.nomeSala}
-        </span>
+        <span className="truncate text-[11px] leading-tight text-tinta-secundaria">{detalhes}</span>
       ) : (
         <span className="truncate text-[10px] leading-tight text-tinta-secundaria">
           {contexto === "professor" ? detalhe.nomesTurmas.join(", ") : linhaSecundaria}
@@ -97,6 +97,7 @@ export function CartaoAulaEstatico(props: CartaoAulaProps) {
             "aria-label": `${detalhe.nomeDisciplina}, ${detalhe.nomesTurmas.join(", ")}, ${detalhe.nomesProfessores.join(", ")}, ${detalhe.nomeSala}. Abrir ações da aula.`,
           }
         : {})}
+      data-aula-destacada={destacado || undefined}
       className={cn(
         "flex w-full min-w-0 items-stretch rounded-md border border-borda bg-painel text-left hover:border-borda-controle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco",
         className,
@@ -128,6 +129,7 @@ export function CartaoAulaArrastavel({
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `aloc:${alocacao.id}`,
     data: { tipo: "alocacao", idAlocacao: alocacao.id },
+    attributes: { roleDescription: "aula arrastável" },
   });
   return (
     <button
@@ -140,8 +142,9 @@ export function CartaoAulaArrastavel({
         aoAbrir?.();
       }}
       aria-label={`${detalhe.nomeDisciplina}, ${detalhe.nomesTurmas.join(", ")}, ${detalhe.nomesProfessores.join(", ")}, ${detalhe.nomeSala}${travada ? ", travada" : ""}. Clique para abrir as ações da aula.`}
+      data-aula-destacada={destacado || undefined}
       className={cn(
-        "flex w-full min-w-0 items-stretch rounded-md border border-borda bg-painel text-left hover:border-borda-controle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco",
+        "flex w-full min-w-0 touch-manipulation items-stretch rounded-md border border-borda bg-painel text-left select-none [-webkit-touch-callout:none] hover:border-borda-controle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco",
         isDragging && "opacity-40",
         className,
       )}
