@@ -4,7 +4,7 @@ import { projetoGradeSchema } from "../../contratos/projetoGrade";
 import type { Disciplina, Professor, Sala, Turma } from "../../contratos/entidades";
 import type { EventoMatriz } from "../../contratos/matrizCurricular";
 import { PALETA_DISCIPLINAS } from "../identidade";
-import { gerarId, normalizarTexto } from "../utilidades";
+import { contar, gerarId, normalizarTexto } from "../utilidades";
 import { camposDisponiveis, mapearAba } from "./sinonimos";
 import type {
   AjusteImportacao,
@@ -74,6 +74,46 @@ function nomeSemelhante<T extends { id: string; nome: string }>(
 
 function adicionarAjuste(lista: AjusteImportacao[], ajuste: Omit<AjusteImportacao, "id">, linhaId: string): void {
   lista.push({ ...ajuste, id: `${linhaId}:${lista.length + 1}` });
+}
+
+/** Registra o valor usado no lugar do que a planilha não trouxe, com o nome do campo e o valor por extenso. */
+function preencher(lista: AjusteImportacao[], entrada: EntradaLinha, campo: string, valor: string, porExtenso = valor): void {
+  const rotulo = camposDisponiveis(entrada.categoria).find((definicao) => definicao.campo === campo)?.rotulo ?? campo;
+  adicionarAjuste(
+    lista,
+    {
+      tipo: "valor_automatico",
+      campo,
+      mensagem: `${rotulo}: ${porExtenso}`,
+      valorOriginal: "",
+      valorSugerido: valor,
+    },
+    entrada.id,
+  );
+}
+
+/** O nome da planilha só difere de um cadastro por acento ou maiúscula: a pessoa decide se é o mesmo. */
+function perguntarSeEhOMesmo(
+  lista: AjusteImportacao[],
+  entrada: EntradaLinha,
+  campo: string,
+  nome: string,
+  existente: { id: string; nome: string },
+): void {
+  adicionarAjuste(
+    lista,
+    {
+      tipo: "nome_semelhante",
+      campo,
+      mensagem: `O projeto já tem “${existente.nome}”.`,
+      valorOriginal: nome,
+      valorSugerido: existente.nome,
+      idExistente: existente.id,
+      opcoes: ["vincular", "criar"],
+      sugestao: "vincular",
+    },
+    entrada.id,
+  );
 }
 
 function criarLinhaBase(mapeamento: MapeamentoAba, linha: string[], indice: number): EntradaLinha {
@@ -203,27 +243,13 @@ export function executarDryRun(
         let sigla = texto("sigla");
         if (!sigla && nome) {
           sigla = normalizarTexto(nome).split(" ").map((p) => p[0] ?? "").join("").slice(0, 4).toUpperCase();
-          adicionarAjuste(ajustes, {
-            tipo: "valor_automatico",
-            campo: "sigla",
-            mensagem: `Sigla gerada automaticamente: ${sigla}`,
-            valorOriginal: "",
-            valorSugerido: sigla,
-          }, entrada.id);
+          preencher(ajustes, entrada, "sigla", sigla);
         }
         if (sigla.length > 12) erros.push("Sigla deve ter até 12 caracteres");
         const cargaTexto = texto("cargaCognitiva");
         const carga = cargaTexto ? SINONIMOS_CARGA[normalizarTexto(cargaTexto)] : "media";
         if (!carga) erros.push(`Carga cognitiva inválida: ${cargaTexto}`);
-        else if (!cargaTexto) {
-          adicionarAjuste(ajustes, {
-            tipo: "valor_automatico",
-            campo: "cargaCognitiva",
-            mensagem: "Carga cognitiva ausente: assumido media",
-            valorOriginal: "",
-            valorSugerido: "media",
-          }, entrada.id);
-        }
+        else if (!cargaTexto) preencher(ajustes, entrada, "cargaCognitiva", "media", "média");
         let corHex = texto("corHex");
         if (!corHex) {
           const usadas = new Set([
@@ -231,13 +257,7 @@ export function executarDryRun(
             ...disciplinasProjetadas.map((d) => d.corHex.toLowerCase()),
           ]);
           corHex = (PALETA_DISCIPLINAS.find((p) => !usadas.has(p.corHex.toLowerCase())) ?? PALETA_DISCIPLINAS[0]!).corHex;
-          adicionarAjuste(ajustes, {
-            tipo: "valor_automatico",
-            campo: "corHex",
-            mensagem: `Cor sugerida automaticamente: ${corHex}`,
-            valorOriginal: "",
-            valorSugerido: corHex,
-          }, entrada.id);
+          preencher(ajustes, entrada, "corHex", corHex);
         } else if (!/^#[0-9A-Fa-f]{6}$/.test(corHex)) {
           erros.push("Cor hexadecimal inválida (use #RRGGBB)");
         }
@@ -245,18 +265,7 @@ export function executarDryRun(
         if (chaveNome && nomesVistos.has(chaveNome)) erros.push("Disciplina duplicada na planilha");
         if (chaveNome) nomesVistos.add(chaveNome);
         const semelhante = nome ? nomeSemelhante(projeto.entidades.disciplinas, nome) : undefined;
-        if (semelhante?.ehSemelhante) {
-          adicionarAjuste(ajustes, {
-            tipo: "nome_semelhante",
-            campo: "nome",
-            mensagem: `Já existe "${semelhante.item.nome}". Vincule ao cadastro existente ou crie uma nova disciplina.`,
-            valorOriginal: nome,
-            valorSugerido: semelhante.item.nome,
-            idExistente: semelhante.item.id,
-            opcoes: ["vincular", "criar"],
-            sugestao: "vincular",
-          }, entrada.id);
-        }
+        if (semelhante?.ehSemelhante) perguntarSeEhOMesmo(ajustes, entrada, "nome", nome, semelhante.item);
         const idSugerido = gerarId(`disc_${sigla || nome}`, idsUsados);
         if (erros.length === 0) {
           idsUsados.add(idSugerido);
@@ -277,13 +286,11 @@ export function executarDryRun(
         const tipoTexto = texto("tipo");
         const tipo = tipoTexto ? SINONIMOS_TIPO_SALA[normalizarTexto(tipoTexto)] : "regular";
         if (!tipo) erros.push(`Tipo de sala inválido: ${tipoTexto}`);
-        else if (!tipoTexto) {
-          adicionarAjuste(ajustes, { tipo: "valor_automatico", campo: "tipo", mensagem: "Tipo ausente: assumido regular", valorOriginal: "", valorSugerido: "regular" }, entrada.id);
-        }
+        else if (!tipoTexto) preencher(ajustes, entrada, "tipo", "regular");
         let capacidade = parseInteiro(texto("capacidade"));
         if (!texto("capacidade")) {
           capacidade = 30;
-          adicionarAjuste(ajustes, { tipo: "valor_automatico", campo: "capacidade", mensagem: "Capacidade ausente: assumido 30", valorOriginal: "", valorSugerido: "30" }, entrada.id);
+          preencher(ajustes, entrada, "capacidade", "30");
         } else if (capacidade === null || capacidade < 1 || capacidade > 1000) {
           erros.push("Capacidade deve ser um inteiro entre 1 e 1000");
         }
@@ -292,9 +299,7 @@ export function executarDryRun(
           ? resolverPorNomeOuId(projeto.entidades.unidades, unidadeTexto)
           : projeto.entidades.unidades[0];
         if (!unidade) erros.push(`Unidade inexistente: ${unidadeTexto}`);
-        else if (!unidadeTexto) {
-          adicionarAjuste(ajustes, { tipo: "valor_automatico", campo: "unidade", mensagem: `Unidade ausente: assumida ${unidade.nome}`, valorOriginal: "", valorSugerido: unidade.nome }, entrada.id);
-        }
+        else if (!unidadeTexto) preencher(ajustes, entrada, "unidade", unidade.nome);
         const exclusivasIds: string[] = [];
         for (const item of dividirLista(texto("disciplinasExclusivas"))) {
           const disc = resolverPorNomeOuId(
@@ -308,18 +313,7 @@ export function executarDryRun(
         if (chave && nomesVistos.has(chave)) erros.push("Sala duplicada na planilha");
         if (chave) nomesVistos.add(chave);
         const semelhante = nome ? nomeSemelhante(projeto.entidades.salas, nome) : undefined;
-        if (semelhante?.ehSemelhante) {
-          adicionarAjuste(ajustes, {
-            tipo: "nome_semelhante",
-            campo: "nome",
-            mensagem: `Já existe a sala "${semelhante.item.nome}". Vincule ou crie uma nova.`,
-            valorOriginal: nome,
-            valorSugerido: semelhante.item.nome,
-            idExistente: semelhante.item.id,
-            opcoes: ["vincular", "criar"],
-            sugestao: "vincular",
-          }, entrada.id);
-        }
+        if (semelhante?.ehSemelhante) perguntarSeEhOMesmo(ajustes, entrada, "nome", nome, semelhante.item);
         const idSugerido = gerarId(`sala_${nome}`, idsUsados);
         if (erros.length === 0) {
           idsUsados.add(idSugerido);
@@ -345,15 +339,11 @@ export function executarDryRun(
         const nome = texto("nome");
         if (!nome) erros.push("Nome da turma é obrigatório");
         const serie = texto("serie") || "Série não informada";
-        if (!texto("serie") && nome) {
-          adicionarAjuste(ajustes, { tipo: "valor_automatico", campo: "serie", mensagem: "Série ausente: assumido o nome da turma", valorOriginal: "", valorSugerido: serie }, entrada.id);
-        }
+        if (!texto("serie") && nome) preencher(ajustes, entrada, "serie", serie, "não informada");
         const segmentoTexto = texto("segmento");
         const segmento = segmentoTexto ? SINONIMOS_SEGMENTO[normalizarTexto(segmentoTexto)] : "fundamental_2";
         if (!segmento) erros.push(`Segmento inválido: ${segmentoTexto}`);
-        else if (!segmentoTexto) {
-          adicionarAjuste(ajustes, { tipo: "valor_automatico", campo: "segmento", mensagem: "Segmento ausente: assumido fundamental_2", valorOriginal: "", valorSugerido: "fundamental_2" }, entrada.id);
-        }
+        else if (!segmentoTexto) preencher(ajustes, entrada, "segmento", "fundamental_2", "Fundamental II");
         const turnoTexto = texto("turno");
         const turno = turnoTexto ? resolverPorNomeOuId(projeto.calendario.turnos, turnoTexto) : undefined;
         if (!turno) erros.push(`Turno inexistente: ${turnoTexto || "(vazio)"}`);
@@ -365,7 +355,7 @@ export function executarDryRun(
         let quantidade = parseInteiro(texto("quantidadeAlunos"));
         if (!texto("quantidadeAlunos")) {
           quantidade = 30;
-          adicionarAjuste(ajustes, { tipo: "valor_automatico", campo: "quantidadeAlunos", mensagem: "Quantidade de alunos ausente: assumido 30", valorOriginal: "", valorSugerido: "30" }, entrada.id);
+          preencher(ajustes, entrada, "quantidadeAlunos", "30");
         } else if (quantidade === null || quantidade < 1 || quantidade > 200) {
           erros.push("Quantidade de alunos deve ser um inteiro entre 1 e 200");
         }
@@ -391,18 +381,7 @@ export function executarDryRun(
         if (chave && nomesVistos.has(chave)) erros.push("Turma duplicada na planilha");
         if (chave) nomesVistos.add(chave);
         const semelhante = nome ? nomeSemelhante(projeto.entidades.turmas, nome) : undefined;
-        if (semelhante?.ehSemelhante) {
-          adicionarAjuste(ajustes, {
-            tipo: "nome_semelhante",
-            campo: "nome",
-            mensagem: `Já existe a turma "${semelhante.item.nome}". Vincule ou crie uma nova.`,
-            valorOriginal: nome,
-            valorSugerido: semelhante.item.nome,
-            idExistente: semelhante.item.id,
-            opcoes: ["vincular", "criar"],
-            sugestao: "vincular",
-          }, entrada.id);
-        }
+        if (semelhante?.ehSemelhante) perguntarSeEhOMesmo(ajustes, entrada, "nome", nome, semelhante.item);
         const idSugerido = gerarId(`turma_${nome}`, idsUsados);
         if (erros.length === 0) {
           idsUsados.add(idSugerido);
@@ -434,7 +413,8 @@ export function executarDryRun(
         const nome = texto("nome");
         if (!nome) erros.push("Nome do professor é obrigatório");
         const habilitadasIds: string[] = [];
-        for (const item of dividirLista(texto("disciplinasHabilitadas"))) {
+        const habilitadas = dividirLista(texto("disciplinasHabilitadas"));
+        for (const item of habilitadas) {
           const disc = resolverPorNomeOuId(
             disciplinasProjetadas.map((d) => ({ id: d.id, nome: d.nome, sigla: d.sigla })),
             item,
@@ -442,11 +422,11 @@ export function executarDryRun(
           if (!disc) erros.push(`Disciplina habilitada inexistente: ${item}`);
           else habilitadasIds.push(disc.id);
         }
-        if (habilitadasIds.length === 0) erros.push("Informe ao menos uma disciplina habilitada");
+        if (habilitadas.length === 0) erros.push("Informe ao menos uma disciplina habilitada");
         const lerNumero = (campo: string, padrao: number, min: number, max: number, rotulo: string): number => {
           const valor = texto(campo);
           if (!valor) {
-            adicionarAjuste(ajustes, { tipo: "valor_automatico", campo, mensagem: `${rotulo} ausente: assumido ${padrao}`, valorOriginal: "", valorSugerido: String(padrao) }, entrada.id);
+            preencher(ajustes, entrada, campo, String(padrao));
             return padrao;
           }
           const n = parseInteiro(valor);
@@ -467,18 +447,7 @@ export function executarDryRun(
         if (chave && nomesVistos.has(chave)) erros.push("Professor duplicado na planilha");
         if (chave) nomesVistos.add(chave);
         const semelhante = nome ? nomeSemelhante(projeto.entidades.professores, nome) : undefined;
-        if (semelhante?.ehSemelhante) {
-          adicionarAjuste(ajustes, {
-            tipo: "nome_semelhante",
-            campo: "nome",
-            mensagem: `Já existe o professor "${semelhante.item.nome}". Vincule ou crie um novo.`,
-            valorOriginal: nome,
-            valorSugerido: semelhante.item.nome,
-            idExistente: semelhante.item.id,
-            opcoes: ["vincular", "criar"],
-            sugestao: "vincular",
-          }, entrada.id);
-        }
+        if (semelhante?.ehSemelhante) perguntarSeEhOMesmo(ajustes, entrada, "nome", nome, semelhante.item);
         const idSugerido = gerarId(`prof_${nome}`, idsUsados);
         if (erros.length === 0) {
           idsUsados.add(idSugerido);
@@ -517,25 +486,17 @@ export function executarDryRun(
             disciplinaTexto,
           );
           if (semelhanteDisc?.ehSemelhante) {
-            adicionarAjuste(ajustes, {
-              tipo: "nome_semelhante",
-              campo: "disciplina",
-              mensagem: `Disciplina "${disciplinaTexto}" difere apenas por acento/caixa de "${semelhanteDisc.item.nome}".`,
-              valorOriginal: disciplinaTexto,
-              valorSugerido: semelhanteDisc.item.nome,
-              idExistente: semelhanteDisc.item.id,
-              opcoes: ["vincular", "criar"],
-              sugestao: "vincular",
-            }, entrada.id);
+            perguntarSeEhOMesmo(ajustes, entrada, "disciplina", disciplinaTexto, semelhanteDisc.item);
           }
         }
         const turmasIds: string[] = [];
-        for (const item of dividirLista(texto("turmas"))) {
+        const turmasCitadas = dividirLista(texto("turmas"));
+        for (const item of turmasCitadas) {
           const turma = resolverPorNomeOuId(turmasProjetadas, item);
           if (!turma) erros.push(`Turma inexistente: ${item}`);
           else turmasIds.push(turma.id);
         }
-        if (turmasIds.length === 0) erros.push("Informe ao menos uma turma");
+        if (turmasCitadas.length === 0) erros.push("Informe ao menos uma turma");
         const professoresIds: string[] = [];
         for (const item of dividirLista(texto("professores"))) {
           const prof = resolverPorNomeOuId(professoresProjetados, item);
@@ -547,46 +508,38 @@ export function executarDryRun(
             professoresIds.push(prof.id);
           }
         }
-        if (professoresIds.length === 0) {
-          adicionarAjuste(ajustes, { tipo: "valor_automatico", campo: "professores", mensagem: "Evento sem professor definido", valorOriginal: "", valorSugerido: "" }, entrada.id);
-        }
+        if (professoresIds.length === 0) preencher(ajustes, entrada, "professores", "", "a definir");
         const aulas = parseInteiro(texto("aulasSemanais"));
         if (aulas === null || aulas < 1 || aulas > 100) erros.push("Aulas semanais deve ser um inteiro entre 1 e 100");
         const blocosTexto = texto("padraoBlocos");
         let blocos: number[] = [];
         if (!blocosTexto) {
           blocos = Array.from({ length: aulas && aulas > 0 ? aulas : 1 }, () => 1);
-          adicionarAjuste(ajustes, { tipo: "valor_automatico", campo: "padraoBlocos", mensagem: "Padrão de blocos ausente: assumidos blocos unitários", valorOriginal: "", valorSugerido: blocos.join(";") }, entrada.id);
+          preencher(ajustes, entrada, "padraoBlocos", blocos.join(";"), "aulas avulsas");
         } else {
           blocos = blocosTexto.split(/[;,|\s]+/).filter(Boolean).map((b) => Number(b));
           if (blocos.some((b) => !Number.isInteger(b) || b < 1 || b > 3)) erros.push("Padrão de blocos deve conter inteiros de 1 a 3");
-          if (aulas !== null && blocos.reduce((s, b) => s + b, 0) !== aulas) erros.push("Soma dos blocos difere de aulasSemanais");
+          if (aulas !== null && blocos.reduce((s, b) => s + b, 0) !== aulas) erros.push("A soma dos blocos difere das aulas semanais");
         }
         const modoTexto = texto("modoGeminacao");
         const modo = modoTexto ? SINONIMOS_GEMINACAO[normalizarTexto(modoTexto)] : "livre";
         if (!modo) erros.push(`Modo de geminação inválido: ${modoTexto}`);
-        else if (!modoTexto) {
-          adicionarAjuste(ajustes, { tipo: "valor_automatico", campo: "modoGeminacao", mensagem: "Modo de geminação ausente: assumido livre", valorOriginal: "", valorSugerido: "livre" }, entrada.id);
-        }
+        else if (!modoTexto) preencher(ajustes, entrada, "modoGeminacao", "livre");
         const permiteTexto = texto("permiteDividirNoIntervalo");
         const permite = permiteTexto ? parseBooleano(permiteTexto) : false;
         if (permite === null) erros.push("Permite dividir no intervalo deve ser sim ou não");
-        else if (!permiteTexto) {
-          adicionarAjuste(ajustes, { tipo: "valor_automatico", campo: "permiteDividirNoIntervalo", mensagem: "Campo de intervalo ausente: assumido não", valorOriginal: "", valorSugerido: "nao" }, entrada.id);
-        }
+        else if (!permiteTexto) preencher(ajustes, entrada, "permiteDividirNoIntervalo", "nao", "não");
         let maxDia = parseInteiro(texto("maximoAulasPorDia"));
         if (!texto("maximoAulasPorDia")) {
           maxDia = aulas ?? 1;
-          adicionarAjuste(ajustes, { tipo: "valor_automatico", campo: "maximoAulasPorDia", mensagem: "Máximo por dia ausente: assumido o total de aulas", valorOriginal: "", valorSugerido: String(maxDia) }, entrada.id);
+          preencher(ajustes, entrada, "maximoAulasPorDia", String(maxDia), "sem limite");
         } else if (maxDia === null || maxDia < 1 || maxDia > 15 || (aulas !== null && maxDia > aulas)) {
           erros.push("Máximo de aulas por dia inválido");
         }
         const requisitoTexto = texto("requisitoSala");
         const requisitoModo = requisitoTexto ? SINONIMOS_REQUISITO[normalizarTexto(requisitoTexto)] : "sala_base";
         if (!requisitoModo) erros.push(`Requisito de sala inválido: ${requisitoTexto}`);
-        else if (!requisitoTexto) {
-          adicionarAjuste(ajustes, { tipo: "valor_automatico", campo: "requisitoSala", mensagem: "Requisito de sala ausente: assumido sala_base", valorOriginal: "", valorSugerido: "sala_base" }, entrada.id);
-        }
+        else if (!requisitoTexto) preencher(ajustes, entrada, "requisitoSala", "sala_base", "sala base");
         let idSala: string | undefined;
         let idGrupo: string | undefined;
         if (requisitoModo === "sala_especifica") {
@@ -631,7 +584,7 @@ export function executarDryRun(
         dados,
         status,
         ajustes,
-        erros,
+        erros: [...new Set(erros)],
         ...(typeof dados.idSugerido === "string" ? { idSugerido: dados.idSugerido } : {}),
         ...(typeof dados.idExistente === "string" ? { idExistente: dados.idExistente } : {}),
       });
@@ -639,7 +592,6 @@ export function executarDryRun(
   }
 
   const naoExemplos = mapeamentos.filter((m) => m.categoria !== "Exemplos");
-  void camposDisponiveis;
   return {
     linhas,
     resumo: {
@@ -693,9 +645,7 @@ export function aplicarMesclagem(
   const decisoes = opcoes.decisoesAjustes ?? {};
   const erros = resultado.linhas.filter((l) => l.status === "erro");
   if (erros.length > 0 && !opcoes.ignorarLinhasComErro) {
-    throw new Error(
-      `Há ${erros.length} linha(s) com erro bloqueante. Corrija-as antes de aplicar ou marque a opção de ignorar linhas com erro.`,
-    );
+    throw new Error(`Há ${contar(erros.length, "linha com erro bloqueante", "linhas com erro bloqueante")}.`);
   }
   const projeto = structuredClone(projetoEntrada);
   const resumo: ResumoMesclagem = {
