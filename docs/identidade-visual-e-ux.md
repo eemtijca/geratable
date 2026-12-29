@@ -73,7 +73,18 @@ A paleta está em `web/src/dominio/identidade.ts` e é verificada automaticament
 - **Números:** `font-variant-numeric: tabular-nums` é aplicado globalmente a tabelas, campos numéricos e utilitários, além de classes `tabular-nums` em horários, contadores, cargas, saldos, capacidades e percentuais.
 - **Classe global:** `--fonte-public-sans` é ligada a `--font-sans` via `@theme inline` no Tailwind v4.
 
-## 4. Regras absolutas contra *AI slop*
+## 4. Linguagem dos componentes
+
+A forma diz o que fazer com cada elemento, e a mesma regra vale em todas as telas:
+
+- **Cápsula ou círculo com contorno é para tocar.** Botões, seletores da grade e alternâncias têm cantos totalmente redondos; numa alternância, a opção em uso é a cápsula branca sobre o fundo cinza.
+- **Etiqueta chata, sem contorno, só informa.** Estados, contagens e categorias não têm aparência de botão.
+- **Verde cheio é a ação principal**, uma por grupo de ações: “Otimizar” na grade, “Mover ou trocar de horário” na folha da aula.
+- **Linha com seta leva a outro lugar.** Listas ficam em cartões com divisórias de 1px, e a linha inteira é a área de toque.
+- **Raios:** 6px em etiquetas, 8px nos blocos de aula, 12px em campos e avisos, 18px em cartões e 22px em diálogos, gavetas e folhas (`--radius-sm`, `--radius-bloco`, `--radius-md`, `--radius-lg` e `--radius-xl`).
+- **Títulos em caixa normal**, sem letras maiúsculas espaçadas.
+
+### 4.1 Regras absolutas contra *AI slop*
 
 São proibidos em todas as telas e verificados por teste estático:
 
@@ -84,9 +95,9 @@ São proibidos em todas as telas e verificados por teste estático:
 - emojis na interface;
 - *hero* promocional com frases genéricas de marketing em uma ferramenta de trabalho;
 - cartões idênticos com ícones coloridos em caixas arredondadas, animações espalhafatosas e espaçamento inflado;
-- botões brilhantes, cantos excessivamente arredondados e bordas laterais coloridas decorativas.
+- botões brilhantes, cantos fora da escala de raios acima e bordas laterais coloridas decorativas.
 
-No lugar, o GeraTable usa bordas de 1px, superfícies planas, tipografia com hierarquia clara, um monograma geométrico próprio (grade com célula verde) e ícones Lucide somente para ações funcionais. As cores de disciplina aparecem onde codificam categoria real (badges e colunas da matriz).
+No lugar, o GeraTable usa bordas de 1px, superfícies planas, tipografia com hierarquia clara, um monograma geométrico próprio (grade com célula verde) e ícones Lucide somente para ações funcionais. As cores de disciplina aparecem onde codificam categoria real (blocos de aula, etiquetas e colunas da matriz).
 
 ## 5. Modern Web Guidance aplicado
 
@@ -96,20 +107,36 @@ No lugar, o GeraTable usa bordas de 1px, superfícies planas, tipografia com hie
 | **CLS ≈ 0** | `next/font/local` gera fallback com métricas ajustadas; estados de carregamento reservam altura; não há conteúdo que altere o layout ao carregar. |
 | **INP ≤ 200 ms** | Componentes cliente restritos às ilhas interativas; estado global com seletores; grade de disponibilidade e matriz usam atualizações locais; ExcelJS só é baixado sob demanda. |
 | **HTML semântico** | `header`, `nav`, `main`, `section`, `table`/`caption`/`th scope`, formulários com `label` associado e listas de etapas com `aria-current`. |
-| **WCAG 2.2 AA** | Texto `≥ 4,5:1`; bordas de controle e foco `≥ 3:1`; foco visível de 2px com offset; alvos de toque com 40–44px nas ações críticas; estados nunca só por cor; `prefers-reduced-motion` desliga transições. |
+| **WCAG 2.2 AA** | Texto `≥ 4,5:1`; bordas de controle e foco `≥ 3:1`; foco visível de 2px com offset; alvos de 40–44px em aparelhos de toque e telas estreitas; estados nunca só por cor; `prefers-reduced-motion` desliga transições. |
 | **Formulários acessíveis** | Rótulos visíveis, `aria-invalid`, `aria-describedby` apontando para dica/erro, mensagens `role="alert"` e foco gerenciado por Base UI em diálogos/gavetas. |
 | **Base UI em vez de Radix** | Dialog, Drawer, Popover, Select, Tabs, Switch e Tooltip vêm de `@base-ui/react`; estilização por atributos `data-*` e componentes reutilizáveis em `web/src/componentes/ui/`. |
-| **Tailwind v4 CSS-first** | Tokens em `@theme`/`@theme inline`, paleta padrão de cores desativada (`--color-*: initial`) e raios reduzidos para impedir classes acidentais fora da identidade. |
+| **Tailwind v4 CSS-first** | Tokens em `@theme`/`@theme inline`, paleta padrão de cores desativada (`--color-*: initial`) e escala própria de raios para impedir classes acidentais fora da identidade. |
 | **Estratégia de bundle** | `web/src/dominio/importacao/planilha.ts` e `web/src/servicos/exportacao/planilha.ts` isolam o `exceljs` (importação e exportação), e `web/src/servicos/exportacao/pdf.ts` isola `pdf-lib` + fontkit. Todos são carregados apenas por `await import(...)` sob demanda, nunca em HTMLs iniciais, cadastros, regras, cenários ou grade. |
 
 ## 6. Ergonomia para ferramentas escolares densas
 
 - **Tabelas:** alinhamento de texto à esquerda, números à direita com `tabular-nums`, cabeçalhos fixos e primeira coluna fixa nas matrizes/tabelas longas, contêiner rolável focável por teclado, contagem de resultados visível e estados vazios explicativos.
 - **Formulários:** coluna única no mobile; campos com rótulo persistente, dica abaixo e erro imediatamente abaixo do campo; ações primárias claras e ações destrutivas com confirmação.
-- **Densidade:** linhas compactas no desktop (`~36–40px`), alvos de toque confortáveis no mobile (`≥ 40–44px`); navegação inferior fixa para as cinco áreas no celular e faixa horizontal de etapas de cadastro.
-- **Disponibilidade docente:** grade pintável com três pincéis (Disponível, Indisponível, Preferencial), arraste por mouse/toque, atalhos “Bloquear dia”, “Liberar turno” e “Inverter”, armazenamento esparso das exceções e barra de saldo que fica vermelha no instante em que os horários livres ficam abaixo das aulas atribuídas.
+- **Densidade:** linhas compactas no desktop (`~36–40px`), alvos de toque confortáveis no mobile (`≥ 40–44px`); a largura inteira do celular fica para o conteúdo, sem barra fixa no pé da tela.
+- **Navegação:** uma barra de 56px traz o nome da área, desfazer e refazer. As áreas ficam em três grupos — Horários, Escola e Otimizador — numa barra lateral a partir de 64rem e, abaixo disso, numa gaveta aberta pelo botão redondo da barra. Só as etapas com pendência levam sinal. O item em uso é marcado com `aria-current="page"`.
+- **Início (`/projeto`):** diz quanto da matriz já tem horário, aponta o próximo passo, lista as pendências e mostra as turmas com o que falta em cada uma. “Hoje não” esconde uma pendência até o dia seguinte; a escolha fica só no dispositivo, fora do projeto.
+- **Disponibilidade docente:** grade pintável com três pincéis (Disponível, Indisponível, Preferencial), pintura contínua com o mouse ou segurando e arrastando o dedo, toque simples para uma única célula, atalhos “Bloquear dia”, “Liberar turno” e “Inverter”, armazenamento esparso das exceções e barra de saldo que fica vermelha no instante em que os horários livres ficam abaixo das aulas atribuídas.
 - **Matriz curricular:** visão Planilha Cruzada no desktop com células compactas e `Popover` de edição rápida (docentes habilitados com folga visível, requisito de sala, blocos e geminação) e visão Lista de Eventos no mobile; barra fixa inferior resume carga por turma e sobrecarga docente.
-- **Importação:** assistente em 4 etapas com dropzone, separador/codificação visíveis, prévia das 5 primeiras linhas, mapeamento por sinônimos escolares, abas Prontas/Ajustes/Erros com edição inline e política de mesclagem com Desfazer imediato.
+- **Importação:** assistente em 4 etapas com dropzone, separador/codificação visíveis, prévia das 5 primeiras linhas, mapeamento por sinônimos escolares, abas Prontas/Ajustes/Erros com edição inline e política de mesclagem com Desfazer imediato. Em telas de toque, as ações da revisão ficam fixas no rodapé, porque a lista pode ter centenas de linhas.
+
+### 6.1 Celular, tablet e toque
+
+As regras valem a partir de 320px de largura, nas duas orientações. As variantes e as regras globais ficam em `web/src/app/globals.css`:
+
+- **Variantes:** `toque:` cobre ponteiro de toque ou largura abaixo de 48rem e leva os alvos a 40–44px; `cartao:` mede o contêiner da tabela, e não a tela; `tela-baixa:` cobre alturas abaixo de 30rem, em que o cabeçalho rola com a página.
+- **Rolagem horizontal contida:** todo contêiner rolável usa a classe `rolagem-fina`, que também é a referência de posição dos descendentes. Sem essa referência, um rótulo `sr-only` escapa do recorte, alarga o documento e leva navegação, diálogos e gavetas para fora da tela.
+- **Nomes longos:** os contratos aceitam nomes de até 160 caracteres. A coluna implícita de um `grid` cresce até caber o texto sem quebra, então a camada base a define como `minmax(0, 1fr)`; palavras maiores que a linha quebram, e ícones não encolhem ao dividir a linha com um texto.
+- **Tabelas de cadastro:** com menos de 44rem de contêiner, cada linha vira um cartão com título, campos rotulados e ações à vista. Os papéis ARIA de tabela são declarados nos elementos, porque `display: grid` os retira.
+- **Campos:** texto de 16px em telas de toque, já que o iOS amplia a página ao focar um campo menor. Números usam `EntradaNumerica`, que aceita ficar vazia durante a digitação e só propaga valores válidos; ao sair do campo, um valor fora da faixa vira o limite mais próximo.
+- **Retorno das ações:** `Aviso` fica fixo no pé da tela em aparelhos de toque, onde uma mensagem no topo da página estaria fora da vista. Nas operações da grade ele traz o botão “Desfazer”. A falha de um diálogo aparece dentro dele, junto dos botões, pela propriedade `erro`; em formulários longos os botões ficam no `rodape`, fixo enquanto o conteúdo rola.
+- **Alturas fixas na base:** barra da etapa de importação e convite de atualização publicam a própria altura em `--altura-nav` e `--altura-convite`. Quem fica preso à base da tela se apoia nessas variáveis, e a página reserva o mesmo espaço no fim, para nada cobrir o último botão.
+- **Gestos:** arrastar o dedo sempre rola a página; segurar por 250 ms é o que levanta uma aula ou inicia a pintura. Caneta em tela de toque segue o caminho do dedo. Todo gesto tem equivalente por toque simples.
+- **Girar o aparelho:** a mudança de orientação troca o arranjo da tela sem descartar o que está sendo editado.
 
 ## 7. Rotas estáticas e recarga direta
 
@@ -117,6 +144,7 @@ Todas as rotas são estáticas fixas, compatíveis com `output: "export"` e com 
 
 - `/`
 - `/importar`
+- `/projeto` (Início do projeto ativo)
 - `/projeto/cadastros`
 - `/projeto/cadastros/espacos`
 - `/projeto/cadastros/disciplinas`
@@ -139,22 +167,30 @@ Nenhuma rota usa segmento dinâmico `[id]`: o projeto ativo é restaurado do Ind
 6. carregamento dinâmico e isolamento dos módulos ExcelJS, PDF e PWA;
 7. ausência de `eval`, `new Function` e scripts inline na Central de Exportação e no Service Worker, para compatibilidade com CSP estrita.
 
+`web/src/testes/toque.test.ts` verifica as regras do item 6.1 que se perdem sem quebrar o build: contêineres roláveis posicionados, tabelas em cartões, campos de 16px, números editáveis, sensores de arraste e anúncios em português. As medidas de tela, com nomes comuns e no limite do contrato, e os gestos são conferidos em `web/e2e/fluxos-e2e.cjs`, com aparelhos de toque emulados em 320×568, 390×844, 844×390 e 768×1024.
+
+`web/src/testes/coerencia.test.ts` verifica que nenhuma edição deixa o projeto gravado ilegível, que toda tela dá retorno do que mudou e que um registro local inconsistente volta a abrir com os ajustes listados.
+
+`web/src/testes/apresentacaoGrade.test.ts` verifica a situação mostrada no Início, os recortes do dia e da semana sem perda de aulas e o contraste do texto sobre qualquer cor de disciplina.
+
 ## 9. Grade interativa, Rule Builder e SSE
 
 As telas de grade, regras e cenários mantêm a mesma linguagem editorial: papel mineral `#F7F8F6`, painéis brancos planos com borda de 1px, tipografia Public Sans local com `tabular-nums` em horários, cargas, pontuações e percentuais, foco visível de 2px e `prefers-reduced-motion` respeitado. Nenhum gradiente decorativo, *glassmorphism*, paleta roxa/índigo, emoji ou sombra difusa foi adicionado; a única sombra continua sendo `shadow-overlay` em overlays.
 
 ### 9.1 Workspace da grade
 
-- **Proporção desktop:** a grade ocupa 75–80% da largura útil e a coluna lateral de 300px reúne bancada de não alocadas, diff de perturbação e auditoria, com rolagem própria para não encostar no cabeçalho fixo.
-- **Cards de aula:** fundo branco, borda de 1px e faixa lateral de 4px na cor de tinta da disciplina (par pastel × tinta auditado no item 2.2); a sigla aparece em etiqueta pastel com contraste mínimo de 6,3:1. O cadeado é um ícone Lucide com `aria-label` “Aula travada”. O card é um botão: clique, toque ou Enter abrem a inspeção, sem exigir arraste.
+- **Proporção desktop:** a partir de 80rem, uma coluna de 256px (300px a partir de 90rem) reúne bancada de não alocadas, alterações e auditoria, com rolagem própria, e a grade fica com o resto. Abaixo de 80rem a grade usa a largura toda e esses painéis abrem por botões; no celular a bancada vem logo abaixo da grade.
+- **Blocos de aula:** a cor da disciplina preenche o bloco inteiro. Nas cores da paleta o texto usa a tinta auditada no item 2.2; em uma cor escolhida pela escola, a tinta da interface, branco ou preto, o primeiro com contraste de 4,5:1. A altura da linha segue a duração do tempo, com um mínimo para o texto e o toque, e tempos seguidos da mesma aula formam um bloco só, que um intervalo separa. O cadeado fica no canto inferior direito, e “travada” entra no nome acessível. O bloco é um botão: clique, toque ou Enter abrem a inspeção, sem exigir arraste.
+- **Horário livre:** contorno tracejado. Com aulas da entidade na bancada, ele vira o botão “Ver o que cabe”, que lista primeiro as que entram ali e depois o motivo de cada uma das outras.
+- **Folha da aula:** horário, turma, professor e sala em linhas; as três últimas levam à grade correspondente. “Travar neste horário” é um interruptor, e as travas em lote ficam recolhidas. A lista de destinos vai do que não mexe em nada ao que troca duas aulas, com os bloqueados recolhidos e seus motivos à mão.
 - **Estados de viabilidade do arraste:** usam os quatro pares semânticos já auditados, sempre combinando **cor + ícone + rótulo textual + padrão/contorno**, nunca só cor:
   - Livre: `#0B6E4F` sobre `#E6F4EE`, ícone de confirmação e delta `0`;
   - Aviso: `#8A5A00` sobre `#FBF1DD`, triângulo de atenção, rótulo “Aviso” e delta de pontuação com sinal (`+100`/`-200`);
-  - Troca direta: `#2C5875` sobre `#E9F0F5`, setas de troca e texto “Troca direta”;
+  - Troca direta: `#2C5875` sobre `#E9F0F5`, setas de troca e texto “Troca”, com o nome da aula que sai na lista de destinos;
   - Bloqueado: `#A12A34` sobre `#FBEAEC`, cadeado, motivo objetivo em português e oferta consciente de “Forçar alocação”.
-- **Quatro visões:** Turma (dias × tempos, intervalos/almoço em linhas próprias e subgrupos vinculados), Professor (indisponibilidade, preferência, janela real marcada em célula vazia e painel de carga/dias/janelas), Sala (lotação `alunos / capacidade` com aviso textual de excesso) e Visão Geral virtualizada com cabeçalho e primeira coluna fixos.
-- **WCAG 2.2 SC 2.5.7 (Dragging Movements):** nenhuma movimentação depende exclusivamente de arraste. O painel de inspeção oferece “Mover ou trocar de horário” com uma lista de destinos rotulados e botões acionáveis por teclado, toque ou clique; o arraste por ponteiro é um atalho adicional no desktop. No celular, o *Pick & Place* abre uma gaveta inferior do Base UI com ações de altura mínima de 44px.
-- **Mobile:** Agenda do Dia com seletor de dias letivos e deslize horizontal, alternância para Semana Panorâmica compacta, gavetas inferiores para Peek/Pick & Place e navegação inferior preservada. O documento nunca ganha rolagem horizontal: tabelas e visão geral rolam dentro de seus próprios contêineres focáveis.
+- **Quatro visões:** Turma (dias × tempos, intervalos/almoço em linhas próprias e subgrupos vinculados), Professor (indisponibilidade, preferência, janela real marcada em célula vazia e painel de carga/dias/janelas), Sala (lotação `alunos / capacidade` com aviso textual de excesso) e Visão Geral virtualizada com cabeçalho e primeira coluna fixos. Nas três visões semanais os dias têm a mesma largura; o texto das aulas recebe reticências em vez de alargar a grade sobre a coluna lateral.
+- **WCAG 2.2 SC 2.5.7 (Dragging Movements):** nenhuma movimentação depende exclusivamente de arraste. O painel de inspeção oferece “Mover ou trocar de horário” com uma lista de destinos rotulados e botões acionáveis por teclado, toque ou clique; o arraste é um atalho adicional, com o mouse ou com toque longo na semana. No celular, o *Pick & Place* abre uma gaveta inferior do Base UI com ações de altura mínima de 44px.
+- **Mobile:** “Dia” mostra uma linha do tempo com a cor de cada disciplina no trilho, os horários livres e os intervalos; os dias letivos ficam em uma faixa com a contagem de aulas, e o deslize horizontal troca de dia em qualquer ponto. “Semana” põe os cinco dias na largura da tela a partir de 320px, com sigla e primeiro nome, e o nome do dia abre aquele dia. Inspeção e destinos abrem em folha no pé da tela. O documento nunca ganha rolagem horizontal: tabelas e visão geral rolam dentro de seus próprios contêineres focáveis.
 - **Travas em lote:** travar/destravar turma, professor ou dia inteiro é um único passo desfazível no Zundo.
 
 ### 9.2 Rule Builder
@@ -163,11 +199,11 @@ As telas de grade, regras e cenários mantêm a mesma linguagem editorial: papel
 - **Camada 2:** o editor em quatro blocos — 1. Escopo, 2. Condição, 3. Parâmetros, 4. Natureza e prioridade — cobre os oito templates polimórficos e exibe uma **prévia viva** em português natural em região `aria-live="polite"`. A lista permite filtrar por tipo, rigor e busca textual; ativar, editar, duplicar e excluir são desfazíveis por `Ctrl+Z`.
 - **Gráfico de convergência:** componente SVG vetorial puro, carregado sob demanda somente no painel do otimizador, com `<title>`, `<desc>`, linhas em `#2C5875` (melhor solução) e `#0B6E4F` tracejada (limite), e uma tabela alternativa em `<details>` com os pontos em `tabular-nums`. Não foi usado Recharts: o SVG nativo evita dependências transitivas, tem *peer* limpo com React 19 e atende leitores de tela e teclado sem custo de bundle.
 - **Conflict Debugger (IIS):** painel acolhedor com resumo, núcleo de regras conflitantes, `minimalidadeVerificada` em etiqueta semântica e ações de um clique alinhadas à estrutura real de `diagnosticoInviabilidade` (`regrasConflitantes`, `acoesSugeridas`, `idsRegras`, `entidades` e `travas`).
-- **Diff de perturbação:** faixa de resumo com percentual preservado e contagens por severidade; interruptor “Destacar alterações” (também dentro do painel do diff no mobile); cards movidos exibem “De: Dia Tempo” e a lista filtrável leva ao horário de destino.
+- **Diff de perturbação:** faixa de resumo com percentual preservado e contagens por severidade; interruptor “Destacar alterações” (também dentro do painel do diff no mobile); cards movidos exibem “De: Dia Tempo” e a lista filtrável leva ao horário de destino, fechando a gaveta e rolando até a aula quando ela está fora da vista.
 
 ### 9.3 Decisões técnicas de interação e bundle
 
-- **Arraste e soltura:** `@dnd-kit/core@6.3.1` com `PointerSensor` (distância mínima de 6px) no desktop. O mapa de viabilidade é calculado **uma única vez** em `onDragStart` por `web/src/dominio/` e armazenado em estado; nenhum evento `pointermove`/`dragover` recalcula o mapa. O mapa continua coberto pelo teste de média abaixo de 10 ms no Cenário 05.
+- **Arraste e soltura:** `@dnd-kit/core@6.3.1` com `MouseSensor` (distância mínima de 6px) e `TouchSensor` (segurar por 250 ms, com tolerância de 8px). Um `PointerSensor` único não atende ao toque: o navegador cancela o ponteiro assim que a rolagem começa. Instruções e anúncios para leitores de tela são em português e citam disciplina, dia e tempo. O mapa de viabilidade é calculado **uma única vez** em `onDragStart` por `web/src/dominio/` e armazenado em estado; nenhum evento `pointermove`/`dragover` recalcula o mapa. O mapa continua coberto pelo teste de média abaixo de 10 ms no Cenário 05.
 - **Virtualização:** `@tanstack/react-virtual@3.15.4` na Visão Geral, com `overscan` 4 e altura fixa de linha para suportar as 36 turmas/900 aulas do Cenário 05 sem renderizar todas as células.
 - **Pacotes E2E isolados:** Playwright não entra em `web/package.json`, não é baixado pelo `pnpm install --frozen-lockfile` do job `Web` e só é instalado no contêiner oficial descartável de E2E com `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`; relatórios, screenshots, downloads de validação e traces ficam no `.gitignore`. Os validadores `pdf-lib` e `exceljs` usados nos testes E2E também são instalados somente nesse contêiner efêmero.
 
@@ -175,8 +211,8 @@ As telas de grade, regras e cenários mantêm a mesma linguagem editorial: papel
 
 ### 10.1 Central de Exportação (`/projeto/exportar`)
 
-- **Layout:** no desktop, coluna de configurações com até 420px à esquerda e pré-visualização fiel à direita, com rolagem própria para páginas longas; no mobile, as mesmas seções viram uma coluna com abas de 44px, botões principais de altura mínima de 44px e nenhuma rolagem horizontal do documento. A barra superior da grade e a navegação inferior mobile (agora com cinco áreas) levam diretamente à Central.
-- **Abas de saída:** PDF, Excel e Backup `.grade.json`, com estados de foco, `role="status"` para mensagens e `role="alert"` para erros. Ações de download e compartilhamento ficam claras e separadas, sem menus escondidos.
+- **Layout:** no desktop, coluna de configurações com até 420px à esquerda e pré-visualização fiel à direita, com rolagem própria para páginas longas; no mobile, as mesmas seções viram uma coluna com abas de 44px, botões principais de altura mínima de 44px e nenhuma rolagem horizontal do documento. A grade e o menu de áreas levam diretamente à Central.
+- **Abas de saída:** PDF, Excel e Backup `.grade.json`, com estados de foco, `role="status"` para mensagens e `role="alert"` para erros. Ações de download e compartilhamento ficam claras e separadas, sem menus escondidos. O compartilhamento só é oferecido para os formatos que o navegador aceita; quando gerar o arquivo consome a validade do toque, a Central guarda o arquivo pronto e pede um novo toque para abrir o menu do dispositivo.
 - **Cabeçalho e brasão:** nome da escola, ano letivo e subtítulo de vigência editáveis; upload de PNG/JPEG/WebP até 2 MB, com texto de ajuda explícito de que a imagem é normalizada para PNG de até 512px e guardada apenas no IndexedDB local. O brasão aparece na pré-visualização, é revogado com `URL.revokeObjectURL` ao trocar ou desmontar e nunca é enviado à API nem gravado no `.grade.json`.
 - **Estilo e detalhe:** alternância entre **Colorido Pastel** (pares pastel × tinta já auditados em 2.2) e **Modo Econômico P&B** (fundo branco, texto preto e hierarquia por bordas, hachuras e sombreamento leve de cabeçalhos/intervalos). Interruptores controlam nome completo ou sigla da disciplina, nome da sala, rodapé institucional e ocultação de professores. O rótulo de ocultação explica que ele vale para a pré-visualização e para os PDFs, enquanto as abas técnicas do Excel (`Base Plana (Dados)` e `Resumo e Lotação`) preservam os docentes completos para manter fórmulas e auditoria íntegras.
 - **Pré-visualização:** os mesmos modelos puros de página usados pelos geradores alimentam uma prévia HTML paginada, com seletor de página, sem gerar PDF/Excel a cada tecla e sem travar o navegador em cenários de 36 turmas. A página atual é renderizada em tabela semântica com `<caption>` oculto; o restante fica fora do DOM.
@@ -191,7 +227,7 @@ As telas de grade, regras e cenários mantêm a mesma linguagem editorial: papel
 ### 10.3 PWA, offline e atualização
 
 - **Manifesto e ícones:** `manifest.webmanifest` com `lang: "pt-BR"`, `display: "standalone"`, `theme_color: "#008241"`, `background_color: "#F7F8F6"` e descrição do GeraTable. Ícones PNG 192, 512, maskable 512 e apple-touch-icon 180 são gerados do monograma geométrico (grade, borda e célula central) com `#008241` e `#F7F8F6`; o maskable usa fundo verde e traço claro dentro da zona segura.
-- **Offline:** indicador discreto “Offline — dados locais” aparece na barra superior quando `navigator.onLine === false`, sem banner de alarme. Edição manual, `Ctrl+Z`, navegação entre rotas estáticas, abertura/salvamento de backup e geração de PDF/Excel continuam funcionando. Ao acionar **Otimizar** offline, o painel mostra mensagem explicativa de que a otimização automática precisa do servidor e que edição/exportação local seguem disponíveis.
+- **Offline:** indicador discreto “Offline — dados locais” aparece na barra superior quando `navigator.onLine === false`, sem banner de alarme; no celular, ele ocupa a faixa de estado logo abaixo da barra, junto do backup pendente. Edição manual, `Ctrl+Z`, navegação entre rotas estáticas, abertura/salvamento de backup e geração de PDF/Excel continuam funcionando. Ao acionar **Otimizar** offline, o painel mostra mensagem explicativa de que a otimização automática precisa do servidor e que edição/exportação local seguem disponíveis.
 - **Atualização:** quando um novo Service Worker fica em espera, surge um aviso sóbrio “Nova versão disponível” com botão “Atualizar”; nada recarrega a página enquanto o coordenador edita. O botão envia `ATIVAR_ATUALIZACAO` e só então a página é recarregada pelo evento `controllerchange`.
 - **Sem *AI slop*:** a Central usa painéis planos, bordas de 1px, tipografia Public Sans local, `tabular-nums`, nenhum gradiente decorativo, *glassmorphism*, emoji, paleta roxa/índigo ou sombra difusa; o único overlay com sombra continua sendo `shadow-overlay` em diálogos/gavetas.
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Paintbrush, Plus, Trash2 } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
+import { useEdicao } from "../edicao";
 import { Botao } from "../ui/botao";
 import { BotaoDica } from "../ui/dica";
 import { Dialogo } from "../ui/dialogo";
@@ -45,6 +46,18 @@ function LinhaDisciplina({
   const [carga, setCarga] = useState(disciplina.cargaCognitiva);
   const [cor, setCor] = useState(disciplina.corHex);
 
+  // Acompanha desfazer/refazer sem recriar a linha: recriá-la ao salvar um campo derrubaria o foco
+  // do campo seguinte e, no celular, fecharia o teclado.
+  const salvo = `${disciplina.sigla}|${disciplina.nome}|${disciplina.cargaCognitiva}|${disciplina.corHex}`;
+  const [salvoAnterior, setSalvoAnterior] = useState(salvo);
+  if (salvo !== salvoAnterior) {
+    setSalvoAnterior(salvo);
+    setSigla(disciplina.sigla);
+    setNome(disciplina.nome);
+    setCarga(disciplina.cargaCognitiva);
+    setCor(disciplina.corHex);
+  }
+
   const cores = coresDisciplinaParaFundo(cor);
   const confirmar = (parcial: Partial<Disciplina>) => {
     const corFinal = parcial.corHex ?? cor;
@@ -80,7 +93,7 @@ function LinhaDisciplina({
   const idLinha = `disc-${disciplina.id}`;
   return (
     <LinhaTabela>
-      <CelulaTabela className="w-24">
+      <CelulaTabela data-rotulo="Sigla" className="w-24">
         <label htmlFor={`${idLinha}-sigla`} className="sr-only">
           Sigla de {disciplina.nome}
         </label>
@@ -90,10 +103,10 @@ function LinhaDisciplina({
           maxLength={12}
           onChange={(e) => setSigla(e.target.value.toUpperCase())}
           onBlur={() => confirmar({})}
-          className="h-8 w-20 px-2 text-xs font-semibold uppercase"
+          className="h-8 w-20 px-2 text-xs font-semibold uppercase cartao:w-full"
         />
       </CelulaTabela>
-      <CelulaTabela className="min-w-[12rem]">
+      <CelulaTabela data-rotulo="Nome" className="min-w-[12rem] cartao:col-span-2">
         <label htmlFor={`${idLinha}-nome`} className="sr-only">
           Nome da disciplina
         </label>
@@ -103,10 +116,10 @@ function LinhaDisciplina({
           maxLength={120}
           onChange={(e) => setNome(e.target.value)}
           onBlur={() => confirmar({})}
-          className="h-8 min-w-[10rem] px-2 text-xs"
+          className="h-8 min-w-[10rem] px-2 text-xs cartao:min-w-0"
         />
       </CelulaTabela>
-      <CelulaTabela>
+      <CelulaTabela data-rotulo="Carga cognitiva">
         <label htmlFor={`${idLinha}-carga`} className="sr-only">
           Carga cognitiva de {disciplina.nome}
         </label>
@@ -123,12 +136,17 @@ function LinhaDisciplina({
             { valor: "media", rotulo: "Média" },
             { valor: "baixa", rotulo: "Baixa" },
           ]}
-          className="h-8 w-28 text-xs"
+          className="h-8 w-28 text-xs cartao:w-full"
         />
       </CelulaTabela>
-      <CelulaTabela>
+      <CelulaTabela data-rotulo="Cor">
         <div className="flex items-center gap-1.5">
-          <Etiqueta variante="disciplina" fundo={cores.fundo} texto={cores.texto}>
+          <Etiqueta
+            variante="disciplina"
+            fundo={cores.fundo}
+            texto={cores.texto}
+            className="cartao:hidden"
+          >
             {nome.trim() || disciplina.nome}
           </Etiqueta>
           <label className="sr-only" htmlFor={`${idLinha}-cor`}>
@@ -142,7 +160,7 @@ function LinhaDisciplina({
               setCor(e.target.value);
             }}
             onBlur={() => confirmar({})}
-            className="h-8 w-9 cursor-pointer rounded-sm border border-borda-controle bg-painel p-0.5"
+            className="h-8 w-9 cursor-pointer toque:h-10 toque:w-12 rounded-sm border border-borda-controle bg-painel p-0.5"
             title="Cor hexadecimal da disciplina"
           />
           <BotaoDica rotulo="Sugerir próxima cor pastel acessível" tamanhoIcone="sm" onClick={sugerirCor}>
@@ -150,7 +168,7 @@ function LinhaDisciplina({
           </BotaoDica>
         </div>
       </CelulaTabela>
-      <CelulaTabela>
+      <CelulaTabela data-celula="acoes-base">
         <BotaoDica rotulo={`Excluir disciplina ${disciplina.nome}`} tamanhoIcone="sm" onClick={aoExcluir}>
           <Trash2 aria-hidden="true" size={14} />
         </BotaoDica>
@@ -164,8 +182,8 @@ export function TelaDisciplinas() {
   const [dialogoNova, setDialogoNova] = useState(false);
   const [dialogoPadrao, setDialogoPadrao] = useState(false);
   const [conjunto, setConjunto] = useState<"fundamental" | "medio" | "tecnico">("fundamental");
-  const [erro, setErro] = useState<string | null>(null);
-  const [mensagem, setMensagem] = useState<string | null>(null);
+  const { aviso, avisar, gravar, tentarGravar } = useEdicao();
+  const [erroPadrao, setErroPadrao] = useState<string | null>(null);
 
   if (!projeto) return null;
 
@@ -181,18 +199,16 @@ export function TelaDisciplinas() {
       usos.push("salas exclusivas");
     }
     if (usos.length > 0) {
-      setErro(`Não é possível excluir "${disciplina.nome}": vinculada a ${usos.join(", ")}.`);
+      avisar("erro", `Não é possível excluir "${disciplina.nome}": vinculada a ${usos.join(", ")}.`);
       return;
     }
     const copia = structuredClone(projeto);
     copia.entidades.disciplinas = copia.entidades.disciplinas.filter((d) => d.id !== disciplina.id);
     if (copia.entidades.disciplinas.length === 0) {
-      setErro("O projeto precisa manter ao menos uma disciplina.");
+      avisar("erro", "O projeto precisa manter ao menos uma disciplina.");
       return;
     }
-    setErro(null);
-    useArmazenamentoProjeto.getState().substituirProjeto(copia);
-    setMensagem(`Disciplina "${disciplina.nome}" excluída.`);
+    gravar(copia, `Disciplina "${disciplina.nome}" excluída.`);
   };
 
   const salvarLinha = (atualizada: Disciplina) => {
@@ -203,21 +219,20 @@ export function TelaDisciplinas() {
       (d) => d.id !== atualizada.id && d.sigla.toLowerCase() === atualizada.sigla.toLowerCase(),
     );
     if (duplicadaSigla) {
-      setErro(`A sigla "${atualizada.sigla}" já está em uso.`);
+      avisar("erro", `A sigla "${atualizada.sigla}" já está em uso.`);
       return;
     }
     if (!/^#[0-9A-Fa-f]{6}$/.test(atualizada.corHex)) {
-      setErro("Use uma cor hexadecimal válida (#RRGGBB).");
+      avisar("erro", "Use uma cor hexadecimal válida (#RRGGBB).");
       return;
     }
     const contraste = razaoContraste(atualizada.corHex, "#18201B");
     if (contraste < 3) {
-      setErro("Escolha uma cor de fundo mais clara para manter a legibilidade do texto.");
+      avisar("erro", "Escolha uma cor de fundo mais clara para manter a legibilidade do texto.");
       return;
     }
     Object.assign(alvo, atualizada);
-    setErro(null);
-    useArmazenamentoProjeto.getState().substituirProjeto(copia);
+    gravar(copia);
   };
 
   return (
@@ -227,7 +242,13 @@ export function TelaDisciplinas() {
         descricao="Edite sigla, nome, carga cognitiva e cor diretamente na tabela. A paleta pastel mantém contraste alto nos badges e na grade."
         acoes={
           <>
-            <Botao variante="secundario" onClick={() => setDialogoPadrao(true)}>
+            <Botao
+              variante="secundario"
+              onClick={() => {
+                setErroPadrao(null);
+                setDialogoPadrao(true);
+              }}
+            >
               Adicionar disciplinas padrão
             </Botao>
             <Botao variante="primario" onClick={() => setDialogoNova(true)}>
@@ -238,16 +259,7 @@ export function TelaDisciplinas() {
         }
       />
 
-      {erro ? (
-        <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto">
-          {erro}
-        </p>
-      ) : null}
-      {mensagem ? (
-        <p role="status" className="rounded-md border border-valido-texto/40 bg-valido-fundo px-3 py-2 text-xs text-valido-texto">
-          {mensagem}
-        </p>
-      ) : null}
+      {aviso}
 
       {projeto.entidades.disciplinas.length === 0 ? (
         <EstadoVazio
@@ -255,9 +267,13 @@ export function TelaDisciplinas() {
           descricao="Adicione as disciplinas padrão da BNCC ou crie uma disciplina manualmente."
         />
       ) : (
-        <ContainerTabela legenda="Disciplinas cadastradas">
+        <ContainerTabela
+          legenda="Disciplinas cadastradas"
+          emCartoes
+          className="[--colunas-cartao:6.5rem_minmax(0,1fr)_2.75rem]"
+        >
           <CabecalhoTabela>
-            <tr>
+            <tr role="row">
               <CelulaCabecalho>Sigla</CelulaCabecalho>
               <CelulaCabecalho>Nome</CelulaCabecalho>
               <CelulaCabecalho>Carga cognitiva</CelulaCabecalho>
@@ -267,10 +283,10 @@ export function TelaDisciplinas() {
               </CelulaCabecalho>
             </tr>
           </CabecalhoTabela>
-          <tbody>
+          <tbody role="rowgroup">
             {projeto.entidades.disciplinas.map((disciplina) => (
               <LinhaDisciplina
-                key={`${disciplina.id}|${disciplina.sigla}|${disciplina.nome}|${disciplina.cargaCognitiva}|${disciplina.corHex}`}
+                key={disciplina.id}
                 disciplina={disciplina}
                 projeto={projeto}
                 aoSalvar={salvarLinha}
@@ -287,11 +303,7 @@ export function TelaDisciplinas() {
           corSugerida={sugerida.corHex}
           aberto={dialogoNova}
           aoMudarAberto={setDialogoNova}
-          aoCriar={(copia) => {
-            setErro(null);
-            useArmazenamentoProjeto.getState().substituirProjeto(copia);
-            setMensagem("Disciplina cadastrada.");
-          }}
+          aoCriar={(copia) => tentarGravar(copia, "Disciplina cadastrada.")}
         />
       ) : null}
 
@@ -301,6 +313,7 @@ export function TelaDisciplinas() {
         titulo="Adicionar disciplinas padrão"
         descricao="As disciplinas já existentes (por sigla ou nome) são preservadas. A adição inteira conta como uma única ação de desfazer."
         largura="md"
+        erro={erroPadrao}
         rodape={
           <>
             <Botao variante="secundario" onClick={() => setDialogoPadrao(false)}>
@@ -312,15 +325,17 @@ export function TelaDisciplinas() {
                 try {
                   const resultado = adicionarDisciplinasPadrao(projeto, conjunto);
                   if (resultado.idsCriados.length === 0) {
-                    setMensagem("Todas as disciplinas deste conjunto já estavam cadastradas.");
+                    avisar("info", "Todas as disciplinas deste conjunto já estavam cadastradas.");
                   } else {
-                    useArmazenamentoProjeto.getState().substituirProjeto(resultado.projeto);
-                    setMensagem(`${resultado.idsCriados.length} disciplina(s) adicionada(s).`);
+                    const motivo = tentarGravar(
+                      resultado.projeto,
+                      `${resultado.idsCriados.length} disciplina(s) adicionada(s).`,
+                    );
+                    if (motivo) return setErroPadrao(motivo);
                   }
-                  setErro(null);
                   setDialogoPadrao(false);
                 } catch (e) {
-                  setErro(e instanceof Error ? e.message : "Falha ao adicionar disciplinas.");
+                  setErroPadrao(e instanceof Error ? e.message : "Falha ao adicionar disciplinas.");
                 }
               }}
             >
@@ -370,7 +385,7 @@ function DialogoNovaDisciplina({
   corSugerida: string;
   aberto: boolean;
   aoMudarAberto: (aberto: boolean) => void;
-  aoCriar: (projeto: ProjetoGrade) => void;
+  aoCriar: (projeto: ProjetoGrade) => string | null;
 }) {
   const [nome, setNome] = useState("");
   const [sigla, setSigla] = useState("");
@@ -398,7 +413,8 @@ function DialogoNovaDisciplina({
       corHex: cor,
       cargaCognitiva: carga,
     });
-    aoCriar(copia);
+    const motivo = aoCriar(copia);
+    if (motivo) return setErro(motivo);
     aoMudarAberto(false);
   };
 
@@ -408,6 +424,7 @@ function DialogoNovaDisciplina({
       aoMudarAberto={aoMudarAberto}
       titulo="Nova disciplina"
       descricao="A cor sugerida vem da paleta pastel acessível ainda não usada."
+      erro={erro}
       rodape={
         <>
           <Botao variante="secundario" onClick={() => aoMudarAberto(false)}>
@@ -420,11 +437,6 @@ function DialogoNovaDisciplina({
       }
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        {erro ? (
-          <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto sm:col-span-2">
-            {erro}
-          </p>
-        ) : null}
         <Campo id="nova-disc-nome" rotulo="Nome" obrigatorio className="sm:col-span-2">
           <Entrada id="nova-disc-nome" value={nome} maxLength={120} onChange={(e) => setNome(e.target.value)} />
         </Campo>
@@ -457,7 +469,7 @@ function DialogoNovaDisciplina({
               type="color"
               value={cor}
               onChange={(e) => setCor(e.target.value)}
-              className="h-9 w-12 cursor-pointer rounded-sm border border-borda-controle bg-painel p-0.5"
+              className="h-9 w-12 cursor-pointer toque:h-10 rounded-sm border border-borda-controle bg-painel p-0.5"
             />
             {PALETA_DISCIPLINAS.slice(0, 8).map((par) => (
               <button
@@ -465,7 +477,7 @@ function DialogoNovaDisciplina({
                 type="button"
                 aria-label={`Usar cor ${par.nome}`}
                 onClick={() => setCor(par.corHex)}
-                className="h-8 w-8 rounded-sm border border-borda-controle focus-visible:outline-2 focus-visible:outline-foco"
+                className="h-8 w-8 rounded-sm border border-borda-controle toque:h-10 toque:w-10 focus-visible:outline-2 focus-visible:outline-foco"
                 style={{ backgroundColor: par.corHex }}
               />
             ))}

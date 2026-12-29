@@ -21,7 +21,7 @@ import {
   type ContextoViabilidade,
   type ResultadoSlotViabilidade,
 } from "./viabilidade";
-import { gerarId } from "./utilidades";
+import { descreverHorario, gerarId } from "./utilidades";
 import type { SlotGrade } from "./tipos";
 
 export type ResultadoOperacaoGrade =
@@ -83,7 +83,8 @@ function blocoTravado(cenario: Cenario, alocacoes: readonly Alocacao[], bloco: B
   });
 }
 
-function sincronizarResultado(
+/** Recalcula a diferença de perturbação, a auditoria e as métricas do cenário depois de mexer nas alocações. */
+export function sincronizarResultado(
   projeto: ProjetoGrade,
   cenario: Cenario,
 ): { relatorio: ReturnType<typeof auditarGrade>; requisicao: RequisicaoOtimizacao } | null {
@@ -255,7 +256,7 @@ export function moverBloco(
         else delete aloc.idSala;
       }
     },
-    `Aula movida para ${destino.dia}/${destino.idTurno}/${destino.indiceTempo + 1}.`,
+    `Aula movida: ${descreverHorario(projeto.calendario.turnos, destino)}.`,
   );
 }
 
@@ -444,6 +445,12 @@ export function recolocarBlocoDaBancada(
   if (sala === undefined && evento.requisitoSala.modo !== "qualquer") {
     return falha("O evento exige uma sala; selecione uma sala compatível.");
   }
+  // O critério é o mesmo de mover uma aula: outras aulas ainda na bancada não impedem encaixar esta.
+  const avaliacao = calcularMapaViabilidadePendente(projeto, idCenario, idEvento, tamanhoValido, destino.idSala);
+  if (!avaliacao.ok) return falha(avaliacao.motivo);
+  const alvo = avaliacao.mapa.find((item) => item.chave === chaveSlot(destino));
+  if (!alvo) return falha("Destino fora dos horários possíveis do evento.");
+  if (alvo.estado === "bloqueado") return falha(alvo.motivo ?? "Recolocação inviável.");
   const existentes = new Set(cenario.resultado.alocacoes.map((a) => a.id));
   const novas: Alocacao[] = [];
   for (let k = 0; k < tamanhoValido; k++) {
@@ -461,12 +468,9 @@ export function recolocarBlocoDaBancada(
   const candidato = clonarProjeto(projeto);
   const cenCandidato = candidato.cenarios.find((c) => c.id === idCenario)!;
   cenCandidato.resultado!.alocacoes = ordenarAlocacoes([...cenCandidato.resultado!.alocacoes, ...novas]);
+  cenCandidato.travas = filtrarTravasValidas(cenCandidato.travas, cenCandidato.resultado!.alocacoes);
   const auditado = sincronizarResultado(candidato, cenCandidato);
   if (!auditado) return falha("Não foi possível auditar a recolocação.");
-  if (auditado.relatorio.erros.length > 0) {
-    return falha(auditado.relatorio.erros[0] ?? "Recolocação inviável.");
-  }
-  cenCandidato.travas = filtrarTravasValidas(cenCandidato.travas, cenCandidato.resultado!.alocacoes);
   return {
     ok: true,
     projeto: candidato,
@@ -512,7 +516,11 @@ export function calcularMapaViabilidadePendente(
   try {
     const requisicao = projetarRequisicaoOtimizacao(projeto, idCenario);
     const resultadoVirtual = { ...cenario.resultado, alocacoes: [...cenario.resultado.alocacoes, ...fakes] };
-    const contexto = prepararContextoViabilidade(requisicao, resultadoVirtual);
+    // A posição provisória serve só para descrever o bloco: ela não é horário atual nem entra no “antes” das regras.
+    const contexto = {
+      ...prepararContextoViabilidade(requisicao, resultadoVirtual),
+      semAulaNova: prepararContextoViabilidade(requisicao, cenario.resultado),
+    };
     return {
       ok: true,
       mapa: avaliarMapaViabilidadeBloco(contexto, idsFake, {

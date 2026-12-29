@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "../../contratos/zod";
 import { Pencil, Plus, Split, Trash2 } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
+import { useEdicao } from "../edicao";
 import { Botao } from "../ui/botao";
 import { BotaoDica } from "../ui/dica";
 import { Dialogo } from "../ui/dialogo";
@@ -59,7 +60,7 @@ function DialogoLote({
   aberto: boolean;
   aoMudarAberto: (aberto: boolean) => void;
   projeto: ProjetoGrade;
-  aoCriar: (projeto: ProjetoGrade) => void;
+  aoCriar: (projeto: ProjetoGrade) => string | null;
 }) {
   const [erro, setErro] = useState<string | null>(null);
   const {
@@ -92,7 +93,8 @@ function DialogoLote({
         setErro("As turmas informadas já existem com os mesmos nomes.");
         return;
       }
-      aoCriar(resultado.projeto);
+      const motivo = aoCriar(resultado.projeto);
+      if (motivo) return setErro(motivo);
       reset();
       setErro(null);
       aoMudarAberto(false);
@@ -108,13 +110,19 @@ function DialogoLote({
       titulo="Criar turmas em lote"
       descricao="Informe a série, o turno, o segmento e as letras. Todas as turmas são criadas em uma única ação de desfazer."
       largura="md"
+      erro={erro}
+      rodape={
+        <>
+          <Botao variante="secundario" onClick={() => aoMudarAberto(false)}>
+            Cancelar
+          </Botao>
+          <Botao type="submit" form="form-turmas-lote" variante="primario">
+            Criar turmas
+          </Botao>
+        </>
+      }
     >
-      <form className="grid gap-3 sm:grid-cols-2" onSubmit={handleSubmit(enviar)} noValidate>
-        {erro ? (
-          <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto sm:col-span-2">
-            {erro}
-          </p>
-        ) : null}
+      <form id="form-turmas-lote" className="grid gap-3 sm:grid-cols-2" onSubmit={handleSubmit(enviar)} noValidate>
         <Campo id="lote-serie" rotulo="Série" erro={errors.serie?.message} obrigatorio>
           <Entrada
             id="lote-serie"
@@ -176,14 +184,6 @@ function DialogoLote({
             {...register("quantidadeAlunos", { valueAsNumber: true })}
           />
         </Campo>
-        <div className="flex justify-end gap-2 border-t border-borda pt-3 sm:col-span-2">
-          <Botao variante="secundario" onClick={() => aoMudarAberto(false)}>
-            Cancelar
-          </Botao>
-          <Botao type="submit" variante="primario">
-            Criar turmas
-          </Botao>
-        </div>
       </form>
     </Dialogo>
   );
@@ -198,7 +198,7 @@ function DialogoEditarTurma({
   turma: Turma | null;
   projeto: ProjetoGrade;
   aoMudarAberto: (aberto: boolean) => void;
-  aoSalvar: (projetoNovo: ProjetoGrade) => void;
+  aoSalvar: (projetoNovo: ProjetoGrade) => string | null;
 }) {
   const [nome, setNome] = useState(turma?.nome ?? "");
   const [serie, setSerie] = useState(turma?.serie ?? "");
@@ -231,8 +231,8 @@ function DialogoEditarTurma({
     alvo.idUnidade = idUnidade;
     if (idSalaBase) alvo.idSalaBase = idSalaBase;
     else delete alvo.idSalaBase;
-    setErro(null);
-    aoSalvar(copia);
+    const motivo = aoSalvar(copia);
+    if (motivo) return setErro(motivo);
     aoMudarAberto(false);
   };
 
@@ -241,6 +241,7 @@ function DialogoEditarTurma({
       aberto
       aoMudarAberto={aoMudarAberto}
       titulo={`Editar turma ${turma.nome}`}
+      erro={erro}
       rodape={
         <>
           <Botao variante="secundario" onClick={() => aoMudarAberto(false)}>
@@ -253,11 +254,6 @@ function DialogoEditarTurma({
       }
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        {erro ? (
-          <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto sm:col-span-2">
-            {erro}
-          </p>
-        ) : null}
         <Campo id="edt-turma-nome" rotulo="Nome" obrigatorio>
           <Entrada id="edt-turma-nome" value={nome} maxLength={120} onChange={(e) => setNome(e.target.value)} />
         </Campo>
@@ -327,7 +323,7 @@ function DialogoSubgrupos({
 }: {
   pai: Turma | null;
   aoMudarAberto: (aberto: boolean) => void;
-  aoCriar: (nomes: string[]) => void;
+  aoCriar: (nomes: string[]) => string | null;
 }) {
   const [texto, setTexto] = useState("Eletiva A, Eletiva B");
   const [erro, setErro] = useState<string | null>(null);
@@ -335,7 +331,8 @@ function DialogoSubgrupos({
   const salvar = () => {
     const nomes = texto.split(/[,;\n]/).map((n) => n.trim()).filter(Boolean);
     if (nomes.length === 0) return setErro("Informe ao menos um nome de subgrupo.");
-    aoCriar(nomes);
+    const motivo = aoCriar(nomes);
+    if (motivo) return setErro(motivo);
     aoMudarAberto(false);
   };
   return (
@@ -345,6 +342,7 @@ function DialogoSubgrupos({
       titulo={`Dividir ${pai.nome} em subgrupos`}
       descricao="Os subgrupos ficam vinculados à turma pai por idTurmaPai e aparecem indentados na listagem."
       largura="md"
+      erro={erro}
       rodape={
         <>
           <Botao variante="secundario" onClick={() => aoMudarAberto(false)}>
@@ -357,11 +355,6 @@ function DialogoSubgrupos({
       }
     >
       <div className="flex flex-col gap-3">
-        {erro ? (
-          <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto">
-            {erro}
-          </p>
-        ) : null}
         <Campo
           id="subgrupos-nomes"
           rotulo="Nomes dos subgrupos"
@@ -386,8 +379,7 @@ export function TelaTurmas() {
   const [dialogoLote, setDialogoLote] = useState(false);
   const [turmaEditando, setTurmaEditando] = useState<Turma | null>(null);
   const [paiSubgrupo, setPaiSubgrupo] = useState<Turma | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-  const [mensagem, setMensagem] = useState<string | null>(null);
+  const { aviso, avisar, gravar, tentarGravar } = useEdicao();
 
   const ordenadas = useMemo(() => {
     if (!projeto) return [];
@@ -411,18 +403,16 @@ export function TelaTurmas() {
     if (projeto.matrizCurricular.some((e) => e.idTurmas.includes(turma.id))) usos.push("matriz curricular");
     if (projeto.entidades.turmas.some((t) => t.idTurmaPai === turma.id)) usos.push("subgrupos");
     if (usos.length > 0) {
-      setErro(`Não é possível excluir "${turma.nome}": vinculada a ${usos.join(", ")}.`);
+      avisar("erro", `Não é possível excluir "${turma.nome}": vinculada a ${usos.join(", ")}.`);
       return;
     }
     const copia = structuredClone(projeto);
     copia.entidades.turmas = copia.entidades.turmas.filter((t) => t.id !== turma.id);
     if (copia.entidades.turmas.length === 0) {
-      setErro("O projeto precisa manter ao menos uma turma.");
+      avisar("erro", "O projeto precisa manter ao menos uma turma.");
       return;
     }
-    setErro(null);
-    useArmazenamentoProjeto.getState().substituirProjeto(copia);
-    setMensagem(`Turma "${turma.nome}" excluída.`);
+    gravar(copia, `Turma "${turma.nome}" excluída.`);
   };
 
   const turnosComTurmas = projeto.calendario.turnos.filter((turno) =>
@@ -442,16 +432,7 @@ export function TelaTurmas() {
         }
       />
 
-      {erro ? (
-        <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto">
-          {erro}
-        </p>
-      ) : null}
-      {mensagem ? (
-        <p role="status" className="rounded-md border border-valido-texto/40 bg-valido-fundo px-3 py-2 text-xs text-valido-texto">
-          {mensagem}
-        </p>
-      ) : null}
+      {aviso}
 
       {ordenadas.length === 0 ? (
         <EstadoVazio
@@ -469,9 +450,9 @@ export function TelaTurmas() {
                   {turmasTurno.length} turma(s)
                 </span>
               </h2>
-              <ContainerTabela legenda={`Turmas do turno ${turno.nome}`}>
+              <ContainerTabela legenda={`Turmas do turno ${turno.nome}`} emCartoes className="[--largura-acoes:8.5rem]">
                 <CabecalhoTabela>
-                  <tr>
+                  <tr role="row">
                     <CelulaCabecalho>Turma</CelulaCabecalho>
                     <CelulaCabecalho>Série</CelulaCabecalho>
                     <CelulaCabecalho>Segmento</CelulaCabecalho>
@@ -482,27 +463,27 @@ export function TelaTurmas() {
                     </CelulaCabecalho>
                   </tr>
                 </CabecalhoTabela>
-                <tbody>
+                <tbody role="rowgroup">
                   {turmasTurno.map((turma) => (
                     <LinhaTabela key={turma.id}>
-                      <CelulaCabecalhoLinha className={turma.idTurmaPai ? "pl-7" : undefined}>
+                      <CelulaCabecalhoLinha data-celula="titulo" className={turma.idTurmaPai ? "pl-7" : undefined}>
                         <span className="inline-flex flex-wrap items-center gap-1.5">
                           {turma.idTurmaPai ? <span aria-hidden="true">↳</span> : null}
                           <span>{turma.nome}</span>
                           {turma.idTurmaPai ? <Etiqueta>Subgrupo</Etiqueta> : null}
                         </span>
                       </CelulaCabecalhoLinha>
-                      <CelulaTabela>{turma.serie}</CelulaTabela>
-                      <CelulaTabela>
+                      <CelulaTabela data-rotulo="Série">{turma.serie}</CelulaTabela>
+                      <CelulaTabela data-rotulo="Segmento">
                         {SEGMENTOS.find((s) => s.valor === turma.segmento)?.rotulo ?? turma.segmento}
                       </CelulaTabela>
-                      <CelulaTabela className="text-right tabular-nums">{turma.quantidadeAlunos}</CelulaTabela>
-                      <CelulaTabela>
+                      <CelulaTabela data-rotulo="Alunos" className="text-right tabular-nums">{turma.quantidadeAlunos}</CelulaTabela>
+                      <CelulaTabela data-rotulo="Sala base">
                         {projeto.entidades.salas.find((s) => s.id === turma.idSalaBase)?.nome ?? (
                           <span className="text-tinta-auxiliar">Sem sala base</span>
                         )}
                       </CelulaTabela>
-                      <CelulaTabela>
+                      <CelulaTabela data-celula="acoes">
                         <div className="flex justify-end gap-1">
                           {!turma.idTurmaPai ? (
                             <BotaoDica
@@ -543,11 +524,7 @@ export function TelaTurmas() {
           aberto
           aoMudarAberto={setDialogoLote}
           projeto={projeto}
-          aoCriar={(novo) => {
-            setErro(null);
-            useArmazenamentoProjeto.getState().substituirProjeto(novo);
-            setMensagem("Turmas criadas em lote.");
-          }}
+          aoCriar={(novo) => tentarGravar(novo, "Turmas criadas em lote.")}
         />
       ) : null}
       {turmaEditando ? (
@@ -557,11 +534,7 @@ export function TelaTurmas() {
           aoMudarAberto={(aberto) => {
             if (!aberto) setTurmaEditando(null);
           }}
-          aoSalvar={(novo) => {
-            setErro(null);
-            useArmazenamentoProjeto.getState().substituirProjeto(novo);
-            setMensagem("Turma atualizada.");
-          }}
+          aoSalvar={(novo) => tentarGravar(novo, "Turma atualizada.")}
         />
       ) : null}
       {paiSubgrupo ? (
@@ -573,11 +546,9 @@ export function TelaTurmas() {
           aoCriar={(nomes) => {
             try {
               const resultado = criarSubgrupos(projeto, paiSubgrupo.id, nomes);
-              setErro(null);
-              useArmazenamentoProjeto.getState().substituirProjeto(resultado.projeto);
-              setMensagem(`${resultado.idsCriados.length} subgrupo(s) criado(s).`);
+              return tentarGravar(resultado.projeto, `${resultado.idsCriados.length} subgrupo(s) criado(s).`);
             } catch (e) {
-              setErro(e instanceof Error ? e.message : "Falha ao criar subgrupos.");
+              return e instanceof Error ? e.message : "Falha ao criar subgrupos.";
             }
           }}
         />

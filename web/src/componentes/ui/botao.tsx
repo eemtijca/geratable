@@ -8,7 +8,7 @@ const VARIANTES: Record<Variante, string> = {
   primario:
     "border border-marca bg-marca text-white hover:bg-marca-hover active:bg-marca-texto disabled:border-borda disabled:bg-secundaria disabled:text-tinta-auxiliar",
   secundario:
-    "border border-borda-controle bg-painel text-tinta hover:bg-secundaria active:bg-borda/40 disabled:border-borda disabled:text-tinta-auxiliar",
+    "border border-borda bg-painel text-tinta hover:border-borda-controle hover:bg-secundaria active:bg-borda/40 disabled:text-tinta-auxiliar disabled:hover:border-borda disabled:hover:bg-painel",
   discreto:
     "border border-transparent bg-transparent text-tinta-secundaria hover:bg-secundaria hover:text-tinta disabled:text-tinta-auxiliar",
   perigo:
@@ -16,9 +16,9 @@ const VARIANTES: Record<Variante, string> = {
 };
 
 const TAMANHOS: Record<Tamanho, string> = {
-  sm: "h-8 gap-1.5 px-2.5 text-xs",
-  md: "h-10 gap-2 px-3 text-sm sm:h-9",
-  icone: "h-10 w-10 justify-center p-0 sm:h-9 sm:w-9",
+  sm: "h-9 gap-1.5 px-3.5 text-[13px] toque:h-10",
+  md: "h-10 gap-2 px-4.5 text-sm toque:h-11",
+  icone: "h-10 w-10 justify-center p-0 toque:h-11 toque:w-11",
 };
 
 export interface BotaoProps extends ComponentProps<"button"> {
@@ -37,7 +37,7 @@ export function Botao({
     <button
       type={type}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-md font-medium transition-colors duration-100 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco",
+        "inline-flex shrink-0 items-center justify-center rounded-full font-semibold transition-colors duration-100 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco",
         VARIANTES[variante],
         TAMANHOS[tamanho],
         className,

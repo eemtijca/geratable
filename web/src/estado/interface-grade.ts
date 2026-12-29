@@ -2,6 +2,8 @@
 import { create } from "zustand";
 
 export type VisaoGrade = "turma" | "professor" | "sala" | "geral";
+/** Quanto da grade cabe na tela do celular de uma vez. */
+export type EscalaCelular = "dia" | "semana";
 
 export interface DestaqueSlot {
   dia: number;
@@ -12,8 +14,10 @@ export interface DestaqueSlot {
 }
 
 export interface NotificacaoInterface {
-  tipo: "sucesso" | "info" | "erro";
+  tipo: "sucesso" | "info" | "atencao" | "erro";
   texto: string;
+  /** Presente quando o aviso conta uma operação que pode ser desfeita dali mesmo. */
+  aoDesfazer?: () => void;
 }
 
 export interface ReotimizacaoPendente {
@@ -24,6 +28,7 @@ export interface ReotimizacaoPendente {
 
 interface EstadoInterfaceGrade {
   visao: VisaoGrade;
+  escalaCelular: EscalaCelular;
   idTurmaSelecionada: string | null;
   idProfessorSelecionado: string | null;
   idSalaSelecionada: string | null;
@@ -36,8 +41,10 @@ interface EstadoInterfaceGrade {
   bancadaAberta: boolean;
   professorDestaqueDisponibilidade: string | null;
   reotimizacaoPendente: ReotimizacaoPendente | null;
-  notificacao: NotificacaoInterface | null;
+  /** `vez` muda a cada aviso, mesmo quando o texto se repete. */
+  notificacao: (NotificacaoInterface & { vez: number }) | null;
   definirVisao: (visao: VisaoGrade) => void;
+  definirEscalaCelular: (escala: EscalaCelular) => void;
   selecionarTurma: (id: string | null) => void;
   selecionarProfessor: (id: string | null) => void;
   selecionarSala: (id: string | null) => void;
@@ -61,8 +68,11 @@ interface EstadoInterfaceGrade {
   limparSelecoes: () => void;
 }
 
+let avisosEmitidos = 0;
+
 export const useInterfaceGrade = create<EstadoInterfaceGrade>((set) => ({
   visao: "turma",
+  escalaCelular: "dia",
   idTurmaSelecionada: null,
   idProfessorSelecionado: null,
   idSalaSelecionada: null,
@@ -77,6 +87,7 @@ export const useInterfaceGrade = create<EstadoInterfaceGrade>((set) => ({
   reotimizacaoPendente: null,
   notificacao: null,
   definirVisao: (visao) => set({ visao }),
+  definirEscalaCelular: (escalaCelular) => set({ escalaCelular }),
   selecionarTurma: (idTurmaSelecionada) => set({ idTurmaSelecionada }),
   selecionarProfessor: (idProfessorSelecionado) => set({ idProfessorSelecionado }),
   selecionarSala: (idSalaSelecionada) => set({ idSalaSelecionada }),
@@ -100,7 +111,8 @@ export const useInterfaceGrade = create<EstadoInterfaceGrade>((set) => ({
   definirProfessorDestaqueDisponibilidade: (professorDestaqueDisponibilidade) =>
     set({ professorDestaqueDisponibilidade }),
   definirReotimizacaoPendente: (reotimizacaoPendente) => set({ reotimizacaoPendente }),
-  notificar: (notificacao) => set({ notificacao }),
+  notificar: (notificacao) =>
+    set({ notificacao: notificacao && { ...notificacao, vez: ++avisosEmitidos } }),
   limparSelecoes: () =>
     set({
       destaqueSlot: null,

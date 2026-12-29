@@ -176,7 +176,8 @@ function aplicarResultadoSePossivel(
   }
   const aplicado = aplicarResultadoAoCenario(ativo, referencia.idCenario, resultado);
   if (!aplicado.ok) return { aplicado: false, mensagem: aplicado.motivo };
-  armazenamento.substituirProjeto(aplicado.projeto);
+  const gravado = armazenamento.substituirProjeto(aplicado.projeto);
+  if (!gravado.ok) return { aplicado: false, mensagem: gravado.motivo };
   armazenamento.definirCenarioAtivo(referencia.idCenario);
   return {
     aplicado: true,

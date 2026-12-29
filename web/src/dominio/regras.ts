@@ -361,17 +361,6 @@ export function atualizarDiretrizGlobal(
   return { ok: true, projeto };
 }
 
-function limparResultadosInvalidosPorRegraRemovida(projeto: ProjetoGrade, idRegra: string): void {
-  for (const cenario of projeto.cenarios) {
-    const diagnostico = cenario.resultado?.diagnosticoInviabilidade;
-    if (!diagnostico) continue;
-    const referencia =
-      diagnostico.regrasConflitantes.some((r) => r.idRegra === idRegra) ||
-      diagnostico.acoesSugeridas.some((a) => a.idsRegras.includes(idRegra));
-    if (referencia) delete cenario.resultado;
-  }
-}
-
 export function salvarRegraPersonalizada(
   projetoEntrada: ProjetoGrade,
   regraEntrada: RegraPersonalizada,
@@ -402,6 +391,7 @@ export function salvarRegraPersonalizada(
   return { ok: true, projeto, regra };
 }
 
+/** A grade acompanha a exclusão quando ela é gravada: conferir aqui esconderia os avisos do que mudou. */
 export function excluirRegraPersonalizada(
   projetoEntrada: ProjetoGrade,
   idRegra: string,
@@ -411,14 +401,6 @@ export function excluirRegraPersonalizada(
   }
   const projeto = structuredClone(projetoEntrada);
   projeto.restricoes.regrasPersonalizadas = projeto.restricoes.regrasPersonalizadas.filter((r) => r.id !== idRegra);
-  limparResultadosInvalidosPorRegraRemovida(projeto, idRegra);
-  const validado = projetoGradeSchema.safeParse(projeto);
-  if (!validado.success) {
-    return {
-      ok: false,
-      motivos: validado.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`),
-    };
-  }
   return { ok: true, projeto };
 }
 

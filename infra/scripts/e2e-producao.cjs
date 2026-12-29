@@ -89,7 +89,7 @@ async function principal() {
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(projeto), "utf8"),
     });
-    await page.waitForURL(/\/projeto\/cadastros/, { timeout: 30000 });
+    await page.waitForURL(/\/projeto\/?$/, { timeout: 30000 });
   }
 
   async function abrirGrade() {
@@ -142,6 +142,12 @@ async function principal() {
     const respTurmas = await page.goto(`${BASE}/projeto/cadastros/turmas/`, { waitUntil: "domcontentloaded" });
     assert.equal(respTurmas.status(), 200);
     await page.waitForTimeout(400);
+    // Lista suspensa aberta: a biblioteca de componentes não pode injetar <style> inline, que a CSP bloqueia.
+    await page.getByRole("button", { name: "Criar turmas em lote", exact: true }).click();
+    await page.getByRole("dialog").getByRole("combobox").first().click();
+    await page.getByRole("listbox").waitFor({ timeout: 10000 });
+    await page.keyboard.press("Escape");
+    await page.getByRole("listbox").waitFor({ state: "hidden", timeout: 10000 });
     await abrirGrade();
     await page.getByRole("button", { name: "Otimizar agora", exact: true }).waitFor({ timeout: 20000 });
     const criacao01 = page.waitForResponse(
@@ -162,10 +168,11 @@ async function principal() {
 
     // Edição manual: travar e destravar a primeira aula pelo painel.
     await page.locator('button[aria-label*="ações da aula"]:visible').first().click();
-    await page.getByRole("button", { name: "Travar aula", exact: true }).click();
-    await page.getByRole("button", { name: "Destravar aula", exact: true }).waitFor({ timeout: 15000 });
-    await page.getByRole("button", { name: "Destravar aula", exact: true }).click();
-    await page.getByRole("button", { name: "Travar aula", exact: true }).waitFor({ timeout: 15000 });
+    const trava = page.getByRole("switch", { name: "Travar neste horário" });
+    await trava.click();
+    await page.getByRole("switch", { name: "Travar neste horário", checked: true }).waitFor({ timeout: 15000 });
+    await trava.click();
+    await page.getByRole("switch", { name: "Travar neste horário", checked: false }).waitFor({ timeout: 15000 });
     await page.getByRole("button", { name: "Fechar painel" }).first().click();
 
     // 3. Cenário 02 com SSE real e parada graciosa.

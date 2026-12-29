@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Copy, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
+import { useEdicao } from "../edicao";
 import { Botao } from "../ui/botao";
 import { ControlePrioridade } from "../ui/controle-prioridade";
 import { Campo, Entrada, SelecaoNativa } from "../ui/entrada";
+import { EntradaNumerica } from "../ui/entrada-numerica";
 import { Etiqueta } from "../ui/etiqueta";
 import { Interruptor } from "../ui/interruptor";
 import { Seletor } from "../ui/seletor";
@@ -42,13 +44,11 @@ export function TelaRegras() {
 }
 
 function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
-  const substituirProjeto = useArmazenamentoProjeto((s) => s.substituirProjeto);
+  const { aviso, avisar, limparAviso, gravar } = useEdicao();
   const [rascunho, setRascunho] = useState<RegraPersonalizada | null>(() =>
     criarRegraPadrao("maximo_consecutivas", projeto, projeto.restricoes.regrasPersonalizadas.map((r) => r.id)),
   );
   const [idEditando, setIdEditando] = useState<string | null>(null);
-  const [errosFormulario, setErrosFormulario] = useState<string[]>([]);
-  const [mensagem, setMensagem] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
   const [filtroTipo, setFiltroTipo] = useState("todos");
   const [filtroRigor, setFiltroRigor] = useState("todos");
@@ -106,14 +106,22 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
     });
   }, [projeto, busca, filtroTipo, filtroRigor]);
 
-  const atualizar = (copia: ProjetoGrade, texto: string) => {
-    substituirProjeto(copia);
-    setMensagem(texto);
+  const recusar = (motivos: string[]) => {
+    avisar(
+      "erro",
+      <>
+        <p className="font-semibold">Não foi possível salvar:</p>
+        <ul className="mt-1 list-inside list-disc">
+          {motivos.slice(0, 5).map((motivo) => (
+            <li key={motivo}>{motivo}</li>
+          ))}
+        </ul>
+      </>,
+    );
   };
 
   const mudarRascunho = (mutador: (regra: RegraPersonalizada) => RegraPersonalizada) => {
-    setErrosFormulario([]);
-    setMensagem(null);
+    limparAviso();
     setRascunho((atual) => {
       if (!atual) return atual;
       const mutada = mutador(clonarRegra(atual));
@@ -121,71 +129,66 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
     });
   };
 
-  const iniciarNovaRegra = (tipo: TipoRegraPersonalizada = "maximo_consecutivas") => {
+  const esvaziarEditor = () => {
     setIdEditando(null);
-    setErrosFormulario([]);
-    setMensagem(null);
     setRascunho(
-      criarRegraPadrao(tipo, projeto, projeto.restricoes.regrasPersonalizadas.map((r) => r.id)),
+      criarRegraPadrao("maximo_consecutivas", projeto, projeto.restricoes.regrasPersonalizadas.map((r) => r.id)),
     );
+  };
+
+  const comecarNovaRegra = () => {
+    limparAviso();
+    esvaziarEditor();
+  };
+
+  const tituloEditorRef = useRef<HTMLHeadingElement>(null);
+
+  /** Em coluna única o editor fica várias telas acima da lista de regras. */
+  const irAoEditor = () => {
+    tituloEditorRef.current?.scrollIntoView({ block: "nearest" });
+    tituloEditorRef.current?.focus({ preventScroll: true });
   };
 
   const editarRegra = (regra: RegraPersonalizada) => {
     setIdEditando(regra.id);
-    setErrosFormulario([]);
-    setMensagem(null);
+    limparAviso();
     setRascunho(clonarRegra(regra));
+    irAoEditor();
   };
 
   const salvarRascunho = () => {
     if (!rascunho) return;
     const resultado = salvarRegraPersonalizada(projeto, rascunho);
-    if (!resultado.ok) {
-      setErrosFormulario(resultado.motivos);
-      return;
-    }
-    atualizar(
-      resultado.projeto,
-      idEditando
-        ? `Regra “${resultado.regra.rotulo}” atualizada.`
-        : `Regra “${resultado.regra.rotulo}” criada.`,
-    );
+    if (!resultado.ok) return recusar(resultado.motivos);
+    const mensagem = `Regra “${resultado.regra.rotulo}” ${idEditando ? "atualizada" : "criada"}.`;
+    if (!gravar(resultado.projeto, mensagem)) return;
     setRascunho(clonarRegra(resultado.regra));
     setIdEditando(resultado.regra.id);
-    setErrosFormulario([]);
   };
 
   const excluirRegra = (regra: RegraPersonalizada) => {
     const resultado = excluirRegraPersonalizada(projeto, regra.id);
-    if (!resultado.ok) {
-      setErrosFormulario(resultado.motivos);
-      return;
-    }
-    atualizar(resultado.projeto, `Regra “${regra.rotulo}” excluída. Use Ctrl+Z para desfazer.`);
-    if (idEditando === regra.id) iniciarNovaRegra();
+    if (!resultado.ok) return recusar(resultado.motivos);
+    const mensagem = `Regra “${regra.rotulo}” excluída. Para recuperar, use Desfazer no topo ou Ctrl+Z.`;
+    if (gravar(resultado.projeto, mensagem) && idEditando === regra.id) esvaziarEditor();
   };
 
   const alternarRegra = (regra: RegraPersonalizada) => {
     const resultado = alternarAtivacaoRegraPersonalizada(projeto, regra.id, !regra.ativa);
-    if (!resultado.ok) {
-      setErrosFormulario(resultado.motivos);
-      return;
-    }
-    atualizar(resultado.projeto, regra.ativa ? "Regra desativada." : "Regra ativada.");
-    if (rascunho?.id === regra.id) {
+    if (!resultado.ok) return recusar(resultado.motivos);
+    const gravada = gravar(resultado.projeto, regra.ativa ? "Regra desativada." : "Regra ativada.");
+    if (gravada && rascunho?.id === regra.id) {
       setRascunho((atual) => (atual ? { ...atual, ativa: !regra.ativa } : atual));
     }
   };
 
   const duplicarRegra = (regra: RegraPersonalizada) => {
     const resultado = duplicarRegraPersonalizada(projeto, regra.id);
-    if (!resultado.ok) {
-      setErrosFormulario(resultado.motivos);
-      return;
-    }
-    atualizar(resultado.projeto, `Cópia da regra criada.`);
+    if (!resultado.ok) return recusar(resultado.motivos);
+    if (!gravar(resultado.projeto, "Cópia da regra criada.")) return;
     setIdEditando(resultado.regra.id);
     setRascunho(clonarRegra(resultado.regra));
+    irAoEditor();
   };
 
   const atualizarGlobal = (
@@ -194,11 +197,8 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
     texto: string,
   ) => {
     const resultado = atualizarDiretrizGlobal(projeto, chave, alteracoes);
-    if (!resultado.ok) {
-      setErrosFormulario(resultado.motivos);
-      return;
-    }
-    atualizar(resultado.projeto, texto);
+    if (!resultado.ok) return recusar(resultado.motivos);
+    gravar(resultado.projeto, texto);
   };
 
   const preview = rascunho ? gerarPreviewRegra(rascunho, projeto) : "";
@@ -208,7 +208,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
   const regrasNoLimite = projeto.restricoes.regrasPersonalizadas.length >= 100;
 
   return (
-    <div className="mx-auto flex max-w-[1440px] flex-col gap-5 px-3 py-4 sm:px-4">
+    <div className="mx-auto flex max-w-[1440px] flex-col gap-5 px-3 py-2 sm:px-4">
       <CabecalhoPagina
         titulo="Regras e diretrizes"
         descricao="Ajuste as seis diretrizes globais e monte regras personalizadas em quatro blocos, com prévia em português antes de salvar."
@@ -219,21 +219,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
         }
       />
 
-      {errosFormulario.length > 0 ? (
-        <div role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto">
-          <p className="font-semibold">Não foi possível salvar:</p>
-          <ul className="mt-1 list-inside list-disc">
-            {errosFormulario.slice(0, 5).map((erro) => (
-              <li key={erro}>{erro}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {mensagem ? (
-        <p role="status" className="rounded-md border border-valido-texto/40 bg-valido-fundo px-3 py-2 text-xs text-valido-texto">
-          {mensagem}
-        </p>
-      ) : null}
+      {aviso}
 
       <section aria-labelledby="titulo-diretrizes-globais" className="flex flex-col gap-3">
         <div>
@@ -252,7 +238,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
               indiceMaximoTempo?: number;
             };
             return (
-              <article key={info.chave} className="rounded-md border border-borda bg-painel p-3">
+              <article key={info.chave} className="rounded-lg border border-borda bg-painel p-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-sm font-semibold text-tinta">{info.titulo}</h3>
@@ -289,8 +275,8 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                           }
                           className={
                             diretriz.rigor === rigor
-                              ? "h-9 rounded-md border border-marca bg-marca-tinta px-2.5 text-xs font-medium text-marca-texto disabled:opacity-60"
-                              : "h-9 rounded-md border border-borda-controle bg-painel px-2.5 text-xs font-medium text-tinta-secundaria hover:bg-secundaria disabled:opacity-60"
+                              ? "h-9 rounded-full border border-marca bg-marca-tinta px-3.5 text-xs font-medium text-marca-texto disabled:opacity-60 toque:h-11"
+                              : "h-9 rounded-full border border-borda-controle bg-painel px-3.5 text-xs font-medium text-tinta-secundaria hover:bg-secundaria disabled:opacity-60 toque:h-11"
                           }
                         >
                           {rigor === "obrigatoria" ? "Obrigatória" : "Preferencial"}
@@ -316,28 +302,22 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                       rotulo="Limite de janelas por dia (opcional)"
                       dica="Deixe vazio para apenas penalizar janelas sem teto diário rígido."
                     >
-                      <Entrada
+                      <EntradaNumerica
                         id="limite-janelas-dia"
-                        type="number"
-                        min={0}
-                        max={15}
+                        minimo={0}
+                        maximo={15}
                         className="h-9 w-36 tabular-nums"
-                        value={diretriz.limiteJanelasPorDia ?? ""}
-                        onChange={(evento) => {
-                          const texto = evento.target.value.trim();
-                          if (!texto) {
-                            atualizarGlobal(info.chave, { limiteJanelasPorDia: null }, "Limite diário de janelas removido.");
-                            return;
-                          }
-                          const valor = Number(texto);
-                          if (Number.isInteger(valor) && valor >= 0 && valor <= 15) {
-                            atualizarGlobal(
-                              info.chave,
-                              { limiteJanelasPorDia: valor },
-                              `Limite diário de janelas definido em ${valor}.`,
-                            );
-                          }
-                        }}
+                        valor={diretriz.limiteJanelasPorDia}
+                        aoLimpar={() =>
+                          atualizarGlobal(info.chave, { limiteJanelasPorDia: null }, "Limite diário de janelas removido.")
+                        }
+                        aoMudarValor={(valor) =>
+                          atualizarGlobal(
+                            info.chave,
+                            { limiteJanelasPorDia: valor },
+                            `Limite diário de janelas definido em ${valor}.`,
+                          )
+                        }
                       />
                     </Campo>
                   </div>
@@ -349,23 +329,19 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                       rotulo="Índice máximo do tempo (0 = primeiro tempo)"
                       dica="Aulas de alta carga cognitiva após este índice passam a penalizar."
                     >
-                      <Entrada
+                      <EntradaNumerica
                         id="indice-maximo-carga"
-                        type="number"
-                        min={0}
-                        max={14}
+                        minimo={0}
+                        maximo={14}
                         className="h-9 w-36 tabular-nums"
-                        value={diretriz.indiceMaximoTempo ?? 0}
-                        onChange={(evento) => {
-                          const valor = Number(evento.target.value);
-                          if (Number.isInteger(valor) && valor >= 0 && valor <= 14) {
-                            atualizarGlobal(
-                              info.chave,
-                              { indiceMaximoTempo: valor },
-                              `Índice máximo de carga cognitiva definido em ${valor}.`,
-                            );
-                          }
-                        }}
+                        valor={diretriz.indiceMaximoTempo ?? 0}
+                        aoMudarValor={(valor) =>
+                          atualizarGlobal(
+                            info.chave,
+                            { indiceMaximoTempo: valor },
+                            `Índice máximo de carga cognitiva definido em ${valor}.`,
+                          )
+                        }
                       />
                     </Campo>
                   </div>
@@ -377,17 +353,22 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
       </section>
 
       <section aria-labelledby="titulo-construtor-regras" className="grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-        <div className="flex min-w-0 flex-col gap-3 rounded-md border border-borda bg-painel p-3 sm:p-4">
+        <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-borda bg-painel p-3 sm:p-4">
           <div className="flex flex-wrap items-start justify-between gap-2 border-b border-borda pb-3">
             <div>
-              <h2 id="titulo-construtor-regras" className="text-base font-semibold text-tinta">
+              <h2
+                id="titulo-construtor-regras"
+                ref={tituloEditorRef}
+                tabIndex={-1}
+                className="scroll-mt-[calc(var(--altura-cabecalho)+1rem)] text-base font-semibold text-tinta"
+              >
                 {idEditando ? "Editar regra personalizada" : "Nova regra personalizada"}
               </h2>
               <p className="mt-0.5 text-xs text-tinta-secundaria">
                 Monte a frase em quatro blocos. A prévia é atualizada a cada ajuste.
               </p>
             </div>
-            <Botao variante="secundario" tamanho="sm" onClick={() => iniciarNovaRegra()} disabled={regrasNoLimite}>
+            <Botao variante="secundario" tamanho="sm" onClick={comecarNovaRegra} disabled={regrasNoLimite}>
               <Plus aria-hidden="true" size={15} />
               Nova regra
             </Botao>
@@ -584,41 +565,33 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                   <div className="mt-3 grid gap-3">
                     {rascunho.tipo === "maximo_consecutivas" ? (
                       <Campo id="regra-max-consecutivas" rotulo="Máximo de aulas consecutivas" obrigatorio>
-                        <Entrada
+                        <EntradaNumerica
                           id="regra-max-consecutivas"
-                          type="number"
-                          min={1}
-                          max={15}
+                          minimo={1}
+                          maximo={15}
                           className="h-9 w-36 tabular-nums"
-                          value={rascunho.maximoTempos}
-                          onChange={(evento) => {
-                            const valor = Number(evento.target.value);
-                            if (Number.isInteger(valor) && valor >= 1 && valor <= 15) {
-                              mudarRascunho((regra) =>
-                                regra.tipo === "maximo_consecutivas" ? { ...regra, maximoTempos: valor } : regra,
-                              );
-                            }
-                          }}
+                          valor={rascunho.maximoTempos}
+                          aoMudarValor={(valor) =>
+                            mudarRascunho((regra) =>
+                              regra.tipo === "maximo_consecutivas" ? { ...regra, maximoTempos: valor } : regra,
+                            )
+                          }
                         />
                       </Campo>
                     ) : null}
                     {rascunho.tipo === "maximo_dias_trabalho" ? (
                       <Campo id="regra-max-dias" rotulo="Máximo de dias por semana" obrigatorio>
-                        <Entrada
+                        <EntradaNumerica
                           id="regra-max-dias"
-                          type="number"
-                          min={1}
-                          max={7}
+                          minimo={1}
+                          maximo={7}
                           className="h-9 w-36 tabular-nums"
-                          value={rascunho.maximoDias}
-                          onChange={(evento) => {
-                            const valor = Number(evento.target.value);
-                            if (Number.isInteger(valor) && valor >= 1 && valor <= 7) {
-                              mudarRascunho((regra) =>
-                                regra.tipo === "maximo_dias_trabalho" ? { ...regra, maximoDias: valor } : regra,
-                              );
-                            }
-                          }}
+                          valor={rascunho.maximoDias}
+                          aoMudarValor={(valor) =>
+                            mudarRascunho((regra) =>
+                              regra.tipo === "maximo_dias_trabalho" ? { ...regra, maximoDias: valor } : regra,
+                            )
+                          }
                         />
                       </Campo>
                     ) : null}
@@ -654,7 +627,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                             />
                           </Campo>
                         </div>
-                        <label className="flex items-center gap-2 text-sm text-tinta">
+                        <label className="flex items-center gap-2 text-sm text-tinta toque:min-h-11">
                           <input
                             type="checkbox"
                             checked={rascunho.ignorarSeSeparadasPorIntervalo}
@@ -794,9 +767,9 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                             />
                           </Campo>
                           <p className="mt-2 text-xs text-tinta-secundaria">
-                            Clique nas células para incluir ou remover horários. Selecionados: {rascunho.horarios.length}
+                            Selecione as células para incluir ou remover horários. Selecionados: {rascunho.horarios.length}
                           </p>
-                          <div className="rolagem-fina mt-2 max-h-64 overflow-auto rounded-md border border-borda bg-painel">
+                          <div className="rolagem-fina mt-2 max-h-64 overflow-auto rounded-lg border border-borda bg-painel">
                             <table className="w-full border-collapse text-xs">
                               <caption className="sr-only">Seleção de horários da faixa</caption>
                               <thead>
@@ -850,8 +823,8 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                                             }
                                             className={
                                               marcado
-                                                ? "h-8 w-full rounded-sm border border-marca bg-marca-tinta text-xs font-semibold text-marca-texto focus-visible:outline-2 focus-visible:outline-foco"
-                                                : "h-8 w-full rounded-sm border border-transparent bg-painel text-xs text-tinta-secundaria hover:border-borda-controle hover:bg-secundaria focus-visible:outline-2 focus-visible:outline-foco"
+                                                ? "h-8 w-full touch-manipulation rounded-sm border border-marca toque:h-10 bg-marca-tinta text-xs font-semibold text-marca-texto focus-visible:outline-2 focus-visible:outline-foco"
+                                                : "h-8 w-full touch-manipulation rounded-sm border border-transparent toque:h-10 bg-painel text-xs text-tinta-secundaria hover:border-borda-controle hover:bg-secundaria focus-visible:outline-2 focus-visible:outline-foco"
                                             }
                                           >
                                             {marcado ? "Sim" : "—"}
@@ -882,21 +855,17 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                           />
                         </Campo>
                         <Campo id="regra-minimo-dias" rotulo="Intervalo mínimo em dias" obrigatorio>
-                          <Entrada
+                          <EntradaNumerica
                             id="regra-minimo-dias"
-                            type="number"
-                            min={1}
-                            max={7}
+                            minimo={1}
+                            maximo={7}
                             className="h-9 w-36 tabular-nums"
-                            value={rascunho.minimoDias}
-                            onChange={(evento) => {
-                              const valor = Number(evento.target.value);
-                              if (Number.isInteger(valor) && valor >= 1 && valor <= 7) {
-                                mudarRascunho((regra) =>
-                                  regra.tipo === "intervalo_minimo_dias" ? { ...regra, minimoDias: valor } : regra,
-                                );
-                              }
-                            }}
+                            valor={rascunho.minimoDias}
+                            aoMudarValor={(valor) =>
+                              mudarRascunho((regra) =>
+                                regra.tipo === "intervalo_minimo_dias" ? { ...regra, minimoDias: valor } : regra,
+                              )
+                            }
                           />
                         </Campo>
                       </div>
@@ -918,23 +887,17 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                           />
                         </Campo>
                         <Campo id="regra-max-aulas-dia" rotulo="Máximo de aulas por dia" obrigatorio>
-                          <Entrada
+                          <EntradaNumerica
                             id="regra-max-aulas-dia"
-                            type="number"
-                            min={1}
-                            max={15}
+                            minimo={1}
+                            maximo={15}
                             className="h-9 w-36 tabular-nums"
-                            value={rascunho.maximoAulasPorDia}
-                            onChange={(evento) => {
-                              const valor = Number(evento.target.value);
-                              if (Number.isInteger(valor) && valor >= 1 && valor <= 15) {
-                                mudarRascunho((regra) =>
-                                  regra.tipo === "maximo_aulas_dia_disciplina"
-                                    ? { ...regra, maximoAulasPorDia: valor }
-                                    : regra,
-                                );
-                              }
-                            }}
+                            valor={rascunho.maximoAulasPorDia}
+                            aoMudarValor={(valor) =>
+                              mudarRascunho((regra) =>
+                                regra.tipo === "maximo_aulas_dia_disciplina" ? { ...regra, maximoAulasPorDia: valor } : regra,
+                              )
+                            }
                           />
                         </Campo>
                       </div>
@@ -961,8 +924,8 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                             onClick={() => mudarRascunho((regra) => ({ ...regra, rigor }))}
                             className={
                               rascunho.rigor === rigor
-                                ? "h-9 rounded-md border border-marca bg-marca-tinta px-2.5 text-xs font-medium text-marca-texto"
-                                : "h-9 rounded-md border border-borda-controle bg-painel px-2.5 text-xs font-medium text-tinta-secundaria hover:bg-secundaria"
+                                ? "h-9 rounded-full border border-marca bg-marca-tinta px-3.5 text-xs font-medium text-marca-texto toque:h-11"
+                                : "h-9 rounded-full border border-borda-controle bg-painel px-3.5 text-xs font-medium text-tinta-secundaria hover:bg-secundaria toque:h-11"
                             }
                           >
                             {rigor === "obrigatoria" ? "Obrigatória" : "Preferencial"}
@@ -988,12 +951,12 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
               </div>
 
               <div className="rounded-md border border-marca bg-marca-tinta p-3" aria-live="polite">
-                <p className="text-xs font-semibold uppercase tracking-wide text-marca-texto">Prévia da regra</p>
+                <p className="text-xs font-semibold text-marca-texto">Prévia da regra</p>
                 <p className="mt-1 text-sm font-medium text-marca-texto">{preview}</p>
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-2">
-                <Botao variante="secundario" onClick={() => iniciarNovaRegra()}>
+                <Botao variante="secundario" onClick={comecarNovaRegra}>
                   Limpar formulário
                 </Botao>
                 <Botao variante="primario" onClick={salvarRascunho}>
@@ -1007,7 +970,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
           )}
         </div>
 
-        <div className="flex min-w-0 flex-col gap-3 rounded-md border border-borda bg-painel p-3 sm:p-4">
+        <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-borda bg-painel p-3 sm:p-4">
           <div className="flex flex-wrap items-end gap-2 border-b border-borda pb-3">
             <div className="min-w-[10rem] flex-1">
               <Campo id="filtro-regras-busca" rotulo="Buscar regra">
@@ -1064,7 +1027,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                   : "Nenhuma regra corresponde ao filtro."}
               </p>
               <p className="mt-1 text-xs text-tinta-secundaria">
-                Use o editor ao lado para montar uma frase estruturada e salvar.
+                Use o editor de regras para montar uma frase estruturada e salvar.
               </p>
             </div>
           ) : (
@@ -1077,10 +1040,10 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                     className={
                       editando
                         ? "rounded-md border border-marca bg-marca-tinta p-3"
-                        : "rounded-md border border-borda bg-painel p-3"
+                        : "rounded-lg border border-borda bg-painel p-3"
                     }
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Etiqueta variante={regra.rigor === "obrigatoria" ? "erro" : "atencao"}>
@@ -1096,7 +1059,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                         <p className="mt-2 text-sm text-tinta">{gerarPreviewRegra(regra, projeto)}</p>
                         <p className="mt-1 text-[11px] text-tinta-auxiliar">{regra.id}</p>
                       </div>
-                      <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                      <div className="flex shrink-0 items-center justify-end gap-1">
                         <Interruptor
                           marcado={regra.ativa}
                           aoMudarMarcado={() => alternarRegra(regra)}
@@ -1106,7 +1069,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                           type="button"
                           aria-label={`Editar regra ${regra.rotulo}`}
                           onClick={() => editarRegra(regra)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-transparent text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-transparent text-tinta-secundaria toque:h-11 toque:w-11 hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
                         >
                           <Pencil aria-hidden="true" size={15} />
                         </button>
@@ -1114,7 +1077,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                           type="button"
                           aria-label={`Duplicar regra ${regra.rotulo}`}
                           onClick={() => duplicarRegra(regra)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-transparent text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-transparent text-tinta-secundaria toque:h-11 toque:w-11 hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
                         >
                           <Copy aria-hidden="true" size={15} />
                         </button>
@@ -1122,7 +1085,7 @@ function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
                           type="button"
                           aria-label={`Excluir regra ${regra.rotulo}`}
                           onClick={() => excluirRegra(regra)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-transparent text-erro-texto hover:bg-erro-fundo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-transparent text-erro-texto toque:h-11 toque:w-11 hover:bg-erro-fundo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
                         >
                           <Trash2 aria-hidden="true" size={15} />
                         </button>

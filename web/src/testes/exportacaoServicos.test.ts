@@ -31,7 +31,9 @@ import {
 import {
   baixarArquivoParaDispositivo,
   compartilharOuBaixar,
+  PERMANENCIA_URL_DOWNLOAD_MS,
   podeCompartilharArquivos,
+  podeCompartilharFormato,
   type NavegadorCompartilhamento,
 } from "../servicos/compartilhamento";
 
@@ -352,6 +354,70 @@ describe("Web Share API e cancelamento", () => {
       motivo: "falha",
     });
     expect(baixar).toHaveBeenCalledTimes(3);
+  });
+
+  it("pede um novo toque quando gerar o arquivo consome a permissão do primeiro", async () => {
+    const baixar = vi.fn();
+    const share = vi
+      .fn<NonNullable<NavegadorCompartilhamento["share"]>>()
+      .mockRejectedValueOnce(new DOMException("Sem ativação do usuário", "NotAllowedError"))
+      .mockResolvedValueOnce(undefined);
+    const navegador: NavegadorCompartilhamento = { canShare: () => true, share };
+    const arquivo = arquivoPdf();
+    expect(await compartilharOuBaixar(arquivo, { navegador, baixar, permiteNovoToque: true })).toEqual({
+      modo: "aguarda_toque",
+    });
+    expect(baixar).not.toHaveBeenCalled();
+    expect(await compartilharOuBaixar(arquivo, { navegador, baixar })).toEqual({ modo: "compartilhado" });
+    expect(share).toHaveBeenCalledTimes(2);
+  });
+
+  it("baixa na hora quando o navegador recusa o formato com o toque ainda valendo", async () => {
+    const recusar = (isActive: boolean): NavegadorCompartilhamento => ({
+      canShare: () => true,
+      share: async () => {
+        throw new DOMException("Recusado", "NotAllowedError");
+      },
+      userActivation: { isActive },
+    });
+    const baixar = vi.fn();
+    expect(
+      await compartilharOuBaixar(arquivoPdf(), { navegador: recusar(true), baixar, permiteNovoToque: true }),
+    ).toEqual({ modo: "download", motivo: "falha" });
+    expect(baixar).toHaveBeenCalledTimes(1);
+    expect(
+      await compartilharOuBaixar(arquivoPdf(), { navegador: recusar(false), baixar, permiteNovoToque: true }),
+    ).toEqual({ modo: "aguarda_toque" });
+    expect(baixar).toHaveBeenCalledTimes(1);
+  });
+
+  it("baixa o arquivo se o segundo toque também for recusado", async () => {
+    const baixar = vi.fn();
+    const navegador: NavegadorCompartilhamento = {
+      canShare: () => true,
+      share: async () => {
+        throw new DOMException("Bloqueado pela política", "NotAllowedError");
+      },
+    };
+    expect(await compartilharOuBaixar(arquivoPdf(), { navegador, baixar })).toEqual({
+      modo: "download",
+      motivo: "falha",
+    });
+    expect(baixar).toHaveBeenCalledTimes(1);
+  });
+
+  it("verifica o suporte por formato, porque há navegador que aceita PDF e recusa JSON", () => {
+    const navegador: NavegadorCompartilhamento = {
+      share: async () => undefined,
+      canShare: (dados) => dados.files?.every((arquivo) => arquivo.type === "application/pdf") ?? false,
+    };
+    expect(podeCompartilharFormato("horario.pdf", "application/pdf", navegador)).toBe(true);
+    expect(podeCompartilharFormato("escola.grade.json", "application/json", navegador)).toBe(false);
+    expect(podeCompartilharFormato("horario.pdf", "application/pdf", {})).toBe(false);
+  });
+
+  it("mantém a URL do download viva enquanto o celular pergunta se deve baixar", () => {
+    expect(PERMANENCIA_URL_DOWNLOAD_MS).toBeGreaterThanOrEqual(30_000);
   });
 
   it("expõe fallback de download por objeto URL sem compartilhamento", () => {

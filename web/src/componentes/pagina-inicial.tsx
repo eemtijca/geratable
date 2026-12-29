@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { MarcaGeraTable } from "./marca";
+import { useAviso } from "./ui/aviso";
 import { Botao } from "./ui/botao";
 import { Dialogo } from "./ui/dialogo";
 import { EstadoVazio } from "./ui/tabela";
@@ -71,9 +72,7 @@ export function PaginaInicial() {
   const projetos = useArmazenamentoProjeto((s) => s.projetos);
   const [dialogoModelos, setDialogoModelos] = useState(false);
   const [excluir, setExcluir] = useState<{ id: string; nome: string } | null>(null);
-  const [erroArquivo, setErroArquivo] = useState<string | null>(null);
-  const [detalhesErro, setDetalhesErro] = useState<string[]>([]);
-  const [mensagem, setMensagem] = useState<string | null>(null);
+  const { aviso, avisar, limparAviso } = useAviso("mb-4 toque:mb-0");
   const [ocupado, setOcupado] = useState(false);
   const inputArquivo = useRef<HTMLInputElement | null>(null);
 
@@ -83,7 +82,23 @@ export function PaginaInicial() {
     }
   }, []);
 
-  const irParaProjeto = () => router.push("/projeto/cadastros");
+  const irParaProjeto = () => router.push("/projeto");
+
+  function avisarErro(mensagem: string, detalhes: string[] = []) {
+    avisar(
+      "erro",
+      <>
+        <p className="font-semibold">{mensagem}</p>
+        {detalhes.length > 0 ? (
+          <ul className="mt-1 list-inside list-disc text-xs">
+            {detalhes.map((detalhe) => (
+              <li key={detalhe}>{detalhe}</li>
+            ))}
+          </ul>
+        ) : null}
+      </>,
+    );
+  }
 
   async function criarDoModelo(tipo: TipoModelo) {
     setOcupado(true);
@@ -98,7 +113,8 @@ export function PaginaInicial() {
       setDialogoModelos(false);
       irParaProjeto();
     } catch (erro) {
-      setErroArquivo(erro instanceof Error ? erro.message : "Não foi possível criar o projeto.");
+      setDialogoModelos(false);
+      avisarErro(erro instanceof Error ? erro.message : "Não foi possível criar o projeto.");
     } finally {
       setOcupado(false);
     }
@@ -106,14 +122,12 @@ export function PaginaInicial() {
 
   async function abrirArquivoSelecionado(arquivo: File, handle?: HandleArquivoSessao) {
     setOcupado(true);
-    setErroArquivo(null);
-    setDetalhesErro([]);
+    limparAviso();
     try {
       const texto = await arquivo.text();
       const lido = abrirProjetoGradeTexto(texto);
       if (!lido.sucesso || !lido.projeto) {
-        setErroArquivo(lido.mensagem ?? "Não foi possível abrir o arquivo.");
-        setDetalhesErro(lido.detalhes ?? []);
+        avisarErro(lido.mensagem ?? "Não foi possível abrir o arquivo.", lido.detalhes);
         return;
       }
       const id = await useArmazenamentoProjeto.getState().criarProjeto(lido.projeto);
@@ -123,7 +137,7 @@ export function PaginaInicial() {
       }
       irParaProjeto();
     } catch (erro) {
-      setErroArquivo(erro instanceof Error ? erro.message : "Falha ao ler o arquivo.");
+      avisarErro(erro instanceof Error ? erro.message : "Falha ao ler o arquivo.");
     } finally {
       setOcupado(false);
       if (inputArquivo.current) inputArquivo.current.value = "";
@@ -136,14 +150,13 @@ export function PaginaInicial() {
       return;
     }
     setOcupado(true);
-    setErroArquivo(null);
-    setDetalhesErro([]);
+    limparAviso();
     try {
       const selecionado = await abrirProjetoGradeComSeletor();
       if (!selecionado) return;
       await abrirArquivoSelecionado(selecionado.arquivo, selecionado.handle);
     } catch (erro) {
-      setErroArquivo(erro instanceof Error ? erro.message : "Falha ao abrir o seletor de arquivos.");
+      avisarErro(erro instanceof Error ? erro.message : "Falha ao abrir o seletor de arquivos.");
     } finally {
       setOcupado(false);
     }
@@ -151,21 +164,19 @@ export function PaginaInicial() {
 
   async function explorarExemplo() {
     setOcupado(true);
-    setErroArquivo(null);
-    setDetalhesErro([]);
+    limparAviso();
     try {
       const resposta = await fetch("/escola-exemplo.grade.json", { cache: "no-store" });
       if (!resposta.ok) throw new Error("Não foi possível carregar a escola de exemplo.");
       const lido = abrirProjetoGradeTexto(await resposta.text());
       if (!lido.sucesso || !lido.projeto) {
-        setErroArquivo(lido.mensagem ?? "Escola de exemplo inválida.");
-        setDetalhesErro(lido.detalhes ?? []);
+        avisarErro(lido.mensagem ?? "Escola de exemplo inválida.", lido.detalhes);
         return;
       }
       await useArmazenamentoProjeto.getState().criarProjeto(lido.projeto);
       irParaProjeto();
     } catch (erro) {
-      setErroArquivo(erro instanceof Error ? erro.message : "Falha ao carregar exemplo.");
+      avisarErro(erro instanceof Error ? erro.message : "Falha ao carregar exemplo.");
     } finally {
       setOcupado(false);
     }
@@ -176,9 +187,7 @@ export function PaginaInicial() {
     try {
       const aberto = await useArmazenamentoProjeto.getState().abrirProjeto(id);
       if (aberto) irParaProjeto();
-      else {
-        setErroArquivo("O projeto não pôde ser lido do armazenamento local.");
-      }
+      else avisarErro("O projeto não pôde ser lido do armazenamento local.");
     } finally {
       setOcupado(false);
     }
@@ -188,7 +197,8 @@ export function PaginaInicial() {
     setOcupado(true);
     try {
       const novo = await useArmazenamentoProjeto.getState().duplicarProjeto(id);
-      if (novo) setMensagem("Projeto duplicado neste dispositivo.");
+      if (novo) avisar("sucesso", "Projeto duplicado neste dispositivo.");
+      else avisarErro("O projeto não pôde ser lido do armazenamento local.");
     } finally {
       setOcupado(false);
     }
@@ -197,7 +207,7 @@ export function PaginaInicial() {
   async function exportarProjeto(id: string) {
     const projeto = await useArmazenamentoProjeto.getState().obterProjetoLocal(id);
     if (projeto) baixarProjetoGrade(projeto);
-    else setErroArquivo("Não foi possível localizar o projeto para exportar.");
+    else avisarErro("O projeto não pôde ser lido do armazenamento local.");
   }
 
   async function confirmarExclusao() {
@@ -205,7 +215,7 @@ export function PaginaInicial() {
     setOcupado(true);
     try {
       await useArmazenamentoProjeto.getState().excluirProjeto(excluir.id);
-      setMensagem("Projeto excluído deste dispositivo.");
+      avisar("sucesso", "Projeto excluído deste dispositivo.");
       setExcluir(null);
     } finally {
       setOcupado(false);
@@ -238,34 +248,12 @@ export function PaginaInicial() {
           </p>
         </div>
 
-        {erroArquivo ? (
-          <div
-            role="alert"
-            className="mb-4 rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-sm text-erro-texto"
-          >
-            <p className="font-semibold">{erroArquivo}</p>
-            {detalhesErro.length > 0 ? (
-              <ul className="mt-1 list-inside list-disc text-xs">
-                {detalhesErro.map((detalhe) => (
-                  <li key={detalhe}>{detalhe}</li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        ) : null}
-        {mensagem ? (
-          <div
-            role="status"
-            className="mb-4 rounded-md border border-valido-texto/40 bg-valido-fundo px-3 py-2 text-sm text-valido-texto"
-          >
-            {mensagem}
-          </div>
-        ) : null}
+        {aviso}
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
           <section aria-labelledby="titulo-projetos" className="min-w-0">
             <div className="mb-2 flex items-baseline justify-between gap-2">
-              <h2 id="titulo-projetos" className="text-sm font-semibold uppercase tracking-wide text-tinta-secundaria">
+              <h2 id="titulo-projetos" className="text-sm font-semibold text-tinta-secundaria">
                 Seus projetos
               </h2>
               <span className="text-xs tabular-nums text-tinta-auxiliar">
@@ -274,7 +262,7 @@ export function PaginaInicial() {
             </div>
 
             {!carregado ? (
-              <div role="status" aria-live="polite" className="rounded-md border border-borda bg-painel p-4">
+              <div role="status" aria-live="polite" className="rounded-lg border border-borda bg-painel p-4">
                 <div className="h-4 w-48 rounded-sm bg-secundaria" />
                 <div className="mt-2 h-4 w-72 max-w-full rounded-sm bg-secundaria" />
                 <span className="sr-only">Carregando projetos locais…</span>
@@ -291,7 +279,7 @@ export function PaginaInicial() {
                 }
               />
             ) : (
-              <ul className="divide-y divide-borda rounded-md border border-borda bg-painel">
+              <ul className="divide-y divide-borda rounded-lg border border-borda bg-painel">
                 {projetos.map((projeto) => (
                   <li key={projeto.id} className="p-3 sm:p-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -352,7 +340,7 @@ export function PaginaInicial() {
           </section>
 
           <aside aria-labelledby="titulo-comecar" className="min-w-0">
-            <div className="rounded-md border border-borda bg-painel">
+            <div className="rounded-lg border border-borda bg-painel">
               <div className="border-b border-borda px-4 py-3">
                 <h2 id="titulo-comecar" className="text-sm font-semibold text-tinta">
                   Começar um projeto
@@ -440,7 +428,7 @@ export function PaginaInicial() {
             <input
               ref={inputArquivo}
               type="file"
-              accept=".grade.json,application/json"
+              accept=".grade.json,.json,application/json"
               className="sr-only"
               aria-label="Selecionar arquivo .grade.json"
               onChange={(evento) => {
@@ -466,7 +454,7 @@ export function PaginaInicial() {
               type="button"
               disabled={ocupado}
               onClick={() => void criarDoModelo(modelo.tipo)}
-              className="rounded-md border border-borda bg-painel px-3 py-2.5 text-left hover:border-marca hover:bg-marca-tinta/40 focus-visible:outline-2 focus-visible:outline-foco disabled:opacity-60"
+              className="rounded-lg border border-borda bg-painel px-3 py-2.5 text-left hover:border-marca hover:bg-marca-tinta/40 focus-visible:outline-2 focus-visible:outline-foco disabled:opacity-60"
             >
               <span className="block text-sm font-semibold text-tinta">{modelo.titulo}</span>
               <span className="mt-0.5 block text-xs text-tinta-secundaria">{modelo.descricao}</span>

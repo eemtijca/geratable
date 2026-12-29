@@ -1,4 +1,5 @@
-// Bateria E2E real da grade, regras, SSE, exportação e PWA em Desktop (1280×800) e Mobile (360×800).
+// Bateria E2E real da grade, regras, SSE, exportação e PWA em Desktop (1280×800) e Mobile (360×800),
+// mais layout e gestos em aparelhos de toque emulados (320, 390, 768 e 844 px de largura).
 // Executa contra ApiWeb + TrabalhadorOtimizacao + MotorCli + Redis 7 e build estático com proxy same-origin.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -60,7 +61,15 @@ async function importarProjeto(page, projeto, nomeArquivo) {
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(projeto), "utf8"),
   });
-  await page.waitForURL(/\/projeto\/cadastros/, { timeout: 20000 });
+  await page.waitForURL(/\/projeto\/?$/, { timeout: 20000 });
+  await page.getByRole("heading", { level: 1, name: projeto.projeto.nomeEscola }).waitFor({ timeout: 15000 });
+}
+
+/** No computador as áreas ficam na barra lateral; nas telas menores, na gaveta. */
+async function irPeloMenu(page, area) {
+  const abrir = page.getByRole("button", { name: "Abrir menu", exact: true });
+  if (await abrir.isVisible()) await abrir.click();
+  await page.getByRole("navigation", { name: "Áreas do projeto" }).getByRole("link", { name: area, exact: true }).click();
 }
 
 async function abrirGrade(page) {
@@ -188,7 +197,14 @@ function prepararMonitoramento(contexto, page, nomeFluxo) {
 }
 
 async function executarFluxo(browser, nome, viewport, funcao) {
-  const contexto = await browser.newContext({ viewport, locale: "pt-BR", colorScheme: "light" });
+  const { toque = false, ...dimensoes } = viewport;
+  const contexto = await browser.newContext({
+    viewport: dimensoes,
+    locale: "pt-BR",
+    colorScheme: "light",
+    // Janela estreita não basta: sem toque e escala móvel, o documento largo demais passa despercebido.
+    ...(toque ? { hasTouch: true, isMobile: true } : {}),
+  });
   const page = await contexto.newPage();
   page.setDefaultTimeout(45000);
   const monitor = prepararMonitoramento(contexto, page, nome);
@@ -223,14 +239,15 @@ async function fluxo01EdicaoRegras(page, _contexto, monitor) {
 
   // Trava individual e destrava pelo Peek.
   await page.locator('button[aria-label*="ações da aula"]:visible').first().click();
-  await page.getByRole("button", { name: "Travar aula", exact: true }).click();
-  await page.getByRole("button", { name: "Destravar aula", exact: true }).waitFor({ timeout: 10000 });
-  await page.getByRole("button", { name: "Destravar aula", exact: true }).click();
-  await page.getByRole("button", { name: "Travar aula", exact: true }).waitFor({ timeout: 10000 });
+  const trava = page.getByRole("switch", { name: "Travar neste horário" });
+  await trava.click();
+  await page.getByRole("switch", { name: "Travar neste horário", checked: true }).waitFor({ timeout: 10000 });
+  await trava.click();
+  await page.getByRole("switch", { name: "Travar neste horário", checked: false }).waitFor({ timeout: 10000 });
 
   // Fecha o painel para navegar até regras.
   await page.getByRole("button", { name: "Fechar painel" }).first().click();
-  await page.getByRole("link", { name: "Regras", exact: true }).click();
+  await irPeloMenu(page, "Regras");
   await page.getByRole("heading", { name: "Regras e diretrizes" }).waitFor({ timeout: 15000 });
   const seletorTipo = page.getByLabel("Modelo da regra");
   await seletorTipo.selectOption("evitar_apos_disciplina");
@@ -238,7 +255,7 @@ async function fluxo01EdicaoRegras(page, _contexto, monitor) {
   await page.getByRole("button", { name: "Salvar regra", exact: true }).click();
   await page.getByText(/Regra “.+ criada/).first().waitFor({ timeout: 10000 });
   assert.ok((await page.getByText(/Proibir .+ logo após /).count()) >= 1, "Preview natural deve permanecer visível");
-  await page.getByRole("link", { name: "Grade", exact: true }).click();
+  await irPeloMenu(page, "Grade");
   await esperarCardsDaGrade(page);
 
   // Pick & Place por clique (também atende teclado e WCAG 2.5.7) — escolhe destino livre/aviso/troca.
@@ -480,7 +497,7 @@ async function fluxo05VisaoGeralVirtualizada(page) {
   await esperarCardsDaGrade(page);
   await page.getByRole("button", { name: "Visão geral", exact: true }).click();
   await page.getByRole("region", { name: /Visão geral virtualizada/ }).waitFor({ timeout: 20000 });
-  await page.locator("span:visible", { hasText: /Visão Geral —/ }).first().waitFor({ timeout: 10000 });
+  await page.getByText(/, \d+ turmas$/).first().waitFor({ timeout: 10000 });
   const regiao = page.getByRole("region", { name: /Visão geral virtualizada/ });
   const metricas = await regiao.evaluate((el) => {
     const celulas = el.querySelectorAll('[role="gridcell"]').length;
@@ -891,7 +908,8 @@ async function fluxo07ExportacaoLocal(page, _contexto, monitor) {
   );
 }
 
-async function lerTravasSalvasNoIndexedDb(page) {
+/** Projeto ativo como está gravado no navegador, e não como a tela o mostra. */
+async function lerProjetoSalvo(page) {
   return page.evaluate(
     () =>
       new Promise((resolve, reject) => {
@@ -912,15 +930,42 @@ async function lerTravasSalvasNoIndexedDb(page) {
             const pedidoProj = txProj.objectStore("projetos").get(id);
             pedidoProj.onerror = () => reject(pedidoProj.error);
             pedidoProj.onsuccess = () => {
-              const projeto = pedidoProj.result?.projeto;
-              const cenarioAtivo =
-                projeto?.cenarios?.find((c) => c.id === "cenario_01_referencia") ?? projeto?.cenarios?.[0];
-              resolve(JSON.stringify(cenarioAtivo?.travas ?? []));
+              db.close();
+              resolve(pedidoProj.result?.projeto ?? null);
             };
           };
         };
       }),
   );
+}
+
+/** Grava por fora da interface, como faria uma versão anterior do aplicativo. */
+async function gravarProjetoSalvo(page, projeto) {
+  await page.evaluate(
+    (novo) =>
+      new Promise((resolve, reject) => {
+        const requisicao = indexedDB.open("geratable-local");
+        requisicao.onerror = () => reject(requisicao.error);
+        requisicao.onsuccess = () => {
+          const db = requisicao.result;
+          const tx = db.transaction("projetos", "readwrite");
+          tx.objectStore("projetos").put({ id: novo.projeto.id, projeto: novo, atualizadoEm: novo.projeto.atualizadoEm });
+          tx.onerror = () => reject(tx.error);
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+        };
+      }),
+    projeto,
+  );
+}
+
+async function lerTravasSalvasNoIndexedDb(page) {
+  const projeto = await lerProjetoSalvo(page);
+  const cenarioAtivo =
+    projeto?.cenarios?.find((c) => c.id === "cenario_01_referencia") ?? projeto?.cenarios?.[0];
+  return JSON.stringify(cenarioAtivo?.travas ?? []);
 }
 
 async function aguardarTravasSalvas(page, referencia, deveSerIgual, timeout = 6000) {
@@ -1009,8 +1054,8 @@ async function fluxo08ModoAviaoOffline(page, contexto, monitor) {
   const travasAntes = await lerTravasSalvasNoIndexedDb(page);
   const cards = page.locator('button[aria-label*="ações da aula"]:visible');
   await cards.first().click();
-  await page.getByRole("button", { name: "Travar aula", exact: true }).click();
-  await page.getByRole("button", { name: "Destravar aula", exact: true }).waitFor({ timeout: 10000 });
+  await page.getByRole("switch", { name: "Travar neste horário" }).click();
+  await page.getByRole("switch", { name: "Travar neste horário", checked: true }).waitFor({ timeout: 10000 });
   const travasDepois = await aguardarTravasSalvas(page, travasAntes, false);
   assert.notEqual(travasDepois, travasAntes, "Trava manual offline deve alterar e autosalvar a grade");
   await fecharPainelSeAberto(page);
@@ -1031,7 +1076,7 @@ async function fluxo08ModoAviaoOffline(page, contexto, monitor) {
   assert.equal(backupOffline.projeto.versaoEsquema, 1);
 
   // Volta offline para a grade e tenta otimizar: mensagem clara, sem crash nem chamada à API.
-  await page.locator('a[href^="/projeto/grade"]:visible').first().click();
+  await irPeloMenu(page, "Grade");
   await esperarCardsDaGrade(page, 30000);
   await page.getByRole("button", { name: "Otimizar", exact: true }).click();
   await page
@@ -1049,6 +1094,416 @@ async function fluxo08ModoAviaoOffline(page, contexto, monitor) {
   );
 }
 
+const ROTAS_DA_INTERFACE = [
+  "/",
+  "/importar/",
+  "/projeto/",
+  "/projeto/cadastros/",
+  "/projeto/cadastros/espacos/",
+  "/projeto/cadastros/disciplinas/",
+  "/projeto/cadastros/turmas/",
+  "/projeto/cadastros/professores/",
+  "/projeto/cadastros/matriz/",
+  "/projeto/regras/",
+  "/projeto/grade/",
+  "/projeto/cenarios/",
+  "/projeto/exportar/",
+];
+
+async function abrirRota(page, rota) {
+  await page.goto(`${BASE}${rota}`, { waitUntil: "load" });
+  await page.waitForSelector("h1", { state: "attached", timeout: 15000 });
+  await page.waitForTimeout(400);
+}
+
+/** Largura excedente, campos que disparam zoom, alvos pequenos e elementos fixos fora da tela. */
+async function medirLayoutDeToque(page) {
+  return page.evaluate(() => {
+    const largura = document.documentElement.clientWidth;
+    const visivel = (el) => {
+      const r = el.getBoundingClientRect();
+      const estilo = getComputedStyle(el);
+      return r.width > 1 && r.height > 1 && estilo.visibility !== "hidden" && !el.closest(".sr-only");
+    };
+    const nome = (el) =>
+      (el.getAttribute("aria-label") || el.innerText || el.id || el.tagName).trim().slice(0, 50);
+    // A área de toque pode ser ampliada pelo rótulo ou por um pseudo-elemento.
+    const area = (el) => {
+      const rotulo = el.closest("label")?.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      let w = Math.max(r.width, rotulo?.width ?? 0);
+      let h = Math.max(r.height, rotulo?.height ?? 0);
+      for (const pseudo of ["::before", "::after"]) {
+        const estilo = getComputedStyle(el, pseudo);
+        if (estilo.content === "none" || estilo.position !== "absolute") continue;
+        w = Math.max(w, parseFloat(estilo.width) || 0);
+        h = Math.max(h, parseFloat(estilo.height) || 0);
+      }
+      return { w, h };
+    };
+    const campos =
+      'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]), textarea, select';
+    const alvos = 'button, select, nav a, [role="tab"], [role="switch"], [role="combobox"]';
+    return {
+      excesso: document.documentElement.scrollWidth - largura,
+      camposComZoom: [...document.querySelectorAll(campos)]
+        .filter((el) => visivel(el) && parseFloat(getComputedStyle(el).fontSize) < 16)
+        .map(nome),
+      alvosPequenos: [...document.querySelectorAll(alvos)]
+        .filter((el) => visivel(el) && !el.disabled && (area(el).w < 39.5 || area(el).h < 39.5))
+        .map(nome),
+      fixosForaDaTela: [...document.querySelectorAll("nav, [role=dialog]")]
+        .filter((el) => getComputedStyle(el).position === "fixed" && visivel(el))
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1;
+        })
+        .map(nome),
+    };
+  });
+}
+
+const LAYOUT_ESPERADO = { excesso: 0, camposComZoom: [], alvosPequenos: [], fixosForaDaTela: [] };
+
+/** Todos os nomes no tamanho máximo do contrato, com uma palavra longa: o texto é que cede, não a página. */
+function alongarNomes(projeto) {
+  const longo = (maximo, indice) =>
+    `Interdisciplinaridade ${"e aprofundamento da rede municipal ".repeat(6)}`.slice(0, maximo - 4).trimEnd() + ` ${indice}`;
+  const { salas, gruposRecursos, disciplinas, turmas, professores } = projeto.entidades;
+  projeto.projeto.nomeEscola = longo(160, 1);
+  for (const [indice, turno] of projeto.calendario.turnos.entries()) {
+    turno.nome = longo(80, indice);
+    for (const tempo of turno.tempos) tempo.rotulo = longo(40, tempo.indice);
+  }
+  for (const lista of [salas, gruposRecursos, disciplinas, turmas, professores]) {
+    for (const [indice, item] of lista.entries()) item.nome = longo(120, indice);
+  }
+  for (const [indice, disciplina] of disciplinas.entries()) disciplina.sigla = `MATEMATICA${indice}`.slice(0, 12);
+  for (const [indice, turma] of turmas.entries()) turma.serie = longo(80, indice);
+  for (const [indice, regra] of projeto.restricoes.regrasPersonalizadas.entries()) regra.rotulo = longo(160, indice);
+  for (const [indice, cenario] of projeto.cenarios.entries()) cenario.nome = longo(160, indice);
+  return projeto;
+}
+
+async function medirTodasAsTelas(page) {
+  const medidas = {};
+  for (const rota of ROTAS_DA_INTERFACE) {
+    await abrirRota(page, rota);
+    medidas[rota] = await medirLayoutDeToque(page);
+  }
+  assert.deepEqual(
+    medidas,
+    Object.fromEntries(ROTAS_DA_INTERFACE.map((rota) => [rota, LAYOUT_ESPERADO])),
+    "Nenhuma tela pode vazar na horizontal, ampliar ao focar um campo ou ter alvo pequeno demais",
+  );
+}
+
+async function fluxo09LayoutNoToque(page) {
+  await importarProjeto(page, alongarNomes(lerResultado(8, 0)), "escola-nomes-longos.grade.json");
+  await medirTodasAsTelas(page);
+  await importarProjeto(page, lerResultado(1, 0), "escola-pequena-toque.grade.json");
+  await medirTodasAsTelas(page);
+
+  // Cada etapa da importação abre do começo, e avançar não exige rolar a lista inteira de linhas.
+  await abrirRota(page, "/importar/");
+  const linhas = Array.from({ length: 30 }, (_, i) => `${6 + (i % 4)}º Ano A;Matemática;Docente ${i + 1};4`);
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: "matriz-toque.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(["Turma;Disciplina;Professor;Aulas", ...linhas].join("\r\n"), "utf8"),
+  });
+  await page.getByRole("button", { name: "Próxima etapa" }).tap();
+  await esperarDentroDaTela(page, page.locator("#titulo-etapa2"), "Título da etapa 2");
+  await page.getByRole("button", { name: /Analisar linhas/ }).tap();
+  await esperarDentroDaTela(page, page.locator("#titulo-etapa3"), "Título da etapa 3");
+  await esperarDentroDaTela(page, page.getByRole("button", { name: "Ir para mesclagem" }), "Avançar da etapa 3");
+  assert.deepEqual(await medirLayoutDeToque(page), LAYOUT_ESPERADO, "Layout de toque na etapa 3 da importação");
+
+  await abrirRota(page, "/projeto/cadastros/professores/");
+  await page.getByRole("button", { name: "Novo professor", exact: true }).tap();
+  await esperarDentroDaTela(page, page.getByRole("dialog"), "Diálogo de novo professor");
+
+  // O retorno da ação aparece onde a pessoa está, não no topo da página.
+  await abrirRota(page, "/projeto/regras/");
+  const salvar = page.getByRole("button", { name: "Salvar regra", exact: true });
+  await salvar.scrollIntoViewIfNeeded();
+  await salvar.tap();
+  const aviso = page.locator('[role="status"]').filter({ hasText: /Regra “.+ criada/ }).first();
+  await esperarDentroDaTela(page, aviso, "Aviso de regra criada");
+}
+
+async function esperarDentroDaTela(page, elemento, descricao) {
+  await elemento.waitFor({ state: "visible", timeout: 10000 });
+  await page.waitForTimeout(300);
+  const caixa = await elemento.boundingBox();
+  const tela = page.viewportSize();
+  assert.ok(caixa && tela, `${descricao} precisa estar visível`);
+  assert.ok(
+    caixa.x >= -1 && caixa.y >= -1 && caixa.x + caixa.width <= tela.width + 1 && caixa.y + caixa.height <= tela.height + 1,
+    `${descricao} fora da tela: ${JSON.stringify(caixa)} em ${tela.width}×${tela.height}`,
+  );
+}
+
+/** Dedo real pelo protocolo do navegador: passa por rolagem, cancelamento de ponteiro e toque longo. */
+async function criarDedo(contexto, page) {
+  const cdp = await contexto.newCDPSession(page);
+  const enviar = (type, ponto) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: ponto ? [{ x: ponto.x, y: ponto.y, id: 1 }] : [] });
+  let atual = null;
+  const dedo = {
+    async encostar(ponto, segurarMs = 0) {
+      atual = ponto;
+      await enviar("touchStart", ponto);
+      if (segurarMs) await page.waitForTimeout(segurarMs);
+    },
+    async mover(ponto, passos = 10) {
+      const origem = atual;
+      for (let i = 1; i <= passos; i++) {
+        atual = {
+          x: origem.x + ((ponto.x - origem.x) * i) / passos,
+          y: origem.y + ((ponto.y - origem.y) * i) / passos,
+        };
+        await enviar("touchMove", atual);
+        await page.waitForTimeout(16);
+      }
+    },
+    async soltar() {
+      await enviar("touchEnd", null);
+      await page.waitForTimeout(400);
+    },
+    async arrastar(origem, destino, segurarMs = 0) {
+      await dedo.encostar(origem, segurarMs);
+      await dedo.mover(destino);
+      await dedo.soltar();
+    },
+  };
+  return dedo;
+}
+
+async function fluxo10GestosNoCelular(page, contexto) {
+  const dedo = await criarDedo(contexto, page);
+  await importarProjeto(page, lerResultado(2, 0), "escola-media-gestos.grade.json");
+
+  // Disponibilidade: toque pinta uma célula, segurar e arrastar pinta várias, arrastar só rola.
+  await abrirRota(page, "/projeto/cadastros/professores/");
+  await page.locator("ul li button").first().tap();
+  await page.getByRole("button", { name: "Fechar painel" }).waitFor({ state: "visible", timeout: 10000 });
+  await page.getByRole("button", { name: /^Preferencial/ }).first().tap();
+  const celulas = page.locator("[data-celula-disponibilidade]");
+  await celulas.first().evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(400);
+  const centro = async (indice) => {
+    const caixa = await celulas.nth(indice).boundingBox();
+    return { x: caixa.x + caixa.width / 2, y: caixa.y + caixa.height / 2 };
+  };
+  // O rótulo também cita o pincel atual; "Pincel" no seletor garante que se conta o estado da célula.
+  const preferenciais = () =>
+    page.locator('[data-celula-disponibilidade][aria-label*=": Preferencial. Pincel"]').count();
+  const rolagem = () =>
+    page.locator('table[aria-label^="Disponibilidade"]').evaluate((el) => el.parentElement.scrollLeft);
+  const antes = await preferenciais();
+  await celulas.nth(0).tap();
+  assert.equal(await preferenciais(), antes + 1, "Um toque simples deve pintar só a célula tocada");
+  await dedo.arrastar(await centro(1), await centro(4), 350);
+  assert.equal(await preferenciais(), antes + 5, "Segurar e arrastar deve pintar as quatro células do traço");
+  await dedo.arrastar(await centro(5), await centro(1));
+  assert.equal(await preferenciais(), antes + 5, "Arrastar sem segurar não pode pintar");
+  assert.ok((await rolagem()) > 0, "Arrastar sem segurar deve rolar a grade de disponibilidade");
+
+  // O dia em linha do tempo: deslizar troca de dia em qualquer ponto, inclusive no topo do cartão.
+  await abrirRota(page, "/projeto/grade/");
+  await esperarCardsDaGrade(page);
+  const dia = (nome) => page.getByRole("heading", { name: nome, exact: true });
+  const topo = await dia("Segunda-feira").boundingBox();
+  const y = topo.y + topo.height / 2;
+  await dedo.arrastar({ x: 320, y }, { x: 80, y });
+  await dia("Terça-feira").waitFor({ state: "visible", timeout: 5000 });
+  await dedo.arrastar({ x: 80, y }, { x: 320, y });
+  await dia("Segunda-feira").waitFor({ state: "visible", timeout: 5000 });
+
+  // A semana cabe inteira na largura, e o nome do dia leva de volta a ele.
+  await page.getByRole("button", { name: "Semana", exact: true }).tap();
+  const tabela = page.getByRole("region", { name: /^Grade da turma/ });
+  assert.equal(await tabela.evaluate((el) => el.scrollWidth - el.clientWidth), 0, "A semana não pode rolar de lado");
+  await page.getByRole("button", { name: /^Quarta-feira, .+ Abrir o dia\.$/ }).tap();
+  await dia("Quarta-feira").waitFor({ state: "visible", timeout: 5000 });
+}
+
+async function fluxo11ArrastarAulaNoToque(page, contexto) {
+  const dedo = await criarDedo(contexto, page);
+  await importarProjeto(page, projetoDragSintetico(), "escola-pequena-arrastar-toque.grade.json");
+  await abrirRota(page, "/projeto/grade/");
+  await esperarCardsDaGrade(page);
+  const semana = page.getByRole("button", { name: "Semana", exact: true });
+  if (await semana.isVisible()) await semana.tap();
+  const card = page.locator('button[aria-label*="ações da aula"]:visible').first();
+  await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(300);
+  const caixa = await card.boundingBox();
+  const origem = { x: caixa.x + caixa.width / 2, y: caixa.y + caixa.height / 2 };
+  await dedo.encostar(origem, 350);
+  await dedo.mover({ x: origem.x + 14, y: origem.y + 8 }, 4);
+  await page.locator("[data-viabilidade-estado]").first().waitFor({ state: "visible", timeout: 5000 });
+  const destino = await page.locator('[data-viabilidade-estado="livre"]').evaluateAll((celulas) => {
+    const visiveis = celulas
+      .filter((celula) => !celula.querySelector("button"))
+      .map((celula) => celula.getBoundingClientRect())
+      .filter((r) => r.left > 100 && r.right < innerWidth && r.top > 60 && r.bottom < innerHeight);
+    const r = visiveis[0];
+    return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
+  });
+  assert.ok(destino, "Deve existir um horário livre visível durante o arraste por toque");
+  await dedo.mover(destino);
+  await dedo.soltar();
+  await page.getByText(/Aula movida: .+-feira, \dº tempo, Manhã\./).first().waitFor({ timeout: 10000 });
+}
+
+async function esperarAviso(page, texto) {
+  const aviso = page.locator('[role="status"], [role="alert"]').filter({ hasText: texto }).first();
+  await esperarDentroDaTela(page, aviso, `Aviso ${texto}`);
+}
+
+/** Espera a gravação automática e recarrega, como o celular faz ao descartar uma aba em segundo plano. */
+async function recarregarComProjeto(page) {
+  await page.waitForTimeout(700);
+  await page.reload({ waitUntil: "load" });
+  await page.waitForSelector("h1", { state: "attached", timeout: 15000 });
+  await page.waitForTimeout(400);
+  assert.equal(await page.getByText("Nenhum projeto ativo").count(), 0, "O projeto precisa reabrir depois da recarga");
+}
+
+async function fluxo12EdicaoERecarga(page) {
+  const projeto = lerResultado(8, 0);
+  await importarProjeto(page, projeto, "escola-integral-recarga.grade.json");
+
+  // Edições que mexem no que a grade usa: o que perde o lugar volta para a bancada, e o projeto reabre.
+  await abrirRota(page, "/projeto/cadastros/");
+  const intervalo = page.locator('input[id^="tempo-"][id$="-0-intervalo"]').first();
+  await intervalo.fill("40");
+  await intervalo.blur();
+  await esperarAviso(page, /adiados? para não sobrepor/);
+  await recarregarComProjeto(page);
+  assert.equal(await intervalo.inputValue(), "40");
+  await page.getByRole("checkbox", { name: "Qua" }).tap();
+  await esperarAviso(page, /\d+ aulas voltaram para a bancada\..* Use Desfazer/);
+  await recarregarComProjeto(page);
+  const naQuarta = (salvo) => salvo.cenarios[0].resultado.alocacoes.filter((aula) => aula.dia === 3).length;
+  assert.ok(naQuarta(projeto) > 0, "O cenário do teste precisa ter aulas na quarta-feira");
+  assert.equal(naQuarta(await lerProjetoSalvo(page)), 0);
+
+  // Edição que não tem como valer: o diálogo continua aberto e diz o motivo com os nomes da escola.
+  const turma = projeto.entidades.turmas.find((item) => item.idSalaBase);
+  const sala = projeto.entidades.salas.find((item) => item.id === turma.idSalaBase);
+  await abrirRota(page, "/projeto/cadastros/espacos/");
+  await page.getByRole("button", { name: `Editar sala ${sala.nome}`, exact: true }).tap();
+  const dialogo = page.getByRole("dialog");
+  await dialogo.locator("#sala-capacidade").fill("5");
+  await dialogo.getByRole("button", { name: /^Salvar/ }).tap();
+  await dialogo.getByText(`${sala.nome} é a sala base de`).first().waitFor({ state: "visible", timeout: 5000 });
+  assert.equal(await dialogo.locator("#sala-capacidade").inputValue(), "5", "O que foi digitado não pode se perder");
+  await dialogo.getByRole("button", { name: "Cancelar" }).tap();
+
+  // Campo numérico: apagar antes de digitar funciona, e o valor fora da faixa vira o limite.
+  await abrirRota(page, "/projeto/cenarios/");
+  const limite = page.locator("#cenario-limite-tempo");
+  await limite.tap();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Backspace");
+  assert.equal(await limite.inputValue(), "", "O campo precisa aceitar ficar vazio durante a digitação");
+  await page.keyboard.type("5");
+  assert.equal(await limite.inputValue(), "5");
+  await page.keyboard.press("Control+A");
+  await page.keyboard.type("300");
+  await limite.blur();
+  assert.equal(await limite.inputValue(), "180", "Fora da faixa vale o limite mais próximo");
+  await page.getByRole("button", { name: "Salvar configurações" }).tap();
+  await esperarAviso(page, /Configurações de .+ salvas/);
+  await recarregarComProjeto(page);
+  assert.equal(await limite.inputValue(), "180");
+
+  // Projeto que já estava gravado com inconsistência: abre ajustado, conta o que mudou e só então regrava.
+  const quebrado = await lerProjetoSalvo(page);
+  quebrado.calendario.turnos[0].tempos[1].intervaloAposMinutos = 90;
+  await gravarProjetoSalvo(page, quebrado);
+  await abrirRota(page, "/projeto/grade/");
+  const ajustes = page.getByRole("region", { name: /tinha dados inconsistentes/ });
+  await ajustes.getByText(/se sobrepunham e foram adiados/).waitFor({ state: "visible", timeout: 10000 });
+  await ajustes.getByRole("button", { name: "Entendi" }).tap();
+  await recarregarComProjeto(page);
+  assert.equal(await ajustes.count(), 0, "O aviso de ajuste aparece uma vez só");
+  await esperarCardsDaGrade(page);
+}
+
+async function fluxo13GirarTablet(page, contexto) {
+  const dedo = await criarDedo(contexto, page);
+  const emPe = page.viewportSize();
+  const deitado = { width: emPe.height, height: emPe.width };
+  await importarProjeto(page, lerResultado(1, 0), "escola-pequena-girar.grade.json");
+
+  // Em pé o professor abre em gaveta; deitado, ao lado da lista. O que foi digitado atravessa a troca.
+  await abrirRota(page, "/projeto/cadastros/professores/");
+  await page.locator("ul li button").first().tap();
+  await page.getByRole("button", { name: "Fechar painel" }).waitFor({ state: "visible", timeout: 10000 });
+  const nome = page.locator("#prof-nome");
+  await nome.fill("Docente em edição");
+  await page.setViewportSize(deitado);
+  await page.getByRole("button", { name: "Fechar painel" }).waitFor({ state: "detached", timeout: 10000 });
+  assert.equal(await nome.inputValue(), "Docente em edição", "Girar o tablet não pode descartar o que foi digitado");
+  await page.getByRole("button", { name: "Salvar parâmetros" }).tap();
+  await esperarAviso(page, /Parâmetros do professor atualizados/);
+  const preferenciais = () =>
+    page.locator('[data-celula-disponibilidade][aria-label*=": Preferencial. Pincel"]').count();
+  await page.getByRole("button", { name: /^Preferencial/ }).first().tap();
+  const celulas = page.locator("[data-celula-disponibilidade]");
+  await celulas.nth(7).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(300);
+  const [de, ate] = [await celulas.nth(7).boundingBox(), await celulas.nth(9).boundingBox()];
+  const antes = await preferenciais();
+  await dedo.arrastar({ x: de.x + 20, y: de.y + 20 }, { x: ate.x + 20, y: ate.y + 20 }, 350);
+  assert.equal(await preferenciais(), antes + 3, "A grade de disponibilidade continua pintável depois do giro");
+
+  await page.setViewportSize(emPe);
+  await abrirRota(page, "/projeto/cadastros/matriz/");
+  assert.deepEqual(await medirLayoutDeToque(page), LAYOUT_ESPERADO);
+}
+
+async function fluxo14EncaixarNoCelular(page) {
+  // Uma turma com aulas de dois eventos fora da grade: o Início aponta, a grade encaixa e o aviso desfaz.
+  const projeto = lerResultado(1, 0);
+  const [turma] = projeto.entidades.turmas;
+  const { resultado } = projeto.cenarios[0];
+  const daTurma = projeto.matrizCurricular.filter((evento) => evento.idTurmas.includes(turma.id)).slice(0, 2);
+  const total = resultado.alocacoes.length;
+  const tempos = projeto.calendario.turnos.find((turno) => turno.id === turma.idTurno).tempos;
+  const [origem] = resultado.alocacoes
+    .filter((aula) => aula.idEvento === daTurma[0].id)
+    .sort((a, b) => a.dia - b.dia || a.indiceTempo - b.indiceTempo);
+  const minutos = tempos[origem.indiceTempo].inicioMinutos;
+  const hora = `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
+  resultado.alocacoes = resultado.alocacoes.filter((aula) => !daTurma.some((evento) => evento.id === aula.idEvento));
+  const faltam = total - resultado.alocacoes.length;
+  await importarProjeto(page, projeto, "escola-pequena-bancada.grade.json");
+
+  await page.getByRole("link", { name: new RegExp(`Encaixar ${faltam} aulas`) }).tap();
+  await page.getByRole("dialog").getByText(`${faltam} aulas para encaixar`).waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: "Fechar painel" }).first().tap();
+
+  const dias = page.getByRole("group", { name: "Dia exibido" }).getByRole("button");
+  await dias.nth(projeto.calendario.diasLetivos.indexOf(origem.dia)).tap();
+  await page.getByRole("button", { name: /Livre\s*Ver o que cabe$/ }).filter({ hasText: hora }).tap();
+  const folha = page.getByRole("dialog");
+  await folha.getByRole("button", { name: /Cabe/ }).first().tap();
+  await folha.waitFor({ state: "detached", timeout: 10000 });
+  const bancada = page.getByRole("region", { name: "Bancada de não alocadas" });
+  assert.equal(await bancada.getByText(`${faltam} aulas para encaixar`).count(), 0, "A aula encaixada sai da bancada");
+  await page.getByRole("status").getByRole("button", { name: "Desfazer", exact: true }).tap();
+  await bancada.getByText(`${faltam} aulas para encaixar`).waitFor({ timeout: 10000 });
+
+  await irPeloMenu(page, "Cenários");
+  await page.getByRole("heading", { name: "Cenários A/B e perturbação mínima" }).waitFor({ timeout: 15000 });
+  await page.getByRole("navigation", { name: "Áreas do projeto" }).waitFor({ state: "detached", timeout: 5000 });
+}
+
 async function main() {
   fs.mkdirSync(ARTEFATOS, { recursive: true });
   const browser = await chromium.launch({
@@ -1061,6 +1516,10 @@ async function main() {
   });
   const desktop = { width: 1280, height: 800 };
   const mobile = { width: 360, height: 800 };
+  const celularPequeno = { width: 320, height: 568, toque: true };
+  const celular = { width: 390, height: 844, toque: true };
+  const celularDeitado = { width: 844, height: 390, toque: true };
+  const tablet = { width: 768, height: 1024, toque: true };
   const fluxos = [
     ["fluxo01-edicao-regras", desktop, fluxo01EdicaoRegras],
     ["fluxo01-edicao-regras", mobile, fluxo01EdicaoRegras],
@@ -1079,6 +1538,17 @@ async function main() {
     ["fluxo07-exportacao-local", mobile, fluxo07ExportacaoLocal],
     ["fluxo08-modo-aviao-offline", desktop, fluxo08ModoAviaoOffline],
     ["fluxo08-modo-aviao-offline", mobile, fluxo08ModoAviaoOffline],
+    ["fluxo09-layout-toque", celularPequeno, fluxo09LayoutNoToque],
+    ["fluxo09-layout-toque", celular, fluxo09LayoutNoToque],
+    ["fluxo09-layout-toque", celularDeitado, fluxo09LayoutNoToque],
+    ["fluxo09-layout-toque", tablet, fluxo09LayoutNoToque],
+    ["fluxo10-gestos-toque", celular, fluxo10GestosNoCelular],
+    ["fluxo11-arraste-toque", celularDeitado, fluxo11ArrastarAulaNoToque],
+    ["fluxo11-arraste-toque", tablet, fluxo11ArrastarAulaNoToque],
+    ["fluxo12-edicao-recarga", celular, fluxo12EdicaoERecarga],
+    ["fluxo13-girar-tablet", tablet, fluxo13GirarTablet],
+    ["fluxo14-encaixar-toque", celular, fluxo14EncaixarNoCelular],
+    ["fluxo14-encaixar-toque", celularPequeno, fluxo14EncaixarNoCelular],
   ];
   const filtro = process.env.E2E_FILTRO ?? "";
   const resultados = [];

@@ -4,9 +4,11 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Copy, GitCompareArrows, Play, Plus, Trash2 } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
+import { useEdicao } from "../edicao";
 import { Botao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
 import { Campo, Entrada } from "../ui/entrada";
+import { EntradaNumerica } from "../ui/entrada-numerica";
 import { Etiqueta } from "../ui/etiqueta";
 import { Seletor } from "../ui/seletor";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
@@ -123,9 +125,9 @@ function ConfiguracaoCenarioAtivo({
   };
 
   return (
-    <section aria-labelledby="titulo-config-cenario" className="rounded-md border border-borda bg-painel p-3 sm:p-4">
+    <section aria-labelledby="titulo-config-cenario" className="rounded-lg border border-borda bg-painel p-3 sm:p-4">
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-borda pb-3">
-        <div>
+        <div className="min-w-0">
           <h2 id="titulo-config-cenario" className="text-base font-semibold text-tinta">
             Configuração do cenário ativo
           </h2>
@@ -148,7 +150,7 @@ function ConfiguracaoCenarioAtivo({
           <Link
             href="/projeto/grade"
             prefetch={false}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-marca bg-marca px-2.5 text-xs font-medium text-white hover:bg-marca-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-marca bg-marca px-3.5 text-xs font-medium text-white toque:h-10 hover:bg-marca-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
           >
             Abrir na grade
           </Link>
@@ -200,26 +202,24 @@ function ConfiguracaoCenarioAtivo({
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Campo id="cenario-limite-tempo" rotulo="Limite de tempo (1–180 s)" dica="O servidor também aplica seu teto máximo de 180 s.">
-              <Entrada
+              <EntradaNumerica
                 id="cenario-limite-tempo"
-                type="number"
-                min={1}
-                max={180}
+                minimo={1}
+                maximo={180}
                 className="h-9 w-32 tabular-nums"
-                value={limiteTempo}
-                onChange={(e) => setLimiteTempo(Number(e.target.value))}
+                valor={limiteTempo}
+                aoMudarValor={setLimiteTempo}
               />
             </Campo>
             <Campo id="cenario-folga" rotulo="Folga relativa (%)" dica="Parada automática quando a folga fica dentro deste percentual; padrão 1%.">
-              <Entrada
+              <EntradaNumerica
                 id="cenario-folga"
-                type="number"
-                min={0}
-                max={100}
-                step={0.1}
+                decimal
+                minimo={0}
+                maximo={100}
                 className="h-9 w-32 tabular-nums"
-                value={folgaPercentual}
-                onChange={(e) => setFolgaPercentual(Number(e.target.value))}
+                valor={folgaPercentual}
+                aoMudarValor={setFolgaPercentual}
               />
             </Campo>
           </div>
@@ -245,7 +245,7 @@ function ConfiguracaoCenarioAtivo({
                     placeholder="Escolha um cenário base"
                   />
                 ) : (
-                  <p className="rounded-md border border-dashed border-borda bg-painel p-2.5 text-xs text-tinta-secundaria">
+                  <p className="rounded-lg border border-dashed border-borda bg-painel p-2.5 text-xs text-tinta-secundaria">
                     Nenhum cenário publicado com grade disponível. Publique um cenário com resultado para usá-lo como base.
                   </p>
                 )}
@@ -256,14 +256,13 @@ function ConfiguracaoCenarioAtivo({
                   rotulo="Novo dia do docente"
                   dica="Maior custo: evita criar um dia inteiro de trabalho."
                 >
-                  <Entrada
+                  <EntradaNumerica
                     id="peso-novo-dia"
-                    type="number"
-                    min={0}
-                    max={1_000_000}
+                    minimo={0}
+                    maximo={1_000_000}
                     className="h-9 tabular-nums"
-                    value={pesos.novoDiaProfessor}
-                    onChange={(e) => setPesos((p) => ({ ...p, novoDiaProfessor: Number(e.target.value) }))}
+                    valor={pesos.novoDiaProfessor}
+                    aoMudarValor={(valor) => setPesos((p) => ({ ...p, novoDiaProfessor: valor }))}
                   />
                 </Campo>
                 <Campo
@@ -271,14 +270,13 @@ function ConfiguracaoCenarioAtivo({
                   rotulo="Mudança de dia da turma"
                   dica="Custo intermediário: preserva o horário e muda o dia."
                 >
-                  <Entrada
+                  <EntradaNumerica
                     id="peso-mudanca-dia"
-                    type="number"
-                    min={0}
-                    max={1_000_000}
+                    minimo={0}
+                    maximo={1_000_000}
                     className="h-9 tabular-nums"
-                    value={pesos.mudancaDiaTurma}
-                    onChange={(e) => setPesos((p) => ({ ...p, mudancaDiaTurma: Number(e.target.value) }))}
+                    valor={pesos.mudancaDiaTurma}
+                    aoMudarValor={(valor) => setPesos((p) => ({ ...p, mudancaDiaTurma: valor }))}
                   />
                 </Campo>
                 <Campo
@@ -286,14 +284,13 @@ function ConfiguracaoCenarioAtivo({
                   rotulo="Troca no mesmo dia"
                   dica="Menor custo: mantém o dia e troca apenas o horário."
                 >
-                  <Entrada
+                  <EntradaNumerica
                     id="peso-troca-horario"
-                    type="number"
-                    min={0}
-                    max={1_000_000}
+                    minimo={0}
+                    maximo={1_000_000}
                     className="h-9 tabular-nums"
-                    value={pesos.trocaHorarioMesmoDia}
-                    onChange={(e) => setPesos((p) => ({ ...p, trocaHorarioMesmoDia: Number(e.target.value) }))}
+                    valor={pesos.trocaHorarioMesmoDia}
+                    aoMudarValor={(valor) => setPesos((p) => ({ ...p, trocaHorarioMesmoDia: valor }))}
                   />
                 </Campo>
               </div>
@@ -302,7 +299,7 @@ function ConfiguracaoCenarioAtivo({
               </p>
             </div>
           ) : (
-            <p className="mt-3 rounded-md border border-dashed border-borda bg-painel p-2.5 text-xs text-tinta-secundaria">
+            <p className="mt-3 rounded-lg border border-dashed border-borda bg-painel p-2.5 text-xs text-tinta-secundaria">
               Selecione o modo “Perturbação mínima” para escolher um cenário base e ajustar os pesos hierárquicos.
             </p>
           )}
@@ -406,12 +403,11 @@ function melhorValor(linhas: LinhaComparacaoCenario[], metrica: MetricasMelhor):
 export function TelaCenarios() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
   const idCenarioAtivo = useArmazenamentoProjeto((s) => s.idCenarioAtivo);
-  const substituirProjeto = useArmazenamentoProjeto((s) => s.substituirProjeto);
   const definirCenarioAtivo = useArmazenamentoProjeto((s) => s.definirCenarioAtivo);
-  const [erro, setErro] = useState<string | null>(null);
-  const [mensagem, setMensagem] = useState<string | null>(null);
+  const { aviso, avisar, gravar, tentarGravar } = useEdicao();
   const [dialogoNovo, setDialogoNovo] = useState(false);
   const [nomeNovo, setNomeNovo] = useState("");
+  const [erroNovo, setErroNovo] = useState<string | null>(null);
   const [duplicarOrigem, setDuplicarOrigem] = useState<Cenario | null>(null);
   const [manterAlocacoes, setManterAlocacoes] = useState(true);
   const [manterTravas, setManterTravas] = useState(true);
@@ -424,19 +420,12 @@ export function TelaCenarios() {
 
   if (!projeto || !cenarioAtivo) return null;
 
-  const atualizar = (novo: ProjetoGrade, texto: string) => {
-    setErro(null);
-    substituirProjeto(novo);
-    setMensagem(texto);
-  };
-
   const criar = () => {
     const resultado = criarCenario(projeto, nomeNovo);
-    if (!resultado.ok) {
-      setErro(resultado.motivo);
-      return;
-    }
-    atualizar(resultado.projeto, `Cenário “${nomeNovo.trim()}” criado.`);
+    if (!resultado.ok) return setErroNovo(resultado.motivo);
+    const motivo = tentarGravar(resultado.projeto, `Cenário “${nomeNovo.trim()}” criado.`);
+    setErroNovo(motivo);
+    if (motivo) return;
     definirCenarioAtivo(resultado.id);
     setNomeNovo("");
     setDialogoNovo(false);
@@ -445,51 +434,42 @@ export function TelaCenarios() {
   const duplicar = () => {
     if (!duplicarOrigem) return;
     const resultado = duplicarCenario(projeto, duplicarOrigem.id, { manterAlocacoes, manterTravas });
-    if (!resultado.ok) {
-      setErro(resultado.motivo);
-      setDuplicarOrigem(null);
-      return;
+    if (!resultado.ok) avisar("erro", resultado.motivo);
+    else if (gravar(resultado.projeto, `Cenário “${duplicarOrigem.nome}” duplicado.`)) {
+      definirCenarioAtivo(resultado.id);
     }
-    atualizar(resultado.projeto, `Cenário “${duplicarOrigem.nome}” duplicado.`);
-    definirCenarioAtivo(resultado.id);
     setDuplicarOrigem(null);
   };
 
   const excluir = (cenario: Cenario) => {
     const resultado = excluirCenario(projeto, cenario.id);
-    if (!resultado.ok) {
-      setErro(resultado.motivo);
-      return;
-    }
-    atualizar(resultado.projeto, `Cenário “${cenario.nome}” excluído.`);
+    if (!resultado.ok) return avisar("erro", resultado.motivo);
+    if (!gravar(resultado.projeto, `Cenário “${cenario.nome}” excluído.`)) return;
     if (idCenarioAtivo === cenario.id) {
       definirCenarioAtivo(resultado.projeto.cenarios[0]?.id ?? null);
     }
   };
 
   return (
-    <div className="mx-auto flex max-w-[1440px] flex-col gap-5 px-3 py-4 sm:px-4">
+    <div className="mx-auto flex max-w-[1440px] flex-col gap-5 px-3 py-2 sm:px-4">
       <CabecalhoPagina
         titulo="Cenários A/B e perturbação mínima"
         descricao="Compare grades, alterne o cenário ativo, publique versões e configure a reotimização que preserva a grade vigente."
         acoes={
-          <Botao variante="primario" onClick={() => setDialogoNovo(true)}>
+          <Botao
+            variante="primario"
+            onClick={() => {
+              setErroNovo(null);
+              setDialogoNovo(true);
+            }}
+          >
             <Plus aria-hidden="true" size={16} />
             Novo cenário
           </Botao>
         }
       />
 
-      {erro ? (
-        <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto">
-          {erro}
-        </p>
-      ) : null}
-      {mensagem ? (
-        <p role="status" className="rounded-md border border-valido-texto/40 bg-valido-fundo px-3 py-2 text-xs text-valido-texto">
-          {mensagem}
-        </p>
-      ) : null}
+      {aviso}
 
       <section aria-labelledby="titulo-lista-cenarios" className="flex flex-col gap-3">
         <h2 id="titulo-lista-cenarios" className="text-base font-semibold text-tinta">
@@ -504,7 +484,7 @@ export function TelaCenarios() {
                 className={
                   ativo
                     ? "flex flex-col gap-3 rounded-md border border-marca bg-marca-tinta p-3"
-                    : "flex flex-col gap-3 rounded-md border border-borda bg-painel p-3"
+                    : "flex flex-col gap-3 rounded-lg border border-borda bg-painel p-3"
                 }
               >
                 <div className="flex items-start justify-between gap-2">
@@ -512,7 +492,11 @@ export function TelaCenarios() {
                     <h3 className="truncate text-sm font-semibold text-tinta">{cenario.nome}</h3>
                     <p className="mt-0.5 font-mono text-[11px] text-tinta-auxiliar">{cenario.id}</p>
                   </div>
-                  {ativo ? <Etiqueta variante="marca">Ativo</Etiqueta> : null}
+                  {ativo ? (
+                    <Etiqueta variante="marca" className="shrink-0">
+                      Ativo
+                    </Etiqueta>
+                  ) : null}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   <Etiqueta variante={COR_SITUACAO[cenario.situacao]}>{ROTULO_SITUACAO[cenario.situacao]}</Etiqueta>
@@ -541,7 +525,7 @@ export function TelaCenarios() {
                       tamanho="sm"
                       onClick={() => {
                         definirCenarioAtivo(cenario.id);
-                        setMensagem(`Cenário “${cenario.nome}” agora está ativo.`);
+                        avisar("sucesso", `Cenário “${cenario.nome}” agora está ativo.`);
                       }}
                     >
                       Usar cenário
@@ -579,11 +563,8 @@ export function TelaCenarios() {
         key={`${projeto.projeto.id}:${cenarioAtivo.id}:${cenarioAtivo.opcoesOtimizador.modo}:${cenarioAtivo.situacao}:${cenarioAtivo.perturbacao.idCenarioBase ?? ""}`}
         projeto={projeto}
         cenario={cenarioAtivo}
-        aoAtualizar={atualizar}
-        aoErro={(texto) => {
-          setMensagem(null);
-          setErro(texto);
-        }}
+        aoAtualizar={gravar}
+        aoErro={(texto) => avisar("erro", texto)}
       />
 
       <section aria-labelledby="titulo-comparacao-cenarios" className="flex flex-col gap-3">
@@ -597,7 +578,7 @@ export function TelaCenarios() {
           </p>
         </div>
         <div
-          className="rolagem-fina max-w-full overflow-x-auto rounded-md border border-borda bg-painel focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco"
+          className="rolagem-fina max-w-full overflow-x-auto rounded-lg border border-borda bg-painel focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco"
           tabIndex={0}
           role="region"
           aria-label="Tabela comparativa de cenários A/B"
@@ -605,7 +586,7 @@ export function TelaCenarios() {
           <table className="w-full min-w-[42rem] border-collapse text-sm">
             <caption className="sr-only">Comparação objetiva entre cenários</caption>
             <thead>
-              <tr className="bg-papel text-left text-xs uppercase tracking-wide text-tinta-secundaria">
+              <tr className="bg-papel text-left text-xs text-tinta-secundaria">
                 <th scope="col" className="sticky left-0 z-10 border-b border-r border-borda bg-papel px-3 py-2 font-semibold">
                   Métrica
                 </th>
@@ -664,6 +645,7 @@ export function TelaCenarios() {
         titulo="Novo cenário"
         descricao="O cenário nasce como rascunho, sem resultado, com opções padrão do otimizador."
         largura="sm"
+        erro={erroNovo}
         rodape={
           <>
             <Botao variante="secundario" onClick={() => setDialogoNovo(false)}>

@@ -2,7 +2,7 @@
 
 import { NIVEIS_PRIORIDADE, nivelPorPeso } from "../../dominio/regras";
 import { cn } from "./utilitarios";
-import { Entrada } from "./entrada";
+import { EntradaNumerica } from "./entrada-numerica";
 
 export interface ControlePrioridadeProps {
   idBase: string;
@@ -28,7 +28,7 @@ export function ControlePrioridade({ idBase, peso, aoMudarPeso, disabled }: Cont
               disabled={disabled}
               onClick={() => aoMudarPeso(nivel.peso ?? 0)}
               className={cn(
-                "h-9 rounded-md border px-2.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco disabled:cursor-not-allowed disabled:opacity-60",
+                "h-9 rounded-full border px-3.5 text-xs font-medium toque:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco disabled:cursor-not-allowed disabled:opacity-60",
                 ativo
                   ? "border-marca bg-marca-tinta text-marca-texto"
                   : "border-borda-controle bg-painel text-tinta-secundaria hover:bg-secundaria",
@@ -39,25 +39,17 @@ export function ControlePrioridade({ idBase, peso, aoMudarPeso, disabled }: Cont
           );
         })}
       </div>
-      <div className="flex items-center gap-2">
-        <label htmlFor={`${idBase}-peso`} className="text-xs font-medium text-tinta-secundaria">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <label htmlFor={`${idBase}-peso`} className="shrink-0 text-xs font-medium text-tinta-secundaria">
           Peso exato
         </label>
-        <Entrada
+        <EntradaNumerica
           id={`${idBase}-peso`}
-          type="number"
-          inputMode="numeric"
-          min={0}
-          max={1_000_000}
-          step={1}
-          value={peso}
+          minimo={0}
+          maximo={1_000_000}
+          valor={peso}
           disabled={disabled}
-          onChange={(evento) => {
-            const valor = Number(evento.target.value);
-            if (Number.isFinite(valor)) {
-              aoMudarPeso(Math.max(0, Math.min(1_000_000, Math.trunc(valor))));
-            }
-          }}
+          aoMudarValor={aoMudarPeso}
           className="h-9 w-28 tabular-nums"
         />
         <span className="text-xs text-tinta-auxiliar">

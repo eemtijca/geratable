@@ -1,12 +1,12 @@
 "use client";
 
 import { useDraggable } from "@dnd-kit/core";
-import { ArrowRightLeft, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { Alocacao } from "../../contratos/resultado";
 import type { DetalheAlocacao } from "../../dominio/gradeAnalise";
 import { cn } from "../ui/utilitarios";
-import type { ContextoCartao } from "./grade-utils";
+import { primeiroNome, type ContextoCartao } from "./grade-utils";
 
 export interface CartaoAulaProps {
   projeto: ProjetoGrade;
@@ -16,118 +16,113 @@ export interface CartaoAulaProps {
   travada?: boolean;
   movidaDe?: string;
   destacado?: boolean;
-  arrastando?: boolean;
   aoAbrir?: () => void;
   className?: string;
   compacto?: boolean;
+  /** Continua a aula do tempo de cima: o bloco se emenda e não repete o texto. */
+  continuaAcima?: boolean;
+  /** Segue no tempo de baixo. */
+  continuaAbaixo?: boolean;
 }
+
+/** Bloco na cor da disciplina. O texto usa o par da mesma cor, com contraste garantido pela paleta. */
+const CLASSE_BLOCO =
+  "relative flex w-full min-w-0 flex-1 flex-col items-stretch rounded-bloco border border-transparent px-1.5 py-1.5 text-left hover:border-current/50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco";
 
 function ConteudoCartao({
   detalhe,
   contexto,
   travada,
   movidaDe,
-  destacado,
   compacto = false,
-}: {
-  detalhe: DetalheAlocacao;
-  contexto: ContextoCartao;
-  travada?: boolean;
-  movidaDe?: string;
-  destacado?: boolean;
-  compacto?: boolean;
-}) {
-  const linhaSecundaria =
-    contexto === "turma"
-      ? detalhe.nomesProfessores.join(", ")
-      : contexto === "professor"
-        ? detalhe.nomesTurmas.join(", ")
-        : contexto === "sala"
-          ? `${detalhe.nomesTurmas.join(", ")} · ${detalhe.nomesProfessores.join(", ")}`
-          : detalhe.nomesProfessores.join(", ");
+  continuaAcima = false,
+}: Pick<CartaoAulaProps, "detalhe" | "contexto" | "travada" | "movidaDe" | "compacto" | "continuaAcima">) {
+  const turmas = detalhe.nomesTurmas.join(", ");
+  const nomesDocentes = compacto ? detalhe.nomesProfessores.map(primeiroNome) : detalhe.nomesProfessores;
+  const docentes = nomesDocentes.join(", ") || "Sem docente";
+  const principal = contexto === "professor" || contexto === "sala" ? turmas : docentes;
+  const complemento = contexto === "sala" ? docentes : detalhe.nomeSala;
+  const cadeado = travada ? (
+    <Lock aria-hidden="true" size={12} className="absolute bottom-1.5 right-1.5" />
+  ) : null;
+  if (continuaAcima) return cadeado;
   return (
-    <span
-      className={cn(
-        "flex min-w-0 flex-1 flex-col gap-0.5 border-l-4 py-1 pl-1.5 pr-1 text-left",
-        destacado && "rounded-sm ring-2 ring-foco",
-      )}
-      style={{ borderLeftColor: detalhe.corTextoDisciplina }}
-    >
-      <span className="flex items-center gap-1">
-        <span
-          className="inline-flex shrink-0 items-center rounded-sm border border-transparent px-1 py-0.5 text-[10px] font-semibold leading-none"
-          style={{ backgroundColor: detalhe.corDisciplina, color: detalhe.corTextoDisciplina }}
-        >
-          {detalhe.siglaDisciplina}
-        </span>
-        <span className={cn("min-w-0 flex-1 truncate font-semibold text-tinta", compacto ? "text-[11px]" : "text-xs")}>
-          {detalhe.nomeDisciplina}
-        </span>
-        {travada ? (
-          <Lock aria-label="Aula travada" className="shrink-0 text-tinta-secundaria" size={12} />
-        ) : null}
+    <>
+      <span
+        className={cn(
+          "min-w-0 font-bold leading-tight tracking-tight",
+          compacto ? "truncate text-xs" : "line-clamp-2 break-words text-xs",
+        )}
+      >
+        {compacto ? detalhe.siglaDisciplina : detalhe.nomeDisciplina}
       </span>
-      {!compacto ? (
-        <span className="truncate text-[11px] leading-tight text-tinta-secundaria">
-          {linhaSecundaria || "Sem docente"} · {detalhe.nomeSala}
-        </span>
-      ) : (
-        <span className="truncate text-[10px] leading-tight text-tinta-secundaria">
-          {contexto === "professor" ? detalhe.nomesTurmas.join(", ") : linhaSecundaria}
-        </span>
-      )}
-      {movidaDe && !compacto ? (
-        <span className="truncate text-[10px] font-medium leading-tight text-atencao-texto">
+      <span className={cn("leading-tight", "text-[11px]", !compacto && "mt-0.5", compacto && (contexto === "professor" || contexto === "sala") ? "line-clamp-2 break-words" : "truncate")}>{principal}</span>
+      {!compacto ? <span className="truncate text-[11px] leading-tight">{complemento}</span> : null}
+      {movidaDe ? (
+        <span className="mt-0.5 w-fit max-w-full truncate rounded-sm bg-painel px-1 text-[10px] font-semibold leading-4 text-atencao-texto">
           De: {movidaDe}
         </span>
       ) : null}
-    </span>
+      {cadeado}
+    </>
   );
 }
 
-export function CartaoAulaEstatico(props: CartaoAulaProps) {
-  const { detalhe, contexto, travada, movidaDe, destacado, aoAbrir, className, compacto } = props;
-  const Elemento = aoAbrir ? "button" : "div";
-  return (
-    <Elemento
-      {...(aoAbrir
-        ? {
-            type: "button" as const,
-            onClick: aoAbrir,
-            "aria-label": `${detalhe.nomeDisciplina}, ${detalhe.nomesTurmas.join(", ")}, ${detalhe.nomesProfessores.join(", ")}, ${detalhe.nomeSala}. Abrir ações da aula.`,
-          }
-        : {})}
-      className={cn(
-        "flex w-full min-w-0 items-stretch rounded-md border border-borda bg-painel text-left hover:border-borda-controle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco",
-        className,
-      )}
-    >
-      <ConteudoCartao
-        detalhe={detalhe}
-        contexto={contexto}
-        travada={travada}
-        movidaDe={movidaDe}
-        destacado={destacado}
-        compacto={compacto}
-      />
-    </Elemento>
-  );
-}
-
-export function CartaoAulaArrastavel({
-  alocacao,
+function propsDoBloco({
   detalhe,
   contexto,
   travada,
   movidaDe,
   destacado,
-  aoAbrir,
   className,
-  compacto,
-}: CartaoAulaProps & { compacto?: boolean }) {
+  continuaAcima,
+  continuaAbaixo,
+}: CartaoAulaProps) {
+  const docentes = detalhe.nomesProfessores.join(", ") || "sem docente";
+  return {
+    "aria-label": [
+      detalhe.nomeDisciplina,
+      detalhe.nomesTurmas.join(", "),
+      docentes,
+      detalhe.nomeSala,
+      ...(travada ? ["travada"] : []),
+      ...(movidaDe ? [`movida de ${movidaDe}`] : []),
+    ].join(", ").concat(". Abrir ações da aula."),
+    title: `${detalhe.nomeDisciplina} — ${contexto === "turma" ? docentes : detalhe.nomesTurmas.join(", ")} · ${detalhe.nomeSala}`,
+    "data-aula-destacada": destacado || undefined,
+    className: cn(
+      CLASSE_BLOCO,
+      continuaAcima && "rounded-t-none",
+      continuaAbaixo && "rounded-b-none",
+      destacado && "z-10 ring-2 ring-foco ring-offset-1",
+      className,
+    ),
+    style: { backgroundColor: detalhe.corDisciplina, color: detalhe.corTextoDisciplina },
+  };
+}
+
+export function CartaoAulaEstatico(props: CartaoAulaProps) {
+  const { "aria-label": rotulo, ...bloco } = propsDoBloco(props);
+  if (!props.aoAbrir) {
+    return (
+      <div {...bloco}>
+        <ConteudoCartao {...props} />
+      </div>
+    );
+  }
+  return (
+    <button type="button" onClick={props.aoAbrir} aria-label={rotulo} {...bloco}>
+      <ConteudoCartao {...props} />
+    </button>
+  );
+}
+
+export function CartaoAulaArrastavel(props: CartaoAulaProps) {
+  const { alocacao, aoAbrir, className } = props;
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `aloc:${alocacao.id}`,
     data: { tipo: "alocacao", idAlocacao: alocacao.id },
+    attributes: { roleDescription: "aula arrastável" },
   });
   return (
     <button
@@ -139,30 +134,16 @@ export function CartaoAulaArrastavel({
         evento.stopPropagation();
         aoAbrir?.();
       }}
-      aria-label={`${detalhe.nomeDisciplina}, ${detalhe.nomesTurmas.join(", ")}, ${detalhe.nomesProfessores.join(", ")}, ${detalhe.nomeSala}${travada ? ", travada" : ""}. Clique para abrir as ações da aula.`}
-      className={cn(
-        "flex w-full min-w-0 items-stretch rounded-md border border-borda bg-painel text-left hover:border-borda-controle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco",
-        isDragging && "opacity-40",
-        className,
-      )}
+      {...propsDoBloco({
+        ...props,
+        className: cn(
+          "touch-manipulation select-none [-webkit-touch-callout:none]",
+          isDragging && "opacity-40",
+          className,
+        ),
+      })}
     >
-      <ConteudoCartao
-        detalhe={detalhe}
-        contexto={contexto}
-        travada={travada}
-        movidaDe={movidaDe}
-        destacado={destacado}
-        compacto={compacto}
-      />
+      <ConteudoCartao {...props} />
     </button>
-  );
-}
-
-export function MarcaMovida({ movidaDe }: { movidaDe: string }) {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-sm border border-atencao-texto/40 bg-atencao-fundo px-1.5 py-0.5 text-[10px] font-medium text-atencao-texto">
-      <ArrowRightLeft aria-hidden="true" size={11} />
-      De: {movidaDe}
-    </span>
   );
 }

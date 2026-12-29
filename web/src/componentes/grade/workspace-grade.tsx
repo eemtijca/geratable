@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   pointerWithin,
   useSensor,
   useSensors,
@@ -17,11 +18,8 @@ import {
   ArrowRightLeft,
   FileText,
   Inbox,
-  LayoutGrid,
   Play,
   ShieldCheck,
-  Users,
-  X,
 } from "lucide-react";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { Alocacao } from "../../contratos/resultado";
@@ -30,6 +28,7 @@ import {
   calcularMapaViabilidadeDaAlocacao,
   calcularMapaViabilidadePendente,
   forcarAlocacaoBloco,
+  listarPendentesDoCenario,
   moverBloco,
   recolocarBlocoDaBancada,
   retirarBlocoParaBancada,
@@ -37,21 +36,29 @@ import {
 } from "../../dominio/grade";
 import type { BlocoPendente } from "../../dominio/gradeBlocos";
 import { detalharAlocacao } from "../../dominio/gradeAnalise";
-import { nomeDiaSemanaCompleto } from "../../dominio/utilidades";
+import { resumirSituacaoGrade } from "../../dominio/situacao";
+import type { SlotGrade } from "../../dominio/tipos";
+import { contar, formatarMinutos, nomeDiaSemanaCompleto } from "../../dominio/utilidades";
 import type { ResultadoSlotViabilidade } from "../../dominio/viabilidade";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
-import { useInterfaceGrade, type VisaoGrade } from "../../estado/interface-grade";
+import { useInterfaceGrade, type EscalaCelular, type VisaoGrade } from "../../estado/interface-grade";
 import { useOtimizacao } from "../../estado/otimizacao";
+import { aplicarNaGrade } from "../edicao";
+import { Aviso } from "../ui/aviso";
 import { Botao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
 import { Gaveta } from "../ui/gaveta";
 import { GavetaInferior } from "../ui/gaveta-inferior";
 import { Interruptor } from "../ui/interruptor";
+import { useMidia, useTelaPequena } from "../ui/midia";
+import { cn } from "../ui/utilitarios";
 import { Seletor } from "../ui/seletor";
 import { PainelConflitoIis } from "../otimizador/painel-conflito-iis";
-import { AgendaMobile } from "./agenda-mobile";
+import { AgendaDia } from "./agenda-dia";
+import { anunciosDoArraste, INSTRUCOES_DO_ARRASTE } from "./anuncios-arraste";
+import { EncaixeNaVaga } from "./encaixe-na-vaga";
 import { PainelAuditoria } from "./painel-auditoria";
-import { PainelBancada } from "./painel-bancada";
+import { descreverPendente, PainelBancada } from "./painel-bancada";
 import { PainelDiff } from "./painel-diff";
 import { PainelInspecao } from "./painel-inspecao";
 import { SeletorDestino } from "./seletor-destino";
@@ -73,17 +80,51 @@ const VISÕES: { valor: VisaoGrade; rotulo: string }[] = [
   { valor: "geral", rotulo: "Visão geral" },
 ];
 
-function assinarTelaPequena(callback: () => void): () => void {
-  const midia = window.matchMedia("(max-width: 767px)");
-  midia.addEventListener("change", callback);
-  return () => midia.removeEventListener("change", callback);
-}
+const ESCALAS: { valor: EscalaCelular; rotulo: string }[] = [
+  { valor: "dia", rotulo: "Dia" },
+  { valor: "semana", rotulo: "Semana" },
+];
 
-function useTelaPequena(): boolean {
-  return useSyncExternalStore(
-    assinarTelaPequena,
-    () => window.matchMedia("(max-width: 767px)").matches,
-    () => false,
+const EM_ANDAMENTO = ["criando", "enfileirada", "executando", "cancelando"];
+
+/** Soltar a menos disto do ponto inicial é um toque demorado, não um movimento. */
+const DESLOCAMENTO_DE_TOQUE_PX = 8;
+
+const CLASSE_SELETOR = "h-10 rounded-full border-borda px-4 font-semibold";
+
+/** Alternativas de uma mesma escolha, numa cápsula só. */
+function Segmentado<T extends string>({
+  rotulo,
+  opcoes,
+  valor,
+  aoMudar,
+  className,
+}: {
+  rotulo: string;
+  opcoes: readonly { valor: T; rotulo: string }[];
+  valor: T;
+  aoMudar: (valor: T) => void;
+  className?: string;
+}) {
+  return (
+    <div role="group" aria-label={rotulo} className={cn("flex gap-0.5 rounded-full bg-secundaria p-0.5", className)}>
+      {opcoes.map((opcao) => (
+        <button
+          key={opcao.valor}
+          type="button"
+          aria-pressed={valor === opcao.valor}
+          onClick={() => aoMudar(opcao.valor)}
+          className={cn(
+            "inline-flex h-9 flex-auto items-center justify-center whitespace-nowrap rounded-full border px-2.5 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco sm:px-3.5 toque:h-10",
+            valor === opcao.valor
+              ? "border-borda bg-painel text-tinta"
+              : "border-transparent text-tinta-secundaria hover:text-tinta",
+          )}
+        >
+          {opcao.rotulo}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -104,11 +145,19 @@ function calcularTravadas(cenario: ProjetoGrade["cenarios"][number] | undefined,
   return set;
 }
 
+function rotuloDaVaga(projeto: ProjetoGrade, slot: SlotGrade): string {
+  const tempo = projeto.calendario.turnos
+    .find((turno) => turno.id === slot.idTurno)
+    ?.tempos.find((item) => item.indice === slot.indiceTempo);
+  return [nomeDiaSemanaCompleto(slot.dia), tempo ? formatarMinutos(tempo.inicioMinutos) : null]
+    .filter(Boolean)
+    .join(", ");
+}
+
 export function WorkspaceGrade() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
   const idCenario = useArmazenamentoProjeto((s) => s.idCenarioAtivo);
   const definirCenarioAtivo = useArmazenamentoProjeto((s) => s.definirCenarioAtivo);
-  const substituirProjeto = useArmazenamentoProjeto((s) => s.substituirProjeto);
   const visao = useInterfaceGrade((s) => s.visao);
   const idTurma = useInterfaceGrade((s) => s.idTurmaSelecionada);
   const idProfessor = useInterfaceGrade((s) => s.idProfessorSelecionado);
@@ -122,6 +171,9 @@ export function WorkspaceGrade() {
   const notificar = useInterfaceGrade((s) => s.notificar);
   const estadoOtimizacao = useOtimizacao((s) => s.estado);
   const telaPequena = useTelaPequena();
+  const paineisAoLado = useMidia("(width >= 80rem)");
+  const escalaCelular = useInterfaceGrade((s) => s.escalaCelular);
+  const [vaga, setVaga] = useState<SlotGrade | null>(null);
   const [arrasto, setArrasto] = useState<ArrastoGrade | null>(null);
   const [idAberto, setIdAberto] = useState<string | null>(null);
   const [turnoGeral, setTurnoGeral] = useState<string>("");
@@ -136,7 +188,12 @@ export function WorkspaceGrade() {
   } | null>(null);
   const [painelDiffAberto, setPainelDiffAberto] = useState(false);
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  // No toque, arrastar o dedo rola a grade; segurar por um instante é o que levanta a aula. Um sensor
+  // de ponteiro único não serve: o navegador cancela o ponteiro assim que a rolagem começa.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
+  );
 
   const cenario = projeto?.cenarios.find((c) => c.id === idCenario) ?? projeto?.cenarios[0];
   const resultado = cenario?.resultado;
@@ -167,6 +224,10 @@ export function WorkspaceGrade() {
     }
     return mapa;
   }, [diferenca, alocacoes]);
+  const situacao = useMemo(
+    () => (projeto ? resumirSituacaoGrade(projeto, idCenario) : null),
+    [projeto, idCenario],
+  );
   useEffect(() => {
     if (!projeto) return;
     if (!idTurma || !projeto.entidades.turmas.some((t) => t.id === idTurma)) {
@@ -200,19 +261,33 @@ export function WorkspaceGrade() {
     }
   }, [reotimizacaoPendente, projeto?.projeto.id, idCenario, resultado]);
 
+  // Um salto troca de dia, de visão ou de turma: sem rolar até a aula, o destaque fica fora da tela
+  // do celular. A espera deixa a gaveta fechar e devolver a rolagem à página.
+  const destaqueVisto = useRef(destaqueSlot);
+  useEffect(() => {
+    if (destaqueVisto.current === destaqueSlot) return;
+    destaqueVisto.current = destaqueSlot;
+    if (!destaqueSlot) return;
+    const temporizador = window.setTimeout(() => {
+      const visivel = [...document.querySelectorAll<HTMLElement>("[data-aula-destacada]")].find(
+        (elemento) => elemento.offsetParent !== null,
+      );
+      visivel?.scrollIntoView({ block: "center", inline: "center" });
+    }, 80);
+    return () => window.clearTimeout(temporizador);
+  }, [destaqueSlot]);
+
+  // O aviso pertence à visita: ao voltar de outra tela, uma mensagem antiga não reaparece.
+  useEffect(() => () => useInterfaceGrade.getState().notificar(null), []);
+
   if (!projeto || !idCenario || !cenario) {
     return null;
   }
 
   const aplicarResultado = (result: ResultadoOperacaoGrade, fechar?: boolean): boolean => {
-    if (!result.ok) {
-      notificar({ tipo: "erro", texto: result.motivo });
-      return false;
-    }
-    substituirProjeto(result.projeto);
-    notificar({ tipo: "sucesso", texto: result.descricao });
-    if (fechar) setIdAberto(null);
-    return true;
+    const aceito = aplicarNaGrade(result) === null;
+    if (aceito && fechar) setIdAberto(null);
+    return aceito;
   };
 
   const aplicarDestino = (
@@ -230,6 +305,7 @@ export function WorkspaceGrade() {
       notificar({ tipo: "erro", texto: calculado.motivo });
       return;
     }
+    notificar(null);
     setPendenteSelecionado({ pendente, mapa: calculado.mapa });
   };
 
@@ -252,6 +328,10 @@ export function WorkspaceGrade() {
         ...(idSalaAlvo ? { idSalaAlvo } : {}),
         mapa: new Map(calculado.mapa.map((item) => [item.chave, item])),
         rotuloOrigem: detalhes.get(dados.idAlocacao)?.nomeDisciplina ?? "Aula",
+        cores: {
+          fundo: detalhes.get(dados.idAlocacao)?.corDisciplina ?? "#FFFFFF",
+          texto: detalhes.get(dados.idAlocacao)?.corTextoDisciplina ?? "#18201B",
+        },
       });
       return;
     }
@@ -266,20 +346,29 @@ export function WorkspaceGrade() {
       notificar({ tipo: "erro", texto: calculado.motivo });
       return;
     }
+    const { nome, cores } = descreverPendente(projeto, dados.pendente.idEvento);
     setArrasto({
       tipo: "pendente",
       idEvento: dados.pendente.idEvento,
       tamanho: dados.pendente.tamanho,
       ...(idSalaAlvo ? { idSalaAlvo } : {}),
       mapa: new Map(calculado.mapa.map((item) => [item.chave, item])),
-      rotuloOrigem: "Bloco da bancada",
+      rotuloOrigem: nome,
+      cores,
     });
   };
 
   const aoTerminarArraste = (evento: DragEndEvent) => {
     const arrastoAtual = arrasto;
     setArrasto(null);
-    if (!arrastoAtual || !evento.over) return;
+    if (!arrastoAtual) return;
+    if (Math.hypot(evento.delta.x, evento.delta.y) < DESLOCAMENTO_DE_TOQUE_PX) {
+      const dados = evento.active.data.current as { pendente?: BlocoPendente } | undefined;
+      if (arrastoAtual.idAlocacao) setIdAberto(arrastoAtual.idAlocacao);
+      else if (dados?.pendente) abrirPendente(dados.pendente);
+      return;
+    }
+    if (!evento.over) return;
     const overId = String(evento.over.id);
     if (overId === "bancada") {
       if (arrastoAtual.tipo === "alocacao" && arrastoAtual.idAlocacao) {
@@ -309,9 +398,16 @@ export function WorkspaceGrade() {
       return;
     }
     if (arrastoAtual.tipo === "alocacao" && arrastoAtual.idAlocacao) {
+      const origem = alocacoes.find((a) => a.id === arrastoAtual.idAlocacao);
+      const voltouAoLugar =
+        origem !== undefined &&
+        chavePosicao(origem) === chavePosicao(slot) &&
+        (!arrastoAtual.idSalaAlvo || arrastoAtual.idSalaAlvo === origem.idSala);
+      if (voltouAoLugar) return;
       const avaliacao = arrastoAtual.mapa.get(chavePosicao(slot));
       if (!avaliacao) return;
       if (avaliacao.estado === "bloqueado") {
+        notificar(null);
         setConfirmacaoForca({
           idAlocacao: arrastoAtual.idAlocacao,
           destino,
@@ -342,6 +438,19 @@ export function WorkspaceGrade() {
       ? reotimizacaoPendente
       : null;
 
+  // Com um diálogo aberto o aviso da página fica atrás dele: a falha aparece dentro do próprio diálogo.
+  const erroDaOperacao = notificacao?.tipo === "erro" ? notificacao.texto : null;
+
+  const pendentesDaVisao =
+    !resultado || resultado.status === "inviavel" || visao === "geral"
+      ? []
+      : listarPendentesDoCenario(projeto, idCenario).filter((pendente) => {
+          const evento = projeto.matrizCurricular.find((e) => e.id === pendente.idEvento);
+          if (visao === "turma") return evento?.idTurmas.includes(turmaSelecionada ?? "") ?? false;
+          if (visao === "professor") return evento?.idProfessores.includes(professorSelecionado ?? "") ?? false;
+          return true;
+        });
+
   const propsVisao: PropsVisaoBase = {
     projeto,
     idCenario,
@@ -353,9 +462,15 @@ export function WorkspaceGrade() {
     destaqueSlot,
     arrasto,
     aoAbrirAlocacao: (id) => setIdAberto(id),
+    ...(pendentesDaVisao.length > 0 ? { aoVerVaga: setVaga } : {}),
+    compacta: telaPequena,
+    aoAbrirDia: (dia) => {
+      useInterfaceGrade.getState().definirDiaAgenda(dia);
+      useInterfaceGrade.getState().definirEscalaCelular("dia");
+    },
   };
 
-  const renderizarVisaoDesktop = () => {
+  const renderizarVisaoSemanal = () => {
     switch (visao) {
       case "turma":
         return <VisaoTurma key={`turma:${turmaSelecionada}`} {...propsVisao} idTurma={turmaSelecionada} />;
@@ -386,7 +501,7 @@ export function WorkspaceGrade() {
         valor={turmaSelecionada ?? ""}
         aoMudarValor={(valor) => useInterfaceGrade.getState().selecionarTurma(valor)}
         opcoes={projeto.entidades.turmas.map((t) => ({ valor: t.id, rotulo: t.nome }))}
-        className="h-9 w-full min-w-[9rem] sm:w-48"
+        className={CLASSE_SELETOR}
         aria-label="Turma exibida"
       />
     ) : visao === "professor" ? (
@@ -395,7 +510,7 @@ export function WorkspaceGrade() {
         valor={professorSelecionado ?? ""}
         aoMudarValor={(valor) => useInterfaceGrade.getState().selecionarProfessor(valor)}
         opcoes={projeto.entidades.professores.map((p) => ({ valor: p.id, rotulo: p.nome }))}
-        className="h-9 w-full min-w-[9rem] sm:w-52"
+        className={CLASSE_SELETOR}
         aria-label="Professor exibido"
       />
     ) : visao === "sala" ? (
@@ -404,7 +519,7 @@ export function WorkspaceGrade() {
         valor={salaSelecionada ?? ""}
         aoMudarValor={(valor) => useInterfaceGrade.getState().selecionarSala(valor)}
         opcoes={projeto.entidades.salas.map((s) => ({ valor: s.id, rotulo: s.nome }))}
-        className="h-9 w-full min-w-[9rem] sm:w-48"
+        className={CLASSE_SELETOR}
         aria-label="Sala exibida"
       />
     ) : (
@@ -413,7 +528,7 @@ export function WorkspaceGrade() {
         valor={turnoGeralSelecionado ?? ""}
         aoMudarValor={setTurnoGeral}
         opcoes={projeto.calendario.turnos.map((t) => ({ valor: t.id, rotulo: t.nome }))}
-        className="h-9 w-full min-w-[9rem] sm:w-44"
+        className={CLASSE_SELETOR}
         aria-label="Turno exibido na visão geral"
       />
     );
@@ -422,66 +537,108 @@ export function WorkspaceGrade() {
     <DndContext
       sensors={sensors}
       collisionDetection={pointerWithin}
+      accessibility={{
+        announcements: anunciosDoArraste(projeto),
+        screenReaderInstructions: INSTRUCOES_DO_ARRASTE,
+      }}
       onDragStart={aoIniciarArraste}
       onDragEnd={aoTerminarArraste}
       onDragCancel={() => setArrasto(null)}
     >
-      <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-col gap-2 px-2 py-2 sm:px-3 xl:h-[calc(100dvh-7.75rem)]">
+      <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-col gap-3 px-3 pb-4 pt-1 sm:px-4 xl:-mb-6 xl:h-[calc(100dvh-var(--altura-cabecalho))]">
         <h1 className="sr-only">Grade interativa</h1>
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-borda bg-painel px-2.5 py-2">
-          <div className="w-full min-w-[10rem] sm:w-52">
-            <Seletor
-              id="seletor-cenario-grade"
-              valor={idCenario}
-              aoMudarValor={(valor) => {
-                definirCenarioAtivo(valor);
-                setArrasto(null);
-                setIdAberto(null);
-                useInterfaceGrade.getState().definirDestaqueSlot(null);
-              }}
-              opcoes={projeto.cenarios.map((c) => ({
-                valor: c.id,
-                rotulo: `${c.nome}${c.resultado?.status === "inviavel" ? " (inviável)" : c.resultado ? "" : " (sem grade)"}`,
-              }))}
-              className="h-9"
-              aria-label="Cenário ativo"
-            />
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:flex md:flex-wrap">
+          <Segmentado
+            rotulo="Visão da grade"
+            opcoes={VISÕES}
+            valor={visao}
+            aoMudar={(valor) => useInterfaceGrade.getState().definirVisao(valor)}
+            className="col-span-2"
+          />
+          <div className="min-w-0 md:w-40 lg:w-52">{entidadeSeletor}</div>
+          <Botao
+            variante="primario"
+            className="md:order-last"
+            onClick={() => void useOtimizacao.getState().iniciar()}
+            disabled={EM_ANDAMENTO.includes(estadoOtimizacao)}
+          >
+            <Play aria-hidden="true" size={15} />
+            Otimizar
+          </Botao>
+          <div className="flex min-w-0 items-center gap-2 max-md:col-span-2 md:ml-auto">
+            <div className="min-w-0 flex-1 md:w-40 md:flex-none lg:w-52">
+              <Seletor
+                id="seletor-cenario-grade"
+                valor={idCenario}
+                aoMudarValor={(valor) => {
+                  definirCenarioAtivo(valor);
+                  setArrasto(null);
+                  setIdAberto(null);
+                  setVaga(null);
+                  useInterfaceGrade.getState().definirDestaqueSlot(null);
+                }}
+                opcoes={projeto.cenarios.map((c) => ({
+                  valor: c.id,
+                  rotulo: `${c.nome}${c.resultado?.status === "inviavel" ? " (inviável)" : c.resultado ? "" : " (sem grade)"}`,
+                }))}
+                className="h-10 rounded-full border-borda px-4"
+                aria-label="Cenário ativo"
+              />
+            </div>
+            {telaPequena && visao !== "geral" ? (
+              <Segmentado
+                rotulo="Quanto mostrar"
+                opcoes={ESCALAS}
+                valor={escalaCelular}
+                aoMudar={(valor) => useInterfaceGrade.getState().definirEscalaCelular(valor)}
+                className="shrink-0"
+              />
+            ) : null}
           </div>
-          <div role="group" aria-label="Visão da grade" className="flex flex-wrap gap-1">
-            {VISÕES.map((item) => (
-              <button
-                key={item.valor}
-                type="button"
-                aria-pressed={visao === item.valor}
-                onClick={() => useInterfaceGrade.getState().definirVisao(item.valor)}
-                className={
-                  visao === item.valor
-                    ? "inline-flex h-9 items-center gap-1.5 rounded-md border border-marca bg-marca-tinta px-2.5 text-xs font-semibold text-marca-texto"
-                    : "inline-flex h-9 items-center gap-1.5 rounded-md border border-borda-controle bg-painel px-2.5 text-xs font-medium text-tinta-secundaria hover:bg-secundaria"
-                }
-              >
-                {item.valor === "geral" ? <LayoutGrid aria-hidden="true" size={13} /> : null}
-                {item.valor === "professor" ? <Users aria-hidden="true" size={13} /> : null}
-                {item.rotulo}
-              </button>
-            ))}
-          </div>
-          <div className="min-w-[9rem] flex-1 sm:max-w-[14rem]">{entidadeSeletor}</div>
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+        </div>
+        <div className="flex flex-wrap items-center gap-2 max-md:order-last">
+          {situacao && situacao.aulasNaGrade > 0 ? (
+            <p className="mr-auto px-1 text-[13px] tabular-nums text-tinta-auxiliar">
+              <span className="font-semibold text-tinta-secundaria">{situacao.aulasNaGrade}</span> de{" "}
+              {contar(situacao.aulasPrevistas, "aula", "aulas")} com horário
+            </p>
+          ) : (
+            <span className="mr-auto" />
+          )}
+          {temDiff ? (
+            <label className="hidden shrink-0 items-center gap-2 text-[13px] font-medium text-tinta sm:inline-flex">
+              <Interruptor
+                marcado={destacarAlteracoes}
+                aoMudarMarcado={() => useInterfaceGrade.getState().alternarDestacarAlteracoes()}
+                ariaLabel="Destacar alterações de perturbação"
+              />
+              Destacar alterações
+            </label>
+          ) : null}
+          <div className="rolagem-fina -mx-3 -my-1 flex items-center gap-1.5 overflow-x-auto px-3 py-1 max-md:w-screen md:m-0 md:flex-wrap md:overflow-visible md:p-0">
             <Botao
-              variante="primario"
               tamanho="sm"
-              onClick={() => void useOtimizacao.getState().iniciar()}
-              disabled={["criando", "enfileirada", "executando", "cancelando"].includes(estadoOtimizacao)}
+              className="max-md:hidden xl:hidden"
+              onClick={() => useInterfaceGrade.getState().abrirBancada(true)}
             >
-              <Play aria-hidden="true" size={14} />
-              Otimizar
+              <Inbox aria-hidden="true" size={14} />
+              Bancada
             </Botao>
+            {temDiff ? (
+              <Botao tamanho="sm" className="xl:hidden" onClick={() => setPainelDiffAberto(true)}>
+                <ArrowRightLeft aria-hidden="true" size={14} />
+                Alterações
+              </Botao>
+            ) : null}
             <Botao
-              variante="secundario"
               tamanho="sm"
-              onClick={() => useInterfaceGrade.getState().abrirPainelOtimizador(true)}
+              className="xl:hidden"
+              onClick={() => useInterfaceGrade.getState().abrirPainelAuditoria(true)}
             >
+              <ShieldCheck aria-hidden="true" size={14} />
+              Auditoria
+            </Botao>
+            <Botao tamanho="sm" onClick={() => useInterfaceGrade.getState().abrirPainelOtimizador(true)}>
               <Activity aria-hidden="true" size={14} />
               Otimizador
             </Botao>
@@ -489,74 +646,23 @@ export function WorkspaceGrade() {
               href="/projeto/exportar"
               prefetch={false}
               aria-label="Exportar PDF, Excel ou backup .grade.json"
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-borda-controle bg-painel px-2.5 text-xs font-medium text-tinta hover:bg-secundaria focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-borda bg-painel px-3.5 text-[13px] font-semibold text-tinta hover:border-borda-controle hover:bg-secundaria focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco toque:h-10"
             >
               <FileText aria-hidden="true" size={14} />
               Exportar
             </Link>
-            {temDiff ? (
-              <label className="hidden items-center gap-1.5 text-xs font-medium text-tinta sm:inline-flex">
-                <Interruptor
-                  marcado={destacarAlteracoes}
-                  aoMudarMarcado={() => useInterfaceGrade.getState().alternarDestacarAlteracoes()}
-                  ariaLabel="Destacar alterações de perturbação"
-                />
-                Destacar alterações
-              </label>
-            ) : null}
-            <Botao
-              variante="secundario"
-              tamanho="sm"
-              className="lg:hidden"
-              onClick={() => useInterfaceGrade.getState().abrirBancada(true)}
-            >
-              <Inbox aria-hidden="true" size={14} />
-              Bancada
-            </Botao>
-            {temDiff ? (
-              <Botao
-                variante="secundario"
-                tamanho="sm"
-                className="lg:hidden"
-                onClick={() => setPainelDiffAberto(true)}
-              >
-                <ArrowRightLeft aria-hidden="true" size={14} />
-                Alterações
-              </Botao>
-            ) : null}
-            <Botao
-              variante="secundario"
-              tamanho="sm"
-              className="lg:hidden"
-              onClick={() => useInterfaceGrade.getState().abrirPainelAuditoria(true)}
-            >
-              <ShieldCheck aria-hidden="true" size={14} />
-              Auditoria
-            </Botao>
           </div>
         </div>
 
         {notificacao ? (
-          <div
-            role={notificacao.tipo === "erro" ? "alert" : "status"}
-            className={
-              notificacao.tipo === "erro"
-                ? "flex items-start justify-between gap-2 rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto"
-                : notificacao.tipo === "sucesso"
-                  ? "flex items-start justify-between gap-2 rounded-md border border-valido-texto/40 bg-valido-fundo px-3 py-2 text-xs text-valido-texto"
-                  : "flex items-start justify-between gap-2 rounded-md border border-info-texto/40 bg-info-fundo px-3 py-2 text-xs text-info-texto"
-            }
+          <Aviso
+            key={notificacao.vez}
+            tipo={notificacao.tipo}
+            aoFechar={() => notificar(null)}
+            {...(notificacao.aoDesfazer ? { aoDesfazer: notificacao.aoDesfazer } : {})}
           >
-            <span>{notificacao.texto}</span>
-            <button
-              type="button"
-              aria-label="Fechar aviso"
-              onClick={() => notificar(null)}
-              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm hover:bg-painel/50 focus-visible:outline-2 focus-visible:outline-foco"
-            >
-              <X aria-hidden="true" size={13} />
-            </button>
-          </div>
+            {notificacao.texto}
+          </Aviso>
         ) : null}
 
         {pendenteAtivo ? (
@@ -568,7 +674,7 @@ export function WorkspaceGrade() {
               variante="primario"
               tamanho="sm"
               onClick={() => void useOtimizacao.getState().iniciar()}
-              disabled={["criando", "enfileirada", "executando", "cancelando"].includes(estadoOtimizacao)}
+              disabled={EM_ANDAMENTO.includes(estadoOtimizacao)}
             >
               <Play aria-hidden="true" size={14} />
               Otimizar novamente
@@ -577,7 +683,7 @@ export function WorkspaceGrade() {
         ) : null}
 
         {!resultado ? (
-          <section className="mx-auto flex max-w-xl flex-col items-center gap-3 rounded-md border border-borda bg-painel px-4 py-8 text-center">
+          <section className="mx-auto flex max-w-xl flex-col items-center gap-3 rounded-lg border border-borda bg-painel px-4 py-8 text-center">
             <h2 className="text-base font-semibold text-tinta">Cenário sem grade otimizada</h2>
             <p className="text-sm text-tinta-secundaria">
               Revise as regras e as travas e inicie uma otimização. O resultado será aplicado automaticamente a este cenário local.
@@ -585,7 +691,7 @@ export function WorkspaceGrade() {
             <Botao
               variante="primario"
               onClick={() => void useOtimizacao.getState().iniciar()}
-              disabled={["criando", "enfileirada", "executando", "cancelando"].includes(estadoOtimizacao)}
+              disabled={EM_ANDAMENTO.includes(estadoOtimizacao)}
             >
               <Play aria-hidden="true" size={15} />
               Otimizar agora
@@ -596,7 +702,7 @@ export function WorkspaceGrade() {
             <PainelConflitoIis projeto={projeto} idCenario={idCenario} />
           </div>
         ) : alocacoes.length === 0 ? (
-          <section className="mx-auto flex max-w-xl flex-col items-center gap-3 rounded-md border border-borda bg-painel px-4 py-8 text-center">
+          <section className="mx-auto flex max-w-xl flex-col items-center gap-3 rounded-lg border border-borda bg-painel px-4 py-8 text-center">
             <h2 className="text-base font-semibold text-tinta">Grade sem aulas alocadas</h2>
             <p className="text-sm text-tinta-secundaria">
               O resultado não contém alocações. Ajuste as regras ou os dados e execute uma nova otimização.
@@ -607,39 +713,40 @@ export function WorkspaceGrade() {
             </Botao>
           </section>
         ) : (
-          <div className="flex min-h-0 flex-1 gap-2">
-            <section
-              aria-label="Workspace da grade"
-              className="flex min-h-[30rem] min-w-0 flex-1 flex-col rounded-md border border-borda bg-painel p-2 xl:min-h-0"
-            >
-              <div className="hidden min-h-0 min-w-0 flex-1 md:flex">{renderizarVisaoDesktop()}</div>
-              <div className={visao === "geral" ? "h-[68dvh] min-h-[22rem] md:hidden" : "min-h-0 flex-1 md:hidden"}>
-                {visao === "geral" ? (
-                  <VisaoGeral
-                    key={`geral-mobile:${turnoGeralSelecionado}`}
-                    {...propsVisao}
-                    idTurno={turnoGeralSelecionado}
-                  />
-                ) : (
-                  <AgendaMobile
-                    key={`agenda:${visao}:${turmaSelecionada}:${professorSelecionado}:${salaSelecionada}`}
-                    {...propsVisao}
-                    visao={visao}
-                    idTurma={turmaSelecionada}
-                    idProfessor={professorSelecionado}
-                    idSala={salaSelecionada}
-                  />
-                )}
-              </div>
+          <div className="flex min-h-0 flex-1 gap-3">
+            <section aria-label="Workspace da grade" className="flex min-w-0 flex-1 flex-col gap-3 xl:min-h-0">
+              {visao === "geral" ? (
+                <div className="h-[68dvh] min-h-[22rem] xl:h-auto xl:min-h-0 xl:flex-1">{renderizarVisaoSemanal()}</div>
+              ) : telaPequena && escalaCelular === "dia" ? (
+                <AgendaDia
+                  {...propsVisao}
+                  visao={visao}
+                  idEntidade={
+                    visao === "turma" ? turmaSelecionada : visao === "professor" ? professorSelecionado : salaSelecionada
+                  }
+                />
+              ) : (
+                <div className="flex min-h-0 min-w-0 flex-1">{renderizarVisaoSemanal()}</div>
+              )}
+              {telaPequena ? (
+                <PainelBancada
+                  projeto={projeto}
+                  idCenario={idCenario}
+                  permiteArraste={false}
+                  aoSelecionarPendente={abrirPendente}
+                />
+              ) : null}
             </section>
-            <aside
-              className="rolagem-fina hidden min-h-0 w-[300px] shrink-0 flex-col gap-2 overflow-y-auto pr-0.5 lg:flex"
-              aria-label="Painéis laterais da grade"
-            >
-              <PainelBancada projeto={projeto} idCenario={idCenario} aoSelecionarPendente={abrirPendente} />
-              {temDiff ? <PainelDiff projeto={projeto} idCenario={idCenario} /> : null}
-              <PainelAuditoria projeto={projeto} idCenario={idCenario} />
-            </aside>
+            {paineisAoLado ? (
+              <aside
+                className="rolagem-fina flex min-h-0 w-64 shrink-0 flex-col gap-3 overflow-y-auto min-[90rem]:w-[300px]"
+                aria-label="Painéis laterais da grade"
+              >
+                <PainelBancada projeto={projeto} idCenario={idCenario} aoSelecionarPendente={abrirPendente} />
+                {temDiff ? <PainelDiff projeto={projeto} idCenario={idCenario} /> : null}
+                <PainelAuditoria projeto={projeto} idCenario={idCenario} />
+              </aside>
+            ) : null}
           </div>
         )}
 
@@ -652,7 +759,7 @@ export function WorkspaceGrade() {
             titulo={detalheAberto?.nomeDisciplina ?? "Inspeção da aula"}
             descricao={
               detalheAberto
-                ? `${nomeDiaSemanaCompleto(detalheAberto.dia)} · ${detalheAberto.nomeSala}`
+                ? `${nomeDiaSemanaCompleto(detalheAberto.dia)}, ${detalheAberto.nomesTurmas.join(", ")}`
                 : "Detalhes e ações da alocação"
             }
           >
@@ -668,7 +775,7 @@ export function WorkspaceGrade() {
             titulo={detalheAberto?.nomeDisciplina ?? "Ações da aula"}
             descricao={
               detalheAberto
-                ? `${nomeDiaSemanaCompleto(detalheAberto.dia)} · ${detalheAberto.indiceTempo + 1}º tempo · ${detalheAberto.nomeSala}`
+                ? `${nomeDiaSemanaCompleto(detalheAberto.dia)}, ${detalheAberto.nomesTurmas.join(", ")}`
                 : "Toque para mover, travar ou ir para outra visão"
             }
           >
@@ -711,7 +818,7 @@ export function WorkspaceGrade() {
             titulo="Alterações de perturbação"
             descricao="Resumo, filtro e saltos para cada mudança"
           >
-            <PainelDiff projeto={projeto} idCenario={idCenario} />
+            <PainelDiff projeto={projeto} idCenario={idCenario} aoSaltar={() => setPainelDiffAberto(false)} />
           </GavetaInferior>
         ) : null}
 
@@ -723,6 +830,7 @@ export function WorkspaceGrade() {
           titulo="Forçar alocação"
           descricao="O destino está bloqueado. Ao forçar, ocupantes conflitantes são enviados para a bancada de não alocadas e a violação fica destacada na auditoria."
           largura="sm"
+          erro={erroDaOperacao}
           rodape={
             <>
               <Botao variante="secundario" onClick={() => setConfirmacaoForca(null)}>
@@ -761,6 +869,7 @@ export function WorkspaceGrade() {
           titulo="Alocar bloco da bancada"
           descricao="Escolha um destino disponível. O bloco inteiro será recolocado e a auditoria será atualizada."
           largura="lg"
+          erro={erroDaOperacao}
         >
           {pendenteSelecionado ? (
             <SeletorDestino
@@ -781,10 +890,38 @@ export function WorkspaceGrade() {
             />
           ) : null}
         </Dialogo>
+
+        <Dialogo
+          aberto={vaga !== null}
+          aoMudarAberto={(aberto) => {
+            if (!aberto) setVaga(null);
+          }}
+          titulo={vaga ? rotuloDaVaga(projeto, vaga) : "Horário livre"}
+          descricao="Aulas da bancada que podem ocupar este horário."
+          largura="lg"
+          erro={erroDaOperacao}
+        >
+          {vaga ? (
+            <EncaixeNaVaga
+              projeto={projeto}
+              idCenario={idCenario}
+              slot={vaga}
+              pendentes={pendentesDaVisao}
+              {...(visao === "sala" && salaSelecionada ? { idSalaAlvo: salaSelecionada } : {})}
+              aoEscolher={(pendente, destino) => {
+                const res = recolocarBlocoDaBancada(projeto, idCenario, pendente.idEvento, pendente.tamanho, destino);
+                if (aplicarResultado(res)) setVaga(null);
+              }}
+            />
+          ) : null}
+        </Dialogo>
       </div>
       <DragOverlay dropAnimation={null}>
         {arrasto ? (
-          <div className="rounded-md border border-marca bg-painel px-2.5 py-1.5 text-xs font-semibold text-tinta shadow-overlay">
+          <div
+            className="w-fit rounded-bloco px-2.5 py-2 text-xs font-bold shadow-overlay"
+            style={{ backgroundColor: arrasto.cores.fundo, color: arrasto.cores.texto }}
+          >
             {arrasto.rotuloOrigem}
           </div>
         ) : null}
