@@ -2,6 +2,7 @@
 import { carregarProjetoGrade, type ErroContrato, type ResultadoLeituraProjeto } from "../contratos/migracao";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { normalizarTexto } from "../dominio/utilidades";
+import { PERMANENCIA_URL_DOWNLOAD_MS } from "./compartilhamento";
 
 export interface ResultadoAberturaGrade {
   sucesso: boolean;
@@ -94,7 +95,7 @@ export function baixarArquivoTexto(nomeArquivo: string, conteudo: string, tipoMi
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), PERMANENCIA_URL_DOWNLOAD_MS);
 }
 
 export function baixarProjetoGrade(projeto: ProjetoGrade): void {
@@ -123,7 +124,7 @@ export function baixarPlanilhaXlsx(bytes: Uint8Array, nome = "planilha-modelo-ge
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), PERMANENCIA_URL_DOWNLOAD_MS);
 }
 
 interface JanelaSeletorArquivos extends Window {

@@ -25,9 +25,12 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import { useAviso } from "../ui/aviso";
 import { Botao } from "../ui/botao";
 import { Campo, Entrada } from "../ui/entrada";
+import { EntradaNumerica } from "../ui/entrada-numerica";
 import { Interruptor } from "../ui/interruptor";
+import { useMidia } from "../ui/midia";
 import { Seletor } from "../ui/seletor";
 import { SeletorMultiplo } from "../ui/seletor-multiplo";
 import { Etiqueta } from "../ui/etiqueta";
@@ -63,7 +66,7 @@ import {
 import {
   baixarArquivoParaDispositivo,
   compartilharOuBaixar,
-  suportaWebShare,
+  podeCompartilharFormato,
   type ResultadoCompartilhamento,
 } from "../../servicos/compartilhamento";
 import { PreviaExportacao, totalPaginasPdf } from "./previa-exportacao";
@@ -108,6 +111,22 @@ function normalizarSelecao(nova: string[], todos: string[]): string[] | null {
   return nova;
 }
 
+const MIME_PDF = "application/pdf";
+const MIME_EXCEL = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const MIME_BACKUP = "application/json";
+
+/** Arquivo já gerado que depende de um novo toque para abrir o menu do dispositivo. */
+interface CompartilhamentoPronto {
+  aba: AbaExportacao;
+  arquivo: File;
+  titulo: string;
+  texto: string;
+}
+
+const podeCompartilharPdf = () => podeCompartilharFormato("horario.pdf", MIME_PDF);
+const podeCompartilharExcel = () => podeCompartilharFormato("horario.xlsx", MIME_EXCEL);
+const podeCompartilharBackup = () => podeCompartilharFormato("escola.grade.json", MIME_BACKUP);
+
 const semInscricaoExterna = () => () => {};
 const ambienteServidor = () => false;
 
@@ -131,9 +150,12 @@ export function CentralExportacao() {
   const [urlBrasao, setUrlBrasao] = useState<string | null>(null);
   const [paginaPdf, setPaginaPdf] = useState(0);
   const [ocupado, setOcupado] = useState<TipoOcupado>(null);
-  const [mensagem, setMensagem] = useState<string | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-  const suportaShare = useSyncExternalStore(semInscricaoExterna, suportaWebShare, ambienteServidor);
+  const { aviso, avisar, limparAviso } = useAviso("mb-3 toque:mb-0");
+  const [pronto, setPronto] = useState<CompartilhamentoPronto | null>(null);
+  const toque = useMidia("(pointer: coarse)");
+  const compartilhaPdf = useSyncExternalStore(semInscricaoExterna, podeCompartilharPdf, ambienteServidor);
+  const compartilhaExcel = useSyncExternalStore(semInscricaoExterna, podeCompartilharExcel, ambienteServidor);
+  const compartilhaBackup = useSyncExternalStore(semInscricaoExterna, podeCompartilharBackup, ambienteServidor);
   const suportaFsa = useSyncExternalStore(
     semInscricaoExterna,
     suportaFileSystemAccess,
@@ -212,6 +234,7 @@ export function CentralExportacao() {
   }
 
   const atualizarConfig = (mutador: (rascunho: ConfiguracaoExportacao) => void) => {
+    setPronto(null);
     setConfig((anterior) => {
       const copia = structuredClone(anterior);
       mutador(copia);
@@ -229,16 +252,14 @@ export function CentralExportacao() {
       brasaoPng: brasao ? new Uint8Array(brasao.bytes) : null,
       geradoEm: new Date(),
     });
-    return new File([bytes as BlobPart], nomeArquivoPdf(dadosAtuais), { type: "application/pdf" });
+    return new File([bytes as BlobPart], nomeArquivoPdf(dadosAtuais), { type: MIME_PDF });
   }
 
   async function gerarArquivoExcel(): Promise<File> {
     const dadosAtuais = prepararExportacao(projeto!, idCenario, config);
     const modulo = await import("../../servicos/exportacao/planilha");
     const bytes = await modulo.gerarPlanilhaExportacao(dadosAtuais);
-    return new File([bytes as BlobPart], nomeArquivoExcel(dadosAtuais), {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    });
+    return new File([bytes as BlobPart], nomeArquivoExcel(dadosAtuais), { type: MIME_EXCEL });
   }
 
   async function executar(
@@ -247,16 +268,12 @@ export function CentralExportacao() {
   ): Promise<void> {
     if (ocupado) return;
     setOcupado(tipo);
-    setMensagem(null);
-    setErro(null);
+    setPronto(null);
+    limparAviso();
     try {
       await acao();
     } catch (falha) {
-      setErro(
-        falha instanceof Error
-          ? falha.message
-          : "Não foi possível concluir a ação de exportação local.",
-      );
+      avisar("erro", falha instanceof Error ? falha.message : "Não foi possível concluir a ação de exportação local.");
     } finally {
       setOcupado(null);
     }
@@ -266,53 +283,78 @@ export function CentralExportacao() {
     executar("pdf", async () => {
       const arquivo = await gerarArquivoPdf();
       baixarArquivoParaDispositivo(arquivo);
-      setMensagem(`PDF salvo como ${arquivo.name}.`);
+      avisar("sucesso", `PDF salvo como ${arquivo.name}.`);
     });
 
   const baixarExcel = () =>
     executar("excel", async () => {
       const arquivo = await gerarArquivoExcel();
       baixarArquivoParaDispositivo(arquivo);
-      setMensagem(`Planilha salva como ${arquivo.name}.`);
+      avisar("sucesso", `Planilha salva como ${arquivo.name}.`);
     });
 
-  const tratarResultadoCompartilhamento = (resultado: ResultadoCompartilhamento): string | null => {
-    if (resultado.modo === "cancelado") return null;
+  const descreverCompartilhamento = (resultado: ResultadoCompartilhamento): string | null => {
     if (resultado.modo === "compartilhado") return "Arquivo enviado ao menu de compartilhamento do dispositivo.";
-    if (resultado.motivo === "nao_suportado") {
-      return "Compartilhamento indisponível neste dispositivo; o arquivo foi baixado localmente.";
-    }
-    return "Não foi possível compartilhar; o arquivo foi baixado localmente.";
+    if (resultado.modo !== "download") return null;
+    return resultado.motivo === "nao_suportado"
+      ? "Compartilhamento indisponível neste dispositivo; o arquivo foi baixado localmente."
+      : "Não foi possível compartilhar; o arquivo foi baixado localmente.";
   };
+
+  async function compartilhar(item: CompartilhamentoPronto, permiteNovoToque: boolean) {
+    const resultado = await compartilharOuBaixar(item.arquivo, {
+      titulo: item.titulo,
+      texto: item.texto,
+      permiteNovoToque,
+    });
+    if (resultado.modo === "aguarda_toque") {
+      setPronto(item);
+      return;
+    }
+    if (item.aba === "backup" && resultado.modo === "download") {
+      await marcarBackupRealizado(item.arquivo.name);
+    }
+    const mensagem = descreverCompartilhamento(resultado);
+    if (mensagem) avisar("sucesso", mensagem);
+  }
 
   const compartilharPdf = () =>
     executar("compartilhar-pdf", async () => {
-      const arquivo = await gerarArquivoPdf();
-      const resultado = await compartilharOuBaixar(arquivo, {
-        titulo: `${ROTULOS_LAYOUT[config.pdf.layout]} — ${config.cabecalho.nomeEscola}`,
-        texto: "Horário escolar gerado localmente pelo GeraTable.",
-      });
-      const texto = tratarResultadoCompartilhamento(resultado);
-      if (texto) setMensagem(texto);
+      await compartilhar(
+        {
+          aba: "pdf",
+          arquivo: await gerarArquivoPdf(),
+          titulo: `${ROTULOS_LAYOUT[config.pdf.layout]} — ${config.cabecalho.nomeEscola}`,
+          texto: "Horário escolar gerado localmente pelo GeraTable.",
+        },
+        true,
+      );
     });
 
   const compartilharExcel = () =>
     executar("compartilhar-excel", async () => {
-      const arquivo = await gerarArquivoExcel();
-      const resultado = await compartilharOuBaixar(arquivo, {
-        titulo: `Planilha de horários — ${config.cabecalho.nomeEscola}`,
-        texto: "Pasta de trabalho gerada localmente pelo GeraTable.",
-      });
-      const texto = tratarResultadoCompartilhamento(resultado);
-      if (texto) setMensagem(texto);
+      await compartilhar(
+        {
+          aba: "excel",
+          arquivo: await gerarArquivoExcel(),
+          titulo: `Planilha de horários — ${config.cabecalho.nomeEscola}`,
+          texto: "Pasta de trabalho gerada localmente pelo GeraTable.",
+        },
+        true,
+      );
     });
+
+  /** O arquivo já existe: o menu abre dentro da validade deste toque. */
+  const compartilharPronto = (item: CompartilhamentoPronto) =>
+    executar(`compartilhar-${item.aba}`, () => compartilhar(item, false));
 
   async function salvarBackup(sempreBaixar: boolean) {
     if (!projeto) return;
     const resultado = await salvarProjetoGradeInteligente(projeto, { sempreBaixar });
     if (resultado.modo === "cancelado") return;
     await marcarBackupRealizado(resultado.nomeArquivo);
-    setMensagem(
+    avisar(
+      "sucesso",
       resultado.modo === "handle"
         ? `Salvo em ${resultado.nomeArquivo}.`
         : `Backup baixado como ${resultado.nomeArquivo}.`,
@@ -331,20 +373,15 @@ export function CentralExportacao() {
 
   const compartilharBackup = () =>
     executar("compartilhar-backup", async () => {
-      const arquivo = new File(
-        [serializarProjetoGrade(projeto)],
-        nomeArquivoGrade(projeto),
-        { type: "application/json" },
+      await compartilhar(
+        {
+          aba: "backup",
+          arquivo: new File([serializarProjetoGrade(projeto)], nomeArquivoGrade(projeto), { type: MIME_BACKUP }),
+          titulo: `Backup .grade.json — ${projeto.projeto.nomeEscola}`,
+          texto: "Backup portátil do projeto GeraTable.",
+        },
+        true,
       );
-      const resultado = await compartilharOuBaixar(arquivo, {
-        titulo: `Backup .grade.json — ${projeto.projeto.nomeEscola}`,
-        texto: "Backup portátil do projeto GeraTable.",
-      });
-      if (resultado.modo === "download") {
-        await marcarBackupRealizado(arquivo.name);
-      }
-      const texto = tratarResultadoCompartilhamento(resultado);
-      if (texto) setMensagem(texto);
     });
 
   const aoSelecionarBrasao = async (arquivo: File) => {
@@ -353,7 +390,7 @@ export function CentralExportacao() {
       const registro = brasaoParaRegistro(idProjeto, normalizado, new Date().toISOString());
       await repositorio.salvarBrasao(registro);
       setBrasao(registro);
-      setMensagem(`Brasão ${registro.nomeArquivo} salvo somente neste dispositivo.`);
+      avisar("sucesso", `Brasão ${registro.nomeArquivo} salvo somente neste dispositivo.`);
     });
   };
 
@@ -361,7 +398,7 @@ export function CentralExportacao() {
     executar("brasao", async () => {
       await repositorio.removerBrasao(idProjeto);
       setBrasao(null);
-      setMensagem("Brasão removido deste dispositivo.");
+      avisar("sucesso", "Brasão removido deste dispositivo.");
     });
 
   const idsTurmas = projeto.entidades.turmas.map((t) => t.id);
@@ -403,32 +440,7 @@ export function CentralExportacao() {
         </Etiqueta>
       </header>
 
-      {mensagem ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="mb-3 flex items-start justify-between gap-2 rounded-md border border-valido-texto/40 bg-valido-fundo px-3 py-2 text-sm text-valido-texto"
-        >
-          <span>{mensagem}</span>
-          <button
-            type="button"
-            aria-label="Fechar mensagem"
-            onClick={() => setMensagem(null)}
-            className="text-xs font-semibold underline underline-offset-2"
-          >
-            Fechar
-          </button>
-        </div>
-      ) : null}
-      {erro ? (
-        <div
-          role="alert"
-          className="mb-3 flex items-start gap-2 rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-sm text-erro-texto"
-        >
-          <AlertTriangle aria-hidden="true" size={16} className="mt-0.5 shrink-0" />
-          <span>{erro}</span>
-        </div>
-      ) : null}
+      {aviso}
       {!preparada.temResultado ? (
         <div className="mb-3 flex items-start gap-2 rounded-md border border-atencao-texto/40 bg-atencao-fundo px-3 py-2 text-xs text-atencao-texto">
           <AlertTriangle aria-hidden="true" size={15} className="mt-0.5 shrink-0" />
@@ -447,7 +459,7 @@ export function CentralExportacao() {
           <div
             role="tablist"
             aria-label="Tipo de exportação"
-            className="flex gap-1 overflow-x-auto border-b border-borda px-2"
+            className="rolagem-fina flex gap-1 overflow-x-auto border-b border-borda px-2"
           >
             {ABAS.map(({ valor, rotulo, Icone }, indice) => {
               const ativa = aba === valor;
@@ -497,19 +509,14 @@ export function CentralExportacao() {
                   />
                 </Campo>
                 <Campo id="exportacao-ano-letivo" rotulo="Ano letivo">
-                  <Entrada
+                  <EntradaNumerica
                     id="exportacao-ano-letivo"
-                    type="number"
-                    min={2000}
-                    max={2100}
-                    value={config.cabecalho.anoLetivo}
-                    onChange={(evento) =>
+                    minimo={2000}
+                    maximo={2100}
+                    valor={config.cabecalho.anoLetivo}
+                    aoMudarValor={(valor) =>
                       atualizarConfig((rascunho) => {
-                        const valor = Number(evento.target.value);
-                        rascunho.cabecalho.anoLetivo =
-                          Number.isInteger(valor) && valor >= 2000 && valor <= 2100
-                            ? valor
-                            : rascunho.cabecalho.anoLetivo;
+                        rascunho.cabecalho.anoLetivo = valor;
                       })
                     }
                   />
@@ -718,7 +725,7 @@ export function CentralExportacao() {
                     <p className="text-[11px] font-semibold text-tinta-secundaria">Turmas</p>
                     <button
                       type="button"
-                      className="text-[11px] font-medium text-marca-texto underline underline-offset-2"
+                      className="text-[11px] font-medium text-marca-texto underline underline-offset-2 toque:-mr-2 toque:min-h-10 toque:px-2 toque:text-xs"
                       onClick={() =>
                         atualizarConfig((rascunho) => {
                           rascunho.filtros.turmas = null;
@@ -750,7 +757,7 @@ export function CentralExportacao() {
                     <p className="text-[11px] font-semibold text-tinta-secundaria">Professores</p>
                     <button
                       type="button"
-                      className="text-[11px] font-medium text-marca-texto underline underline-offset-2"
+                      className="text-[11px] font-medium text-marca-texto underline underline-offset-2 toque:-mr-2 toque:min-h-10 toque:px-2 toque:text-xs"
                       onClick={() =>
                         atualizarConfig((rascunho) => {
                           rascunho.filtros.professores = null;
@@ -781,7 +788,7 @@ export function CentralExportacao() {
                     <p className="text-[11px] font-semibold text-tinta-secundaria">Salas e espaços</p>
                     <button
                       type="button"
-                      className="text-[11px] font-medium text-marca-texto underline underline-offset-2"
+                      className="text-[11px] font-medium text-marca-texto underline underline-offset-2 toque:-mr-2 toque:min-h-10 toque:px-2 toque:text-xs"
                       onClick={() =>
                         atualizarConfig((rascunho) => {
                           rascunho.filtros.salas = null;
@@ -813,7 +820,7 @@ export function CentralExportacao() {
                     <p className="text-[11px] font-semibold text-tinta-secundaria">Turnos</p>
                     <button
                       type="button"
-                      className="text-[11px] font-medium text-marca-texto underline underline-offset-2"
+                      className="text-[11px] font-medium text-marca-texto underline underline-offset-2 toque:-mr-2 toque:min-h-10 toque:px-2 toque:text-xs"
                       onClick={() =>
                         atualizarConfig((rascunho) => {
                           rascunho.filtros.turnos = null;
@@ -829,7 +836,7 @@ export function CentralExportacao() {
                       const marcado = selecionados.includes(turno.id);
                       return (
                         <li key={turno.id}>
-                          <label className="flex min-h-10 cursor-pointer items-center gap-2 px-2.5 text-xs text-tinta">
+                          <label className="flex min-h-10 cursor-pointer items-center gap-2 px-2.5 text-xs text-tinta toque:min-h-11">
                             <input
                               type="checkbox"
                               checked={marcado}
@@ -858,7 +865,7 @@ export function CentralExportacao() {
                       const selecionados = config.filtros.tiposSala ?? todosTipos;
                       const marcado = selecionados.includes(tipo);
                       return (
-                        <label key={tipo} className="flex min-h-10 cursor-pointer items-center gap-1.5 text-xs text-tinta">
+                        <label key={tipo} className="flex min-h-10 cursor-pointer items-center gap-1.5 text-xs text-tinta toque:min-h-11">
                           <input
                             type="checkbox"
                             checked={marcado}
@@ -889,6 +896,22 @@ export function CentralExportacao() {
               aria-labelledby={`aba-exportacao-${aba}`}
               className="flex flex-col gap-3 border-t border-borda pt-4"
             >
+              {pronto?.aba === aba ? (
+                <div role="status" className="flex flex-col gap-2 rounded-md border border-info-texto/40 bg-info-fundo p-2.5">
+                  <p className="text-xs text-info-texto">
+                    <strong>{pronto.arquivo.name}</strong> está pronto. Toque para escolher o aplicativo.
+                  </p>
+                  <Botao
+                    variante="primario"
+                    className="min-h-11"
+                    onClick={() => void compartilharPronto(pronto)}
+                    disabled={ocupado !== null}
+                  >
+                    <Share2 aria-hidden="true" size={15} />
+                    Abrir menu de compartilhamento
+                  </Botao>
+                </div>
+              ) : null}
               {aba === "pdf" ? (
                 <>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -977,7 +1000,7 @@ export function CentralExportacao() {
                       )}
                       Baixar PDF
                     </Botao>
-                    {suportaShare ? (
+                    {compartilhaPdf ? (
                       <Botao
                         variante="secundario"
                         className="min-h-11 sm:min-h-10"
@@ -1035,7 +1058,7 @@ export function CentralExportacao() {
                       )}
                       Baixar Excel (.xlsx)
                     </Botao>
-                    {suportaShare ? (
+                    {compartilhaExcel ? (
                       <Botao
                         variante="secundario"
                         className="min-h-11 sm:min-h-10"
@@ -1070,7 +1093,9 @@ export function CentralExportacao() {
                     <p className="mt-1 text-[11px]">
                       {suportaFsa
                         ? "Neste navegador, Ctrl+S ou Cmd+S grava diretamente no arquivo .grade.json autorizado nesta sessão. Sem permissão de arquivo, o GeraTable baixa uma cópia."
-                        : "Neste navegador, o backup é baixado como arquivo .grade.json; o atalho Ctrl+S ou Cmd+S também funciona."}
+                        : toque
+                          ? "Neste navegador, o backup é baixado como arquivo .grade.json. Guarde uma cópia fora do aparelho."
+                          : "Neste navegador, o backup é baixado como arquivo .grade.json; o atalho Ctrl+S ou Cmd+S também funciona."}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -1087,7 +1112,7 @@ export function CentralExportacao() {
                       )}
                       Salvar Backup (.grade.json)
                     </Botao>
-                    {suportaShare ? (
+                    {compartilhaBackup ? (
                       <Botao
                         variante="secundario"
                         className="min-h-11 sm:min-h-10"
@@ -1118,7 +1143,10 @@ export function CentralExportacao() {
           </div>
         </section>
 
-        <aside className="min-w-0 lg:sticky lg:top-20" aria-label="Pré-visualização e ações de exportação">
+        <aside
+          className="min-w-0 lg:sticky lg:top-[calc(var(--altura-cabecalho)+0.75rem)]"
+          aria-label="Pré-visualização e ações de exportação"
+        >
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-borda bg-painel px-2.5 py-2">
             <div className="min-w-0">
               <p className="text-xs font-semibold text-tinta">
