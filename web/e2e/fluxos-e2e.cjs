@@ -61,7 +61,15 @@ async function importarProjeto(page, projeto, nomeArquivo) {
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(projeto), "utf8"),
   });
-  await page.waitForURL(/\/projeto\/cadastros/, { timeout: 20000 });
+  await page.waitForURL(/\/projeto\/?$/, { timeout: 20000 });
+  await page.getByRole("heading", { level: 1, name: projeto.projeto.nomeEscola }).waitFor({ timeout: 15000 });
+}
+
+/** No computador as áreas ficam na barra lateral; nas telas menores, na gaveta. */
+async function irPeloMenu(page, area) {
+  const abrir = page.getByRole("button", { name: "Abrir menu", exact: true });
+  if (await abrir.isVisible()) await abrir.click();
+  await page.getByRole("navigation", { name: "Áreas do projeto" }).getByRole("link", { name: area, exact: true }).click();
 }
 
 async function abrirGrade(page) {
@@ -231,14 +239,15 @@ async function fluxo01EdicaoRegras(page, _contexto, monitor) {
 
   // Trava individual e destrava pelo Peek.
   await page.locator('button[aria-label*="ações da aula"]:visible').first().click();
-  await page.getByRole("button", { name: "Travar aula", exact: true }).click();
-  await page.getByRole("button", { name: "Destravar aula", exact: true }).waitFor({ timeout: 10000 });
-  await page.getByRole("button", { name: "Destravar aula", exact: true }).click();
-  await page.getByRole("button", { name: "Travar aula", exact: true }).waitFor({ timeout: 10000 });
+  const trava = page.getByRole("switch", { name: "Travar neste horário" });
+  await trava.click();
+  await page.getByRole("switch", { name: "Travar neste horário", checked: true }).waitFor({ timeout: 10000 });
+  await trava.click();
+  await page.getByRole("switch", { name: "Travar neste horário", checked: false }).waitFor({ timeout: 10000 });
 
   // Fecha o painel para navegar até regras.
   await page.getByRole("button", { name: "Fechar painel" }).first().click();
-  await page.getByRole("link", { name: "Regras", exact: true }).click();
+  await irPeloMenu(page, "Regras");
   await page.getByRole("heading", { name: "Regras e diretrizes" }).waitFor({ timeout: 15000 });
   const seletorTipo = page.getByLabel("Modelo da regra");
   await seletorTipo.selectOption("evitar_apos_disciplina");
@@ -246,7 +255,7 @@ async function fluxo01EdicaoRegras(page, _contexto, monitor) {
   await page.getByRole("button", { name: "Salvar regra", exact: true }).click();
   await page.getByText(/Regra “.+ criada/).first().waitFor({ timeout: 10000 });
   assert.ok((await page.getByText(/Proibir .+ logo após /).count()) >= 1, "Preview natural deve permanecer visível");
-  await page.getByRole("link", { name: "Grade", exact: true }).click();
+  await irPeloMenu(page, "Grade");
   await esperarCardsDaGrade(page);
 
   // Pick & Place por clique (também atende teclado e WCAG 2.5.7) — escolhe destino livre/aviso/troca.
@@ -488,7 +497,7 @@ async function fluxo05VisaoGeralVirtualizada(page) {
   await esperarCardsDaGrade(page);
   await page.getByRole("button", { name: "Visão geral", exact: true }).click();
   await page.getByRole("region", { name: /Visão geral virtualizada/ }).waitFor({ timeout: 20000 });
-  await page.locator("span:visible", { hasText: /Visão Geral —/ }).first().waitFor({ timeout: 10000 });
+  await page.getByText(/, \d+ turmas$/).first().waitFor({ timeout: 10000 });
   const regiao = page.getByRole("region", { name: /Visão geral virtualizada/ });
   const metricas = await regiao.evaluate((el) => {
     const celulas = el.querySelectorAll('[role="gridcell"]').length;
@@ -1045,8 +1054,8 @@ async function fluxo08ModoAviaoOffline(page, contexto, monitor) {
   const travasAntes = await lerTravasSalvasNoIndexedDb(page);
   const cards = page.locator('button[aria-label*="ações da aula"]:visible');
   await cards.first().click();
-  await page.getByRole("button", { name: "Travar aula", exact: true }).click();
-  await page.getByRole("button", { name: "Destravar aula", exact: true }).waitFor({ timeout: 10000 });
+  await page.getByRole("switch", { name: "Travar neste horário" }).click();
+  await page.getByRole("switch", { name: "Travar neste horário", checked: true }).waitFor({ timeout: 10000 });
   const travasDepois = await aguardarTravasSalvas(page, travasAntes, false);
   assert.notEqual(travasDepois, travasAntes, "Trava manual offline deve alterar e autosalvar a grade");
   await fecharPainelSeAberto(page);
@@ -1067,7 +1076,7 @@ async function fluxo08ModoAviaoOffline(page, contexto, monitor) {
   assert.equal(backupOffline.projeto.versaoEsquema, 1);
 
   // Volta offline para a grade e tenta otimizar: mensagem clara, sem crash nem chamada à API.
-  await page.locator('a[href^="/projeto/grade"]:visible').first().click();
+  await irPeloMenu(page, "Grade");
   await esperarCardsDaGrade(page, 30000);
   await page.getByRole("button", { name: "Otimizar", exact: true }).click();
   await page
@@ -1088,6 +1097,7 @@ async function fluxo08ModoAviaoOffline(page, contexto, monitor) {
 const ROTAS_DA_INTERFACE = [
   "/",
   "/importar/",
+  "/projeto/",
   "/projeto/cadastros/",
   "/projeto/cadastros/espacos/",
   "/projeto/cadastros/disciplinas/",
@@ -1300,16 +1310,23 @@ async function fluxo10GestosNoCelular(page, contexto) {
   assert.equal(await preferenciais(), antes + 5, "Arrastar sem segurar não pode pintar");
   assert.ok((await rolagem()) > 0, "Arrastar sem segurar deve rolar a grade de disponibilidade");
 
-  // Agenda do Dia: deslizar troca de dia em qualquer ponto, inclusive no cabeçalho.
+  // O dia em linha do tempo: deslizar troca de dia em qualquer ponto, inclusive no topo do cartão.
   await abrirRota(page, "/projeto/grade/");
   await esperarCardsDaGrade(page);
-  const semana = page.getByRole("button", { name: "Semana panorâmica", exact: true });
-  const cabecalho = await semana.boundingBox();
-  const y = cabecalho.y + cabecalho.height + 12;
+  const dia = (nome) => page.getByRole("heading", { name: nome, exact: true });
+  const topo = await dia("Segunda-feira").boundingBox();
+  const y = topo.y + topo.height / 2;
   await dedo.arrastar({ x: 320, y }, { x: 80, y });
-  await page.getByRole("heading", { name: "Terça-feira" }).waitFor({ state: "visible", timeout: 5000 });
+  await dia("Terça-feira").waitFor({ state: "visible", timeout: 5000 });
   await dedo.arrastar({ x: 80, y }, { x: 320, y });
-  await page.getByRole("heading", { name: "Segunda-feira" }).waitFor({ state: "visible", timeout: 5000 });
+  await dia("Segunda-feira").waitFor({ state: "visible", timeout: 5000 });
+
+  // A semana cabe inteira na largura, e o nome do dia leva de volta a ele.
+  await page.getByRole("button", { name: "Semana", exact: true }).tap();
+  const tabela = page.getByRole("region", { name: /^Grade da turma/ });
+  assert.equal(await tabela.evaluate((el) => el.scrollWidth - el.clientWidth), 0, "A semana não pode rolar de lado");
+  await page.getByRole("button", { name: /^Quarta-feira, .+ Abrir o dia\.$/ }).tap();
+  await dia("Quarta-feira").waitFor({ state: "visible", timeout: 5000 });
 }
 
 async function fluxo11ArrastarAulaNoToque(page, contexto) {
@@ -1317,6 +1334,8 @@ async function fluxo11ArrastarAulaNoToque(page, contexto) {
   await importarProjeto(page, projetoDragSintetico(), "escola-pequena-arrastar-toque.grade.json");
   await abrirRota(page, "/projeto/grade/");
   await esperarCardsDaGrade(page);
+  const semana = page.getByRole("button", { name: "Semana", exact: true });
+  if (await semana.isVisible()) await semana.tap();
   const card = page.locator('button[aria-label*="ações da aula"]:visible').first();
   await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await page.waitForTimeout(300);
@@ -1448,6 +1467,43 @@ async function fluxo13GirarTablet(page, contexto) {
   assert.deepEqual(await medirLayoutDeToque(page), LAYOUT_ESPERADO);
 }
 
+async function fluxo14EncaixarNoCelular(page) {
+  // Uma turma com aulas de dois eventos fora da grade: o Início aponta, a grade encaixa e o aviso desfaz.
+  const projeto = lerResultado(1, 0);
+  const [turma] = projeto.entidades.turmas;
+  const { resultado } = projeto.cenarios[0];
+  const daTurma = projeto.matrizCurricular.filter((evento) => evento.idTurmas.includes(turma.id)).slice(0, 2);
+  const total = resultado.alocacoes.length;
+  const tempos = projeto.calendario.turnos.find((turno) => turno.id === turma.idTurno).tempos;
+  const [origem] = resultado.alocacoes
+    .filter((aula) => aula.idEvento === daTurma[0].id)
+    .sort((a, b) => a.dia - b.dia || a.indiceTempo - b.indiceTempo);
+  const minutos = tempos[origem.indiceTempo].inicioMinutos;
+  const hora = `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
+  resultado.alocacoes = resultado.alocacoes.filter((aula) => !daTurma.some((evento) => evento.id === aula.idEvento));
+  const faltam = total - resultado.alocacoes.length;
+  await importarProjeto(page, projeto, "escola-pequena-bancada.grade.json");
+
+  await page.getByRole("link", { name: new RegExp(`Encaixar ${faltam} aulas`) }).tap();
+  await page.getByRole("dialog").getByText(`${faltam} aulas para encaixar`).waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: "Fechar painel" }).first().tap();
+
+  const dias = page.getByRole("group", { name: "Dia exibido" }).getByRole("button");
+  await dias.nth(projeto.calendario.diasLetivos.indexOf(origem.dia)).tap();
+  await page.getByRole("button", { name: /Livre\s*Ver o que cabe$/ }).filter({ hasText: hora }).tap();
+  const folha = page.getByRole("dialog");
+  await folha.getByRole("button", { name: /Cabe/ }).first().tap();
+  await folha.waitFor({ state: "detached", timeout: 10000 });
+  const bancada = page.getByRole("region", { name: "Bancada de não alocadas" });
+  assert.equal(await bancada.getByText(`${faltam} aulas para encaixar`).count(), 0, "A aula encaixada sai da bancada");
+  await page.getByRole("status").getByRole("button", { name: "Desfazer", exact: true }).tap();
+  await bancada.getByText(`${faltam} aulas para encaixar`).waitFor({ timeout: 10000 });
+
+  await irPeloMenu(page, "Cenários");
+  await page.getByRole("heading", { name: "Cenários A/B e perturbação mínima" }).waitFor({ timeout: 15000 });
+  await page.getByRole("navigation", { name: "Áreas do projeto" }).waitFor({ state: "detached", timeout: 5000 });
+}
+
 async function main() {
   fs.mkdirSync(ARTEFATOS, { recursive: true });
   const browser = await chromium.launch({
@@ -1491,6 +1547,8 @@ async function main() {
     ["fluxo11-arraste-toque", tablet, fluxo11ArrastarAulaNoToque],
     ["fluxo12-edicao-recarga", celular, fluxo12EdicaoERecarga],
     ["fluxo13-girar-tablet", tablet, fluxo13GirarTablet],
+    ["fluxo14-encaixar-toque", celular, fluxo14EncaixarNoCelular],
+    ["fluxo14-encaixar-toque", celularPequeno, fluxo14EncaixarNoCelular],
   ];
   const filtro = process.env.E2E_FILTRO ?? "";
   const resultados = [];
