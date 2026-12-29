@@ -13,7 +13,7 @@ import { useEdicao } from "../edicao";
 import { Botao } from "../ui/botao";
 import { BotaoDica } from "../ui/dica";
 import { Dialogo } from "../ui/dialogo";
-import { Campo, Entrada, descricaoCampo } from "../ui/entrada";
+import { Campo, CampoBusca, Entrada, ITENS_PARA_BUSCAR, descricaoCampo } from "../ui/entrada";
 import { Seletor } from "../ui/seletor";
 import { Aba, Abas, AbasLista, PainelAba } from "../ui/abas";
 import {
@@ -25,12 +25,11 @@ import {
   EstadoVazio,
   LinhaTabela,
 } from "../ui/tabela";
-import { Etiqueta } from "../ui/etiqueta";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { GrupoRecursos, Sala } from "../../contratos/entidades";
-import { gerarId, normalizarTexto } from "../../dominio/utilidades";
-import { gerarSalasBaseParaTurmasSemSala } from "../../dominio/operacoes";
+import { contar, gerarId, normalizarTexto } from "../../dominio/utilidades";
+import { gerarSalasBaseParaTurmasSemSala, turmasSemSalaBaseValida } from "../../dominio/operacoes";
 
 const TIPOS: { valor: Sala["tipo"]; rotulo: string }[] = [
   { valor: "regular", rotulo: "Sala regular" },
@@ -40,15 +39,14 @@ const TIPOS: { valor: Sala["tipo"]; rotulo: string }[] = [
   { valor: "outro", rotulo: "Outro" },
 ];
 
-/** Como cada coluna aparece quando a linha vira cartão no celular. */
-const CELULA_NO_CARTAO: Record<string, { "data-rotulo"?: string; "data-celula"?: string }> = {
-  nome: { "data-celula": "titulo" },
-  unidade: { "data-rotulo": "Unidade" },
-  tipo: { "data-rotulo": "Tipo" },
-  capacidade: { "data-rotulo": "Capacidade" },
-  exclusivas: { "data-rotulo": "Disciplinas exclusivas" },
-  acoes: { "data-celula": "acoes" },
-};
+/** Como cada coluna aparece quando a linha vira cartão no celular. No cartão, sala regular é o caso comum. */
+function celulaNoCartao(coluna: string, sala: Sala): string | undefined {
+  if (coluna === "nome") return "titulo";
+  if (coluna === "acoes") return "acoes";
+  if (coluna === "tipo" && sala.tipo === "regular") return "so-tabela";
+  if (coluna === "exclusivas" && sala.disciplinasExclusivas.length === 0) return "so-tabela";
+  return undefined;
+}
 
 interface FormSala {
   id?: string;
@@ -136,7 +134,6 @@ function DialogoSala({
       aberto={aberto}
       aoMudarAberto={aoMudarAberto}
       titulo={salaInicial ? "Editar sala" : "Nova sala"}
-      descricao="Salas podem ser regulares, laboratórios, quadras, auditórios ou outros espaços."
       erro={erro}
       rodape={
         <>
@@ -150,7 +147,7 @@ function DialogoSala({
       }
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <Campo id="sala-nome" rotulo="Nome" obrigatorio className="sm:col-span-2">
+        <Campo id="sala-nome" rotulo="Nome" className="sm:col-span-2">
           <Entrada
             id="sala-nome"
             value={form.nome}
@@ -160,7 +157,7 @@ function DialogoSala({
             aria-describedby={erro ? descricaoCampo("sala-nome", erro) : undefined}
           />
         </Campo>
-        <Campo id="sala-tipo" rotulo="Tipo" obrigatorio>
+        <Campo id="sala-tipo" rotulo="Tipo">
           <Seletor
             id="sala-tipo"
             valor={form.tipo}
@@ -168,7 +165,7 @@ function DialogoSala({
             opcoes={TIPOS.map((t) => ({ valor: t.valor, rotulo: t.rotulo }))}
           />
         </Campo>
-        <Campo id="sala-capacidade" rotulo="Capacidade (alunos)" obrigatorio>
+        <Campo id="sala-capacidade" rotulo="Capacidade (alunos)">
           <Entrada
             id="sala-capacidade"
             type="number"
@@ -178,14 +175,16 @@ function DialogoSala({
             onChange={(e) => setForm({ ...form, capacidade: e.target.value })}
           />
         </Campo>
-        <Campo id="sala-unidade" rotulo="Unidade" obrigatorio className="sm:col-span-2">
-          <Seletor
-            id="sala-unidade"
-            valor={form.idUnidade}
-            aoMudarValor={(valor) => setForm({ ...form, idUnidade: valor })}
-            opcoes={projeto.entidades.unidades.map((u) => ({ valor: u.id, rotulo: u.nome }))}
-          />
-        </Campo>
+        {projeto.entidades.unidades.length > 1 ? (
+          <Campo id="sala-unidade" rotulo="Unidade" className="sm:col-span-2">
+            <Seletor
+              id="sala-unidade"
+              valor={form.idUnidade}
+              aoMudarValor={(valor) => setForm({ ...form, idUnidade: valor })}
+              opcoes={projeto.entidades.unidades.map((u) => ({ valor: u.id, rotulo: u.nome }))}
+            />
+          </Campo>
+        ) : null}
         <fieldset className="sm:col-span-2">
           <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">
             Disciplinas exclusivas (opcional)
@@ -258,7 +257,6 @@ function DialogoGrupo({
       aberto={aberto}
       aoMudarAberto={aoMudarAberto}
       titulo={grupoInicial ? "Editar grupo de recursos" : "Novo grupo de recursos"}
-      descricao="Agrupe salas intercambiáveis, como laboratórios ou quadras, para eventos que usam qualquer uma delas."
       erro={erro}
       rodape={
         <>
@@ -272,7 +270,7 @@ function DialogoGrupo({
       }
     >
       <div className="flex flex-col gap-3">
-        <Campo id="grupo-nome" rotulo="Nome" obrigatorio>
+        <Campo id="grupo-nome" rotulo="Nome">
           <Entrada
             id="grupo-nome"
             value={nome}
@@ -284,7 +282,7 @@ function DialogoGrupo({
         </Campo>
         <fieldset>
           <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">
-            Salas do grupo
+            Salas
           </legend>
           <div className="rolagem-fina grid max-h-56 gap-1 overflow-y-auto rounded-md border border-borda p-2 sm:grid-cols-2">
             {projeto.entidades.salas.map((sala) => (
@@ -300,7 +298,7 @@ function DialogoGrupo({
                   }
                 />
                 <span className="truncate">
-                  {sala.nome} <span className="text-xs text-tinta-auxiliar">({sala.capacidade})</span>
+                  {sala.nome}
                 </span>
               </label>
             ))}
@@ -337,37 +335,46 @@ export function TelaEspacos() {
         header: "Sala",
         cell: ({ row }) => <span className="font-medium text-tinta">{row.original.nome}</span>,
       },
-      {
-        id: "unidade",
-        header: "Unidade",
-        cell: ({ row }) => (
-          <span className="text-tinta-secundaria">
-            {projeto?.entidades.unidades.find((u) => u.id === row.original.idUnidade)?.nome ?? "—"}
-          </span>
-        ),
-      },
+      ...(projeto && projeto.entidades.unidades.length > 1
+        ? [
+            {
+              id: "unidade",
+              header: "Unidade",
+              cell: ({ row }) => projeto.entidades.unidades.find((u) => u.id === row.original.idUnidade)?.nome,
+            } satisfies LegacyColumnDef<Sala, unknown>,
+          ]
+        : []),
       {
         accessorKey: "tipo",
         header: "Tipo",
-        cell: ({ row }) => <Etiqueta>{TIPOS.find((t) => t.valor === row.original.tipo)?.rotulo ?? row.original.tipo}</Etiqueta>,
+        cell: ({ row }) => TIPOS.find((t) => t.valor === row.original.tipo)?.rotulo ?? row.original.tipo,
       },
       {
         accessorKey: "capacidade",
         header: () => <span className="block text-right">Capacidade</span>,
         cell: ({ row }) => (
-          <span className="block text-right tabular-nums cartao:text-left">{row.original.capacidade}</span>
+          <span className="block text-right tabular-nums cartao:text-left">
+            {row.original.capacidade}
+            <span className="hidden cartao:inline"> lugares</span>
+          </span>
         ),
       },
-      {
-        id: "exclusivas",
-        header: "Disciplinas exclusivas",
-        cell: ({ row }) => {
-          const nomes = row.original.disciplinasExclusivas
-            .map((id) => projeto?.entidades.disciplinas.find((d) => d.id === id)?.sigla ?? id)
-            .join(", ");
-          return <span className="text-xs text-tinta-secundaria">{nomes || "—"}</span>;
-        },
-      },
+      ...(projeto?.entidades.salas.some((sala) => sala.disciplinasExclusivas.length > 0)
+        ? [
+            {
+              id: "exclusivas",
+              header: "Disciplinas exclusivas",
+              cell: ({ row }) => (
+                <>
+                  <span className="hidden cartao:inline">só </span>
+                  {row.original.disciplinasExclusivas
+                    .map((id) => projeto.entidades.disciplinas.find((d) => d.id === id)?.sigla ?? id)
+                    .join(", ")}
+                </>
+              ),
+            } satisfies LegacyColumnDef<Sala, unknown>,
+          ]
+        : []),
       {
         id: "acoes",
         header: () => <span className="sr-only">Ações</span>,
@@ -389,8 +396,8 @@ export function TelaEspacos() {
               onClick={() => {
                 if (!projeto) return;
                 const usos: string[] = [];
-                if (projeto.entidades.turmas.some((t) => t.idSalaBase === row.original.id)) usos.push("turma(s)");
-                if (projeto.entidades.gruposRecursos.some((g) => g.idsSalas.includes(row.original.id))) usos.push("grupo(s)");
+                if (projeto.entidades.turmas.some((t) => t.idSalaBase === row.original.id)) usos.push("turmas");
+                if (projeto.entidades.gruposRecursos.some((g) => g.idsSalas.includes(row.original.id))) usos.push("grupos de recursos");
                 if (projeto.matrizCurricular.some((e) => e.requisitoSala.idSala === row.original.id)) usos.push("matriz curricular");
                 if (usos.length > 0) {
                   avisar("erro", `Não é possível excluir a sala: vinculada a ${usos.join(", ")}.`);
@@ -418,16 +425,13 @@ export function TelaEspacos() {
 
   if (!projeto) return null;
 
+  const semSalaBase = turmasSemSalaBaseValida(projeto).length;
   const gerarSalas = () => {
     try {
       const resultado = gerarSalasBaseParaTurmasSemSala(projeto);
-      if (resultado.idsSalasCriadas.length === 0) {
-        avisar("info", "Todas as turmas já possuem sala base compatível.");
-        return;
-      }
       gravar(
         resultado.projeto,
-        `${resultado.idsSalasCriadas.length} sala(s) base gerada(s) e vinculada(s) às turmas.`,
+        `${contar(resultado.idsSalasCriadas.length, "sala base criada", "salas base criadas")}.`,
       );
     } catch (e) {
       avisar("erro", e instanceof Error ? e.message : "Não foi possível gerar as salas base.");
@@ -436,36 +440,32 @@ export function TelaEspacos() {
 
   return (
     <div className="flex flex-col gap-4">
-      <CabecalhoPagina
-        titulo="Espaços"
-        descricao="Cadastre salas individuais e grupos de recursos intercambiáveis usados pelas aulas."
-      />
+      <CabecalhoPagina titulo="Espaços" />
 
       {aviso}
 
       <Abas defaultValue="salas">
         <AbasLista>
-          <Aba value="salas">Salas individuais</Aba>
-          <Aba value="grupos">Grupos de recursos ({projeto.entidades.gruposRecursos.length})</Aba>
+          <Aba value="salas">Salas</Aba>
+          <Aba value="grupos">Grupos de recursos</Aba>
         </AbasLista>
         <PainelAba value="salas" className="pt-4">
-          <div className="mb-3 flex flex-wrap items-end gap-2">
-            <div className="min-w-[12rem] flex-1">
-              <label htmlFor="busca-salas" className="mb-1 block text-xs font-semibold text-tinta-secundaria">
-                Buscar salas
-              </label>
-              <Entrada
-                id="busca-salas"
-                type="search"
-                placeholder="Nome, tipo ou unidade"
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            {projeto.entidades.salas.length >= ITENS_PARA_BUSCAR ? (
+              <CampoBusca
+                rotulo="Buscar sala"
+                className="min-w-[10rem] flex-1"
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
               />
-            </div>
-            <Botao variante="secundario" onClick={gerarSalas}>
-              Gerar salas base para turmas sem sala
-            </Botao>
+            ) : null}
+            {semSalaBase > 0 ? (
+              <Botao variante="secundario" onClick={gerarSalas}>
+                Criar sala base para {contar(semSalaBase, "turma", "turmas")}
+              </Botao>
+            ) : null}
             <Botao
+              className="md:ml-auto"
               variante="primario"
               onClick={() => {
                 setSalaEditando(null);
@@ -476,14 +476,8 @@ export function TelaEspacos() {
               Nova sala
             </Botao>
           </div>
-          <p className="mb-2 text-xs tabular-nums text-tinta-auxiliar">
-            {salasFiltradas.length} de {projeto.entidades.salas.length} sala(s)
-          </p>
           {salasFiltradas.length === 0 ? (
-            <EstadoVazio
-              titulo={busca ? "Nenhuma sala encontrada" : "Nenhuma sala cadastrada"}
-              descricao={busca ? "Limpe a busca para ver todas as salas." : "Cadastre a primeira sala ou gere salas base para as turmas."}
-            />
+            <EstadoVazio titulo={busca ? "Nenhuma sala encontrada" : "Nenhuma sala cadastrada"} />
           ) : (
             <ContainerTabela legenda="Salas cadastradas" emCartoes>
               <CabecalhoTabela>
@@ -501,7 +495,7 @@ export function TelaEspacos() {
                 {tabela.getRowModel().rows.map((linha) => (
                   <LinhaTabela key={linha.id}>
                     {linha.getVisibleCells().map((celula) => (
-                      <CelulaTabela key={celula.id} {...CELULA_NO_CARTAO[celula.column.id]}>
+                      <CelulaTabela key={celula.id} data-celula={celulaNoCartao(celula.column.id, linha.original)}>
                         {flexRender(celula.column.columnDef.cell, celula.getContext())}
                       </CelulaTabela>
                     ))}
@@ -513,7 +507,7 @@ export function TelaEspacos() {
         </PainelAba>
 
         <PainelAba value="grupos" className="pt-4">
-          <div className="mb-3 flex justify-end">
+          <div className="mb-3 flex md:justify-end">
             <Botao
               variante="primario"
               onClick={() => {
@@ -528,32 +522,26 @@ export function TelaEspacos() {
           {projeto.entidades.gruposRecursos.length === 0 ? (
             <EstadoVazio
               titulo="Nenhum grupo de recursos"
-              descricao="Crie grupos como “Laboratórios” ou “Quadras” para permitir que eventos usem qualquer sala disponível do conjunto."
+              descricao="Reúna salas equivalentes, como “Laboratórios” ou “Quadras”: a aula usa a que estiver livre."
             />
           ) : (
-            <ContainerTabela legenda="Grupos de recursos intercambiáveis" emCartoes>
+            <ContainerTabela legenda="Grupos de recursos" emCartoes>
               <CabecalhoTabela>
                 <tr role="row">
                   <CelulaCabecalho>Grupo</CelulaCabecalho>
                   <CelulaCabecalho>Salas</CelulaCabecalho>
-                  <CelulaCabecalho className="text-right">Quantidade</CelulaCabecalho>
-                  <CelulaCabecalho className="text-right">Ações</CelulaCabecalho>
+                  <CelulaCabecalho>
+                    <span className="sr-only">Ações</span>
+                  </CelulaCabecalho>
                 </tr>
               </CabecalhoTabela>
               <tbody role="rowgroup">
                 {projeto.entidades.gruposRecursos.map((grupo) => (
                   <LinhaTabela key={grupo.id}>
                     <CelulaCabecalhoLinha data-celula="titulo">{grupo.nome}</CelulaCabecalhoLinha>
-                    <CelulaTabela data-rotulo="Salas" data-celula="larga">
-                      <div className="flex flex-wrap gap-1">
-                        {grupo.idsSalas.map((id) => (
-                          <Etiqueta key={id}>
-                            {projeto.entidades.salas.find((s) => s.id === id)?.nome ?? id}
-                          </Etiqueta>
-                        ))}
-                      </div>
+                    <CelulaTabela>
+                      {grupo.idsSalas.map((id) => projeto.entidades.salas.find((s) => s.id === id)?.nome ?? id).join(", ")}
                     </CelulaTabela>
-                    <CelulaTabela data-rotulo="Quantidade" className="text-right tabular-nums">{grupo.idsSalas.length}</CelulaTabela>
                     <CelulaTabela data-celula="acoes">
                       <div className="flex justify-end gap-1">
                         <BotaoDica

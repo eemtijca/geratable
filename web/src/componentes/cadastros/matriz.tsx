@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Copy, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
 import { useEdicao } from "../edicao";
 import { Botao } from "../ui/botao";
@@ -14,6 +14,7 @@ import { Etiqueta } from "../ui/etiqueta";
 import { Popovero } from "../ui/popovero";
 import { Interruptor } from "../ui/interruptor";
 import { useTelaPequena } from "../ui/midia";
+import { cn } from "../ui/utilitarios";
 import {
   CabecalhoTabela,
   CelulaCabecalho,
@@ -28,16 +29,19 @@ import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { EventoMatriz } from "../../contratos/matrizCurricular";
 import type { Turma } from "../../contratos/entidades";
 import { coresDisciplinaParaFundo } from "../../dominio/identidade";
-import { calcularProntidao } from "../../dominio/prontidao";
+import { calcularProntidao, descreverCarga } from "../../dominio/prontidao";
+import type { PreenchimentoTurma } from "../../dominio/tipos";
 import { clonarEstruturaMatriz } from "../../dominio/operacoes";
-import { gerarId } from "../../dominio/utilidades";
+import { contar, descreverBlocos, gerarId } from "../../dominio/utilidades";
 
 const MODOS_GEMINACAO: { valor: EventoMatriz["modoGeminacao"]; rotulo: string }[] = [
   { valor: "livre", rotulo: "Livre" },
-  { valor: "rigido", rotulo: "Rígido (blocos fixos)" },
+  { valor: "rigido", rotulo: "Rígida" },
   { valor: "preferencial", rotulo: "Preferencial" },
-  { valor: "proibido", rotulo: "Proibido" },
+  { valor: "proibido", rotulo: "Proibida" },
 ];
+
+const DICA_BLOCOS = "Ex.: 2;1 para uma dupla e uma avulsa";
 
 const REQUISITOS: { valor: EventoMatriz["requisitoSala"]["modo"]; rotulo: string }[] = [
   { valor: "sala_base", rotulo: "Sala base da turma" },
@@ -65,10 +69,77 @@ function nomesProfessores(projeto: ProjetoGrade, ids: string[]): string {
     .join(", ");
 }
 
-function nomesTurmas(projeto: ProjetoGrade, ids: string[]): string {
-  return ids
-    .map((id) => projeto.entidades.turmas.find((t) => t.id === id)?.nome ?? id)
+/**
+ * Só o que foge do comum: aulas avulsas, duas ou três por dia e a sala base da turma. O padrão de blocos
+ * vale na geminação rígida e na preferencial; nas outras o otimizador não o considera.
+ */
+function particularidades(projeto: ProjetoGrade, evento: EventoMatriz): string {
+  const blocos = descreverBlocos(evento.padraoBlocos);
+  const { modo, idSala, idGrupoRecursos } = evento.requisitoSala;
+  return [
+    evento.modoGeminacao === "rigido" && (blocos || "aulas avulsas"),
+    evento.modoGeminacao === "preferencial" && blocos && `${blocos} se possível`,
+    evento.modoGeminacao === "proibido" && "sem aulas seguidas",
+    evento.modoGeminacao !== "livre" && evento.permiteDividirNoIntervalo && "pode dividir no intervalo",
+    (evento.maximoAulasPorDia > 3 || (evento.maximoAulasPorDia === 1 && evento.aulasSemanais > 1)) &&
+      `até ${evento.maximoAulasPorDia} por dia`,
+    modo === "sala_especifica" && (projeto.entidades.salas.find((s) => s.id === idSala)?.nome ?? "sala inexistente"),
+    modo === "grupo_recursos" &&
+      (projeto.entidades.gruposRecursos.find((g) => g.id === idGrupoRecursos)?.nome ?? "grupo inexistente"),
+    modo === "qualquer" && "qualquer sala",
+  ]
+    .filter(Boolean)
     .join(", ");
+}
+
+interface GrupoEventos {
+  chave: string;
+  titulo: string;
+  eventos: EventoMatriz[];
+  /** Ausente em aulas conjuntas, que pertencem à carga de mais de uma turma. */
+  carga?: PreenchimentoTurma;
+}
+
+/** Eventos reunidos pelas turmas que atendem, na ordem do cadastro das turmas. */
+function agruparPorTurmas(projeto: ProjetoGrade, cargas: PreenchimentoTurma[]): GrupoEventos[] {
+  const posicao = new Map(projeto.entidades.turmas.map((t, indice) => [t.id, indice]));
+  const nomes = new Map(projeto.entidades.turmas.map((t) => [t.id, t.nome]));
+  const grupos = new Map<string, GrupoEventos & { ordem: number }>();
+  for (const evento of projeto.matrizCurricular) {
+    const ids = [...evento.idTurmas].sort((a, b) => (posicao.get(a) ?? 0) - (posicao.get(b) ?? 0));
+    const chave = ids.join("|");
+    const grupo = grupos.get(chave);
+    if (grupo) {
+      grupo.eventos.push(evento);
+      continue;
+    }
+    const carga = ids.length === 1 ? cargas.find((c) => c.idTurma === ids[0]) : undefined;
+    grupos.set(chave, {
+      chave,
+      titulo: new Intl.ListFormat("pt-BR").format(ids.map((id) => nomes.get(id) ?? id)),
+      eventos: [evento],
+      ordem: (posicao.get(ids[0]!) ?? 0) + ids.length / 1000,
+      ...(carga ? { carga } : {}),
+    });
+  }
+  return [...grupos.values()].sort((a, b) => a.ordem - b.ordem);
+}
+
+/** Carga da turma na matriz. O total de tempos só aparece quando a carga é diferente dele. */
+function CargaTurma({ carga }: { carga: PreenchimentoTurma }) {
+  const { aulasPlanejadas, capacidadeSemanal, estado } = carga;
+  return (
+    <span
+      className={cn(
+        "text-xs font-normal tabular-nums",
+        estado === "vermelho" ? "font-medium text-erro-texto" : "text-tinta-secundaria",
+      )}
+    >
+      {aulasPlanejadas === capacidadeSemanal
+        ? contar(aulasPlanejadas, "aula", "aulas")
+        : `${aulasPlanejadas} de ${contar(capacidadeSemanal, "aula", "aulas")}`}
+    </span>
+  );
 }
 
 function FormularioCelula({
@@ -197,17 +268,11 @@ function FormularioCelula({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Etiqueta variante="disciplina" fundo={coresDisciplinaParaFundo(disciplina?.corHex ?? "#EEF0ED").fundo} texto={coresDisciplinaParaFundo(disciplina?.corHex ?? "#EEF0ED").texto}>
-          {disciplina?.nome ?? disciplinaId}
-        </Etiqueta>
-        <Etiqueta>{turma.nome}</Etiqueta>
-      </div>
       <div className="grid gap-2 sm:grid-cols-2">
-        <Campo id={`cel-prof-${turma.id}-${disciplinaId}`} rotulo="Professor habilitado" obrigatorio className="sm:col-span-2">
+        <Campo id={`cel-prof-${turma.id}-${disciplinaId}`} rotulo="Professor habilitado" className="sm:col-span-2">
           {habilitados.length === 0 ? (
             <p className="rounded-md border border-atencao-texto/40 bg-atencao-fundo px-2.5 py-1.5 text-xs text-atencao-texto">
-              Nenhum professor habilitado em {disciplina?.nome ?? disciplinaId}. Ajuste as habilitações em Professores.
+              Nenhum professor habilitado em {disciplina?.nome ?? disciplinaId}. Ajuste em Professores.
             </p>
           ) : (
             <Seletor
@@ -221,7 +286,7 @@ function FormularioCelula({
             />
           )}
         </Campo>
-        <Campo id={`cel-aulas-${turma.id}-${disciplinaId}`} rotulo="Aulas semanais" obrigatorio>
+        <Campo id={`cel-aulas-${turma.id}-${disciplinaId}`} rotulo="Aulas semanais">
           <Entrada
             id={`cel-aulas-${turma.id}-${disciplinaId}`}
             type="number"
@@ -234,8 +299,7 @@ function FormularioCelula({
         <Campo
           id={`cel-blocos-${turma.id}-${disciplinaId}`}
           rotulo="Padrão de blocos"
-          dica="Ex.: 2;1 — inteiros de 1 a 3 cuja soma é igual às aulas."
-          obrigatorio
+          dica={DICA_BLOCOS}
         >
           <Entrada
             id={`cel-blocos-${turma.id}-${disciplinaId}`}
@@ -243,7 +307,7 @@ function FormularioCelula({
             onChange={(e) => setBlocos(e.target.value)}
           />
         </Campo>
-        <Campo id={`cel-modo-${turma.id}-${disciplinaId}`} rotulo="Geminação" obrigatorio>
+        <Campo id={`cel-modo-${turma.id}-${disciplinaId}`} rotulo="Geminação">
           <Seletor
             id={`cel-modo-${turma.id}-${disciplinaId}`}
             valor={modo}
@@ -251,7 +315,7 @@ function FormularioCelula({
             opcoes={MODOS_GEMINACAO}
           />
         </Campo>
-        <Campo id={`cel-max-${turma.id}-${disciplinaId}`} rotulo="Máximo por dia" obrigatorio>
+        <Campo id={`cel-max-${turma.id}-${disciplinaId}`} rotulo="Máximo por dia">
           <Entrada
             id={`cel-max-${turma.id}-${disciplinaId}`}
             type="number"
@@ -261,7 +325,7 @@ function FormularioCelula({
             onChange={(e) => setMaxDia(e.target.value)}
           />
         </Campo>
-        <Campo id={`cel-req-${turma.id}-${disciplinaId}`} rotulo="Requisito de sala" obrigatorio className="sm:col-span-2">
+        <Campo id={`cel-req-${turma.id}-${disciplinaId}`} rotulo="Sala" className="sm:col-span-2">
           <Seletor
             id={`cel-req-${turma.id}-${disciplinaId}`}
             valor={requisito}
@@ -270,7 +334,7 @@ function FormularioCelula({
           />
         </Campo>
         {requisito === "sala_especifica" ? (
-          <Campo id={`cel-sala-${turma.id}-${disciplinaId}`} rotulo="Sala específica" obrigatorio className="sm:col-span-2">
+          <Campo id={`cel-sala-${turma.id}-${disciplinaId}`} rotulo="Qual sala" className="sm:col-span-2">
             <Seletor
               id={`cel-sala-${turma.id}-${disciplinaId}`}
               valor={idSala}
@@ -281,7 +345,7 @@ function FormularioCelula({
           </Campo>
         ) : null}
         {requisito === "grupo_recursos" ? (
-          <Campo id={`cel-grupo-${turma.id}-${disciplinaId}`} rotulo="Grupo de recursos" obrigatorio className="sm:col-span-2">
+          <Campo id={`cel-grupo-${turma.id}-${disciplinaId}`} rotulo="Qual grupo" className="sm:col-span-2">
             <Seletor
               id={`cel-grupo-${turma.id}-${disciplinaId}`}
               valor={idGrupo}
@@ -291,33 +355,33 @@ function FormularioCelula({
             />
           </Campo>
         ) : null}
-        <div className="flex items-center gap-2 sm:col-span-2">
-          <Interruptor
-            id={`cel-dividir-${turma.id}-${disciplinaId}`}
-            marcado={permiteDividir}
-            aoMudarMarcado={setPermiteDividir}
-          />
-          <label htmlFor={`cel-dividir-${turma.id}-${disciplinaId}`} className="text-xs text-tinta-secundaria">
-            Permite dividir bloco no intervalo
-          </label>
-        </div>
+        {modo !== "livre" ? (
+          <div className="flex items-center gap-2 sm:col-span-2">
+            <Interruptor
+              id={`cel-dividir-${turma.id}-${disciplinaId}`}
+              marcado={permiteDividir}
+              aoMudarMarcado={setPermiteDividir}
+            />
+            <label htmlFor={`cel-dividir-${turma.id}-${disciplinaId}`} className="text-xs text-tinta-secundaria">
+              Pode dividir bloco no intervalo
+            </label>
+          </div>
+        ) : null}
       </div>
       {erro ? (
         <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-2.5 py-2 text-xs text-erro-texto">
           {erro}
         </p>
       ) : null}
-      <div className="flex flex-wrap justify-between gap-2 border-t border-borda pt-2">
+      <div className="flex flex-wrap justify-end gap-2 border-t border-borda pt-2">
         {evento ? (
-          <Botao variante="discreto" tamanho="sm" onClick={remover} disabled={eventosCount <= 0}>
+          <Botao className="mr-auto" variante="discreto" tamanho="sm" onClick={remover} disabled={eventosCount <= 0}>
             <Trash2 aria-hidden="true" size={14} />
-            Remover evento
+            Remover
           </Botao>
-        ) : (
-          <span className="text-[11px] text-tinta-auxiliar">Novo evento para esta célula</span>
-        )}
+        ) : null}
         <Botao variante="primario" tamanho="sm" onClick={salvar}>
-          {evento ? "Salvar alterações" : "Adicionar evento"}
+          {evento ? "Salvar" : "Adicionar"}
         </Botao>
       </div>
     </div>
@@ -348,7 +412,7 @@ function EditorCelula({
       {eventos.length > 1 || (eventos.length >= 1 && editandoId === null) ? (
         <div>
           <label htmlFor={`cel-escolha-${turma.id}-${disciplinaId}`} className="mb-1 block text-xs font-semibold text-tinta-secundaria">
-            Evento desta célula
+            Evento
           </label>
           <Seletor
             id={`cel-escolha-${turma.id}-${disciplinaId}`}
@@ -359,7 +423,7 @@ function EditorCelula({
                 valor: e.id,
                 rotulo: `${e.aulasSemanais} aulas · ${nomesProfessores(projeto, e.idProfessores)}`,
               })),
-              { valor: "__novo__", rotulo: "Adicionar novo evento nesta célula" },
+              { valor: "__novo__", rotulo: "Novo evento" },
             ]}
           />
         </div>
@@ -486,8 +550,7 @@ function DialogoEvento({
     <Dialogo
       aberto
       aoMudarAberto={aoMudarAberto}
-      titulo={eventoInicial ? "Editar evento da matriz" : "Novo evento da matriz"}
-      descricao="Eventos podem reunir várias turmas e professores, inclusive aulas conjuntas e subgrupos."
+      titulo={eventoInicial ? "Editar evento" : "Novo evento"}
       largura="lg"
       erro={erro}
       rodape={
@@ -502,7 +565,7 @@ function DialogoEvento({
       }
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <Campo id="ev-disciplina" rotulo="Disciplina" obrigatorio className="sm:col-span-2">
+        <Campo id="ev-disciplina" rotulo="Disciplina" className="sm:col-span-2">
           <Seletor
             id="ev-disciplina"
             valor={idDisciplina}
@@ -515,7 +578,7 @@ function DialogoEvento({
               );
               setIdProfessores((atual) => atual.filter((id) => permitidos.has(id)));
             }}
-            opcoes={projeto.entidades.disciplinas.map((d) => ({ valor: d.id, rotulo: `${d.sigla} · ${d.nome}` }))}
+            opcoes={projeto.entidades.disciplinas.map((d) => ({ valor: d.id, rotulo: d.nome }))}
           />
         </Campo>
         <fieldset className="sm:col-span-2">
@@ -538,7 +601,7 @@ function DialogoEvento({
         </fieldset>
         <fieldset className="sm:col-span-2">
           <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">
-            Professores habilitados em {projeto.entidades.disciplinas.find((d) => d.id === idDisciplina)?.nome ?? "—"}
+            Professores habilitados
           </legend>
           <div className="rolagem-fina grid max-h-40 gap-1 overflow-y-auto rounded-md border border-borda p-2 sm:grid-cols-2">
             {habilitados.length === 0 ? (
@@ -564,13 +627,13 @@ function DialogoEvento({
             )}
           </div>
         </fieldset>
-        <Campo id="ev-aulas" rotulo="Aulas semanais" obrigatorio>
+        <Campo id="ev-aulas" rotulo="Aulas semanais">
           <Entrada id="ev-aulas" type="number" min={1} max={100} value={aulas} onChange={(e) => setAulas(e.target.value)} />
         </Campo>
-        <Campo id="ev-blocos" rotulo="Padrão de blocos" dica="Ex.: 2;2;1" obrigatorio>
+        <Campo id="ev-blocos" rotulo="Padrão de blocos" dica={DICA_BLOCOS}>
           <Entrada id="ev-blocos" value={blocos} onChange={(e) => setBlocos(e.target.value)} />
         </Campo>
-        <Campo id="ev-modo" rotulo="Geminação" obrigatorio>
+        <Campo id="ev-modo" rotulo="Geminação">
           <Seletor
             id="ev-modo"
             valor={modo}
@@ -578,10 +641,10 @@ function DialogoEvento({
             opcoes={MODOS_GEMINACAO}
           />
         </Campo>
-        <Campo id="ev-max" rotulo="Máximo de aulas por dia" obrigatorio>
+        <Campo id="ev-max" rotulo="Máximo por dia">
           <Entrada id="ev-max" type="number" min={1} max={15} value={maxDia} onChange={(e) => setMaxDia(e.target.value)} />
         </Campo>
-        <Campo id="ev-req" rotulo="Requisito de sala" obrigatorio>
+        <Campo id="ev-req" rotulo="Sala">
           <Seletor
             id="ev-req"
             valor={requisito}
@@ -590,7 +653,7 @@ function DialogoEvento({
           />
         </Campo>
         {requisito === "sala_especifica" ? (
-          <Campo id="ev-sala" rotulo="Sala específica" obrigatorio>
+          <Campo id="ev-sala" rotulo="Qual sala">
             <Seletor
               id="ev-sala"
               valor={idSala}
@@ -600,7 +663,7 @@ function DialogoEvento({
           </Campo>
         ) : null}
         {requisito === "grupo_recursos" ? (
-          <Campo id="ev-grupo" rotulo="Grupo de recursos" obrigatorio>
+          <Campo id="ev-grupo" rotulo="Qual grupo">
             <Seletor
               id="ev-grupo"
               valor={idGrupo}
@@ -609,12 +672,14 @@ function DialogoEvento({
             />
           </Campo>
         ) : null}
-        <div className="flex items-center gap-2 sm:col-span-2">
-          <Interruptor id="ev-permite" marcado={permite} aoMudarMarcado={setPermite} />
-          <label htmlFor="ev-permite" className="text-sm text-tinta">
-            Permite dividir bloco em intervalo/almoço
-          </label>
-        </div>
+        {modo !== "livre" ? (
+          <div className="flex items-center gap-2 sm:col-span-2">
+            <Interruptor id="ev-permite" marcado={permite} aoMudarMarcado={setPermite} />
+            <label htmlFor="ev-permite" className="text-sm text-tinta">
+              Pode dividir bloco no intervalo
+            </label>
+          </div>
+        ) : null}
       </div>
     </Dialogo>
   );
@@ -644,7 +709,7 @@ function DialogoClonar({
       }
       const motivo = aoConcluir(
         resultado.projeto,
-        `${resultado.idsEventosCriados.length} evento(s) copiado(s)${manterProfessores ? " mantendo professores." : " com docentes a definir."}`,
+        `${contar(resultado.idsEventosCriados.length, "evento copiado", "eventos copiados")}${manterProfessores ? "" : ", sem professor"}.`,
       );
       if (motivo) return setErro(motivo);
       aoMudarAberto(false);
@@ -657,8 +722,7 @@ function DialogoClonar({
     <Dialogo
       aberto
       aoMudarAberto={aoMudarAberto}
-      titulo="Copiar estrutura para..."
-      descricao="Duplica os eventos de uma turma nas disciplinas, cargas e blocos para turmas paralelas. A cópia inteira é uma única ação."
+      titulo="Copiar entre turmas"
       largura="md"
       erro={erro}
       rodape={
@@ -667,13 +731,13 @@ function DialogoClonar({
             Cancelar
           </Botao>
           <Botao variante="primario" onClick={clonar}>
-            Copiar estrutura
+            Copiar
           </Botao>
         </>
       }
     >
       <div className="flex flex-col gap-3">
-        <Campo id="clonar-origem" rotulo="Turma de origem" obrigatorio>
+        <Campo id="clonar-origem" rotulo="De">
           <Seletor
             id="clonar-origem"
             valor={origem}
@@ -686,7 +750,7 @@ function DialogoClonar({
         </Campo>
         <fieldset>
           <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">
-            Turmas de destino
+            Para
           </legend>
           <div className="rolagem-fina grid max-h-44 gap-1 overflow-y-auto rounded-md border border-borda p-2 sm:grid-cols-2">
             {projeto.entidades.turmas
@@ -708,7 +772,7 @@ function DialogoClonar({
         </fieldset>
         <fieldset>
           <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">
-            Professores nos eventos copiados
+            Professores
           </legend>
           <div className="flex flex-col gap-1.5">
             <label className="inline-flex min-h-8 items-center gap-2 text-sm text-tinta toque:min-h-11">
@@ -719,7 +783,7 @@ function DialogoClonar({
                 checked={manterProfessores}
                 onChange={() => setManterProfessores(true)}
               />
-              Manter os mesmos professores da turma de origem
+              Manter os mesmos
             </label>
             <label className="inline-flex min-h-8 items-center gap-2 text-sm text-tinta toque:min-h-11">
               <input
@@ -729,7 +793,7 @@ function DialogoClonar({
                 checked={!manterProfessores}
                 onChange={() => setManterProfessores(false)}
               />
-              Limpar professores (eventos ficam com docente a definir para atribuir depois)
+              Deixar a definir
             </label>
           </div>
         </fieldset>
@@ -741,7 +805,11 @@ function DialogoClonar({
 export function TelaMatriz() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
   // A vista inicial depende da tela, mas não muda com ela: girar o celular fecharia a célula em edição.
-  const [vista, setVista] = useState<"planilha" | "eventos">(useTelaPequena() ? "eventos" : "planilha");
+  const telaPequena = useTelaPequena();
+  const [vista, setVista] = useState<"planilha" | "eventos">(telaPequena ? "eventos" : "planilha");
+  // No celular a lista começa recolhida, uma linha por turma: são centenas de eventos.
+  const [gruposAbertosDeInicio] = useState(!telaPequena);
+  const [gruposAlternados, setGruposAlternados] = useState<ReadonlySet<string>>(new Set());
   const [dialogoEvento, setDialogoEvento] = useState(false);
   const [eventoEditando, setEventoEditando] = useState<EventoMatriz | null>(null);
   const [dialogoClonar, setDialogoClonar] = useState(false);
@@ -755,6 +823,14 @@ export function TelaMatriz() {
   }, [prontidao]);
 
   if (!projeto || !prontidao) return null;
+
+  const cargaPorTurma = new Map(prontidao.turmas.map((t) => [t.idTurma, t]));
+  const alternarGrupo = (chave: string) =>
+    setGruposAlternados((atual) => {
+      const novo = new Set(atual);
+      if (!novo.delete(chave)) novo.add(chave);
+      return novo;
+    });
 
   const removerEvento = (id: string) => {
     if (projeto.matrizCurricular.length <= 1) {
@@ -772,12 +848,11 @@ export function TelaMatriz() {
     <div className="flex flex-col gap-4">
       <CabecalhoPagina
         titulo="Matriz curricular"
-        descricao="Planeje disciplinas, professores, cargas, blocos geminados e requisitos de sala. As duas visões editam a mesma matriz."
         acoes={
           <>
             <Botao variante="secundario" onClick={() => setDialogoClonar(true)}>
               <Copy aria-hidden="true" size={15} />
-              Copiar estrutura para...
+              Copiar entre turmas
             </Botao>
             <Botao
               variante="primario"
@@ -797,15 +872,11 @@ export function TelaMatriz() {
 
       <Abas value={vista} onValueChange={(valor) => setVista(valor as "planilha" | "eventos")}>
         <AbasLista>
-          <Aba value="planilha">Planilha cruzada</Aba>
-          <Aba value="eventos">Lista de eventos ({projeto.matrizCurricular.length})</Aba>
+          <Aba value="planilha">Planilha</Aba>
+          <Aba value="eventos">Lista</Aba>
         </AbasLista>
 
         <PainelAba value="planilha" className="pt-4">
-          <p className="mb-2 text-xs text-tinta-secundaria">
-            Abra uma célula para editar rapidamente professor, aulas, blocos e sala. Células com
-            eventos mostram carga, docente e padrão de blocos.
-          </p>
           <ContainerTabela
             legenda="Matriz curricular cruzada entre turmas e disciplinas"
             containerClassName="max-h-[62dvh]"
@@ -818,13 +889,15 @@ export function TelaMatriz() {
                 {projeto.entidades.disciplinas.map((disciplina) => {
                   const cores = coresDisciplinaParaFundo(disciplina.corHex);
                   return (
-                    <CelulaCabecalho key={disciplina.id} className="min-w-[7rem]">
-                      <Etiqueta variante="disciplina" fundo={cores.fundo} texto={cores.texto}>
-                        {disciplina.sigla}
-                      </Etiqueta>
-                      <span className="mt-1 block max-w-[8rem] truncate text-[10px] font-medium normal-case tracking-normal text-tinta-secundaria">
+                    <CelulaCabecalho key={disciplina.id} className="min-w-[7rem] align-bottom">
+                      <Etiqueta
+                        variante="disciplina"
+                        fundo={cores.fundo}
+                        texto={cores.texto}
+                        className="whitespace-normal"
+                      >
                         {disciplina.nome}
-                      </span>
+                      </Etiqueta>
                     </CelulaCabecalho>
                   );
                 })}
@@ -835,9 +908,7 @@ export function TelaMatriz() {
                 <LinhaTabela key={turma.id}>
                   <CelulaCabecalhoLinha className="sticky left-0 z-10 bg-painel">
                     <span className="block max-w-[6rem] truncate sm:max-w-[9rem]">{turma.nome}</span>
-                    <span className="text-[10px] font-normal text-tinta-auxiliar">
-                      {projeto.calendario.turnos.find((t) => t.id === turma.idTurno)?.nome ?? turnoNome(projeto, turma)}
-                    </span>
+                    <CargaTurma carga={cargaPorTurma.get(turma.id)!} />
                   </CelulaCabecalhoLinha>
                   {projeto.entidades.disciplinas.map((disciplina) => {
                     const eventosCelula = projeto.matrizCurricular.filter(
@@ -849,23 +920,20 @@ export function TelaMatriz() {
                       <CelulaTabela key={disciplina.id} className="p-1">
                         <Popovero
                           titulo={`${turma.nome} · ${disciplina.nome}`}
-                          descricao="Edição rápida do evento desta célula"
                           gatilho={
                             eventosCelula.length === 0 ? (
-                              <span className="flex min-h-[3.75rem] w-full min-w-[6rem] flex-col items-center justify-center rounded-sm border border-dashed border-borda bg-painel px-1.5 py-1 text-xs text-tinta-auxiliar hover:border-marca hover:text-marca-texto">
+                              <span className="flex min-h-12 w-full min-w-[6rem] items-center justify-center rounded-sm border border-dashed border-borda bg-painel text-tinta-auxiliar hover:border-marca hover:text-marca-texto">
                                 <Plus aria-hidden="true" size={14} />
-                                Adicionar
+                                <span className="sr-only">Adicionar</span>
                               </span>
                             ) : (
-                              <span className="flex min-h-[3.75rem] w-full min-w-[6rem] flex-col rounded-sm border border-borda bg-painel px-1.5 py-1.5 text-left hover:border-marca hover:bg-marca-tinta/30">
-                                <span className="text-xs font-semibold tabular-nums text-tinta">
-                                  {totalAulas} aula{totalAulas === 1 ? "" : "s"}
+                              <span className="flex min-h-12 w-full min-w-[6rem] gap-1.5 rounded-sm border border-borda bg-painel px-1.5 py-1 text-left hover:border-marca hover:bg-marca-tinta/30">
+                                <span className="text-sm font-semibold leading-tight tabular-nums text-tinta">
+                                  {totalAulas}
+                                  <span className="sr-only">{totalAulas === 1 ? " aula" : " aulas"}</span>
                                 </span>
-                                <span className="mt-0.5 line-clamp-2 text-[11px] leading-tight text-tinta-secundaria">
+                                <span className="line-clamp-2 self-start pt-px text-xs leading-tight text-tinta-secundaria">
                                   {nomesProfessores(projeto, professores)}
-                                </span>
-                                <span className="mt-0.5 text-[10px] tabular-nums text-tinta-auxiliar">
-                                  {eventosCelula.map((e) => formatarBlocos(e.padraoBlocos)).join(" + ")}
                                 </span>
                               </span>
                             )
@@ -894,119 +962,122 @@ export function TelaMatriz() {
         </PainelAba>
 
         <PainelAba value="eventos" className="pt-4">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-tinta-secundaria">
-              Lista ideal para criar aulas conjuntas, eventos de subgrupos e conferir todos os campos.
-            </p>
-          </div>
           {projeto.matrizCurricular.length === 0 ? (
             <EstadoVazio
               titulo="Nenhum evento na matriz"
-              descricao="Crie um evento para vincular disciplina, turmas, professores e requisitos de sala."
+              descricao="Cada evento junta disciplina, turmas, professores e número de aulas por semana."
             />
           ) : (
-            <ContainerTabela legenda="Lista de eventos da matriz curricular" emCartoes>
+            <ContainerTabela legenda="Eventos da matriz, por turma" emCartoes>
               <CabecalhoTabela>
                 <tr role="row">
                   <CelulaCabecalho>Disciplina</CelulaCabecalho>
-                  <CelulaCabecalho>Turmas</CelulaCabecalho>
-                  <CelulaCabecalho>Professores</CelulaCabecalho>
                   <CelulaCabecalho className="text-right">Aulas</CelulaCabecalho>
-                  <CelulaCabecalho>Blocos / geminação</CelulaCabecalho>
-                  <CelulaCabecalho>Requisito de sala</CelulaCabecalho>
-                  <CelulaCabecalho className="text-right">Ações</CelulaCabecalho>
+                  <CelulaCabecalho>Professores</CelulaCabecalho>
+                  <CelulaCabecalho>Blocos e sala</CelulaCabecalho>
+                  <CelulaCabecalho>
+                    <span className="sr-only">Ações</span>
+                  </CelulaCabecalho>
                 </tr>
               </CabecalhoTabela>
-              <tbody role="rowgroup">
-                {projeto.matrizCurricular.map((evento) => {
-                  const disciplina = projeto.entidades.disciplinas.find((d) => d.id === evento.idDisciplina);
-                  const cores = coresDisciplinaParaFundo(disciplina?.corHex ?? "#EEF0ED");
-                  const requisitoTexto =
-                    evento.requisitoSala.modo === "sala_especifica"
-                      ? `Sala: ${projeto.entidades.salas.find((s) => s.id === evento.requisitoSala.idSala)?.nome ?? "—"}`
-                      : evento.requisitoSala.modo === "grupo_recursos"
-                        ? `Grupo: ${projeto.entidades.gruposRecursos.find((g) => g.id === evento.requisitoSala.idGrupoRecursos)?.nome ?? "—"}`
-                        : REQUISITOS.find((r) => r.valor === evento.requisitoSala.modo)?.rotulo ?? evento.requisitoSala.modo;
-                  return (
-                    <LinhaTabela key={evento.id}>
-                      <CelulaTabela data-celula="titulo">
-                        <Etiqueta variante="disciplina" fundo={cores.fundo} texto={cores.texto}>
-                          {disciplina?.sigla ?? evento.idDisciplina}
-                        </Etiqueta>
-                        <span className="mt-1 block text-xs text-tinta-secundaria">{disciplina?.nome}</span>
-                      </CelulaTabela>
-                      <CelulaTabela data-rotulo="Turmas" className="text-xs">{nomesTurmas(projeto, evento.idTurmas)}</CelulaTabela>
-                      <CelulaTabela data-rotulo="Professores" className="text-xs">{nomesProfessores(projeto, evento.idProfessores)}</CelulaTabela>
-                      <CelulaTabela data-rotulo="Aulas semanais" className="text-right tabular-nums">{evento.aulasSemanais}</CelulaTabela>
-                      <CelulaTabela data-rotulo="Blocos / geminação" data-celula="larga" className="text-xs text-tinta-secundaria">
-                        {formatarBlocos(evento.padraoBlocos)} ·{" "}
-                        {MODOS_GEMINACAO.find((m) => m.valor === evento.modoGeminacao)?.rotulo ?? evento.modoGeminacao}
-                        <span className="block text-[10px] text-tinta-auxiliar">
-                          máx. {evento.maximoAulasPorDia}/dia · {evento.permiteDividirNoIntervalo ? "divide no intervalo" : "não divide no intervalo"}
-                        </span>
-                      </CelulaTabela>
-                      <CelulaTabela data-rotulo="Sala" className="text-xs">{requisitoTexto}</CelulaTabela>
-                      <CelulaTabela data-celula="acoes">
-                        <div className="flex justify-end gap-1">
-                          <BotaoDica
-                            rotulo="Editar evento"
-                            tamanhoIcone="sm"
-                            onClick={() => {
-                              setEventoEditando(evento);
-                              setDialogoEvento(true);
-                            }}
-                          >
-                            <Pencil aria-hidden="true" size={14} />
-                          </BotaoDica>
-                          <BotaoDica rotulo="Remover evento" tamanhoIcone="sm" onClick={() => removerEvento(evento.id)}>
-                            <Trash2 aria-hidden="true" size={14} />
-                          </BotaoDica>
-                        </div>
-                      </CelulaTabela>
+              {agruparPorTurmas(projeto, prontidao.turmas).map((grupo) => {
+                const aberto = gruposAbertosDeInicio !== gruposAlternados.has(grupo.chave);
+                return (
+                  <tbody key={grupo.chave} role="rowgroup">
+                    <LinhaTabela className="border-b bg-papel">
+                      <th
+                        scope="rowgroup"
+                        role="rowheader"
+                        colSpan={5}
+                        data-celula="grupo"
+                        className="p-0 text-left font-semibold text-tinta"
+                      >
+                        <button
+                          type="button"
+                          aria-expanded={aberto}
+                          onClick={() => alternarGrupo(grupo.chave)}
+                          className="flex min-h-10 w-full items-center gap-2 px-2.5 text-left text-sm toque:min-h-12 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco"
+                        >
+                          <ChevronRight
+                            aria-hidden="true"
+                            size={16}
+                            className={cn("text-tinta-auxiliar transition-transform", aberto && "rotate-90")}
+                          />
+                          <span className="min-w-0 flex-1">{grupo.titulo}</span>
+                          {grupo.carga ? <CargaTurma carga={grupo.carga} /> : null}
+                        </button>
+                      </th>
                     </LinhaTabela>
-                  );
-                })}
-              </tbody>
+                    {aberto
+                      ? grupo.eventos.map((evento) => {
+                          const disciplina = projeto.entidades.disciplinas.find((d) => d.id === evento.idDisciplina);
+                          const cores = coresDisciplinaParaFundo(disciplina?.corHex ?? "#EEF0ED");
+                          const nome = disciplina?.nome ?? evento.idDisciplina;
+                          const detalhes = particularidades(projeto, evento);
+                          return (
+                            <LinhaTabela key={evento.id}>
+                              <CelulaTabela data-celula="titulo">
+                                <Etiqueta variante="disciplina" fundo={cores.fundo} texto={cores.texto}>
+                                  {nome}
+                                </Etiqueta>
+                              </CelulaTabela>
+                              <CelulaTabela className="text-right tabular-nums">
+                                {evento.aulasSemanais}
+                                <span className="hidden cartao:inline">
+                                  {evento.aulasSemanais === 1 ? " aula" : " aulas"}
+                                </span>
+                              </CelulaTabela>
+                              <CelulaTabela className={evento.idProfessores.length === 0 ? "text-atencao-texto" : undefined}>
+                                {nomesProfessores(projeto, evento.idProfessores)}
+                              </CelulaTabela>
+                              <CelulaTabela
+                                data-celula={detalhes ? undefined : "so-tabela"}
+                                className="text-tinta-secundaria"
+                              >
+                                {detalhes}
+                              </CelulaTabela>
+                              <CelulaTabela data-celula="acoes">
+                                <div className="flex justify-end gap-1">
+                                  <BotaoDica
+                                    rotulo={`Editar ${nome}`}
+                                    tamanhoIcone="sm"
+                                    onClick={() => {
+                                      setEventoEditando(evento);
+                                      setDialogoEvento(true);
+                                    }}
+                                  >
+                                    <Pencil aria-hidden="true" size={14} />
+                                  </BotaoDica>
+                                  <BotaoDica
+                                    rotulo={`Remover ${nome}`}
+                                    tamanhoIcone="sm"
+                                    onClick={() => removerEvento(evento.id)}
+                                  >
+                                    <Trash2 aria-hidden="true" size={14} />
+                                  </BotaoDica>
+                                </div>
+                              </CelulaTabela>
+                            </LinhaTabela>
+                          );
+                        })
+                      : null}
+                  </tbody>
+                );
+              })}
             </ContainerTabela>
           )}
         </PainelAba>
       </Abas>
 
-      <div className="sticky bottom-[var(--altura-nav)] z-20 -mx-3 border-t border-borda bg-painel px-3 py-2 sm:-mx-4 sm:px-4 tela-baixa:static">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="text-xs font-semibold text-tinta-secundaria">
-            Saldo de carga
-          </span>
-          <div className="rolagem-fina flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-0.5">
-            {prontidao.turmas.map((turma) => (
-              <span
-                key={turma.idTurma}
-                title={`${turma.nome}: ${turma.aulasPlanejadas} de ${turma.capacidadeSemanal} aulas planejadas (${turma.taxaPreenchimento.toFixed(1)}%)`}
-                className={
-                  turma.estado === "vermelho"
-                    ? "inline-flex shrink-0 items-center gap-1 rounded-sm border border-erro-texto/40 bg-erro-fundo px-1.5 py-0.5 text-[11px] tabular-nums text-erro-texto"
-                    : turma.estado === "ambar"
-                      ? "inline-flex shrink-0 items-center gap-1 rounded-sm border border-atencao-texto/40 bg-atencao-fundo px-1.5 py-0.5 text-[11px] tabular-nums text-atencao-texto"
-                      : "inline-flex shrink-0 items-center gap-1 rounded-sm border border-borda bg-papel px-1.5 py-0.5 text-[11px] tabular-nums text-tinta-secundaria"
-                }
-              >
-                <span className="max-w-[8rem] truncate font-medium">{turma.nome}</span>
-                <span>
-                  {turma.aulasPlanejadas}/{turma.capacidadeSemanal}
-                </span>
-              </span>
-            ))}
-          </div>
-        </div>
-        {professoresSobrecarregados.length > 0 ? (
-          <p role="alert" className="mt-1 text-[11px] font-medium text-erro-texto max-md:line-clamp-2 md:truncate">
-            Sobrecarga docente: {professoresSobrecarregados.slice(0, 4).map((p) => `${p.nome} (${p.aulasAtribuidas}/${p.cargaSemanalMaxima})`).join("; ")}
-            {professoresSobrecarregados.length > 4 ? ` e mais ${professoresSobrecarregados.length - 4}` : ""}
-          </p>
-        ) : (
-          <p className="mt-1 text-[11px] text-tinta-auxiliar">Nenhuma sobrecarga docente detectada.</p>
-        )}
-      </div>
+      {professoresSobrecarregados.length > 0 ? (
+        <p
+          role="alert"
+          className="sticky bottom-[var(--altura-nav)] z-20 -mx-3 border-t border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs font-medium text-erro-texto max-md:line-clamp-2 sm:-mx-4 sm:px-4 md:truncate tela-baixa:static"
+        >
+          {professoresSobrecarregados.slice(0, 4).map((p) => `${p.nome}: ${descreverCarga(p)}`).join("; ")}
+          {professoresSobrecarregados.length > 4 ? ` e mais ${professoresSobrecarregados.length - 4}` : ""}
+        </p>
+      ) : null}
 
       {dialogoEvento ? (
         <DialogoEvento
@@ -1029,8 +1100,4 @@ export function TelaMatriz() {
       ) : null}
     </div>
   );
-}
-
-function turnoNome(projeto: ProjetoGrade, turma: Turma): string {
-  return projeto.calendario.turnos.find((t) => t.id === turma.idTurno)?.nome ?? turma.idTurno;
 }

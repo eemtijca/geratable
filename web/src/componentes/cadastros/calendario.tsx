@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "../../contratos/zod";
-import { Clock, Copy, Plus, Trash2 } from "lucide-react";
+import { Copy, Plus, Trash2 } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
 import { useEdicao } from "../edicao";
 import { Botao } from "../ui/botao";
@@ -12,18 +12,20 @@ import { BotaoDica } from "../ui/dica";
 import { Dialogo } from "../ui/dialogo";
 import { Campo, Entrada, descricaoCampo } from "../ui/entrada";
 import { Seletor } from "../ui/seletor";
+import { cn } from "../ui/utilitarios";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import type { TempoTurno, Turno } from "../../contratos/calendario";
 import { alterarTempo } from "../../dominio/calendario";
 import {
+  contar,
   converterHoraParaMinutos,
   formatarMinutos,
   gerarId,
   nomeDiaSemana,
-  nomeDiaSemanaCompleto,
 } from "../../dominio/utilidades";
 
 const DIAS_BASE = [1, 2, 3, 4, 5, 6];
+const DICA_PAUSA = "Use 0 para não ter pausa";
 
 const esquemaGerador = z
   .object({
@@ -65,23 +67,22 @@ const esquemaGerador = z
 
 type DadosGerador = z.infer<typeof esquemaGerador>;
 
-/** No mouse o cabeçalho da tabela nomeia as colunas; no toque a linha se dobra e cada campo leva o rótulo. */
-const CLASSE_ROTULO_TEMPO =
-  "sr-only text-[11px] text-tinta-auxiliar toque:not-sr-only toque:mb-0.5 toque:block";
+/** No mouse, colunas com cabeçalho; no toque, a linha se dobra e só o primeiro tempo mostra os rótulos. */
+const COLUNAS_TEMPO = "grid-cols-[minmax(0,1fr)_7.5rem_7.5rem_4.5rem_2.5rem]";
+const CLASSE_ROTULO_VISIVEL = "sr-only text-[11px] text-tinta-auxiliar toque:not-sr-only toque:mb-0.5 toque:block";
 
 function LinhaTempo({
   tempo,
   turnoId,
   aoAlterar,
   aoRemover,
-  podeRemover,
 }: {
   tempo: TempoTurno;
   turnoId: string;
   /** Devolve se a alteração foi aceita. */
   aoAlterar: (tempo: TempoTurno) => boolean;
-  aoRemover: () => void;
-  podeRemover: boolean;
+  /** Só o último tempo do turno pode sair. */
+  aoRemover?: () => void;
 }) {
   const [rotulo, setRotulo] = useState(tempo.rotulo);
   const [inicio, setInicio] = useState(formatarMinutos(tempo.inicioMinutos));
@@ -116,14 +117,12 @@ function LinhaTempo({
   };
 
   const idBase = `tempo-${turnoId}-${tempo.indice}`;
+  const classeRotulo = tempo.indice === 0 ? CLASSE_ROTULO_VISIVEL : "sr-only";
   return (
-    <div className="grid grid-cols-[2rem_minmax(0,1.4fr)_5.5rem_5.5rem_5.5rem_2.5rem] items-end gap-2 toque:grid-cols-6">
-      <div className="flex h-9 items-center justify-center text-xs font-semibold tabular-nums text-tinta-auxiliar toque:hidden">
-        {tempo.indice + 1}º
-      </div>
-      <div className="min-w-0 toque:col-span-5">
-        <label htmlFor={`${idBase}-rotulo`} className={CLASSE_ROTULO_TEMPO}>
-          Rótulo do tempo {tempo.indice + 1}
+    <div className={cn("grid items-end gap-2 toque:grid-cols-[1fr_1fr_4.5rem]", COLUNAS_TEMPO)}>
+      <div className={cn("min-w-0", aoRemover ? "toque:col-span-2" : "toque:col-span-3")}>
+        <label htmlFor={`${idBase}-rotulo`} className="sr-only">
+          Nome do tempo {tempo.indice + 1}
         </label>
         <Entrada
           id={`${idBase}-rotulo`}
@@ -134,8 +133,8 @@ function LinhaTempo({
           className="h-9"
         />
       </div>
-      <div className="min-w-0 toque:col-span-2">
-        <label htmlFor={`${idBase}-inicio`} className={CLASSE_ROTULO_TEMPO}>
+      <div className="min-w-0">
+        <label htmlFor={`${idBase}-inicio`} className={classeRotulo}>
           Início
         </label>
         <Entrada
@@ -144,11 +143,11 @@ function LinhaTempo({
           value={inicio}
           onChange={(e) => setInicio(e.target.value)}
           onBlur={() => confirmar("inicio")}
-          className="h-9"
+          className="h-9 px-2"
         />
       </div>
-      <div className="min-w-0 toque:col-span-2">
-        <label htmlFor={`${idBase}-fim`} className={CLASSE_ROTULO_TEMPO}>
+      <div className="min-w-0">
+        <label htmlFor={`${idBase}-fim`} className={classeRotulo}>
           Fim
         </label>
         <Entrada
@@ -157,12 +156,12 @@ function LinhaTempo({
           value={fim}
           onChange={(e) => setFim(e.target.value)}
           onBlur={() => confirmar("fim")}
-          className="h-9"
+          className="h-9 px-2"
         />
       </div>
-      <div className="min-w-0 toque:col-span-2">
-        <label htmlFor={`${idBase}-intervalo`} className={CLASSE_ROTULO_TEMPO}>
-          Intervalo (min)
+      <div className="min-w-0">
+        <label htmlFor={`${idBase}-intervalo`} className={classeRotulo}>
+          Pausa (min)
         </label>
         <Entrada
           id={`${idBase}-intervalo`}
@@ -176,15 +175,16 @@ function LinhaTempo({
           className="h-9"
         />
       </div>
-      <BotaoDica
-        rotulo="Remover último tempo"
-        tamanhoIcone="sm"
-        disabled={!podeRemover}
-        onClick={aoRemover}
-        className="justify-self-center toque:col-start-6 toque:row-start-1 toque:justify-self-end"
-      >
-        <Trash2 aria-hidden="true" size={15} />
-      </BotaoDica>
+      {aoRemover ? (
+        <BotaoDica
+          rotulo="Remover último tempo"
+          tamanhoIcone="sm"
+          onClick={aoRemover}
+          className="justify-self-center toque:col-start-3 toque:row-start-1 toque:justify-self-end"
+        >
+          <Trash2 aria-hidden="true" size={15} />
+        </BotaoDica>
+      ) : null}
     </div>
   );
 }
@@ -221,6 +221,13 @@ export function TelaCalendario() {
       avisar("atencao", "O calendário deve manter ao menos um dia letivo.");
       return;
     }
+    const comExcecao = existe
+      ? projeto.entidades.professores.filter((p) => p.disponibilidade.some((d) => d.dia === dia)).length
+      : 0;
+    const mensagem =
+      comExcecao > 0
+        ? `A disponibilidade de ${contar(comExcecao, "professor", "professores")} nesse dia foi apagada.`
+        : undefined;
     gravar((rascunho) => {
       if (existe) {
         rascunho.calendario.diasLetivos = rascunho.calendario.diasLetivos.filter((d) => d !== dia);
@@ -230,7 +237,7 @@ export function TelaCalendario() {
       } else {
         rascunho.calendario.diasLetivos = [...rascunho.calendario.diasLetivos, dia].sort((a, b) => a - b);
       }
-    });
+    }, mensagem);
   };
 
   const adicionarTurno = (dados: DadosGerador) => {
@@ -353,7 +360,6 @@ export function TelaCalendario() {
     <div className="flex flex-col gap-4">
       <CabecalhoPagina
         titulo="Calendário e turnos"
-        descricao="Defina os dias letivos e a linha do tempo de cada turno. Intervalos e almoços quebram blocos geminados por padrão."
         acoes={
           <Botao
             variante="primario"
@@ -374,10 +380,6 @@ export function TelaCalendario() {
         <h2 id="titulo-dias" className="text-sm font-semibold text-tinta">
           Dias letivos
         </h2>
-        <p className="mt-0.5 text-xs text-tinta-secundaria">
-          Selecione os dias de aula da semana. Ao remover um dia, as aulas dele voltam para a bancada e as
-          exceções de disponibilidade desse dia são limpas.
-        </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {(projeto.calendario.diasLetivos.includes(7) ? [...DIAS_BASE, 7] : DIAS_BASE).map((dia) => {
             const ativo = projeto.calendario.diasLetivos.includes(dia);
@@ -385,7 +387,6 @@ export function TelaCalendario() {
               <label
                 key={dia}
                 className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-borda-controle px-3.5 py-1.5 text-sm has-[:checked]:border-marca has-[:checked]:bg-marca-tinta has-[:checked]:text-marca-texto"
-                title={nomeDiaSemanaCompleto(dia)}
               >
                 <input
                   type="checkbox"
@@ -404,15 +405,9 @@ export function TelaCalendario() {
         {projeto.calendario.turnos.map((turno) => (
           <section key={turno.id} aria-labelledby={`turno-${turno.id}`} className="rounded-lg border border-borda bg-painel">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-borda px-3 py-2.5">
-              <div className="min-w-0">
-                <h2 id={`turno-${turno.id}`} className="truncate text-sm font-semibold text-tinta">
-                  {turno.nome}
-                </h2>
-                <p className="text-xs tabular-nums text-tinta-auxiliar">
-                  {turno.tempos.length} tempo(s) · {formatarMinutos(turno.tempos[0]?.inicioMinutos ?? 0)}–
-                  {formatarMinutos(turno.tempos[turno.tempos.length - 1]?.fimMinutos ?? 0)}
-                </p>
-              </div>
+              <h2 id={`turno-${turno.id}`} className="min-w-0 truncate text-sm font-semibold text-tinta">
+                {turno.nome}
+              </h2>
               <div className="flex items-center gap-1">
                 <BotaoDica rotulo="Duplicar turno" tamanhoIcone="sm" onClick={() => duplicarTurno(turno.id)}>
                   <Copy aria-hidden="true" size={15} />
@@ -423,33 +418,25 @@ export function TelaCalendario() {
               </div>
             </div>
             <div className="flex flex-col gap-2 p-3">
-              <div className="grid grid-cols-[2rem_minmax(0,1.4fr)_5.5rem_5.5rem_5.5rem_2.5rem] gap-2 px-0 text-[11px] font-semibold text-tinta-auxiliar toque:hidden">
-                <span className="text-center">#</span>
-                <span>Rótulo</span>
+              <div
+                aria-hidden="true"
+                className={cn("grid gap-2 text-[11px] font-semibold text-tinta-auxiliar toque:hidden", COLUNAS_TEMPO)}
+              >
+                <span>Tempo</span>
                 <span>Início</span>
                 <span>Fim</span>
-                <span>Intervalo (min)</span>
-                <span className="sr-only">Ações</span>
+                <span>Pausa (min)</span>
               </div>
               {turno.tempos.map((tempo) => (
-                <div key={`${turno.id}-${tempo.indice}`} className="flex flex-col gap-1 toque:border-b toque:border-borda toque:pb-2">
+                <div key={`${turno.id}-${tempo.indice}`} className="toque:border-b toque:border-borda toque:pb-2">
                   <LinhaTempo
                     tempo={tempo}
                     turnoId={turno.id}
-                    podeRemover={tempo.indice === turno.tempos.length - 1 && turno.tempos.length > 1}
                     aoAlterar={(novo) => trocarTempo(turno, novo)}
-                    aoRemover={() => removerUltimoTempo(turno.id)}
+                    {...(turno.tempos.length > 1 && tempo.indice === turno.tempos.length - 1
+                      ? { aoRemover: () => removerUltimoTempo(turno.id) }
+                      : {})}
                   />
-                  {tempo.intervaloAposMinutos > 0 ? (
-                    <div className="ml-10 flex flex-wrap items-center gap-x-1.5 rounded-sm border border-dashed border-borda-controle bg-papel px-2 py-1 text-xs text-tinta-secundaria toque:ml-0">
-                      <Clock aria-hidden="true" size={13} />
-                      <span className="font-medium">
-                        {tempo.intervaloAposMinutos >= 45 ? "Almoço" : "Intervalo"} ·{" "}
-                        {tempo.intervaloAposMinutos} min
-                      </span>
-                      <span className="text-tinta-auxiliar">— bloqueia blocos geminados por padrão</span>
-                    </div>
-                  ) : null}
                 </div>
               ))}
               <div className="pt-1">
@@ -467,7 +454,6 @@ export function TelaCalendario() {
         aberto={dialogoAberto}
         aoMudarAberto={setDialogoAberto}
         titulo="Novo turno"
-        descricao="Gere a linha do tempo inicial e ajuste cada tempo depois, se necessário."
         largura="md"
         erro={erroTurno}
         rodape={
@@ -487,7 +473,7 @@ export function TelaCalendario() {
           onSubmit={handleSubmit((dados) => adicionarTurno(dados))}
           noValidate
         >
-          <Campo id="turno-nome" rotulo="Nome do turno" erro={errors.nomeTurno?.message} obrigatorio className="sm:col-span-2">
+          <Campo id="turno-nome" rotulo="Nome" erro={errors.nomeTurno?.message} className="sm:col-span-2">
             <Entrada
               id="turno-nome"
               maxLength={80}
@@ -497,7 +483,7 @@ export function TelaCalendario() {
               {...register("nomeTurno")}
             />
           </Campo>
-          <Campo id="turno-inicio" rotulo="Hora de início" erro={errors.horaInicio?.message} obrigatorio>
+          <Campo id="turno-inicio" rotulo="Início" erro={errors.horaInicio?.message}>
             <Entrada
               id="turno-inicio"
               type="time"
@@ -506,7 +492,7 @@ export function TelaCalendario() {
               {...register("horaInicio")}
             />
           </Campo>
-          <Campo id="turno-quantidade" rotulo="Quantidade de tempos" erro={errors.quantidadeTempos?.message} obrigatorio>
+          <Campo id="turno-quantidade" rotulo="Quantidade de tempos" erro={errors.quantidadeTempos?.message}>
             <Entrada
               id="turno-quantidade"
               type="number"
@@ -517,7 +503,7 @@ export function TelaCalendario() {
               {...register("quantidadeTempos", { valueAsNumber: true })}
             />
           </Campo>
-          <Campo id="turno-duracao" rotulo="Duração de cada tempo" erro={errors.duracaoMinutos?.message} obrigatorio>
+          <Campo id="turno-duracao" rotulo="Duração de cada tempo" erro={errors.duracaoMinutos?.message}>
             <Controller
               control={control}
               name="duracaoMinutos"
@@ -540,7 +526,7 @@ export function TelaCalendario() {
           <Campo
             id="turno-pausa-apos"
             rotulo="Pausa após qual tempo"
-            dica="Use 0 para não inserir pausa."
+            dica={DICA_PAUSA}
             erro={errors.pausaAposTempo?.message}
           >
             <Entrada
@@ -549,14 +535,13 @@ export function TelaCalendario() {
               min={0}
               max={15}
               aria-invalid={Boolean(errors.pausaAposTempo) || undefined}
-              aria-describedby={descricaoCampo("turno-pausa-apos", errors.pausaAposTempo?.message, "Use 0 para não inserir pausa.")}
+              aria-describedby={descricaoCampo("turno-pausa-apos", errors.pausaAposTempo?.message, DICA_PAUSA)}
               {...register("pausaAposTempo", { valueAsNumber: true })}
             />
           </Campo>
           <Campo
             id="turno-duracao-pausa"
             rotulo="Duração da pausa (min)"
-            dica="Ex.: 15 para intervalo ou 60 para almoço."
             erro={errors.duracaoPausa?.message}
           >
             <Entrada
@@ -565,7 +550,7 @@ export function TelaCalendario() {
               min={0}
               max={240}
               aria-invalid={Boolean(errors.duracaoPausa) || undefined}
-              aria-describedby={descricaoCampo("turno-duracao-pausa", errors.duracaoPausa?.message, "Ex.: 15 para intervalo ou 60 para almoço.")}
+              aria-describedby={descricaoCampo("turno-duracao-pausa", errors.duracaoPausa?.message)}
               {...register("duracaoPausa", { valueAsNumber: true })}
             />
           </Campo>

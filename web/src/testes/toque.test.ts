@@ -77,7 +77,7 @@ describe("largura do documento no celular", () => {
   });
 
   it("tabelas viram cartões pela largura do contêiner, não pela da janela", () => {
-    const envoltorios = blocosQueEnvolvem(CSS, "grid-template-columns: var(--colunas-cartao");
+    const envoltorios = blocosQueEnvolvem(CSS, "padding: 0.5rem var(--largura-acoes");
     expect(envoltorios[0]).toBe("@container tabela (width < 44rem)");
     expect(CSS).toMatch(/@custom-variant cartao\s*\{\s*@container tabela \(width < 44rem\)/);
     expect(ler("componentes", "ui", "tabela.tsx")).toContain("@container/tabela");

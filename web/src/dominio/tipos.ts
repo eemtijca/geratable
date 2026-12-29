@@ -18,7 +18,7 @@ export interface EtapaProntidao {
   chave: "calendario" | "espacos" | "disciplinas" | "turmas" | "professores" | "matriz";
   titulo: string;
   estado: EstadoProntidao;
-  contagem: number;
+  /** O que falta nesta etapa; vazio quando está em ordem. */
   resumo: string;
 }
 

@@ -62,19 +62,22 @@ export function criarTurmasEmLote(
   return { projeto, idsCriados };
 }
 
+/** Turmas sem sala base, ou com uma que não serve: de outra unidade ou pequena demais. */
+export function turmasSemSalaBaseValida(projeto: ProjetoGrade): Turma[] {
+  const salas = new Map(projeto.entidades.salas.map((sala) => [sala.id, sala]));
+  return projeto.entidades.turmas.filter((turma) => {
+    const sala = turma.idSalaBase ? salas.get(turma.idSalaBase) : undefined;
+    return !sala || sala.idUnidade !== turma.idUnidade || sala.capacidade < turma.quantidadeAlunos;
+  });
+}
+
 export function gerarSalasBaseParaTurmasSemSala(
   projetoEntrada: ProjetoGrade,
 ): { projeto: ProjetoGrade; idsSalasCriadas: string[] } {
   const projeto = clonarProjeto(projetoEntrada);
   const idsSalas = new Set(projeto.entidades.salas.map((s) => s.id));
   const idsSalasCriadas: string[] = [];
-  for (const turma of projeto.entidades.turmas) {
-    const salaAtual = projeto.entidades.salas.find((s) => s.id === turma.idSalaBase);
-    const valida =
-      salaAtual !== undefined &&
-      salaAtual.idUnidade === turma.idUnidade &&
-      salaAtual.capacidade >= turma.quantidadeAlunos;
-    if (valida) continue;
+  for (const turma of turmasSemSalaBaseValida(projeto)) {
     const id = gerarId(`sala_${turma.nome}`, idsSalas);
     idsSalas.add(id);
     projeto.entidades.salas.push({

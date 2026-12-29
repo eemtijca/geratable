@@ -5,11 +5,8 @@ import {
   Ban,
   Check,
   Plus,
-  RotateCcw,
-  Search,
   Star,
   Trash2,
-  Undo2,
 } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
 import { useEdicao } from "../edicao";
@@ -17,9 +14,9 @@ import { Botao } from "../ui/botao";
 import { BotaoDica } from "../ui/dica";
 import { Dialogo } from "../ui/dialogo";
 import { Gaveta } from "../ui/gaveta";
-import { Campo, Entrada } from "../ui/entrada";
-import { Etiqueta } from "../ui/etiqueta";
+import { Campo, CampoBusca, Entrada, ITENS_PARA_BUSCAR } from "../ui/entrada";
 import { useMidia, useTelaEstreita } from "../ui/midia";
+import { cn } from "../ui/utilitarios";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import { useInterfaceGrade } from "../../estado/interface-grade";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
@@ -31,8 +28,8 @@ import {
   liberarTurnoProfessor,
   type AlteracaoDisponibilidade,
 } from "../../dominio/operacoes";
-import { calcularProntidao } from "../../dominio/prontidao";
-import { gerarId, nomeDiaSemana, normalizarTexto } from "../../dominio/utilidades";
+import { calcularProntidao, descreverCarga } from "../../dominio/prontidao";
+import { contar, gerarId, nomeDiaSemana, normalizarTexto } from "../../dominio/utilidades";
 
 type StatusDisponibilidade = "disponivel" | "indisponivel" | "preferencial";
 
@@ -157,9 +154,6 @@ function GradeDisponibilidade({
     return total;
   }, [mapaStatus]);
   const saldo = disponiveis - aulasAtribuidas;
-  const estadoSaldo = saldo < 0 ? "vermelho" : saldo === 0 ? "ambar" : "verde";
-  const percentualBarra =
-    disponiveis > 0 ? Math.min(100, Math.max(0, (Math.max(0, saldo) / disponiveis) * 100)) : 0;
 
   const aplicarCelulas = (alteracoes: AlteracaoDisponibilidade[]) => {
     if (alteracoes.length === 0) return;
@@ -312,7 +306,7 @@ function GradeDisponibilidade({
       <div className="border-b border-borda px-3 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id="titulo-disponibilidade" className="text-sm font-semibold text-tinta">
-            Grade pintável de disponibilidade
+            Disponibilidade
           </h3>
           <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center" role="group" aria-label="Pincel de disponibilidade">
             {(Object.keys(ROTULO_STATUS) as StatusDisponibilidade[]).map((status) => (
@@ -335,9 +329,8 @@ function GradeDisponibilidade({
         </div>
         <p className="mt-1.5 text-xs text-tinta-secundaria">
           {toque
-            ? "Toque em uma célula para pintar ou segure por um instante e arraste para pintar várias. Arrastar sem segurar rola a grade."
-            : `Clique em uma célula ou arraste para pintar várias.${tambemToque ? " Com o dedo, segure por um instante antes de arrastar." : ""}`}{" "}
-          O traço inteiro é desfeito em uma única ação.
+            ? "Toque para pintar. Para pintar várias, segure e arraste."
+            : `Clique ou arraste para pintar.${tambemToque ? " Com o dedo, segure antes de arrastar." : ""}`}
         </p>
         {erroDisponibilidade ? (
           <p role="alert" className="mt-1.5 text-xs font-medium text-erro-texto">
@@ -347,34 +340,32 @@ function GradeDisponibilidade({
       </div>
 
       <div className="rolagem-fina flex items-center gap-2 overflow-x-auto border-b border-borda bg-papel px-3 py-2 *:shrink-0 sm:flex-wrap">
-        <span className="text-xs font-semibold text-tinta-secundaria">Atalhos:</span>
+        <span className="text-xs font-semibold text-tinta-secundaria">Bloquear</span>
         {projeto.calendario.diasLetivos.map((dia) => (
           <Botao
             key={dia}
             tamanho="sm"
             variante="secundario"
+            aria-label={`Bloquear ${nomeDiaSemana(dia)}`}
             onClick={() => acaoAtalho("bloquear-dia", String(dia))}
-            title={`Bloquear todo o dia de ${nomeDiaSemana(dia)}`}
           >
-            <Ban aria-hidden="true" size={13} />
-            Bloquear {nomeDiaSemana(dia)}
+            {nomeDiaSemana(dia)}
           </Botao>
         ))}
+        <span className="ml-2 text-xs font-semibold text-tinta-secundaria">Liberar</span>
         {turnosComTempos.map((turno) => (
           <Botao
             key={turno.id}
             tamanho="sm"
             variante="secundario"
+            aria-label={`Liberar ${turno.nome}`}
             onClick={() => acaoAtalho("liberar-turno", turno.id)}
-            title={`Liberar todas as células do turno ${turno.nome}`}
           >
-            <RotateCcw aria-hidden="true" size={13} />
-            Liberar {turno.nome}
+            {turno.nome}
           </Botao>
         ))}
-        <Botao tamanho="sm" variante="secundario" onClick={() => acaoAtalho("inverter")}>
-          <Undo2 aria-hidden="true" size={13} />
-          Inverter
+        <Botao className="ml-2" tamanho="sm" variante="secundario" onClick={() => acaoAtalho("inverter")}>
+          Inverter tudo
         </Botao>
       </div>
 
@@ -477,52 +468,20 @@ function GradeDisponibilidade({
         </table>
       </div>
 
-      <div className="border-t border-borda px-3 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-tinta-secundaria">
-            Saldo de folga:{" "}
-            <span
-              className={
-                estadoSaldo === "vermelho"
-                  ? "text-erro-texto"
-                  : estadoSaldo === "ambar"
-                    ? "text-atencao-texto"
-                    : "text-valido-texto"
-              }
-            >
-              {saldo} horário(s)
-            </span>
-          </span>
-          <span aria-live="polite" className="tabular-nums text-tinta-secundaria">
-            {disponiveis} disponíveis − {aulasAtribuidas} aulas atribuídas
-          </span>
-        </div>
-        <div
-          role="progressbar"
-          aria-label="Saldo de folga de horários do professor"
-          aria-valuemin={0}
-          aria-valuemax={disponiveis}
-          aria-valuenow={Math.max(0, saldo)}
-          className="mt-1.5 h-2 overflow-hidden rounded-sm bg-secundaria"
-        >
-          <div
-            className={
-              estadoSaldo === "vermelho"
-                ? "h-full bg-erro-texto"
-                : estadoSaldo === "ambar"
-                  ? "h-full bg-atencao-texto"
-                  : "h-full bg-valido-texto"
-            }
-            style={{ width: `${percentualBarra}%` }}
-          />
-        </div>
-        {saldo < 0 ? (
-          <p role="alert" className="mt-1 text-xs font-medium text-erro-texto">
-            Os horários livres estão abaixo das aulas atribuídas. Ajuste a disponibilidade ou reduza
-            a carga na matriz curricular.
-          </p>
-        ) : null}
-      </div>
+      <p
+        role="status"
+        className={cn(
+          "border-t border-borda px-3 py-2.5 text-xs tabular-nums",
+          saldo < 0
+            ? "font-medium text-erro-texto"
+            : saldo === 0 && aulasAtribuidas > 0
+              ? "font-medium text-atencao-texto"
+              : "text-tinta-secundaria",
+        )}
+      >
+        {contar(aulasAtribuidas, "aula", "aulas")} para {contar(disponiveis, "horário livre", "horários livres")}
+        {saldo < 0 ? `. Libere ${-saldo} ou reduza a carga na matriz.` : null}
+      </p>
     </section>
   );
 }
@@ -602,22 +561,7 @@ function DetalheProfessor({
 
   const conteudo = (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="text-base font-semibold text-tinta">{professor.nome}</h2>
-          <p className="text-xs text-tinta-secundaria">
-            Matriz de disponibilidade e parâmetros contratuais
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Etiqueta variante="marca" className="tabular-nums">
-            {aulasAtribuidas} / {professor.cargaSemanalMaxima} aulas
-          </Etiqueta>
-          <Etiqueta variante={professor.disponibilidade.length > 0 ? "info" : "valida"}>
-            {professor.disponibilidade.length} exceção(ões)
-          </Etiqueta>
-        </div>
-      </div>
+      {gaveta ? null : <h2 className="text-base font-semibold text-tinta">{professor.nome}</h2>}
 
       <GradeDisponibilidade
         professor={professor}
@@ -633,7 +577,7 @@ function DetalheProfessor({
           Parâmetros contratuais
         </h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <Campo id="prof-nome" rotulo="Nome" obrigatorio className="sm:col-span-2">
+          <Campo id="prof-nome" rotulo="Nome" className="sm:col-span-2">
             <Entrada id="prof-nome" value={nome} maxLength={120} onChange={(e) => setNome(e.target.value)} />
           </Campo>
           <fieldset className="sm:col-span-2 xl:col-span-3">
@@ -660,21 +604,31 @@ function DetalheProfessor({
               ))}
             </div>
           </fieldset>
-          <Campo id="prof-minima" rotulo="Carga semanal mínima" obrigatorio>
-            <Entrada id="prof-minima" type="number" min={0} max={150} value={minima} onChange={(e) => setMinima(e.target.value)} />
-          </Campo>
-          <Campo id="prof-maxima" rotulo="Carga semanal máxima" obrigatorio>
-            <Entrada id="prof-maxima" type="number" min={0} max={150} value={maxima} onChange={(e) => setMaxima(e.target.value)} />
-          </Campo>
-          <Campo id="prof-diarias" rotulo="Máximo de aulas diárias" obrigatorio>
-            <Entrada id="prof-diarias" type="number" min={1} max={15} value={maxDiarias} onChange={(e) => setMaxDiarias(e.target.value)} />
-          </Campo>
-          <Campo id="prof-consec" rotulo="Máximo de aulas consecutivas" obrigatorio>
-            <Entrada id="prof-consec" type="number" min={1} max={15} value={maxConsec} onChange={(e) => setMaxConsec(e.target.value)} />
-          </Campo>
-          <Campo id="prof-dias" rotulo="Máximo de dias de trabalho" obrigatorio>
-            <Entrada id="prof-dias" type="number" min={1} max={7} value={maxDias} onChange={(e) => setMaxDias(e.target.value)} />
-          </Campo>
+          <fieldset className="sm:col-span-2 xl:col-span-3">
+            <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta">Aulas por semana</legend>
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+              <Campo id="prof-minima" rotulo="Mínimo">
+                <Entrada id="prof-minima" type="number" min={0} max={150} value={minima} onChange={(e) => setMinima(e.target.value)} />
+              </Campo>
+              <Campo id="prof-maxima" rotulo="Máximo">
+                <Entrada id="prof-maxima" type="number" min={0} max={150} value={maxima} onChange={(e) => setMaxima(e.target.value)} />
+              </Campo>
+            </div>
+          </fieldset>
+          <fieldset className="sm:col-span-2 xl:col-span-3">
+            <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta">No máximo</legend>
+            <div className="grid grid-cols-3 gap-3">
+              <Campo id="prof-diarias" rotulo="Aulas por dia">
+                <Entrada id="prof-diarias" type="number" min={1} max={15} value={maxDiarias} onChange={(e) => setMaxDiarias(e.target.value)} />
+              </Campo>
+              <Campo id="prof-consec" rotulo="Aulas seguidas">
+                <Entrada id="prof-consec" type="number" min={1} max={15} value={maxConsec} onChange={(e) => setMaxConsec(e.target.value)} />
+              </Campo>
+              <Campo id="prof-dias" rotulo="Dias na semana">
+                <Entrada id="prof-dias" type="number" min={1} max={7} value={maxDias} onChange={(e) => setMaxDias(e.target.value)} />
+              </Campo>
+            </div>
+          </fieldset>
           {erroForm ? (
             <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto sm:col-span-2 xl:col-span-3">
               {erroForm}
@@ -702,7 +656,6 @@ function DetalheProfessor({
         gaveta.aoFechar();
       }}
       titulo={professor.nome}
-      descricao="Disponibilidade e parâmetros contratuais"
     >
       {conteudo}
       {gaveta.aviso}
@@ -815,7 +768,7 @@ export function TelaProfessores() {
     />
   ) : telaEstreita ? null : (
     <div className="rounded-lg border border-dashed border-borda bg-painel p-6 text-center text-sm text-tinta-secundaria">
-      Cadastre um professor para editar disponibilidade e parâmetros contratuais.
+      Cadastre o primeiro professor para informar as disciplinas e os horários dele.
     </div>
   );
 
@@ -823,7 +776,6 @@ export function TelaProfessores() {
     <div className="flex flex-col gap-4">
       <CabecalhoPagina
         titulo="Professores e disponibilidade"
-        descricao="Cadastre docentes, habilitações e parâmetros contratuais. O saldo de folga considera os horários disponíveis e as aulas já atribuídas na matriz."
         acoes={
           <Botao
             variante="primario"
@@ -842,25 +794,11 @@ export function TelaProfessores() {
 
       <div className="grid gap-4 lg:grid-cols-[270px_minmax(0,1fr)]">
         <section aria-labelledby="titulo-lista-professores" className="min-w-0 rounded-lg border border-borda bg-painel">
-          <div className="border-b border-borda p-2.5">
-            <label htmlFor="busca-professores" className="mb-1 block text-xs font-semibold text-tinta-secundaria">
-              Buscar professor
-            </label>
-            <div className="relative">
-              <Search aria-hidden="true" size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-tinta-auxiliar" />
-              <Entrada
-                id="busca-professores"
-                type="search"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                placeholder="Nome do docente"
-                className="pl-8"
-              />
+          {projeto.entidades.professores.length >= ITENS_PARA_BUSCAR ? (
+            <div className="border-b border-borda p-2.5">
+              <CampoBusca rotulo="Buscar professor" value={busca} onChange={(e) => setBusca(e.target.value)} />
             </div>
-            <p className="mt-1 text-[11px] tabular-nums text-tinta-auxiliar">
-              {professores.length} de {projeto.entidades.professores.length} professor(es)
-            </p>
-          </div>
+          ) : null}
           <h2 id="titulo-lista-professores" className="sr-only">
             Professores cadastrados
           </h2>
@@ -886,21 +824,17 @@ export function TelaProfessores() {
                       }
                     >
                       <span className="block truncate text-sm font-medium text-tinta">{professor.nome}</span>
-                      <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <Etiqueta variante={saldo?.estado === "vermelho" ? "erro" : saldo?.estado === "ambar" ? "atencao" : "valida"} className="tabular-nums">
-                          {saldo?.aulasAtribuidas ?? 0} / {professor.cargaSemanalMaxima} aulas
-                        </Etiqueta>
-                        <span
-                          className={
-                            saldo?.estado === "vermelho"
-                              ? "text-[11px] font-medium tabular-nums text-erro-texto"
-                              : saldo?.estado === "ambar"
-                                ? "text-[11px] font-medium tabular-nums text-atencao-texto"
-                                : "text-[11px] font-medium tabular-nums text-valido-texto"
-                          }
-                        >
-                          folga {saldo?.saldoFolga ?? 0}
-                        </span>
+                      <span
+                        className={cn(
+                          "block text-xs tabular-nums",
+                          saldo?.estado === "vermelho"
+                            ? "font-medium text-erro-texto"
+                            : saldo?.estado === "ambar"
+                              ? "font-medium text-atencao-texto"
+                              : "text-tinta-secundaria",
+                        )}
+                      >
+                        {saldo ? descreverCarga(saldo) : null}
                       </span>
                     </button>
                     <BotaoDica
@@ -925,7 +859,6 @@ export function TelaProfessores() {
         aberto={dialogoNovo}
         aoMudarAberto={setDialogoNovo}
         titulo="Novo professor"
-        descricao="Depois de criar, edite as disciplinas habilitadas, a disponibilidade e os limites contratuais."
         largura="sm"
         erro={erroNovo}
         rodape={
@@ -934,19 +867,13 @@ export function TelaProfessores() {
               Cancelar
             </Botao>
             <Botao variante="primario" onClick={criarProfessor}>
-              Cadastrar professor
+              Cadastrar
             </Botao>
           </>
         }
       >
-        <Campo id="novo-prof-nome" rotulo="Nome do professor" obrigatorio>
-          <Entrada
-            id="novo-prof-nome"
-            value={novoNome}
-            maxLength={120}
-            onChange={(e) => setNovoNome(e.target.value)}
-            placeholder="Ex.: Maria Clara Almeida"
-          />
+        <Campo id="novo-prof-nome" rotulo="Nome">
+          <Entrada id="novo-prof-nome" value={novoNome} maxLength={120} onChange={(e) => setNovoNome(e.target.value)} />
         </Campo>
       </Dialogo>
     </div>
