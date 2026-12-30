@@ -1,4 +1,5 @@
 // Importação de CSV e Excel: leitura do arquivo, reconhecimento das colunas e a passada sobre as linhas.
+import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { conferirProjeto } from "../dominio/coerencia";
@@ -73,6 +74,37 @@ describe("leitura do CSV", () => {
     const aba = csv("Escola Tal;;\n;;\nTurma;Turno;Alunos\n;;\n6º A;Manhã;28\n");
     expect(aba.cabecalhos).toEqual(["Turma", "Turno", "Alunos"]);
     expect(aba.linhas).toEqual([{ numero: 5, celulas: ["6º A", "Manhã", "28"] }]);
+  });
+});
+
+describe("leitura do Excel", () => {
+  it("lê o que a célula mostra e trata fórmula com erro e mescla vazia como célula vazia", async () => {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("Turmas");
+    sheet.addRows([
+      ["Escola Tal"],
+      ["Turma", "Turno", "Alunos", "Sala"],
+      ["6º A", "Manhã", 28, { formula: "VLOOKUP(A3,X:Y,2,0)", result: { error: "#N/A" } }],
+      ["6º B", "", { formula: "14*2", result: 28 }, { error: "#REF!" }],
+      [
+        { richText: [{ text: "6º " }, { text: "C", font: { bold: true } }] },
+        { text: "Tarde", hyperlink: "https://exemplo.test" },
+        { formula: "0*2", result: 0 },
+        { formula: "D1" },
+      ],
+    ]);
+    sheet.mergeCells("B1:D1");
+    sheet.mergeCells("B3:B4");
+    const [aba] = await lerXlsx(new Uint8Array(await workbook.xlsx.writeBuffer()));
+    expect(aba).toEqual({
+      nome: "Turmas",
+      cabecalhos: ["Turma", "Turno", "Alunos", "Sala"],
+      linhas: [
+        { numero: 3, celulas: ["6º A", "Manhã", "28", ""] },
+        { numero: 4, celulas: ["6º B", "Manhã", "28", ""] },
+        { numero: 5, celulas: ["6º C", "Tarde", "0", ""] },
+      ],
+    });
   });
 });
 

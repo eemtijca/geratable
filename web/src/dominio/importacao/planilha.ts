@@ -64,6 +64,15 @@ export async function gerarPlanilhaModeloXlsx(): Promise<Uint8Array<ArrayBuffer>
   return new Uint8Array(await workbook.xlsx.writeBuffer());
 }
 
+/** O texto do que a célula guarda. De uma fórmula, o resultado; de um erro como “#REF!”, nada. */
+function escrever(valor: ExcelJS.CellValue): string {
+  if (valor === null || valor === undefined) return "";
+  if (typeof valor !== "object" || valor instanceof Date) return String(valor);
+  if ("richText" in valor) return valor.richText.map(({ text }) => text).join("");
+  if ("result" in valor) return escrever(valor.result);
+  return "text" in valor ? escrever(valor.text) : "";
+}
+
 export async function lerXlsx(bytes: Uint8Array): Promise<AbaPlanilha[]> {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(bytes as unknown as ArrayBuffer);
@@ -71,7 +80,10 @@ export async function lerXlsx(bytes: Uint8Array): Promise<AbaPlanilha[]> {
     const linhas: LinhaPlanilha[] = [];
     sheet.eachRow((linha, numero) => {
       const celulas: string[] = [];
-      linha.eachCell((celula, coluna) => void (celulas[coluna - 1] = celula.text));
+      linha.eachCell((celula, coluna) => {
+        // O `value` de uma fórmula esquece o resultado quando ele é zero.
+        celulas[coluna - 1] = escrever(celula.result ?? celula.value);
+      });
       linhas.push({ numero, celulas: Array.from(celulas, (texto) => texto ?? "") });
     });
     return montarAba(sheet.name, linhas);
