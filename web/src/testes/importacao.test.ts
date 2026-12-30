@@ -62,6 +62,13 @@ describe("leitura do CSV", () => {
     }
   });
 
+  it("o traço sozinho é uma célula vazia", () => {
+    expect(celulas("Turma;Sala;Turno\n6º A;-; — \n-;-;-\n7º A;Sala 2-B;Manhã\n")).toEqual([
+      ["6º A", "", ""],
+      ["7º A", "Sala 2-B", "Manhã"],
+    ]);
+  });
+
   it("pula o título e as linhas em branco sem perder a conta das linhas", () => {
     const aba = csv("Escola Tal;;\n;;\nTurma;Turno;Alunos\n;;\n6º A;Manhã;28\n");
     expect(aba.cabecalhos).toEqual(["Turma", "Turno", "Alunos"]);
@@ -182,6 +189,31 @@ describe("projeto novo", () => {
     expect(importarCsvs(emBranco(), "Turma\n6º A\n6º B\n").leituras[0]!.preenchidos).toContain("Turno: Manhã");
   });
 
+  it("cada turno começa na sua hora, seja qual for o nome que a escola lhe dá", () => {
+    const turnos = (...citados: string[]) => {
+      const linhas = citados.map((turno, i) => `${i + 6}º A;${turno}`);
+      const { projeto } = importarCsvs(emBranco(), ["Turma;Turno", ...linhas].join("\n"));
+      return projeto.calendario.turnos.map(({ nome, tempos }) => `${nome} ${tempos[0]!.inicioMinutos / 60}h`);
+    };
+    expect(turnos("M", "T", "N")).toEqual(["M 7h", "T 13h", "N 19h"]);
+    expect(turnos("2º turno", "1º turno", "Integral")).toEqual(["2º turno 13h", "1º turno 7h", "Integral 7h"]);
+    expect(turnos("Turno A", "Turno B")).toEqual(["Turno A 7h", "Turno B 13h"]);
+    // Escritos de dois jeitos na mesma planilha, continuam um só. Dois turnos pela manhã continuam dois.
+    expect(turnos("Matutino", "manhã", "M")).toEqual(["Matutino 7h"]);
+    expect(turnos("Manhã 1", "Manhã 2")).toEqual(["Manhã 1 7h", "Manhã 2 7h"]);
+  });
+
+  it("reconhece a mesma turma escrita de jeitos diferentes", () => {
+    const turmas = ["6º A", "6ºA", "6° A", "6o A", "6 a", "6A"];
+    const linhas = turmas.map((turma, i) => `${turma};Disciplina ${i};Pessoa Um;2`);
+    const { entidades } = importarCsvs(emBranco(), ["Turma;Disciplina;Professor;Aulas", ...linhas].join("\n")).projeto;
+    expect(nomes(entidades.turmas)).toEqual(["6º A"]);
+    const parecidas = "Turma;Disciplina;Aulas\n1ª série A;C;2\n1a Série A;C++;2\n1 Série B;C;2\n";
+    const { projeto } = importarCsvs(emBranco(), parecidas);
+    expect(nomes(projeto.entidades.turmas)).toEqual(["1ª série A", "1 Série B"]);
+    expect(nomes(projeto.entidades.disciplinas)).toEqual(["C", "C++"]);
+  });
+
   it("o subgrupo herda da turma de que sai, venha ela antes ou depois", () => {
     const { projeto } = importarCsvs(
       emBranco(),
@@ -224,6 +256,19 @@ describe("projeto que já existe", () => {
       const { projeto } = importarAbas(partida, abas);
       expect(resumirMudancas(projeto, importarAbas(projeto, abas).projeto)).toEqual([]);
     }
+  });
+
+  it("acha o turno pelo outro nome dele", () => {
+    const { projeto, leituras } = importarCsvs(
+      existente(),
+      "Turma;Turno\n7º A;Matutino\n7º B;T\n7º C;3º turno\n7º D;Integral\n",
+    );
+    expect(erros({ leituras })).toEqual(["Turno inexistente: 3º turno", "Turno inexistente: Integral"]);
+    expect(projeto.entidades.turmas.slice(2).map(({ idTurno }) => idTurno)).toEqual(["manha", "tarde"]);
+    // Com um turno só, a célula em branco não deixa dúvida.
+    const soManha = existente();
+    soManha.calendario.turnos.pop();
+    expect(erros(importarCsvs(soManha, "Turma;Turno\n7º A;\n7º B;Manhã\n"))).toEqual([]);
   });
 
   it("atualiza a aula que a turma já tem, sem duplicá-la", () => {
@@ -463,6 +508,47 @@ describe("conferência das linhas", () => {
     expect(erros(importarCsvs(partida, "Turma;Disciplina;Aulas\n6º Ano A;Arte;51\n"))).toEqual([
       "Aulas por semana deve ser um número inteiro de 1 a 50",
     ]);
+  });
+
+  it("“sala de aula” e “comum” são a sala da turma, e não um lugar com esse nome", () => {
+    const lerSalas = (texto: string, partida = emBranco()) => {
+      const { projeto, leituras } = importarCsvs(partida, texto);
+      expect(erros({ leituras })).toEqual([]);
+      const modos = projeto.matrizCurricular.map(({ requisitoSala: { modo, idSala } }) => idSala ?? modo);
+      return { modos: [...new Set(modos)], salas: nomes(projeto.entidades.salas) };
+    };
+    for (const nome of ["Sala de aula", "COMUM", "sala própria", "Regular"]) {
+      expect(lerSalas(`Turma;Disciplina;Aulas;Sala\n6º A;Matemática;5;${nome}\n6º B;Matemática;5;${nome}\n`)).toEqual({
+        modos: ["sala_base"],
+        salas: ["Sala 6º A", "Sala 6º B"],
+      });
+    }
+    // Se há uma sala com esse nome, é dela que se fala.
+    const comBase = emBranco();
+    comBase.entidades.salas.push({
+      ...existente().entidades.salas[0]!,
+      id: "comum",
+      idUnidade: comBase.entidades.unidades[0]!.id,
+      nome: "Comum",
+    });
+    expect(lerSalas("Turma;Disciplina;Aulas;Sala\n6º A;Matemática;5;Comum\n", comBase).modos).toEqual(["comum"]);
+    // O requisito decide antes do lugar que a planilha também traz.
+    const separados = "Turma;Disciplina;Aulas;Requisito de sala;Sala\n6º A;Artes;2;sala_base;Sala 9\n6º A;Física;2;sala_especifica;Laboratório\n";
+    expect(lerSalas(separados)).toEqual({
+      modos: ["sala_base", "sala_laboratorio"],
+      salas: ["Sala 6º A", "Laboratório"],
+    });
+  });
+
+  it("lê os números como se escrevem aqui", () => {
+    const lugares = (escrito: string) => {
+      const { projeto, leituras } = importarCsvs(emBranco(), `Sala;Lugares\nQuadra;${escrito}\n`);
+      return erros({ leituras })[0] ?? projeto.entidades.salas[0]!.capacidade;
+    };
+    expect(["30", "30,0", "30.00", "1.000"].map(lugares)).toEqual([30, 30, 30, 1000]);
+    for (const escrito of ["2,5", "1.500", "0", "trinta"]) {
+      expect(lugares(escrito)).toBe("Lugares deve ser um número inteiro de 1 a 1000");
+    }
   });
 
   it("fala de campos e valores com o nome que a tela usa", () => {

@@ -16,15 +16,15 @@ import {
   novoTurno,
   porQueNaoExcluir,
 } from "../cadastros";
-import { MAXIMO_TEMPOS, acrescentarTempo } from "../calendario";
+import { MAXIMO_TEMPOS, acrescentarTempo, mesmoPeriodo } from "../calendario";
 import { conferirProjeto } from "../coerencia";
 import { ROTULOS_GEMINACAO, acertarEvento, blocosComuns, guardarEvento, proporEvento, usaBlocos } from "../matriz";
 import { completarCadastros } from "../modelos";
 import { calcularProntidao } from "../prontidao";
-import { agruparPor, contar, enumerar, normalizarTexto } from "../utilidades";
+import { agruparPor, chaveDeNome, contar, enumerar } from "../utilidades";
 import type { AbaPlanilha, LinhaPlanilha } from "./codificacao";
-import { abrirLinha, type Citavel, type Linha, type Nomeado } from "./linha";
-import { CATEGORIAS, normalizarNome, type CampoImportado, type CategoriaImportacao, type MapeamentoAba } from "./sinonimos";
+import { abrirLinha, type Citavel, type Linha } from "./linha";
+import { CATEGORIAS, normalizarNome, type CategoriaImportacao, type MapeamentoAba } from "./sinonimos";
 
 export type AbaMapeada = AbaPlanilha & MapeamentoAba;
 
@@ -43,6 +43,13 @@ export interface LeituraDaAba {
 }
 
 const ROTULOS_CARGA: Record<Disciplina["cargaCognitiva"], string> = { alta: "alta", media: "média", baixa: "baixa" };
+/** Como as planilhas dizem que a aula não pede um lugar próprio. */
+const MODOS_DE_SALA = new Map<string, "sala_base" | "qualquer">([
+  ...["sala base", "base", "sala da turma", "sala propria", "propria", "sala fixa", "sala de referencia"]
+    .concat("sala de aula", "sala comum", "comum", "sala regular", "regular", "sala normal", "normal")
+    .map((nome) => [nome, "sala_base"] as const),
+  ...["qualquer sala", "qualquer", "qualquer uma"].map((nome) => [nome, "qualquer"] as const),
+]);
 const SIM_OU_NAO = new Map([
   ...["sim", "s", "x", "1", "true", "verdadeiro"].map((texto) => [texto, true] as const),
   ...["nao", "n", "0", "false", "falso"].map((texto) => [texto, false] as const),
@@ -73,10 +80,20 @@ function lembrar(funcao: (texto: string) => string): (texto: string) => string {
   };
 }
 
-/** Uma cópia do projeto pronta para receber as linhas. `traz` diz se a planilha tem algo na categoria ou no campo. */
-function abrirProjeto(partida: ProjetoGrade, traz: (categoria: CategoriaImportacao, campo?: CampoImportado) => boolean) {
+interface Nomeado {
+  id: string;
+  nome: string;
+}
+
+/** Uma cópia do projeto pronta para receber as linhas das categorias que a planilha traz. */
+function abrirProjeto(
+  partida: ProjetoGrade,
+  trazidas: readonly CategoriaImportacao[],
+  turnosDasTurmas: readonly string[],
+) {
   const projeto = structuredClone(partida);
   const { calendario, entidades, matrizCurricular } = projeto;
+  const chave = lembrar(chaveDeNome);
   /** Em um projeto ainda sem turmas, citar um nome já o cadastra, a menos que a planilha traga a lista deles. */
   const novo = entidades.turmas.length === 0;
   const citavel = <T extends Nomeado>(
@@ -84,29 +101,55 @@ function abrirProjeto(partida: ProjetoGrade, traz: (categoria: CategoriaImportac
     lista: T[],
     criar: (projeto: ProjetoGrade, nome: string) => T,
     categoria?: CategoriaImportacao,
-  ): Citavel<T> => ({
-    tipo,
-    lista,
-    criar: novo && !(categoria && traz(categoria)) ? (nome) => criar(projeto, nome) : undefined,
-  });
+    porOutroNome: (item: T, nome: string) => boolean = () => false,
+  ): Citavel<T> => {
+    const cadastra = novo && !(categoria && trazidas.includes(categoria));
+    return {
+      tipo,
+      lista,
+      cadastra,
+      citar: (nome) => {
+        const achado =
+          lista.find((item) => chave(item.nome) === chave(nome)) ?? lista.find((item) => porOutroNome(item, nome));
+        if (achado || !cadastra || nome.length > 120) return achado;
+        const item = criar(projeto, nome);
+        lista.push(item);
+        return item;
+      },
+    };
+  };
+
+  const turno = citavel("Turno", calendario.turnos, novoTurno, undefined, ({ nome }, outro) => mesmoPeriodo(nome, outro));
+  const trazTurnos = novo && turnosDasTurmas.length > 0;
+  if (trazTurnos) {
+    // Os turnos da planilha entram antes das turmas, no lugar do que o projeto em branco traz.
+    calendario.turnos.length = 0;
+    turnosDasTurmas.forEach(turno.citar);
+  }
   const sala = citavel("Sala", entidades.salas, novaSala, "Salas");
   /** Sem uma lista de salas, cada turma tem a sua. */
   const comSala = (turma: Turma) => {
-    if (sala.criar && !turma.idSalaBase) criarSalaBase(projeto, turma);
+    if (sala.cadastra && !turma.idSalaBase) criarSalaBase(projeto, turma);
     return turma;
   };
   return {
     projeto,
     novo,
-    turno: citavel("Turno", calendario.turnos, novoTurno),
+    turno,
     unidade: citavel("Unidade", entidades.unidades, novaUnidade),
-    disciplina: citavel("Disciplina", entidades.disciplinas, novaDisciplina, "Disciplinas"),
+    disciplina: citavel(
+      "Disciplina",
+      entidades.disciplinas,
+      novaDisciplina,
+      "Disciplinas",
+      ({ sigla }, nome) => chave(sigla) === chave(nome),
+    ),
     sala,
     comSala,
     turma: citavel("Turma", entidades.turmas, (_, nome) => comSala(novaTurma(projeto, nome)), "Turmas"),
     professor: citavel("Professor", entidades.professores, novoProfessor, "Professores"),
-    exigeTurno: () => calendario.turnos.length > 1 || (novo && traz("Turmas", "turno")),
-    chave: lembrar(normalizarTexto),
+    exigeTurno: trazTurnos || calendario.turnos.length > 1,
+    chave,
     /** De cada cadastro que a planilha traz, a linha dele. */
     trazidos: new Map<object, Linha>(),
     /** Os cadastros como estavam antes de a matriz escalar alguém. */
@@ -163,7 +206,7 @@ function lerSala(destino: Destino, linha: Linha): boolean {
 function citarSala({ sala }: Destino, linha: Linha, nome: string, idUnidade: string, alunos: number): Sala | undefined {
   const cadastradas = sala.lista.length;
   const citada = linha.citar(sala, nome);
-  if (citada && sala.criar) {
+  if (citada && sala.cadastra) {
     if (sala.lista.length > cadastradas) citada.idUnidade = idUnidade;
     citada.capacidade = Math.min(1000, Math.max(citada.capacidade, alunos));
   }
@@ -178,12 +221,12 @@ function lerTurma(destino: Destino, linha: Linha): boolean {
     const base = origem && !existe ? { ...origem, id: propria.id, nome: propria.nome } : propria;
     const turno = linha.citarUm("turno", destino.turno);
     if (!existe && !origem && texto("turno") === "") {
-      if (destino.exigeTurno()) erros.push("Informe o turno");
+      if (destino.exigeTurno) erros.push("Informe o turno");
       else linha.preencher("turno", destino.turno.lista[0]!.nome);
     }
     const idUnidade = linha.citarUm("unidade", destino.unidade)?.id ?? base.idUnidade;
     const sala = texto("salaBase")
-      ? citarSala(destino, linha, texto("salaBase"), idUnidade, Number(texto("quantidadeAlunos")) || 0)
+      ? citarSala(destino, linha, texto("salaBase"), idUnidade, linha.numero("quantidadeAlunos"))
       : destino.sala.lista.find(({ id }) => id === base.idSalaBase);
     const alunos = existe || !sala ? base.quantidadeAlunos : Math.min(base.quantidadeAlunos, sala.capacidade);
     const quantidadeAlunos = linha.inteiro("quantidadeAlunos", alunos, 1, 200);
@@ -214,8 +257,8 @@ function lerProfessor(destino: Destino, linha: Linha): boolean {
       .filter(({ idProfessores }) => idProfessores.includes(base.id))
       .map(({ idDisciplina }) => idDisciplina);
     // Um limite que a planilha não traz acompanha o que ela traz.
-    const seguidas = Number(texto("maximoAulasConsecutivas")) || 0;
-    const maximoAulasDiarias = inteiro("maximoAulasDiarias", Math.max(base.maximoAulasDiarias, seguidas), 1, 15);
+    const diarias = Math.max(base.maximoAulasDiarias, linha.numero("maximoAulasConsecutivas"));
+    const maximoAulasDiarias = inteiro("maximoAulasDiarias", diarias, 1, 15);
     const maximoSeguidas = Math.min(base.maximoAulasConsecutivas, maximoAulasDiarias);
     const maximoAulasConsecutivas = inteiro("maximoAulasConsecutivas", maximoSeguidas, 1, 15);
     const cargaSemanalMinima = inteiro("cargaSemanalMinima", base.cargaSemanalMinima, 0, 150);
@@ -238,22 +281,25 @@ function lerProfessor(destino: Destino, linha: Linha): boolean {
 /** Sala base, qualquer sala, um grupo ou uma sala pelo nome, ou `undefined` quando a linha não diz. */
 function lerRequisito(destino: Destino, linha: Linha, turmas: readonly Turma[]): RequisitoSala | undefined {
   const { texto, erros } = linha;
-  const escrito = texto("sala") || texto("grupoRecursos") || texto("requisitoSala");
-  switch (normalizarNome(escrito)) {
-    case "":
-      return undefined;
-    case "qualquer":
-    case "qualquer sala":
-      return { modo: "qualquer" };
-    case "sala base": {
-      const semBase = turmas.find(({ idSalaBase }) => !idSalaBase);
-      if (semBase) erros.push(`${semBase.nome} não tem sala base`);
-      return { modo: "sala_base" };
-    }
-  }
   const { chave, projeto } = destino;
-  const grupo = projeto.entidades.gruposRecursos.find(({ nome }) => chave(nome) === chave(escrito));
+  // Quando a planilha separa o requisito do lugar, “Sala base” vale mesmo com uma sala ao lado.
+  const requisito = texto("requisitoSala");
+  const escrito = MODOS_DE_SALA.has(normalizarNome(requisito))
+    ? requisito
+    : texto("sala") || texto("grupoRecursos") || requisito;
+  if (escrito === "") return undefined;
+  const { gruposRecursos, salas } = projeto.entidades;
+  const grupo = gruposRecursos.find(({ nome }) => chave(nome) === chave(escrito));
   if (grupo) return { modo: "grupo_recursos", idGrupoRecursos: grupo.id };
+  // O nome comum só vale quando nenhuma sala se chama assim.
+  const modo = salas.some(({ nome }) => chave(nome) === chave(escrito))
+    ? undefined
+    : MODOS_DE_SALA.get(normalizarNome(escrito));
+  if (modo) {
+    const semBase = turmas.find(({ idSalaBase }) => !idSalaBase);
+    if (modo === "sala_base" && semBase) erros.push(`${semBase.nome} não tem sala base`);
+    return { modo };
+  }
   const alunos = turmas.reduce((total, { quantidadeAlunos }) => total + quantidadeAlunos, 0);
   const sala = citarSala(destino, linha, escrito, turmas[0]!.idUnidade, alunos);
   if (!sala || turmas.every(({ idSalaBase }) => idSalaBase === sala.id)) return { modo: "sala_base" };
@@ -428,22 +474,20 @@ export function importar(
     erros: [],
     recusadas: [],
   }));
-  const traz = (procurada: CategoriaImportacao, campo?: CampoImportado) =>
-    abas.some(
-      ({ categoria, campos }, i) =>
-        categoria === procurada &&
-        leituras[i]!.linhas.some(({ celulas }) => !campo || celulas[campos.indexOf(campo)]),
-    );
-  const destino = abrirProjeto(partida, traz);
+  const trazidas = CATEGORIAS.filter((categoria) =>
+    abas.some((aba, i) => aba.categoria === categoria && leituras[i]!.linhas.length > 0),
+  );
+  const turnosDasTurmas = abas.flatMap(({ categoria, campos, linhas }) =>
+    categoria === "Turmas" ? linhas.flatMap(({ celulas }) => celulas[campos.indexOf("turno")] || []) : [],
+  );
+  const destino = abrirProjeto(partida, trazidas, turnosDasTurmas);
   const { projeto, novo } = destino;
   const { calendario, entidades } = projeto;
   const listas: unknown[][] = [calendario.turnos, ...Object.values(entidades)];
 
-  const trazidas = CATEGORIAS.filter((categoria) => traz(categoria));
   const comErro = new Set<CategoriaImportacao>();
   for (const categoria of trazidas) {
-    const abrir = ({ campos }: AbaMapeada, { celulas }: LinhaPlanilha) =>
-      abrirLinha(categoria, campos, celulas, destino.chave);
+    const abrir = ({ campos }: AbaMapeada, { celulas }: LinhaPlanilha) => abrirLinha(categoria, campos, celulas);
     if (categoria === "Matriz") {
       const daMatriz = (aba: AbaMapeada, i: number) =>
         aba.categoria === categoria ? leituras[i]!.linhas.map((linha) => abrir(aba, linha)) : [];

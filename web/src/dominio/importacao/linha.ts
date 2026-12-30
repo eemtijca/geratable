@@ -7,17 +7,13 @@ import {
   type MapeamentoAba,
 } from "./sinonimos";
 
-export interface Nomeado {
-  id: string;
-  nome: string;
-  sigla?: string;
-}
-
-/** Um cadastro que a planilha cita pelo nome. Com `criar`, a citação já o cadastra. */
-export interface Citavel<T extends Nomeado> {
+/** Um cadastro que a planilha cita pelo nome. */
+export interface Citavel<T> {
   tipo: string;
   lista: T[];
-  criar?: ((nome: string) => T) | undefined;
+  /** Se a citação já cadastra quem falta. */
+  cadastra: boolean;
+  citar: (nome: string) => T | undefined;
 }
 
 /** Outros nomes que as escolas dão às opções dos campos. */
@@ -35,12 +31,15 @@ const OUTROS_NOMES: Record<string, readonly string[]> = {
 
 const ALTERNATIVAS = new Intl.ListFormat("pt-BR", { type: "disjunction" });
 
-/** `chave` diz quando dois nomes são o mesmo. */
+/** “1.000” e “30,0” são números inteiros, e “2,5” não é. */
+function lerNumero(escrito: string): number {
+  return Number(escrito.replace(/\.(?=\d{3}\b)/g, "").replace(/[.,]0+$/, ""));
+}
+
 export function abrirLinha(
   categoria: CategoriaImportacao,
   campos: MapeamentoAba["campos"],
   celulas: readonly string[],
-  chave: (nome: string) => string,
 ) {
   const erros: string[] = [];
   /** O que faltou e entrou com o valor mais comum: “Segmento: Fundamental II”. */
@@ -50,6 +49,7 @@ export function abrirLinha(
   const definicoes: readonly { campo: CampoImportado; rotulo: string }[] = CAMPOS_POR_CATEGORIA[categoria];
   const rotuloDe = (campo: CampoImportado) => definicoes.find((definicao) => definicao.campo === campo)!.rotulo;
   const texto = (campo: CampoImportado) => celulas[campos.indexOf(campo)] ?? "";
+  const numero = (campo: CampoImportado) => lerNumero(texto(campo)) || 0;
   const preencher = (campo: CampoImportado, valor: string, soNestaLinha = campos.includes(campo)) => {
     const preenchido = `${rotuloDe(campo)}: ${valor}`;
     preenchidos.push(preenchido);
@@ -77,8 +77,8 @@ export function abrirLinha(
     ler(campo, valor, (escrito) => (escrito.length <= maximo ? escrito : undefined), `pode ter até ${maximo} caracteres`);
   const inteiro = (campo: CampoImportado, valor: number, minimo: number, maximo: number) => {
     const interpretar = (escrito: string) => {
-      const numero = Number(escrito);
-      return Number.isInteger(numero) && numero >= minimo && numero <= maximo ? numero : undefined;
+      const lido = lerNumero(escrito);
+      return Number.isInteger(lido) && lido >= minimo && lido <= maximo ? lido : undefined;
     };
     return ler(campo, valor, interpretar, `deve ser um número inteiro de ${minimo} a ${maximo}`, String(valor));
   };
@@ -90,18 +90,14 @@ export function abrirLinha(
     return ler(campo, valor, interpretar, `deve ser ${ALTERNATIVAS.format(Object.values(rotulos))}`, rotulos[valor]);
   };
 
-  /** Acha pelo nome ou, nas disciplinas, também pela sigla. */
-  const citar = <T extends Nomeado>({ tipo, lista, criar }: Citavel<T>, nome: string): T | undefined => {
-    let item =
-      lista.find((candidato) => chave(candidato.nome) === chave(nome)) ??
-      lista.find(({ sigla }) => sigla !== undefined && chave(sigla) === chave(nome));
-    if (!item && criar && nome.length <= 120) lista.push((item = criar(nome)));
-    if (!item) erros.push(`${tipo} inexistente: ${nome}`);
+  const citar = <T>(cadastro: Citavel<T>, nome: string): T | undefined => {
+    const item = cadastro.citar(nome);
+    if (!item) erros.push(`${cadastro.tipo} inexistente: ${nome}`);
     return item;
   };
-  const citarUm = <T extends Nomeado>(campo: CampoImportado, cadastro: Citavel<T>) =>
+  const citarUm = <T>(campo: CampoImportado, cadastro: Citavel<T>) =>
     texto(campo) ? citar(cadastro, texto(campo)) : undefined;
-  const citarVarios = <T extends Nomeado>(campo: CampoImportado, cadastro: Citavel<T>) => {
+  const citarVarios = <T>(campo: CampoImportado, cadastro: Citavel<T>) => {
     const nomes = texto(campo).split(/[;,|\n]/).map((nome) => nome.trim());
     return [...new Set(nomes.filter(Boolean).flatMap((nome) => citar(cadastro, nome) ?? []))];
   };
@@ -111,6 +107,7 @@ export function abrirLinha(
     preenchidos,
     emBranco,
     texto,
+    numero,
     preencher,
     ler,
     curto,

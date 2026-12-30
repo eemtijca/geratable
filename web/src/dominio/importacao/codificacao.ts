@@ -14,13 +14,16 @@ export interface AbaPlanilha {
   linhas: LinhaPlanilha[];
 }
 
+/** Um traço sozinho é o jeito comum de dizer que a célula está vazia. */
+const limpar = (celula: string) => (/^\s*[-–—]+\s*$/.test(celula) ? "" : celula.trim());
+
 /**
  * Aba sem as linhas em branco. O cabeçalho é a primeira linha preenchida ou, com um título antes dele, a que
  * tem mais colunas conhecidas entre as dez primeiras.
  */
 export function montarAba(nome: string, linhas: readonly LinhaPlanilha[]): AbaPlanilha {
   const preenchidas = linhas
-    .map(({ numero, celulas }) => ({ numero, celulas: celulas.map((celula) => celula.trim()) }))
+    .map(({ numero, celulas }) => ({ numero, celulas: celulas.map(limpar) }))
     .filter(({ celulas }) => celulas.some(Boolean));
   const conhecidas = preenchidas.slice(0, 10).map(({ celulas }) => contarColunasReconhecidas(celulas));
   const maximo = Math.max(...conhecidas);
