@@ -18,13 +18,9 @@ import { useAcao } from "./acao";
 import { MarcaGeraTable } from "./marca";
 import { MenuGaveta, MenuLateral, tituloDaArea } from "./menu-projeto";
 import { PainelOtimizacao } from "./otimizador/painel-otimizacao";
-import { IndicadorRede } from "./pwa";
+import { IndicadorRede } from "./indicador-rede";
 import { Botao, classeBotao } from "./ui/botao";
-import { BotaoDica } from "./ui/dica";
 import { cn } from "./ui/utilitarios";
-
-const BOTAO_DA_BARRA =
-  "h-10 w-10 border-borda bg-painel hover:border-borda-controle toque:h-11 toque:w-11 disabled:bg-transparent disabled:hover:border-borda";
 
 const SALVAMENTO: Record<EstadoSincronizacao, { texto: string; ponto: string }> = {
   ocioso: { texto: "", ponto: "" },
@@ -123,16 +119,16 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
           <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-2 px-3 sm:gap-3 sm:px-4">
             {projeto ? (
               <>
-                <button
-                  type="button"
+                <Botao
+                  tamanho="icone"
                   aria-label="Abrir menu"
                   aria-haspopup="dialog"
                   aria-expanded={menuAberto}
                   onClick={() => setMenuAberto(true)}
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-borda bg-painel text-tinta-secundaria hover:border-borda-controle hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco lg:hidden"
+                  className="lg:hidden"
                 >
                   <Menu aria-hidden="true" size={19} />
-                </button>
+                </Botao>
                 <p aria-hidden="true" className="min-w-0 truncate text-lg font-semibold tracking-tight text-tinta">
                   {tituloDaArea(pathname)}
                 </p>
@@ -145,22 +141,25 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
               {projeto ? (
                 <>
                   <EstadoDoSalvamento className="hidden px-2 md:flex" />
-                  <BotaoDica
-                    rotulo="Desfazer (Ctrl+Z)"
-                    className={BOTAO_DA_BARRA}
+                  <Botao
+                    tamanho="icone"
+                    title="Desfazer (Ctrl+Z)"
+                    aria-label="Desfazer (Ctrl+Z)"
                     onClick={() => useArmazenamentoProjeto.getState().desfazer()}
                     disabled={!podeDesfazer}
                   >
                     <Undo2 aria-hidden="true" size={18} />
-                  </BotaoDica>
-                  <BotaoDica
-                    rotulo="Refazer (Ctrl+Y)"
-                    className={cn(BOTAO_DA_BARRA, !podeRefazer && "max-md:hidden")}
+                  </Botao>
+                  <Botao
+                    tamanho="icone"
+                    title="Refazer (Ctrl+Y)"
+                    aria-label="Refazer (Ctrl+Y)"
+                    className={podeRefazer ? undefined : "max-md:hidden"}
                     onClick={() => useArmazenamentoProjeto.getState().refazer()}
                     disabled={!podeRefazer}
                   >
                     <Redo2 aria-hidden="true" size={18} />
-                  </BotaoDica>
+                  </Botao>
                   {botaoBackup("max-md:hidden")}
                 </>
               ) : null}

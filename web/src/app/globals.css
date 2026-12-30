@@ -162,18 +162,11 @@
   }
 }
 
-/* Os avisos ficam acima do convite para atualizar o aplicativo, que também se prende à base da tela. */
-:root {
-  --altura-convite: 0px;
-}
-
-:root:has([data-convite-atualizacao]) {
-  --altura-convite: 4.125rem;
-}
-
-/* Com o convite aberto, a página rola o bastante para o último botão sair de baixo dele. */
-:root:has([data-convite-atualizacao]) body {
-  padding-bottom: var(--altura-convite);
+/* Na tela estreita, a página com um aviso rola o bastante para o último botão sair de baixo dele. */
+@media (width < 48rem) {
+  :root:has([data-aviso]) body {
+    padding-bottom: 4.125rem;
+  }
 }
 
 @layer utilities {

@@ -6,8 +6,8 @@ export interface Aviso {
   texto: string;
   /** Os problemas que o texto resume. */
   detalhes?: readonly string[];
-  /** Presente quando o aviso conta uma edição que pode ser desfeita dali mesmo. */
-  aoDesfazer?: () => void;
+  /** O que se pode fazer dali mesmo, como desfazer a edição que o aviso conta. */
+  acao?: { rotulo: string; aoTocar: () => void };
 }
 
 /** `vez` muda a cada aviso, mesmo quando o texto se repete. */

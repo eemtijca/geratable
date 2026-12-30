@@ -264,13 +264,13 @@ describe("resposta de cada edição", () => {
     expect(aceita).toBe(true);
     expect(aulasNaGrade(projeto())).toBeLessThan(total);
     expect(aviso()).toMatchObject({ tipo: "atencao", texto: expect.stringMatching(/^Evento removido\. .+ da grade\.$/) });
-    aviso().aoDesfazer!();
+    aviso().acao!.aoTocar();
     expect(aulasNaGrade(projeto())).toBe(total);
     expect(aviso()).toEqual({ tipo: "sucesso", texto: "Operação desfeita." });
 
     expect(renomear("Primeira")).toBe(true);
     expect(aviso()).toMatchObject({ tipo: "sucesso", texto: "Projeto renomeado." });
-    const desfazerPrimeira = aviso().aoDesfazer!;
+    const desfazerPrimeira = aviso().acao!.aoTocar;
     renomear("Segunda");
     desfazerPrimeira();
     expect(aviso()).toMatchObject({ tipo: "erro", texto: expect.stringContaining("Houve outra edição") });

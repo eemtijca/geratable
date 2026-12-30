@@ -37,13 +37,14 @@ export function AvisoDoAplicativo() {
   );
 
   if (!aviso) return null;
-  const { tipo, texto, detalhes, aoDesfazer } = aviso;
+  const { tipo, texto, detalhes, acao } = aviso;
   return (
     <div
       key={vez}
-      role={tipo === "sucesso" ? "status" : "alert"}
+      data-aviso=""
+      role={tipo === "erro" ? "alert" : "status"}
       className={cn(
-        "fixed inset-x-3 bottom-[calc(var(--altura-convite)+0.5rem)] z-30 flex items-start gap-2 rounded-md border px-3 py-2 text-[13px] md:left-auto md:w-96",
+        "fixed inset-x-3 bottom-2 z-30 flex items-start gap-2 rounded-md border px-3 py-2 text-[13px] md:left-auto md:w-96",
         CORES[tipo],
       )}
     >
@@ -59,13 +60,13 @@ export function AvisoDoAplicativo() {
             </ul>
           ) : null}
         </div>
-        {aoDesfazer ? (
+        {acao ? (
           <button
             type="button"
-            onClick={aoDesfazer}
+            onClick={acao.aoTocar}
             className="-my-1 inline-flex h-7 items-center rounded-full bg-painel px-3 font-semibold hover:bg-secundaria focus-visible:outline-2 focus-visible:outline-foco toque:h-10"
           >
-            Desfazer
+            {acao.rotulo}
           </button>
         ) : null}
       </div>

@@ -28,7 +28,7 @@ import {
 } from "../servicos/arquivo-grade";
 import { useAcao } from "./acao";
 import { MarcaGeraTable } from "./marca";
-import { IndicadorRede } from "./pwa";
+import { IndicadorRede } from "./indicador-rede";
 import { Botao } from "./ui/botao";
 import { Dialogo } from "./ui/dialogo";
 import { EstadoVazio, LinhaQueAbre, Lista } from "./ui/lista";

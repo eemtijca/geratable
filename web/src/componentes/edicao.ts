@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { excluirDoCadastro, porQueNaoExcluir, type Cadastro } from "../dominio/cadastros";
 import { useArmazenamentoProjeto } from "../estado/armazenamento";
-import { avisar, limparAviso } from "../estado/aviso";
+import { avisar, limparAviso, type Aviso } from "../estado/aviso";
 
 /** O projeto já mudado, a função que o muda ou a operação que o domínio preparou. */
 type Edicao =
@@ -16,9 +16,9 @@ type Edicao =
   | { ok: false; motivo: string };
 
 /** O “Desfazer” do aviso de uma edição. Se outra vier depois, ele diz que já não vale. */
-function desfazerEstaEdicao(): () => void {
+function desfazerEstaEdicao(): NonNullable<Aviso["acao"]> {
   const gravado = useArmazenamentoProjeto.getState().projetoAtivo;
-  return () => {
+  const aoTocar = () => {
     const { projetoAtivo, desfazer } = useArmazenamentoProjeto.getState();
     if (projetoAtivo !== gravado) {
       return avisar({ tipo: "erro", texto: "Houve outra edição depois desta. Use o Desfazer da barra." });
@@ -26,6 +26,7 @@ function desfazerEstaEdicao(): () => void {
     desfazer();
     avisar({ tipo: "sucesso", texto: "Operação desfeita." });
   };
+  return { rotulo: "Desfazer", aoTocar };
 }
 
 /** Devolve `null` quando grava, ou o motivo da recusa. */
@@ -37,7 +38,7 @@ function tentarGravar(edicao: Edicao, mensagem?: string): string | null {
   const resultado = typeof edicao === "function" ? alterarProjeto(edicao) : substituirProjeto(edicao);
   if (!resultado.ok) return resultado.motivo;
   const texto = [mensagem, resultado.aviso].filter(Boolean).join(" ");
-  if (texto) avisar({ tipo: resultado.aviso ? "atencao" : "sucesso", texto, aoDesfazer: desfazerEstaEdicao() });
+  if (texto) avisar({ tipo: resultado.aviso ? "atencao" : "sucesso", texto, acao: desfazerEstaEdicao() });
   else limparAviso();
   return null;
 }

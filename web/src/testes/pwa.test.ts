@@ -181,23 +181,23 @@ describe("PWA e Service Worker determinístico", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubGlobal("navigator", { serviceWorker });
     vi.stubGlobal("window", { location: { reload } });
-    const { ativarAtualizacaoPwa, registrarServiceWorker } = await import("../servicos/pwa");
+    const { registrarServiceWorker } = await import("../servicos/pwa");
 
-    const aoHaverVersaoNova = vi.fn();
-    await registrarServiceWorker(aoHaverVersaoNova);
+    const oferecer = vi.fn<(atualizar: () => void) => void>();
+    await registrarServiceWorker(oferecer);
     expect(register).toHaveBeenCalledWith("/sw.js", { scope: "/", updateViaCache: "none" });
-    expect(aoHaverVersaoNova).not.toHaveBeenCalled();
+    expect(oferecer).not.toHaveBeenCalled();
 
     const postMessage = vi.fn();
     registro.dispatchEvent(new Event("updatefound"));
     registro.waiting = { postMessage };
     instalando.dispatchEvent(new Event("statechange"));
-    expect(aoHaverVersaoNova).toHaveBeenCalledOnce();
+    expect(oferecer).toHaveBeenCalledOnce();
 
     // Outra aba pode ter trocado a versão: esta segue como está até alguém pedir.
     serviceWorker.dispatchEvent(new Event("controllerchange"));
     expect(reload).not.toHaveBeenCalled();
-    ativarAtualizacaoPwa();
+    oferecer.mock.lastCall![0]();
     expect(postMessage).toHaveBeenCalledWith({ tipo: "ATIVAR_ATUALIZACAO" });
     serviceWorker.dispatchEvent(new Event("controllerchange"));
     expect(reload).toHaveBeenCalledOnce();
