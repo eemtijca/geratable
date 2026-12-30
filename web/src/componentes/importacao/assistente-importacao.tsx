@@ -96,12 +96,15 @@ export function AssistenteImportacao() {
 
   const concluir = () =>
     executar(async () => {
-      const { projeto } = importacao!;
       const { abrirProjeto, criarProjeto } = useArmazenamentoProjeto.getState();
       if (existente) {
         if (!(await abrirProjeto(existente.projeto.id))) throw new Error("Não foi possível abrir o projeto.");
+        // Uma grade pode ter ficado pronta durante a conferência: a planilha entra no projeto como ele está agora.
+        const { projetoAtivo } = useArmazenamentoProjeto.getState();
+        const { projeto } = preverImportacao(projetoAtivo, emBranco, abas, retirar);
         if (!gravar(projeto, "Planilha importada.")) return;
       } else {
+        const { projeto } = importacao!;
         await criarProjeto({ ...projeto, projeto: { ...projeto.projeto, nomeEscola: nome.trim(), anoLetivo: ano } });
       }
       router.push("/projeto");
