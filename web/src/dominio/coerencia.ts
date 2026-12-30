@@ -7,7 +7,7 @@ import { encadearTempos, terminaDepoisDaMeiaNoite } from "./calendario";
 import { sincronizarResultado } from "./gradeAuditoria";
 import { chaveSlot } from "./gradeBlocos";
 import { guardarEventoProvisorio } from "./matriz";
-import { contar } from "./utilidades";
+import { contar, enumerar } from "./utilidades";
 
 type ResultadoConferencia =
   | { ok: true; projeto: ProjetoGrade; avisos: string[] }
@@ -121,9 +121,7 @@ function podarRegra(regra: RegraPersonalizada, existentes: Existentes): RegraPer
 
 /** Frase sobre uma ou várias regras, com os nomes delas: “A regra X foi ajustada”. */
 function sobreRegras(regras: readonly RegraPersonalizada[], singular: string, plural: string): string {
-  const nomes = regras.slice(0, 3).map((regra) => `“${regra.rotulo}”`);
-  if (regras.length > nomes.length) nomes.push(`mais ${regras.length - nomes.length}`);
-  const lista = nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0];
+  const lista = enumerar(regras.map((regra) => `“${regra.rotulo}”`), 3);
   return regras.length === 1 ? `A regra ${lista} ${singular}` : `As regras ${lista} ${plural}`;
 }
 

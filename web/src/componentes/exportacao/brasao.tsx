@@ -4,7 +4,7 @@ import { useCallback, type ComponentProps } from "react";
 import { Image as ImageIcon, Trash2, Upload } from "lucide-react";
 import type { BrasaoArmazenado } from "../../dominio/exportacao/tipos";
 import { BRASAO_TIPOS_ACEITOS } from "../../servicos/brasao-local";
-import { Botao } from "../ui/botao";
+import { Botao, classeBotao } from "../ui/botao";
 
 /** A imagem fica no banco local: o endereço dela só existe enquanto está na tela. */
 export function ImagemDoBrasao({
@@ -48,7 +48,7 @@ export function CampoBrasao({
           <ImageIcon aria-hidden="true" size={18} />
         </span>
       )}
-      <label className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-borda-controle bg-painel px-3.5 text-[13px] font-semibold text-tinta hover:bg-secundaria focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-foco sm:min-h-9">
+      <label className={classeBotao("secundario", "sm", "cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-foco")}>
         <Upload aria-hidden="true" size={14} />
         {brasao ? "Trocar brasão" : "Enviar brasão"}
         <input

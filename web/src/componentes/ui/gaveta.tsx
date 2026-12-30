@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Drawer } from "@base-ui/react/drawer";
 import { X } from "lucide-react";
+import { classeBotao } from "./botao";
 import { useTelaPequena } from "./midia";
 import { cn } from "./utilitarios";
 
@@ -48,7 +49,7 @@ export function Gaveta({ aberto = true, aoFechar, titulo, descricao, folha = fal
                 </div>
                 <Drawer.Close
                   aria-label="Fechar painel"
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-transparent bg-secundaria text-tinta-secundaria hover:bg-borda hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco toque:h-11 toque:w-11"
+                  className={classeBotao("secundario", "icone")}
                 >
                   <X aria-hidden="true" size={18} />
                 </Drawer.Close>

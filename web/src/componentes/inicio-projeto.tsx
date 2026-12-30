@@ -15,7 +15,7 @@ import { salvarBackup } from "../servicos/backup-projeto";
 import { useAcao } from "./acao";
 import { useEdicaoNoDialogo, type EditorProps } from "./edicao";
 import { rotaDaEtapa } from "./menu-projeto";
-import { Botao } from "./ui/botao";
+import { Botao, classeBotao } from "./ui/botao";
 import { Dialogo } from "./ui/dialogo";
 import { Campo, Entrada } from "./ui/entrada";
 import { EntradaNumerica } from "./ui/entrada-numerica";
@@ -33,9 +33,6 @@ const ROTULO_ESTADO: Record<EstadoSituacao, string> = {
 
 const CLASSE_LINHA =
   "flex w-full items-center gap-3 px-4 text-left hover:bg-papel active:bg-secundaria focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foco";
-
-const CLASSE_CAPSULA =
-  "inline-flex h-10 items-center gap-1.5 rounded-full bg-secundaria px-4 text-sm font-semibold text-tinta hover:bg-borda focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco toque:h-11";
 
 function hoje(): string {
   return new Date().toLocaleDateString("sv-SE");
@@ -273,17 +270,16 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
               className="overflow-hidden rounded-lg border border-borda bg-painel"
             >
               <TopoCartao id="titulo-pendencias" titulo="Pendências">
-                <button
-                  type="button"
+                <Botao
+                  tamanho="sm"
+                  aria-label="Hoje não: esconder as pendências até amanhã"
                   onClick={() => {
                     gravarAdiadas(projeto.projeto.id);
                     setAdiadas(true);
                   }}
-                  aria-label="Hoje não: esconder as pendências até amanhã"
-                  className={CLASSE_CAPSULA}
                 >
                   Hoje não
-                </button>
+                </Botao>
               </TopoCartao>
               <ul className="divide-y divide-borda">
                 {pendencias.map((pendencia) => {
@@ -321,7 +317,7 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
 
         <section aria-labelledby="titulo-turmas" className="overflow-hidden rounded-lg border border-borda bg-painel">
           <TopoCartao id="titulo-turmas" titulo="Turmas">
-            <Link href="/projeto/grade" prefetch={false} className={CLASSE_CAPSULA}>
+            <Link href="/projeto/grade" prefetch={false} className={classeBotao("secundario", "sm")}>
               Ver a grade
               <ChevronRight aria-hidden="true" size={16} />
             </Link>

@@ -3,7 +3,7 @@
 import type { FormEvent, ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Trash2, X } from "lucide-react";
-import { Botao } from "./botao";
+import { Botao, classeBotao } from "./botao";
 import { cn } from "./utilitarios";
 
 const LARGURAS = {
@@ -71,7 +71,7 @@ export function Dialogo({
             </div>
             <Dialog.Close
               aria-label="Fechar diálogo"
-              className="inline-flex h-9 w-9 shrink-0 toque:h-11 toque:w-11 items-center justify-center rounded-full border border-transparent bg-secundaria text-tinta-secundaria hover:bg-borda hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+              className={classeBotao("secundario", "icone")}
             >
               <X aria-hidden="true" size={18} />
             </Dialog.Close>

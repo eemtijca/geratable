@@ -26,6 +26,7 @@ import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { calcularProntidao } from "../dominio/prontidao";
 import type { EtapaProntidao } from "../dominio/tipos";
 import { MarcaGeraTable } from "./marca";
+import { classeBotao } from "./ui/botao";
 import { useTelaEstreita } from "./ui/midia";
 import { cn } from "./ui/utilitarios";
 
@@ -200,7 +201,7 @@ export function MenuGaveta({
                 acaoTopo={
                   <Drawer.Close
                     aria-label="Fechar menu"
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-secundaria text-tinta-secundaria hover:bg-borda hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+                    className={classeBotao("secundario", "icone")}
                   >
                     <X aria-hidden="true" size={18} />
                   </Drawer.Close>

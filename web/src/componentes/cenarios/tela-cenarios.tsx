@@ -27,7 +27,7 @@ import {
 } from "../../dominio/cenarios";
 import { MUDANCAS } from "../../dominio/perturbacao";
 import { contar, enumerar } from "../../dominio/utilidades";
-import { useArmazenamentoProjeto } from "../../estado/armazenamento";
+import { useArmazenamentoProjeto, useCenarioAtivo } from "../../estado/armazenamento";
 
 const RESULTADOS: Record<ResultadoOtimizacao["status"], string> = {
   otimo: "Ótimo",
@@ -46,14 +46,13 @@ const COR_SITUACAO: Record<Cenario["situacao"], EtiquetaProps["variante"]> = {
 
 export function TelaCenarios() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
-  const idCenarioAtivo = useArmazenamentoProjeto((s) => s.idCenarioAtivo);
+  const ativo = useCenarioAtivo();
   const definirCenarioAtivo = useArmazenamentoProjeto((s) => s.definirCenarioAtivo);
   /** O cenário em edição. Um novo só entra no projeto ao ser salvo. */
   const [aberto, setAberto] = useState<Cenario | null>(null);
 
-  if (!projeto) return null;
+  if (!projeto || !ativo) return null;
   const { cenarios } = projeto;
-  const ativo = cenarios.find(({ id }) => id === idCenarioAtivo) ?? cenarios[0]!;
 
   return (
     <div className="mx-auto flex max-w-[1440px] flex-col gap-5 px-3 py-2 sm:px-4">

@@ -4,6 +4,7 @@ import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { AulaNaGrade } from "../../dominio/gradeAnalise";
 import { agruparPor, contar, descreverHorario, formatarMinutos } from "../../dominio/utilidades";
 import { podeForcar, type EstadoSlotViabilidade, type ResultadoSlotViabilidade } from "../../dominio/viabilidade";
+import { Botao } from "../ui/botao";
 import { Etiqueta } from "../ui/etiqueta";
 import { LinhaQueAbre, Lista } from "../ui/lista";
 import { Recolhido } from "../ui/recolhido";
@@ -106,14 +107,14 @@ export function SeletorDestino({
                       >
                         <span className="min-w-0 text-sm text-tinta">{nome}</span>
                         {aoForcar && podeForcar(destino) ? (
-                          <button
-                            type="button"
+                          <Botao
+                            tamanho="sm"
                             onClick={() => aoForcar(destino)}
                             aria-label={`Forçar alocação em ${nome}, ${complemento(destino)}`}
-                            className="inline-flex h-8 shrink-0 items-center justify-center rounded-full border border-erro-texto/50 bg-painel px-3.5 text-xs font-semibold text-erro-texto hover:bg-erro-fundo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco toque:h-11"
+                            className="border-erro-texto/50 text-erro-texto hover:border-erro-texto hover:bg-erro-fundo"
                           >
                             Forçar
-                          </button>
+                          </Botao>
                         ) : null}
                       </li>
                     );
