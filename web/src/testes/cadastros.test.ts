@@ -145,7 +145,11 @@ describe("cadastros", () => {
     projeto.entidades.disciplinas.push({ ...disciplina!, id: "nova", nome: "Nova", sigla: "NOV" });
     projeto.entidades.salas[0]!.disciplinasExclusivas = ["nova"];
     expect(porQueNaoExcluir(projeto, "disciplinas", "nova")).toBeNull();
+    const restantes = projeto.entidades.disciplinas.filter(({ id }) => id !== "nova");
+    // O segundo toque no mesmo botão não leva a disciplina seguinte.
     excluirDoCadastro(projeto, "disciplinas", "nova");
+    excluirDoCadastro(projeto, "disciplinas", "nova");
+    expect(projeto.entidades.disciplinas).toEqual(restantes);
     expect(projeto.entidades.salas[0]!.disciplinasExclusivas).toEqual([]);
     esperarValido(projeto);
   });

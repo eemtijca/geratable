@@ -125,7 +125,9 @@ export function porQueNaoExcluir(projeto: ProjetoGrade, cadastro: Cadastro, id: 
 
 export function excluirDoCadastro({ entidades }: ProjetoGrade, cadastro: Cadastro, id: string): void {
   const lista: { id: string }[] = entidades[cadastro];
-  lista.splice(lista.findIndex((item) => item.id === id), 1);
+  const posicao = lista.findIndex((item) => item.id === id);
+  if (posicao < 0) return;
+  lista.splice(posicao, 1);
   if (cadastro !== "disciplinas") return;
   // O contrato guarda na sala as disciplinas exclusivas dela e exige que todas existam.
   for (const sala of entidades.salas) {
