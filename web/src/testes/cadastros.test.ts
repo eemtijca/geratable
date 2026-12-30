@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { projetoGradeSchema, type ProjetoGrade } from "../contratos/indice";
 import type { EventoMatriz } from "../contratos/matrizCurricular";
 import {
+  CONJUNTOS_DE_DISCIPLINAS,
   criarSalasBase,
   excluirDoCadastro,
   marcarDisponibilidade,
@@ -52,7 +53,7 @@ describe("cadastros", () => {
 
   it("divide a turma em subgrupos com o turno, a unidade e a sala dela", () => {
     const projeto = modelo();
-    const turma = projeto.entidades.turmas.find(({ id }) => id === "turma_6a")!;
+    const turma = projeto.entidades.turmas[0]!;
     const subgrupos = novosSubgrupos(projeto, turma, "Eletiva A, Eletiva B");
     expect(subgrupos).toHaveLength(2);
     for (const { idTurmaPai, idTurno, idUnidade, idSalaBase } of subgrupos) {
@@ -83,20 +84,21 @@ describe("cadastros", () => {
 
   it("acrescenta as disciplinas do conjunto que ainda faltam, cada uma com sua cor", () => {
     const projeto = modelo();
-    const novas = novasDisciplinasPadrao(projeto, "medio");
+    const { siglas } = CONJUNTOS_DE_DISCIPLINAS.medio;
+    const novas = novasDisciplinasPadrao(projeto, siglas);
     expect(novas.length).toBeGreaterThan(0);
     projeto.entidades.disciplinas.push(...novas);
     const { disciplinas } = projeto.entidades;
     expect(new Set(disciplinas.map(({ sigla }) => sigla)).size).toBe(disciplinas.length);
     expect(new Set(novas.map(({ corHex }) => corHex)).size).toBe(novas.length);
     esperarValido(projeto);
-    expect(novasDisciplinasPadrao(projeto, "medio")).toEqual([]);
+    expect(novasDisciplinasPadrao(projeto, siglas)).toEqual([]);
   });
 
   it("com a paleta esgotada, repete a cor menos usada", () => {
     const todas = PALETA_DISCIPLINAS.map(({ corHex }) => corHex);
-    expect(proximaCorDisciplina(todas.slice(1)).corHex).toBe(todas[0]);
-    expect(proximaCorDisciplina([...todas, todas[0]!, todas[1]!.toLowerCase()]).corHex).toBe(todas[2]);
+    expect(proximaCorDisciplina(todas.slice(1))).toBe(todas[0]);
+    expect(proximaCorDisciplina([...todas, todas[0]!, todas[1]!.toLowerCase()])).toBe(todas[2]);
   });
 
   it.each([
@@ -196,8 +198,8 @@ describe("eventos da matriz", () => {
 
   it("propõe a uma turma o que a disciplina já tem em outra da mesma série", () => {
     const projeto = modelo();
-    const parecido = projeto.matrizCurricular.find(({ idTurmas }) => idTurmas[0] === "turma_6a")!;
-    const original = projeto.entidades.turmas.find(({ id }) => id === "turma_6a")!;
+    const parecido = projeto.matrizCurricular[0]!;
+    const original = projeto.entidades.turmas[0]!;
     const semSala = { ...original, id: "turma_6z", nome: "6º Ano Z" };
     delete semSala.idSalaBase;
     expect(proporEvento(projeto, parecido.idDisciplina, semSala)).toEqual({
@@ -227,7 +229,7 @@ describe("eventos da matriz", () => {
 
   it("copia de uma turma para outra só as disciplinas que faltam no destino", () => {
     const projeto = modelo();
-    const origem = projeto.entidades.turmas.find(({ id }) => id === "turma_6a")!;
+    const origem = projeto.entidades.turmas[0]!;
     projeto.entidades.turmas.push({ ...origem, id: "turma_7a", nome: "7º Ano A" });
     const daOrigem = projeto.matrizCurricular.filter(({ idTurmas }) => idTurmas.includes(origem.id));
 
@@ -241,7 +243,7 @@ describe("eventos da matriz", () => {
 
   it("copia sem os professores deixando um docente a definir em cada disciplina", () => {
     const projeto = modelo();
-    const origem = projeto.entidades.turmas.find(({ id }) => id === "turma_6a")!;
+    const origem = projeto.entidades.turmas[0]!;
     projeto.entidades.turmas.push({ ...origem, id: "turma_7a", nome: "7º Ano A" });
     const { eventos, professores } = eventosCopiados(projeto, origem.id, ["turma_7a"], false);
     expect(professores).toHaveLength(new Set(eventos.map(({ idDisciplina }) => idDisciplina)).size);

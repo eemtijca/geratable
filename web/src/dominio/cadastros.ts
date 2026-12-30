@@ -47,7 +47,7 @@ export function novaDisciplina({ entidades: { disciplinas } }: ProjetoGrade, nom
   return {
     ...identificar("disc", nome, disciplinas),
     sigla: sugerirSigla(nome, disciplinas.map(({ sigla }) => sigla)),
-    corHex: proximaCorDisciplina(disciplinas.map(({ corHex }) => corHex)).corHex,
+    corHex: proximaCorDisciplina(disciplinas.map(({ corHex }) => corHex)),
     cargaCognitiva: "media",
   };
 }
@@ -213,61 +213,53 @@ export function sugerirSigla(nome: string, usadas: readonly string[] = []): stri
   return sigla;
 }
 
-type DisciplinaPadrao = readonly [nome: string, sigla: string, carga: Disciplina["cargaCognitiva"]];
+/** As disciplinas mais comuns, pela sigla. */
+const CATALOGO = {
+  LP: { nome: "Língua Portuguesa", cargaCognitiva: "alta" },
+  MAT: { nome: "Matemática", cargaCognitiva: "alta" },
+  CIE: { nome: "Ciências", cargaCognitiva: "media" },
+  BIO: { nome: "Biologia", cargaCognitiva: "media" },
+  FIS: { nome: "Física", cargaCognitiva: "alta" },
+  QUI: { nome: "Química", cargaCognitiva: "alta" },
+  HIS: { nome: "História", cargaCognitiva: "media" },
+  GEO: { nome: "Geografia", cargaCognitiva: "media" },
+  FIL: { nome: "Filosofia", cargaCognitiva: "media" },
+  SOC: { nome: "Sociologia", cargaCognitiva: "media" },
+  ING: { nome: "Língua Inglesa", cargaCognitiva: "media" },
+  ART: { nome: "Arte", cargaCognitiva: "baixa" },
+  EF: { nome: "Educação Física", cargaCognitiva: "baixa" },
+  PV: { nome: "Projeto de Vida", cargaCognitiva: "media" },
+  MT: { nome: "Mundo do Trabalho", cargaCognitiva: "media" },
+  BTP: { nome: "Base Técnica e Profissional", cargaCognitiva: "alta" },
+  EMP: { nome: "Empreendedorismo", cargaCognitiva: "media" },
+} as const satisfies Record<string, Pick<Disciplina, "nome" | "cargaCognitiva">>;
 
-const HUMANAS_E_LINGUAGENS: readonly DisciplinaPadrao[] = [
-  ["História", "HIS", "media"],
-  ["Geografia", "GEO", "media"],
-  ["Língua Inglesa", "ING", "media"],
-  ["Arte", "ART", "baixa"],
-  ["Educação Física", "EF", "baixa"],
-];
+export type SiglaPadrao = keyof typeof CATALOGO;
 
-export const CONJUNTOS_DE_DISCIPLINAS = {
+export const CONJUNTOS_DE_DISCIPLINAS: Record<
+  "fundamental" | "medio" | "tecnico",
+  { rotulo: string; siglas: readonly SiglaPadrao[] }
+> = {
   fundamental: {
     rotulo: "Ensino Fundamental (BNCC)",
-    disciplinas: [
-      ["Língua Portuguesa", "LP", "alta"],
-      ["Matemática", "MAT", "alta"],
-      ["Ciências", "CIE", "media"],
-      ...HUMANAS_E_LINGUAGENS,
-    ],
+    siglas: ["LP", "MAT", "CIE", "HIS", "GEO", "ING", "ART", "EF"],
   },
   medio: {
     rotulo: "Ensino Médio (BNCC)",
-    disciplinas: [
-      ["Língua Portuguesa", "LP", "alta"],
-      ["Matemática", "MAT", "alta"],
-      ["Biologia", "BIO", "media"],
-      ["Física", "FIS", "alta"],
-      ["Química", "QUI", "alta"],
-      ["Filosofia", "FIL", "media"],
-      ["Sociologia", "SOC", "media"],
-      ...HUMANAS_E_LINGUAGENS,
-    ],
+    siglas: ["LP", "MAT", "BIO", "FIS", "QUI", "HIS", "GEO", "FIL", "SOC", "ING", "ART", "EF"],
   },
-  tecnico: {
-    rotulo: "Base técnica e eletivas",
-    disciplinas: [
-      ["Projeto de Vida", "PV", "media"],
-      ["Mundo do Trabalho", "MT", "media"],
-      ["Base Técnica e Profissional", "BTP", "alta"],
-      ["Empreendedorismo", "EMP", "media"],
-    ],
-  },
-} satisfies Record<string, { rotulo: string; disciplinas: readonly DisciplinaPadrao[] }>;
+  tecnico: { rotulo: "Base técnica e eletivas", siglas: ["PV", "MT", "BTP", "EMP"] },
+};
 
-export type ConjuntoDeDisciplinas = keyof typeof CONJUNTOS_DE_DISCIPLINAS;
-
-export function novasDisciplinasPadrao({ entidades }: ProjetoGrade, conjunto: ConjuntoDeDisciplinas): Disciplina[] {
-  const siglas = new Set(entidades.disciplinas.map((disciplina) => normalizarTexto(disciplina.sigla)));
+/** As disciplinas do catálogo que ainda não estão no projeto, cada uma com a sua cor. */
+export function novasDisciplinasPadrao({ entidades }: ProjetoGrade, siglas: readonly SiglaPadrao[]): Disciplina[] {
+  const cadastradas = new Set(entidades.disciplinas.map((disciplina) => normalizarTexto(disciplina.sigla)));
   const cores = entidades.disciplinas.map((disciplina) => disciplina.corHex);
-  const catalogo: readonly DisciplinaPadrao[] = CONJUNTOS_DE_DISCIPLINAS[conjunto].disciplinas;
-  const candidatas = catalogo
-    .filter(([, sigla]) => !siglas.has(normalizarTexto(sigla)))
-    .map(([nome, sigla, cargaCognitiva]) => ({ nome, sigla, cargaCognitiva }));
+  const candidatas = siglas
+    .filter((sigla) => !cadastradas.has(normalizarTexto(sigla)))
+    .map((sigla) => ({ ...CATALOGO[sigla], sigla }));
   return comIdentificador("disc", entidades.disciplinas, candidatas).map((disciplina) => {
-    const { corHex } = proximaCorDisciplina(cores);
+    const corHex = proximaCorDisciplina(cores);
     cores.push(corHex);
     return { ...disciplina, corHex };
   });

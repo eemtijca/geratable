@@ -28,6 +28,10 @@ function importarAbas(partida: ProjetoGrade, abas: AbaPlanilha[], soOQueTraz = f
 const importarCsvs = (partida: ProjetoGrade, ...textos: string[]) =>
   importarAbas(partida, textos.map((texto) => csv(texto)));
 const nomes = (itens: readonly { nome: string }[]) => itens.map(({ nome }) => nome);
+const matematicaDaPrimeiraTurma = ({ entidades, matrizCurricular }: ProjetoGrade) => {
+  const { id: idDisciplina } = entidades.disciplinas.find(({ sigla }) => sigla === "MAT")!;
+  return matrizCurricular.find((evento) => evento.idDisciplina === idDisciplina && evento.idTurmas[0] === entidades.turmas[0]!.id)!;
+};
 const erros = ({ leituras }: { leituras: LeituraDaAba[] }) =>
   leituras.flatMap((aba) => [...aba.erros, ...aba.recusadas.flatMap((recusada) => recusada.erros)]);
 
@@ -223,7 +227,7 @@ describe("projeto que já existe", () => {
 
   it("atualiza a aula que a turma já tem, sem duplicá-la", () => {
     const projeto = existente();
-    const original = projeto.matrizCurricular.find(({ id }) => id === "ev_turma_6a_matematica")!;
+    const original = matematicaDaPrimeiraTurma(projeto);
     const resultado = importarCsvs(projeto, "Turma;Disciplina;Aulas\n6º Ano A;MAT;4\n");
     const aulas = resultado.projeto.matrizCurricular.filter(({ id }) => id === original.id);
     expect(aulas).toEqual([{ ...original, aulasSemanais: 4, padraoBlocos: [1, 1, 1, 1] }]);
@@ -329,7 +333,7 @@ describe("conferência das linhas", () => {
     partida.entidades.gruposRecursos.push({ id: "labs", nome: "Laboratórios", idsSalas: ["lab"] });
     const ler = (cabecalho: string, valor: string) => {
       const { projeto, leituras } = importarCsvs(partida, `Turma;Disciplina;Aulas;${cabecalho}\n6º Ano A;MAT;4;"${valor}"\n`);
-      return erros({ leituras })[0] ?? projeto.matrizCurricular.find(({ id }) => id === "ev_turma_6a_matematica")!;
+      return erros({ leituras })[0] ?? matematicaDaPrimeiraTurma(projeto);
     };
     expect(ler("Sala", "Laboratório")).toMatchObject({ requisitoSala: { modo: "sala_especifica", idSala: "lab" } });
     expect(ler("Sala", "Sala 6º Ano A")).toMatchObject({ requisitoSala: { modo: "sala_base" } });

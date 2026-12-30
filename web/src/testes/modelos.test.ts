@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  criarEscolaExemplo,
   criarModeloFundamental,
   criarModeloMedioRegular,
   criarModeloTempoIntegralEeep,
@@ -15,12 +14,11 @@ import { RAIZ_REPOSITORIO } from "./auxiliares";
 
 const dataFixa = new Date("2026-02-02T10:00:00-03:00");
 
-describe("modelos prontos e escola de exemplo", () => {
+describe("modelos prontos", () => {
   it.each([
     ["fundamental", criarModeloFundamental(dataFixa)],
     ["médio", criarModeloMedioRegular(dataFixa)],
     ["integral/EEEP", criarModeloTempoIntegralEeep(dataFixa)],
-    ["escola de exemplo", criarEscolaExemplo(dataFixa)],
   ])("gera projeto v1 válido: %s", (_, projeto) => {
     const validado = projetoGradeSchema.safeParse(projeto);
     expect(validado.success, validado.success ? "" : validado.error.message).toBe(true);
@@ -34,7 +32,7 @@ describe("modelos prontos e escola de exemplo", () => {
     const turno = projeto.calendario.turnos[0]!;
     expect(turno.tempos).toHaveLength(9);
     expect(turno.tempos.some((t) => t.intervaloAposMinutos >= 45)).toBe(true);
-    expect(projeto.entidades.disciplinas.some((d) => d.id === "base_tecnica")).toBe(true);
+    expect(projeto.entidades.disciplinas.some(({ sigla }) => sigla === "BTP")).toBe(true);
   });
 
   it("calcula saldo de folga docente e taxa de preenchimento da turma", () => {

@@ -18,7 +18,6 @@ import {
   guardarNaLista,
   novasDisciplinasPadrao,
   sugerirSigla,
-  type ConjuntoDeDisciplinas,
 } from "../../dominio/cadastros";
 import { PALETA_DISCIPLINAS, coresDisciplinaParaFundo, proximaCorDisciplina } from "../../dominio/identidade";
 import { contar, enumerar, gerarId, normalizarTexto } from "../../dominio/utilidades";
@@ -74,7 +73,7 @@ function DialogoDisciplina({ projeto, aoFechar, disciplina }: EditorProps & { di
   /** Enquanto ninguém a escreve, a sigla acompanha o nome. */
   const [siglaEscrita, setSiglaEscrita] = useState(disciplina?.sigla);
   const [corHex, setCorHex] = useState(
-    () => disciplina?.corHex ?? proximaCorDisciplina(disciplinas.map((item) => item.corHex)).corHex,
+    () => disciplina?.corHex ?? proximaCorDisciplina(disciplinas.map((item) => item.corHex)),
   );
   const [cargaCognitiva, setCargaCognitiva] = useState(disciplina?.cargaCognitiva ?? "media");
   const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(aoFechar);
@@ -150,9 +149,9 @@ function DialogoDisciplina({ projeto, aoFechar, disciplina }: EditorProps & { di
 }
 
 function DialogoPadrao({ projeto, aoFechar }: EditorProps) {
-  const [conjunto, setConjunto] = useState<ConjuntoDeDisciplinas>("fundamental");
+  const [conjunto, setConjunto] = useState<keyof typeof CONJUNTOS_DE_DISCIPLINAS>("fundamental");
   const { erro, concluir } = useEdicaoNoDialogo(aoFechar);
-  const novas = novasDisciplinasPadrao(projeto, conjunto);
+  const novas = novasDisciplinasPadrao(projeto, CONJUNTOS_DE_DISCIPLINAS[conjunto].siglas);
 
   return (
     <Dialogo
@@ -181,7 +180,7 @@ function DialogoPadrao({ projeto, aoFechar }: EditorProps) {
         <Seletor
           id="disciplinas-conjunto"
           valor={conjunto}
-          aoMudarValor={(valor) => setConjunto(valor as ConjuntoDeDisciplinas)}
+          aoMudarValor={(valor) => setConjunto(valor as typeof conjunto)}
           opcoes={Object.entries(CONJUNTOS_DE_DISCIPLINAS).map(([valor, { rotulo }]) => ({ valor, rotulo }))}
         />
       </Campo>
