@@ -7,24 +7,13 @@ import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { conferirProjeto } from "../dominio/coerencia";
 import { dataHoraIsoLocal, gerarId } from "../dominio/utilidades";
 import { repositorioLocal, type RepositorioLocal, type ResumoProjetoLocal } from "../servicos/banco-local";
+import { avisar, limparAviso } from "./aviso";
 
 export type EstadoSincronizacao = "ocioso" | "salvando" | "salvo" | "erro";
 export const LIMITE_EDICOES_BACKUP = 5;
 
 /** Uma edição recusada não muda nada; `aviso` conta o que saiu do lugar por causa de uma edição aceita. */
 export type ResultadoEdicao = { ok: true; aviso: string | null } | { ok: false; motivo: string };
-
-/** Como contar a edição a quem a pediu: o que foi feito, o que saiu do lugar ou por que foi recusada. */
-export function descreverEdicao(
-  resultado: ResultadoEdicao,
-  mensagem?: string,
-): { tipo: "sucesso" | "atencao" | "erro"; texto: string } {
-  if (!resultado.ok) return { tipo: "erro", texto: resultado.motivo };
-  return {
-    tipo: resultado.aviso ? "atencao" : "sucesso",
-    texto: [mensagem, resultado.aviso].filter(Boolean).join(" "),
-  };
-}
 
 export interface EstadoArmazenamento {
   projetos: ResumoProjetoLocal[];
@@ -33,7 +22,6 @@ export interface EstadoArmazenamento {
   idCenarioAtivo: string | null;
   carregado: boolean;
   salvamento: EstadoSincronizacao;
-  erroPersistencia: string | null;
   /** O que precisou mudar para o projeto salvo voltar a abrir. Ao dispensar, a versão ajustada é salva. */
   ajustesAoAbrir: string[];
   edicoesSemBackup: number;
@@ -59,7 +47,6 @@ const SEM_PROJETO = {
   projetoAtivo: null,
   idCenarioAtivo: null,
   salvamento: "ocioso",
-  erroPersistencia: null,
   ajustesAoAbrir: [],
   edicoesSemBackup: 0,
   ultimoBackupNome: null,
@@ -80,9 +67,10 @@ function cenarioValido(projeto: ProjetoGrade | null, idCenario: string | null): 
   return cenarios.some((c) => c.id === idCenario) ? idCenario : cenarios[0]?.id ?? null;
 }
 
-/** A primeira linha basta: nas seguintes, o banco local repete o erro com o nome técnico dele. */
-function mensagemDeErro(erro: unknown): string {
-  return erro instanceof Error ? erro.message.split("\n")[0]!.trim() : "falha desconhecida";
+function avisarFalha(oQue: string, erro: unknown, conselho = ""): void {
+  // A primeira linha basta: nas seguintes, o banco local repete o erro com o nome técnico dele.
+  const causa = erro instanceof Error ? erro.message.split("\n")[0]!.trim() : "falha desconhecida";
+  avisar({ tipo: "erro", texto: `${oQue} (${causa}). ${conselho}`.trim() });
 }
 
 export function criarArmazenamentoProjeto(
@@ -120,7 +108,8 @@ export function criarArmazenamentoProjeto(
             if (!get().projetoAtivo) trocarProjeto({ projetos, ...(aberto ?? SEM_PROJETO) });
             set({ carregado: true });
           } catch (erro) {
-            set({ carregado: true, salvamento: "erro", erroPersistencia: mensagemDeErro(erro) });
+            set({ carregado: true });
+            avisarFalha("O navegador não abriu os projetos salvos neste aparelho", erro);
           }
         },
 
@@ -278,7 +267,8 @@ export function criarArmazenamentoProjeto(
 
   function agendarSalvamento(): void {
     if (espera) clearTimeout(espera);
-    store.setState({ salvamento: "salvando", erroPersistencia: null });
+    if (store.getState().salvamento === "erro") limparAviso();
+    store.setState({ salvamento: "salvando" });
     espera = setTimeout(() => void concluirSalvamento(), atrasoMs);
   }
 
@@ -289,7 +279,10 @@ export function criarArmazenamentoProjeto(
       espera = null;
       salvamentoEmCurso = salvamentoEmCurso
         .then(gravar)
-        .catch((erro: unknown) => store.setState({ salvamento: "erro", erroPersistencia: mensagemDeErro(erro) }));
+        .catch((erro: unknown) => {
+          store.setState({ salvamento: "erro" });
+          avisarFalha("O navegador não salvou as alterações", erro, "Salve o backup para não perdê-las.");
+        });
     }
     return salvamentoEmCurso;
   }

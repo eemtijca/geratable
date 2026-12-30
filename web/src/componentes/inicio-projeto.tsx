@@ -12,7 +12,8 @@ import { contar, enumerar } from "../dominio/utilidades";
 import { LIMITE_EDICOES_BACKUP, useArmazenamentoProjeto, useCenarioAtivo } from "../estado/armazenamento";
 import { useInterfaceGrade } from "../estado/interface-grade";
 import { salvarBackup } from "../servicos/backup-projeto";
-import { useEdicao, useEdicaoNoDialogo, type EditorProps } from "./edicao";
+import { useAcao } from "./acao";
+import { useEdicaoNoDialogo, type EditorProps } from "./edicao";
 import { rotaDaEtapa } from "./menu-projeto";
 import { Botao } from "./ui/botao";
 import { Dialogo } from "./ui/dialogo";
@@ -127,7 +128,7 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
   const edicoesSemBackup = useArmazenamentoProjeto((s) => s.edicoesSemBackup);
   const [adiadas, setAdiadas] = useState(() => lerAdiadas(projeto.projeto.id));
   const [editando, setEditando] = useState(false);
-  const { aviso, avisar, tentarGravar } = useEdicao();
+  const { executar } = useAcao();
 
   const situacao = useMemo(() => resumirSituacaoGrade(projeto, cenario), [projeto, cenario]);
   const etapas = useMemo(
@@ -179,10 +180,7 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
       chave: "backup",
       nome: "Salvar o backup",
       detalhe: `${contar(edicoesSemBackup, "alteração existe", "alterações existem")} só neste aparelho`,
-      aoTocar: () =>
-        void salvarBackup().then((retorno) => {
-          if (retorno) avisar(retorno.tipo, retorno.texto);
-        }),
+      aoTocar: () => void executar(salvarBackup),
     });
   }
   for (const etapa of etapas) {
@@ -210,8 +208,6 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
           <Pencil aria-hidden="true" size={16} />
         </Botao>
       </div>
-
-      {aviso}
 
       <div className="grid items-start gap-3 md:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3">
@@ -363,16 +359,16 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
       </div>
 
       {editando ? (
-        <DialogoProjeto projeto={projeto} tentarGravar={tentarGravar} aoFechar={() => setEditando(false)} />
+        <DialogoProjeto projeto={projeto} aoFechar={() => setEditando(false)} />
       ) : null}
     </div>
   );
 }
 
-function DialogoProjeto({ projeto, tentarGravar, aoFechar }: EditorProps) {
+function DialogoProjeto({ projeto, aoFechar }: EditorProps) {
   const [nome, setNome] = useState(projeto.projeto.nomeEscola);
   const [ano, setAno] = useState(projeto.projeto.anoLetivo);
-  const { erro, concluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  const { erro, concluir } = useEdicaoNoDialogo(aoFechar);
   return (
     <Dialogo
       aoFechar={aoFechar}

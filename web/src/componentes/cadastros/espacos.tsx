@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
-import { useEdicao, useEdicaoNoDialogo, type EditorProps } from "../edicao";
+import { gravar, useEdicaoNoDialogo, type EditorProps } from "../edicao";
 import { Botao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
 import { Campo, CampoBusca, Entrada, useBusca } from "../ui/entrada";
@@ -29,13 +29,12 @@ type Aberto = { sala: Sala | null } | { grupo: GrupoRecursos | null } | null;
 export function TelaEspacos() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
   const { buscavel, busca, setBusca } = useBusca(projeto?.entidades.salas.length ?? 0);
-  const { aviso, gravar, tentarGravar } = useEdicao();
   /** O que está em edição; `null` por dentro é um item novo. */
   const [aberto, setAberto] = useState<Aberto>(null);
 
   if (!projeto) return null;
   const { salas, gruposRecursos, unidades } = projeto.entidades;
-  const editor: EditorProps = { projeto, tentarGravar, aoFechar: () => setAberto(null) };
+  const editor: EditorProps = { projeto, aoFechar: () => setAberto(null) };
   const semSalaBase = turmasSemSalaBaseValida(projeto).length;
   const nomeDaUnidade = (sala: Sala) => unidades.find((unidade) => unidade.id === sala.idUnidade)?.nome ?? "";
   const encontradas = salas.filter((sala) =>
@@ -63,8 +62,6 @@ export function TelaEspacos() {
           </>
         }
       />
-
-      {aviso}
 
       {gruposRecursos.length > 0 ? (
         <section aria-labelledby="titulo-grupos" className="flex flex-col gap-2">
@@ -117,7 +114,7 @@ export function TelaEspacos() {
   );
 }
 
-function DialogoSala({ projeto, tentarGravar, aoFechar, sala }: EditorProps & { sala: Sala | null }) {
+function DialogoSala({ projeto, aoFechar, sala }: EditorProps & { sala: Sala | null }) {
   const { salas, turmas, unidades } = projeto.entidades;
   const [dados, setDados] = useState<Sala>(
     () =>
@@ -128,7 +125,7 @@ function DialogoSala({ projeto, tentarGravar, aoFechar, sala }: EditorProps & { 
         capacidade: Math.max(...turmas.map((turma) => turma.quantidadeAlunos)),
       },
   );
-  const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(aoFechar);
   const mudar = (mudanca: Partial<Sala>) => setDados({ ...dados, ...mudanca });
 
   const salvar = () => {
@@ -183,11 +180,11 @@ function DialogoSala({ projeto, tentarGravar, aoFechar, sala }: EditorProps & { 
   );
 }
 
-function DialogoGrupo({ projeto, tentarGravar, aoFechar, grupo }: EditorProps & { grupo: GrupoRecursos | null }) {
+function DialogoGrupo({ projeto, aoFechar, grupo }: EditorProps & { grupo: GrupoRecursos | null }) {
   const { salas, gruposRecursos } = projeto.entidades;
   const [nome, setNome] = useState(grupo?.nome ?? "");
   const [idsSalas, setIdsSalas] = useState(grupo?.idsSalas ?? []);
-  const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(aoFechar);
 
   const salvar = () => {
     const novo = nome.trim();

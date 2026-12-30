@@ -3,13 +3,15 @@ import "fake-indexeddb/auto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { gravar } from "../componentes/edicao";
 import { projetarRequisicaoOtimizacao, projetoGradeSchema, type ProjetoGrade } from "../contratos/indice";
 import { auditarGrade } from "../dominio/auditor";
 import { conferirProjeto, recuperarProjeto } from "../dominio/coerencia";
 import { sincronizarResultado } from "../dominio/gradeAuditoria";
 import { excluirRegra } from "../dominio/regras";
 import { dataHoraIsoLocal } from "../dominio/utilidades";
-import { criarArmazenamentoProjeto, descreverEdicao } from "../estado/armazenamento";
+import { criarArmazenamentoProjeto, useArmazenamentoProjeto } from "../estado/armazenamento";
+import { useAviso } from "../estado/aviso";
 import { criarRepositorioLocal } from "../servicos/banco-local";
 import { RAIZ_REPOSITORIO } from "./auxiliares";
 import { projetoComResultado } from "./auxiliaresGrade";
@@ -240,6 +242,40 @@ describe("resposta de cada edição", () => {
       .map((nome) => nome.split(path.sep).join("/"));
     expect(gravam).toEqual(["edicao.ts"]);
   });
+
+  it("o que mudou vai para o aviso, com um Desfazer que só vale para aquela edição", async () => {
+    await useArmazenamentoProjeto.getState().criarProjeto(projetoComResultado(8).projeto);
+    const projeto = () => useArmazenamentoProjeto.getState().projetoAtivo!;
+    const aviso = () => useAviso.getState().aviso!;
+    const renomear = (nome: string) => gravar((rascunho) => void (rascunho.projeto.nomeEscola = nome), "Projeto renomeado.");
+    const total = aulasNaGrade(projeto());
+    const idEvento = eventoLivre(projeto());
+
+    const recusada = gravar((rascunho) => {
+      rascunho.restricoes.regrasPersonalizadas = [];
+      rascunho.matrizCurricular = [];
+    }, "Feito.");
+    expect(recusada).toBe(false);
+    expect(aviso()).toEqual({ tipo: "erro", texto: "A matriz curricular precisa manter ao menos um evento." });
+
+    const aceita = gravar((rascunho) => {
+      rascunho.matrizCurricular = rascunho.matrizCurricular.filter(({ id }) => id !== idEvento);
+    }, "Evento removido.");
+    expect(aceita).toBe(true);
+    expect(aulasNaGrade(projeto())).toBeLessThan(total);
+    expect(aviso()).toMatchObject({ tipo: "atencao", texto: expect.stringMatching(/^Evento removido\. .+ da grade\.$/) });
+    aviso().aoDesfazer!();
+    expect(aulasNaGrade(projeto())).toBe(total);
+    expect(aviso()).toEqual({ tipo: "sucesso", texto: "Operação desfeita." });
+
+    expect(renomear("Primeira")).toBe(true);
+    expect(aviso()).toMatchObject({ tipo: "sucesso", texto: "Projeto renomeado." });
+    const desfazerPrimeira = aviso().aoDesfazer!;
+    renomear("Segunda");
+    desfazerPrimeira();
+    expect(aviso()).toMatchObject({ tipo: "erro", texto: expect.stringContaining("Houve outra edição") });
+    expect(projeto().projeto.nomeEscola).toBe("Segunda");
+  });
 });
 
 describe("projeto que já estava gravado com inconsistência", () => {
@@ -343,10 +379,6 @@ describe("armazenamento local", () => {
       rascunho.matrizCurricular = [];
     });
     expect(resultado).toEqual({ ok: false, motivo: "A matriz curricular precisa manter ao menos um evento." });
-    expect(descreverEdicao(resultado, "Feito.")).toEqual({
-      tipo: "erro",
-      texto: "A matriz curricular precisa manter ao menos um evento.",
-    });
     expect(store.getState().projetoAtivo).toBe(antes);
     expect(store.temporal.getState().pastStates).toHaveLength(0);
     expect(store.getState().edicoesSemBackup).toBe(0);
@@ -362,7 +394,6 @@ describe("armazenamento local", () => {
       rascunho.matrizCurricular = rascunho.matrizCurricular.filter((evento) => evento.id !== idEvento);
     });
     expect(resultado.ok && resultado.aviso).toMatch(/da grade\.$/);
-    expect(descreverEdicao(resultado, "Evento removido.").tipo).toBe("atencao");
     expect(aulasNaGrade(store.getState().projetoAtivo!)).toBeLessThan(total);
 
     await store.getState().salvarAgora();
@@ -373,6 +404,26 @@ describe("armazenamento local", () => {
 
     store.getState().desfazer();
     expect(aulasNaGrade(store.getState().projetoAtivo!)).toBe(total);
+    repositorio.fechar();
+  });
+
+  it("avisa quando o navegador não salva, e a edição seguinte tenta de novo", async () => {
+    const { store, repositorio } = await abrirArmazenamento();
+    const renomear = (nome: string) => store.getState().alterarProjeto((r) => void (r.projeto.nomeEscola = nome));
+    await store.getState().criarProjeto(projetoComResultado(8).projeto);
+    vi.spyOn(repositorio, "salvarProjeto").mockRejectedValueOnce(new Error("Sem espaço\nQuotaExceededError"));
+
+    renomear("Não coube");
+    await store.getState().salvarAgora();
+    expect(store.getState().salvamento).toBe("erro");
+    expect(useAviso.getState().aviso).toEqual({
+      tipo: "erro",
+      texto: "O navegador não salvou as alterações (Sem espaço). Salve o backup para não perdê-las.",
+    });
+    renomear("Coube");
+    expect(useAviso.getState().aviso).toBeNull();
+    await store.getState().salvarAgora();
+    expect(store.getState().salvamento).toBe("salvo");
     repositorio.fechar();
   });
 

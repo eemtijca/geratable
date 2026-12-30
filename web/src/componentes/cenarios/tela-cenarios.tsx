@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Check, Plus } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
-import { useEdicao, useEdicaoNoDialogo, type EditorProps } from "../edicao";
+import { useEdicaoNoDialogo, type EditorProps } from "../edicao";
 import { Botao, classeBotao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
 import { Campo, Entrada } from "../ui/entrada";
@@ -48,7 +48,6 @@ export function TelaCenarios() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
   const idCenarioAtivo = useArmazenamentoProjeto((s) => s.idCenarioAtivo);
   const definirCenarioAtivo = useArmazenamentoProjeto((s) => s.definirCenarioAtivo);
-  const { aviso, tentarGravar } = useEdicao();
   /** O cenário em edição. Um novo só entra no projeto ao ser salvo. */
   const [aberto, setAberto] = useState<Cenario | null>(null);
 
@@ -70,8 +69,6 @@ export function TelaCenarios() {
           </Botao>
         }
       />
-
-      {aviso}
 
       <Lista rotulo="Cenários do projeto">
         {cenarios.map((cenario) => {
@@ -117,7 +114,6 @@ export function TelaCenarios() {
       {aberto ? (
         <DialogoCenario
           projeto={projeto}
-          tentarGravar={tentarGravar}
           aoFechar={() => setAberto(null)}
           inicial={aberto}
           idEmUso={ativo.id}
@@ -130,14 +126,13 @@ export function TelaCenarios() {
 /** Cria e edita. Um cenário novo parte do que está em uso, que é com quem ele será comparado. */
 function DialogoCenario({
   projeto,
-  tentarGravar,
   aoFechar,
   inicial,
   idEmUso,
 }: EditorProps & { inicial: Cenario; idEmUso: string }) {
   const [cenario, setCenario] = useState(inicial);
   const [idCopiado, setIdCopiado] = useState(idEmUso);
-  const { erro, setErro, concluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  const { erro, setErro, concluir } = useEdicaoNoDialogo(aoFechar);
   const outros = projeto.cenarios.filter(({ id }) => id !== inicial.id);
   const novo = outros.length === projeto.cenarios.length;
   const { opcoesOtimizador, perturbacao } = cenario;

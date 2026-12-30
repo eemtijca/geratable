@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Ban, Check, Star } from "lucide-react";
-import type { Edicao } from "../edicao";
+import { gravar } from "../edicao";
 import { useMidia } from "../ui/midia";
 import { cn } from "../ui/utilitarios";
 import type { Professor } from "../../contratos/entidades";
@@ -42,12 +42,10 @@ export function Disponibilidade({
   professor,
   projeto,
   aulasAtribuidas,
-  gravar,
 }: {
   professor: Professor;
   projeto: ProjetoGrade;
   aulasAtribuidas: number;
-  gravar: (edicao: Edicao) => void;
 }) {
   const { diasLetivos, turnos } = projeto.calendario;
   const toque = useMidia("(pointer: coarse)");

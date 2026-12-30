@@ -1,7 +1,7 @@
 // Arquivo portátil .grade.json: gravação direta com File System Access, onde o navegador a oferece, ou download.
 import { carregarProjetoGrade, type ErroContrato } from "../contratos/migracao";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
-import { nomeParaArquivo } from "../dominio/utilidades";
+import { contar, nomeParaArquivo } from "../dominio/utilidades";
 import { baixarArquivoParaDispositivo } from "./compartilhamento";
 
 export interface HandleArquivoSessao {
@@ -26,6 +26,7 @@ export class ErroArquivoGrade extends Error {
 }
 
 const TIPO_GRADE = "application/json";
+const MAXIMO_DETALHES = 3;
 const handlesDaSessao = new Map<string, HandleArquivoSessao>();
 
 function explicarErroContrato(erro: ErroContrato): ErroArquivoGrade {
@@ -37,10 +38,12 @@ function explicarErroContrato(erro: ErroContrato): ErroArquivoGrade {
       `Versão de esquema não suportada (${String(erro.versaoRecebida ?? "desconhecida")}). Esta versão do GeraTable aceita somente versaoEsquema=1.`,
     );
   }
-  return new ErroArquivoGrade(
-    "O projeto não atende ao contrato .grade.json v1.",
-    (erro.problemas ?? []).slice(0, 8).map((p) => `${p.caminho}: ${p.mensagem}`),
-  );
+  const problemas = (erro.problemas ?? []).map((p) => `${p.caminho}: ${p.mensagem}`);
+  const restantes = problemas.length - MAXIMO_DETALHES;
+  return new ErroArquivoGrade("O projeto não atende ao contrato .grade.json v1.", [
+    ...problemas.slice(0, MAXIMO_DETALHES),
+    ...(restantes > 0 ? [`E mais ${contar(restantes, "problema", "problemas")}.`] : []),
+  ]);
 }
 
 /** Lê o conteúdo de um arquivo, ou lança o motivo de ele não abrir. */

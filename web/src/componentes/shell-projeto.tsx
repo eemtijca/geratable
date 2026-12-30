@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Loader2, Menu, Redo2, Save, Undo2 } from "lucide-react";
@@ -13,14 +13,13 @@ import {
   usePodeRefazer,
   type EstadoSincronizacao,
 } from "../estado/armazenamento";
-import { useInterfaceGrade } from "../estado/interface-grade";
 import { salvarBackup } from "../servicos/backup-projeto";
+import { useAcao } from "./acao";
 import { MarcaGeraTable } from "./marca";
 import { MenuGaveta, MenuLateral, tituloDaArea } from "./menu-projeto";
 import { ControladorOtimizacao } from "./otimizador/controlador-otimizacao";
 import { PainelOtimizacao } from "./otimizador/painel-otimizacao";
 import { IndicadorRede } from "./pwa";
-import { Aviso } from "./ui/aviso";
 import { Botao, classeBotao } from "./ui/botao";
 import { BotaoDica } from "./ui/dica";
 import { cn } from "./ui/utilitarios";
@@ -53,54 +52,7 @@ function EstadoDoSalvamento({ className }: { className?: string }) {
   );
 }
 
-/** Backup pela barra, pelo menu ou por Ctrl+S. */
-function useBackup() {
-  const [salvando, setSalvando] = useState(false);
-  const salvar = async () => {
-    if (salvando) return;
-    setSalvando(true);
-    const retorno = await salvarBackup();
-    setSalvando(false);
-    if (retorno) useInterfaceGrade.getState().notificar(retorno);
-  };
-  return { salvando, salvar };
-}
-
-/** O que não nasce de um editor aberto: backup, importação, otimização e operações da grade. */
-function AvisoDoProjeto({ area }: { area: string }) {
-  const notificacao = useInterfaceGrade((s) => s.notificacao);
-  const notificar = useInterfaceGrade((s) => s.notificar);
-  const erroPersistencia = useArmazenamentoProjeto((s) => s.erroPersistencia);
-
-  useEffect(() => {
-    if (!erroPersistencia) return;
-    notificar({
-      tipo: "erro",
-      texto: `O navegador não salvou as alterações (${erroPersistencia}). Salve o backup para não perdê-las.`,
-    });
-    return () => {
-      if (useInterfaceGrade.getState().notificacao?.tipo === "erro") notificar(null);
-    };
-  }, [erroPersistencia, notificar]);
-
-  // O aviso pertence à área em que apareceu: na seguinte, ele já seria assunto antigo.
-  const areaDoAviso = useRef(area);
-  useEffect(() => {
-    if (areaDoAviso.current === area) return;
-    areaDoAviso.current = area;
-    notificar(null);
-  }, [area, notificar]);
-
-  if (!notificacao) return null;
-  const { vez, tipo, texto, aoDesfazer } = notificacao;
-  return (
-    <Aviso key={vez} flutuante tipo={tipo} aoFechar={() => notificar(null)} aoDesfazer={aoDesfazer}>
-      {texto}
-    </Aviso>
-  );
-}
-
-function useAtalhos(salvar: () => Promise<void>) {
+function useAtalhos(salvar: () => void) {
   const aoTeclar = useEffectEvent((evento: KeyboardEvent) => {
     if (!evento.ctrlKey && !evento.metaKey) return;
     const { projetoAtivo, desfazer, refazer } = useArmazenamentoProjeto.getState();
@@ -111,7 +63,7 @@ function useAtalhos(salvar: () => Promise<void>) {
     if (tecla !== "s" && editavel) return;
     evento.preventDefault();
     if (tecla === "s") {
-      if (!evento.repeat) void salvar();
+      if (!evento.repeat) salvar();
     } else if (tecla === "y" || evento.shiftKey) refazer();
     else desfazer();
   });
@@ -131,7 +83,8 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
   const podeDesfazer = usePodeDesfazer();
   const podeRefazer = usePodeRefazer();
   const [menuAberto, setMenuAberto] = useState(false);
-  const { salvando, salvar } = useBackup();
+  const { ocupado: salvando, executar } = useAcao();
+  const salvar = () => void executar(salvarBackup);
   useAtalhos(salvar);
 
   useEffect(() => {
@@ -151,7 +104,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
           ? `${contar(edicoesSemBackup, "alteração", "alterações")} desde o último backup (Ctrl+S)`
           : "Ctrl+S"
       }
-      onClick={() => void salvar()}
+      onClick={salvar}
       disabled={salvando}
     >
       {salvando ? (
@@ -253,7 +206,6 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
           }
         />
       ) : null}
-      <AvisoDoProjeto area={pathname} />
       <ControladorOtimizacao />
       <PainelOtimizacao />
     </div>

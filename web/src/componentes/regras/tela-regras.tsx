@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Check, Plus } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
-import { useEdicao, useEdicaoNoDialogo, type EditorProps } from "../edicao";
+import { gravar, useEdicaoNoDialogo, type EditorProps } from "../edicao";
 import { Botao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
 import { Campo, CampoBusca, useBusca } from "../ui/entrada";
@@ -48,7 +48,6 @@ export function TelaRegras() {
 }
 
 function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
-  const { aviso, gravar, tentarGravar } = useEdicao();
   const [emEdicao, setEmEdicao] = useState<RegraPersonalizada | null>(null);
 
   const regras = projeto.restricoes.regrasPersonalizadas;
@@ -58,8 +57,6 @@ function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
   return (
     <div className="mx-auto flex max-w-[1100px] flex-col gap-5 px-3 py-2 sm:px-4">
       <CabecalhoPagina titulo="Regras e diretrizes" />
-
-      {aviso}
 
       <section aria-labelledby="titulo-diretrizes-globais" className="flex flex-col gap-3">
         <div>
@@ -153,7 +150,6 @@ function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
       {emEdicao ? (
         <DialogoRegra
           projeto={projeto}
-          tentarGravar={tentarGravar}
           aoFechar={() => setEmEdicao(null)}
           regraInicial={emEdicao}
         />
@@ -271,12 +267,11 @@ function opcoesDeAlvo(projeto: ProjetoGrade): Record<TipoAlvo, SeletorMultiploPr
 
 function DialogoRegra({
   projeto,
-  tentarGravar,
   aoFechar,
   regraInicial,
 }: EditorProps & { regraInicial: RegraPersonalizada }) {
   const [regra, setRegra] = useState(regraInicial);
-  const { erro, setErro, concluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  const { erro, setErro, concluir } = useEdicaoNoDialogo(aoFechar);
   const nova = !projeto.restricoes.regrasPersonalizadas.some(({ id }) => id === regra.id);
   const opcoes = useMemo(() => opcoesDeAlvo(projeto), [projeto]);
   const turnos = projeto.calendario.turnos.map(({ id, nome }) => ({ valor: id, rotulo: nome }));

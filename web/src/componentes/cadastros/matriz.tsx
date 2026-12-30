@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Copy, Plus } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
-import { useEdicao, useEdicaoNoDialogo, type EditorProps } from "../edicao";
+import { useEdicaoNoDialogo, type EditorProps } from "../edicao";
 import { Botao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
 import { Campo } from "../ui/entrada";
@@ -48,14 +48,13 @@ import { contar, descreverBlocos, enumerar } from "../../dominio/utilidades";
 export function TelaMatriz() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
   const telaPequena = useTelaPequena();
-  const { aviso, tentarGravar } = useEdicao();
   /** O evento em edição, com identificador vazio quando é novo, ou a cópia entre turmas. */
   const [aberto, setAberto] = useState<EventoMatriz | "copia" | null>(null);
 
   if (!projeto) return null;
   const prontidao = calcularProntidao(projeto);
   const sobrecarregados = prontidao.professores.filter((professor) => professor.estado === "vermelho");
-  const editor: EditorProps = { projeto, tentarGravar, aoFechar: () => setAberto(null) };
+  const editor: EditorProps = { projeto, aoFechar: () => setAberto(null) };
   const vista: VistaProps = {
     projeto,
     cargas: new Map(prontidao.turmas.map((carga) => [carga.idTurma, carga])),
@@ -82,8 +81,6 @@ export function TelaMatriz() {
           </>
         }
       />
-
-      {aviso}
 
       {telaPequena ? <MatrizPorTurma {...vista} /> : <Planilha {...vista} />}
 
@@ -262,14 +259,13 @@ function CargaTurma({ carga: { aulasPlanejadas, capacidadeSemanal, estado } }: {
 
 function DialogoEvento({
   projeto,
-  tentarGravar,
   aoFechar,
   eventoInicial,
   professores,
 }: EditorProps & { eventoInicial: EventoMatriz; professores: SaldoProfessor[] }) {
   const { disciplinas, turmas, professores: cadastro } = projeto.entidades;
   const [escolhido, setEscolhido] = useState(eventoInicial);
-  const { erro, setErro, concluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  const { erro, setErro, concluir } = useEdicaoNoDialogo(aoFechar);
   const evento = acertarEvento(escolhido, projeto.calendario.diasLetivos.length);
   const mudar = (mudanca: Partial<EventoMatriz>) => setEscolhido({ ...escolhido, ...mudanca });
 
@@ -464,12 +460,12 @@ function SelecaoDeSala({
   );
 }
 
-function DialogoCopia({ projeto, tentarGravar, aoFechar }: EditorProps) {
+function DialogoCopia({ projeto, aoFechar }: EditorProps) {
   const { turmas } = projeto.entidades;
   const [origem, setOrigem] = useState(turmas[0]!.id);
   const [destinos, setDestinos] = useState<string[]>([]);
   const [manterProfessores, setManterProfessores] = useState(true);
-  const { erro, setErro, concluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  const { erro, setErro, concluir } = useEdicaoNoDialogo(aoFechar);
 
   const copiar = () => {
     if (destinos.length === 0) return setErro("Escolha ao menos uma turma de destino.");

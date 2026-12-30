@@ -13,9 +13,9 @@ import { criarProjetoEmBranco } from "../../dominio/modelos";
 import { contar, enumerar } from "../../dominio/utilidades";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import { baixarArquivoParaDispositivo } from "../../servicos/compartilhamento";
-import { aplicarOperacao } from "../edicao";
+import { useAcao } from "../acao";
+import { gravar } from "../edicao";
 import { MarcaGeraTable } from "../marca";
-import { useAviso } from "../ui/aviso";
 import { Botao } from "../ui/botao";
 import { Campo, Entrada } from "../ui/entrada";
 import { EntradaNumerica } from "../ui/entrada-numerica";
@@ -70,8 +70,7 @@ export function AssistenteImportacao() {
   const [retirar, setRetirar] = useState(false);
   const [arquivos, setArquivos] = useState<string[]>([]);
   const [abas, setAbas] = useState<AbaMapeada[]>([]);
-  const [ocupado, setOcupado] = useState(false);
-  const { aviso, avisar, limparAviso } = useAviso({ className: "mb-4 toque:mb-0" });
+  const { ocupado, executar } = useAcao();
 
   useEffect(() => {
     if (!useArmazenamentoProjeto.getState().carregado) void useArmazenamentoProjeto.getState().carregarInicial();
@@ -93,18 +92,6 @@ export function AssistenteImportacao() {
   }, [abas, emBranco, existente, retirar]);
   const comErro = importacao?.leituras.reduce((soma, { linhas, aceitas }) => soma + linhas.length - aceitas, 0) ?? 0;
 
-  const executar = async (acao: () => Promise<void>) => {
-    limparAviso();
-    setOcupado(true);
-    try {
-      await acao();
-    } catch (erro) {
-      avisar("erro", erro instanceof Error ? erro.message : "Não foi possível concluir.");
-    } finally {
-      setOcupado(false);
-    }
-  };
-
   const abrirArquivos = (escolhidos: File[]) =>
     executar(async () => {
       const lidas = (await Promise.all(escolhidos.map(lerPlanilha))).flat().filter(({ linhas }) => linhas.length > 0);
@@ -124,8 +111,7 @@ export function AssistenteImportacao() {
       const { abrirProjeto, criarProjeto } = useArmazenamentoProjeto.getState();
       if (existente) {
         if (!(await abrirProjeto(existente.projeto.id))) throw new Error("Não foi possível abrir o projeto.");
-        const motivo = aplicarOperacao({ ok: true, projeto, descricao: "Planilha importada." });
-        if (motivo) throw new Error(motivo);
+        if (!gravar(projeto, "Planilha importada.")) return;
       } else {
         await criarProjeto({ ...projeto, projeto: { ...projeto.projeto, nomeEscola: nome.trim(), anoLetivo: ano } });
       }
@@ -156,7 +142,6 @@ export function AssistenteImportacao() {
       </header>
       <main id="conteudo-principal" className="mx-auto max-w-[1440px] px-3 py-4 pb-20 sm:px-4 md:pb-6">
         <h1 className="mb-3 text-xl font-semibold tracking-tight text-tinta sm:text-2xl">Importar planilha</h1>
-        {aviso}
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(340px,420px)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-borda bg-painel p-3 sm:p-4">
             <EscolhaDosArquivos nomes={arquivos} ocupado={ocupado} aoEscolher={abrirArquivos} />

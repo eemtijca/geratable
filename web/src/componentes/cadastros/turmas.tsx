@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
-import { useEdicao, useEdicaoNoDialogo, type EditorProps } from "../edicao";
+import { useEdicaoNoDialogo, type EditorProps } from "../edicao";
 import { Botao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
 import { Campo, Entrada } from "../ui/entrada";
@@ -32,12 +32,11 @@ function ordenarTurmas(turmas: readonly Turma[]): Turma[] {
 
 export function TelaTurmas() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
-  const { aviso, tentarGravar } = useEdicao();
   const [aberta, setAberta] = useState<Turma | "novas" | null>(null);
 
   if (!projeto) return null;
   const { turmas, salas } = projeto.entidades;
-  const editor: EditorProps = { projeto, tentarGravar, aoFechar: () => setAberta(null) };
+  const editor: EditorProps = { projeto, aoFechar: () => setAberta(null) };
   const ordenadas = ordenarTurmas(turmas);
 
   return (
@@ -51,8 +50,6 @@ export function TelaTurmas() {
           </Botao>
         }
       />
-
-      {aviso}
 
       {projeto.calendario.turnos.map((turno) => {
         const doTurno = ordenadas.filter((turma) => turma.idTurno === turno.id);
@@ -142,14 +139,14 @@ function CamposComuns({
   );
 }
 
-function DialogoNovasTurmas({ projeto, tentarGravar, aoFechar }: EditorProps) {
+function DialogoNovasTurmas({ projeto, aoFechar }: EditorProps) {
   // Quem cadastra turmas costuma cadastrar várias parecidas: o resto vem da última.
   const [modelo, setModelo] = useState(() => {
     const { idTurno, segmento, quantidadeAlunos, idUnidade } = projeto.entidades.turmas.at(-1)!;
     return { serie: "", idTurno, segmento, quantidadeAlunos, idUnidade };
   });
   const [letras, setLetras] = useState("A, B");
-  const { erro, setErro, concluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  const { erro, setErro, concluir } = useEdicaoNoDialogo(aoFechar);
   const serie = modelo.serie.trim();
   const novas = serie ? novasTurmas(projeto, { ...modelo, serie }, letras) : [];
   const nomes = enumerar(novas.map((turma) => turma.nome));
@@ -192,10 +189,10 @@ function DialogoNovasTurmas({ projeto, tentarGravar, aoFechar }: EditorProps) {
   );
 }
 
-function DialogoTurma({ projeto, tentarGravar, aoFechar, turma }: EditorProps & { turma: Turma }) {
+function DialogoTurma({ projeto, aoFechar, turma }: EditorProps & { turma: Turma }) {
   const [dados, setDados] = useState(turma);
   const [subgrupos, setSubgrupos] = useState("");
-  const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(aoFechar);
   const mudar = (mudanca: Partial<Turma>) => setDados({ ...dados, ...mudanca });
   const salas = projeto.entidades.salas.filter((sala) => sala.idUnidade === dados.idUnidade);
 

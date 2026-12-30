@@ -3,14 +3,14 @@
 import { Fragment, useState } from "react";
 import { ChevronRight, Plus } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
-import { useEdicao, useEdicaoNoDialogo, type TentarGravar } from "../edicao";
+import { gravar, useEdicaoNoDialogo, type EditorProps } from "../edicao";
 import { Botao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
 import { Campo, Entrada } from "../ui/entrada";
 import { EntradaNumerica } from "../ui/entrada-numerica";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
+import { avisar } from "../../estado/aviso";
 import type { TempoTurno, Turno } from "../../contratos/calendario";
-import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import {
   MAXIMO_TEMPOS,
   acrescentarTempo,
@@ -32,7 +32,6 @@ const COLUNAS = "grid grid-cols-[minmax(4rem,1fr)_repeat(2,minmax(5.5rem,7.5rem)
 
 export function TelaCalendario() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
-  const { aviso, avisar, gravar, tentarGravar } = useEdicao();
   /** Turno em edição, ou `null` para um novo. */
   const [editor, setEditor] = useState<{ turno: Turno | null } | null>(null);
 
@@ -41,7 +40,7 @@ export function TelaCalendario() {
 
   const alternarDia = (dia: number) => {
     const restantes = diasLetivos.filter((letivo) => letivo !== dia);
-    if (restantes.length === 0) return avisar("atencao", "O calendário precisa de ao menos um dia letivo.");
+    if (restantes.length === 0) return avisar({ tipo: "erro", texto: "O calendário precisa de ao menos um dia letivo." });
     gravar((rascunho) => {
       rascunho.calendario.diasLetivos = diasLetivos.includes(dia)
         ? restantes
@@ -55,7 +54,7 @@ export function TelaCalendario() {
     });
   const tentarTempos = (turno: Turno, resultado: ReturnType<typeof acrescentarTempo>) => {
     if (resultado.ok) trocarTempos(turno, resultado.tempos);
-    else avisar("erro", resultado.motivo);
+    else avisar({ tipo: "erro", texto: resultado.motivo });
   };
 
   return (
@@ -69,8 +68,6 @@ export function TelaCalendario() {
           </Botao>
         }
       />
-
-      {aviso}
 
       <section aria-labelledby="titulo-dias" className="rounded-lg border border-borda bg-painel p-3">
         <h2 id="titulo-dias" className="text-sm font-semibold text-tinta">
@@ -173,10 +170,9 @@ export function TelaCalendario() {
           projeto={projeto}
           turno={editor.turno}
           aoFechar={() => setEditor(null)}
-          tentarGravar={tentarGravar}
         />
       ) : editor ? (
-        <DialogoNovoTurno turnos={turnos} aoFechar={() => setEditor(null)} tentarGravar={tentarGravar} />
+        <DialogoNovoTurno turnos={turnos} aoFechar={() => setEditor(null)} />
       ) : null}
     </div>
   );
@@ -218,16 +214,10 @@ function DialogoTurno({
   projeto,
   turno,
   aoFechar,
-  tentarGravar,
-}: {
-  projeto: ProjetoGrade;
-  turno: Turno;
-  aoFechar: () => void;
-  tentarGravar: TentarGravar;
-}) {
+}: EditorProps & { turno: Turno }) {
   const [nome, setNome] = useState(turno.nome);
   const [rotulos, setRotulos] = useState(turno.tempos.map((tempo) => tempo.rotulo));
-  const { erro, setErro, concluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  const { erro, setErro, concluir } = useEdicaoNoDialogo(aoFechar);
   const turmas = projeto.entidades.turmas.filter((turma) => turma.idTurno === turno.id).length;
 
   const salvar = () => {
@@ -285,14 +275,12 @@ function DialogoTurno({
 function DialogoNovoTurno({
   turnos,
   aoFechar,
-  tentarGravar,
 }: {
   turnos: readonly Turno[];
   aoFechar: () => void;
-  tentarGravar: TentarGravar;
 }) {
   const [turno, setTurno] = useState(() => proporTurno(turnos));
-  const { erro, setErro, concluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  const { erro, setErro, concluir } = useEdicaoNoDialogo(aoFechar);
   const tempos = montarTempos(turno.inicio, turno.quantidade, turno.duracao, {
     [turno.intervaloDepoisDe - 1]: turno.intervalo,
   });

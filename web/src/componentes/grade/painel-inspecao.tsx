@@ -20,7 +20,7 @@ import {
 import { chaveSlot, obterBlocoDaAlocacao } from "../../dominio/gradeBlocos";
 import { contar, descreverHorario, formatarMinutos, nomeDiaSemanaCompleto } from "../../dominio/utilidades";
 import { useInterfaceGrade } from "../../estado/interface-grade";
-import { useOperacao } from "../edicao";
+import { useEdicaoNoDialogo } from "../edicao";
 import { Botao } from "../ui/botao";
 import { Gaveta } from "../ui/gaveta";
 import { Interruptor } from "../ui/interruptor";
@@ -49,7 +49,7 @@ export function PainelInspecao(props: PropsInspecao) {
 }
 
 function Destinos({ aula, projeto, cenario, grade, idSala, aoFechar, aoVoltar }: PropsInspecao & { aoVoltar: () => void }) {
-  const { erro, concluir } = useOperacao(aoFechar);
+  const { erro, concluir } = useEdicaoNoDialogo(aoFechar);
   const destinos = useMemo(
     () => listarDestinos(projeto, cenario.id, aula.id, idSala),
     [projeto, cenario.id, aula.id, idSala],
@@ -82,7 +82,7 @@ function Detalhes({
   aoMover,
   voltou,
 }: PropsInspecao & { aoMover: () => void; voltou: boolean }) {
-  const { erro, aplicar, concluir } = useOperacao(aoFechar);
+  const { erro, tentar, concluir } = useEdicaoNoDialogo(aoFechar);
   const { turnos } = projeto.calendario;
   const { tempos } = turnos.find(({ id }) => id === aula.idTurno)!;
   const bloco = obterBlocoDaAlocacao(projeto.matrizCurricular, grade, aula.id) ?? [aula];
@@ -156,7 +156,7 @@ function Detalhes({
             </span>
             <Interruptor
               marcado={travada}
-              aoMudarMarcado={(valor) => aplicar(travar(bloco, valor))}
+              aoMudarMarcado={(valor) => tentar(travar(bloco, valor))}
               ariaLabel="Travar neste horário"
             />
           </label>

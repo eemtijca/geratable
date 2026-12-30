@@ -15,15 +15,16 @@ import { prepararExportacao } from "../../dominio/exportacao/preparacao";
 import { ROTULOS_LAYOUT, type BrasaoArmazenado } from "../../dominio/exportacao/tipos";
 import { contar } from "../../dominio/utilidades";
 import { useArmazenamentoProjeto, useCenarioAtivo } from "../../estado/armazenamento";
+import { avisar } from "../../estado/aviso";
 import { suportaFileSystemAccess } from "../../servicos/arquivo-grade";
 import { salvarBackup } from "../../servicos/backup-projeto";
 import { repositorioLocal } from "../../servicos/banco-local";
 import { normalizarBrasao } from "../../servicos/brasao-local";
 import { baixarArquivoParaDispositivo, compartilharOuBaixar } from "../../servicos/compartilhamento";
 import { compartilhaFormato, gerarArquivo, type FormatoArquivo } from "../../servicos/exportacao/arquivo";
+import { useAcao } from "../acao";
 import { CabecalhoPagina } from "../shell-projeto";
 import { Aba, Abas, AbasLista, PainelAba } from "../ui/abas";
-import { useAviso } from "../ui/aviso";
 import { Botao } from "../ui/botao";
 import { Campo, Entrada } from "../ui/entrada";
 import { Opcao } from "../ui/interruptor";
@@ -93,10 +94,9 @@ function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guard
   const [config, setConfig] = useState(() => resolverConfiguracao(projeto, guardado.preferencias));
   const [brasao, setBrasao] = useState(guardado.brasao);
   const [formato, setFormato] = useState<FormatoArquivo>("pdf");
-  const [ocupado, setOcupado] = useState<"baixar" | "compartilhar" | "brasao" | null>(null);
+  const { ocupado, emCurso, executar } = useAcao();
   /** Arquivo gerado que espera um novo toque para o navegador abrir o menu do dispositivo. */
   const [pronto, setPronto] = useState<File | null>(null);
-  const { aviso, avisar, limparAviso } = useAviso({ className: "mb-3 toque:mb-0" });
 
   const configAdiada = useDeferredValue(config);
   const dados = useMemo(
@@ -112,61 +112,45 @@ function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guard
     void repositorioLocal.salvarPreferenciasExportacao(guardado.idProjeto, nova).catch(() => undefined);
   };
 
-  const executar = async (tipo: NonNullable<typeof ocupado>, acao: () => Promise<void>) => {
-    setOcupado(tipo);
-    setPronto(null);
-    limparAviso();
-    try {
-      await acao();
-    } catch (falha) {
-      avisar("erro", falha instanceof Error ? falha.message : "Não foi possível gerar o arquivo.");
-    } finally {
-      setOcupado(null);
-    }
-  };
-
   const gerar = () => gerarArquivo(formato, { projeto, idCenario, config, brasao });
 
-  const guardarBackup = async (copia: boolean) => {
-    const retorno = await salvarBackup({ copia });
-    if (retorno) avisar(retorno.tipo, retorno.texto);
-  };
-
   const baixar = () =>
-    executar("baixar", async () => {
-      if (formato === "backup") return guardarBackup(false);
+    executar(async () => {
+      setPronto(null);
+      if (formato === "backup") return salvarBackup();
       const arquivo = await gerar();
       baixarArquivoParaDispositivo(arquivo);
-      avisar("sucesso", `Arquivo baixado: ${arquivo.name}`);
-    });
+      avisar({ tipo: "sucesso", texto: `Arquivo baixado: ${arquivo.name}` });
+    }, "baixar");
 
   const compartilhar = (gerado: File | null) =>
-    executar("compartilhar", async () => {
+    executar(async () => {
+      setPronto(null);
       const arquivo = gerado ?? (await gerar());
       const { modo } = await compartilharOuBaixar(arquivo, {
         titulo: arquivo.name,
         permiteNovoToque: gerado === null,
       });
       if (modo === "aguarda_toque") setPronto(arquivo);
-      if (modo === "compartilhado") avisar("sucesso", "Arquivo enviado ao menu de compartilhamento.");
+      if (modo === "compartilhado") avisar({ tipo: "sucesso", texto: "Arquivo enviado ao menu de compartilhamento." });
       if (modo !== "download") return;
       if (formato === "backup") await useArmazenamentoProjeto.getState().marcarBackupRealizado(arquivo.name);
-      avisar("sucesso", `Não foi possível compartilhar. Arquivo baixado: ${arquivo.name}`);
-    });
+      avisar({ tipo: "sucesso", texto: `Não foi possível compartilhar. Arquivo baixado: ${arquivo.name}` });
+    }, "compartilhar");
 
   const trocarBrasao = (arquivo: File) =>
-    executar("brasao", async () => {
+    executar(async () => {
       const novo = await normalizarBrasao(guardado.idProjeto, arquivo);
       await repositorioLocal.salvarBrasao(novo);
       setBrasao(novo);
-      avisar("sucesso", `Brasão ${novo.nomeArquivo} salvo somente neste dispositivo.`);
+      avisar({ tipo: "sucesso", texto: `Brasão ${novo.nomeArquivo} salvo somente neste dispositivo.` });
     });
 
   const removerBrasao = () =>
-    executar("brasao", async () => {
+    executar(async () => {
       await repositorioLocal.removerBrasao(guardado.idProjeto);
       setBrasao(null);
-      avisar("sucesso", "Brasão removido deste dispositivo.");
+      avisar({ tipo: "sucesso", texto: "Brasão removido deste dispositivo." });
     });
 
   const { cabecalho, detalhes, pdf } = config;
@@ -174,7 +158,6 @@ function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guard
 
   return (
     <>
-      {aviso}
       {dados.temResultado || formato === "backup" ? null : (
         <p className="mb-3 flex items-start gap-2 rounded-md border border-atencao-texto/40 bg-atencao-fundo px-3 py-2 text-sm text-atencao-texto">
           <AlertTriangle aria-hidden="true" size={16} className="mt-0.5 shrink-0" />
@@ -268,21 +251,21 @@ function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guard
             ) : null}
 
             <div className="flex flex-wrap gap-2">
-              <Botao variante="primario" className="flex-1" onClick={baixar} disabled={ocupado !== null}>
-                <IconeDaAcao Icone={formato === "backup" ? Save : Download} ocupada={ocupado === "baixar"} />
+              <Botao variante="primario" className="flex-1" onClick={baixar} disabled={ocupado}>
+                <IconeDaAcao Icone={formato === "backup" ? Save : Download} ocupada={emCurso === "baixar"} />
                 {FORMATOS.find(({ valor }) => valor === formato)!.acao}
               </Botao>
               {compartilhaFormato(formato) ? (
-                <Botao onClick={() => compartilhar(null)} disabled={ocupado !== null}>
-                  <IconeDaAcao Icone={Share2} ocupada={ocupado === "compartilhar"} />
+                <Botao onClick={() => compartilhar(null)} disabled={ocupado}>
+                  <IconeDaAcao Icone={Share2} ocupada={emCurso === "compartilhar"} />
                   Compartilhar
                 </Botao>
               ) : null}
               {formato === "backup" && suportaFileSystemAccess() ? (
                 <Botao
                   className="w-full"
-                  onClick={() => executar("baixar", () => guardarBackup(true))}
-                  disabled={ocupado !== null}
+                  onClick={() => executar(() => salvarBackup({ copia: true }), "baixar")}
+                  disabled={ocupado}
                 >
                   <Download aria-hidden="true" size={15} />
                   Baixar cópia (.grade.json)
@@ -325,7 +308,7 @@ function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guard
                   </Campo>
                   <CampoBrasao
                     brasao={brasao}
-                    ocupado={ocupado !== null}
+                    ocupado={ocupado}
                     aoEscolher={trocarBrasao}
                     aoRemover={removerBrasao}
                   />

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
 import { Botao } from "../ui/botao";
 import { useInterfaceGrade } from "../../estado/interface-grade";
-import { aplicarOperacao } from "../edicao";
+import { gravar } from "../edicao";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import {
   aplicarAcaoCorretiva,
@@ -38,14 +38,14 @@ export function PainelConflitoIis({ projeto, idCenario }: { projeto: ProjetoGrad
   const executar = (acao: AcaoCorretivaDerivada) => {
     const resultado = aplicarAcaoCorretiva(projeto, idCenario, acao);
     if (!resultado.ok) {
-      useInterfaceGrade.getState().notificar({ tipo: "erro", texto: resultado.motivo });
+      gravar(resultado);
     } else if (resultado.navegacao) {
       if (resultado.navegacao.idProfessor) {
         useInterfaceGrade.setState({ idProfessorAberto: resultado.navegacao.idProfessor });
       }
       router.push(resultado.navegacao.rota);
     } else if (resultado.projeto) {
-      aplicarOperacao({ ok: true, projeto: resultado.projeto, descricao: resultado.descricao });
+      gravar(resultado.projeto, resultado.descricao);
     }
   };
 

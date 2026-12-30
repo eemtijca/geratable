@@ -27,7 +27,7 @@ import { chaveSlot } from "../../dominio/gradeBlocos";
 import { coresDisciplinaParaFundo } from "../../dominio/identidade";
 import type { SlotGrade } from "../../dominio/tipos";
 import { podeForcar, type ResultadoSlotViabilidade } from "../../dominio/viabilidade";
-import { aplicarOperacao } from "../edicao";
+import { gravar } from "../edicao";
 import { cn } from "../ui/utilitarios";
 import { anunciosDoArraste, INSTRUCOES_DO_ARRASTE } from "./anuncios-arraste";
 import type { Aberto } from "./dialogos-da-grade";
@@ -84,13 +84,13 @@ export function ArrasteDaGrade({
     if (Math.hypot(delta.x, delta.y) < DESLOCAMENTO_DE_TOQUE_PX) {
       return aoAbrir("aula" in item ? { tipo: "aula", id: item.aula.id } : { tipo: "pendente", id: item.pendente.id });
     }
-    if (aula && over?.id === "bancada") aplicarOperacao(retirarBlocoParaBancada(projeto, idCenario, aula.id));
+    if (aula && over?.id === "bancada") gravar(retirarBlocoParaBancada(projeto, idCenario, aula.id));
     const slot = over?.data.current?.slot as SlotGrade | undefined;
     const destino = slot && destinos.get(chaveSlot(slot));
     if (!destino || (aula && chaveSlot(aula) === destino.chave)) return;
-    if ("pendente" in item) aplicarOperacao(recolocarBlocoDaBancada(projeto, idCenario, item.pendente, destino));
+    if ("pendente" in item) gravar(recolocarBlocoDaBancada(projeto, idCenario, item.pendente, destino));
     else if (podeForcar(destino)) aoAbrir({ tipo: "forcar", idAlocacao: item.aula.id, destino });
-    else aplicarOperacao(moverBloco(projeto, idCenario, item.aula.id, destino));
+    else gravar(moverBloco(projeto, idCenario, item.aula.id, destino));
   };
 
   const disciplina = arrasto && ("aula" in arrasto.item ? arrasto.item.aula : arrasto.item.pendente).disciplina;

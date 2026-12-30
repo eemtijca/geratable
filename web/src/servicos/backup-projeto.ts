@@ -1,20 +1,15 @@
-// Backup .grade.json do projeto aberto, com o texto que conta o resultado em qualquer tela.
+// Backup .grade.json do projeto aberto, a pedido de qualquer tela.
 import { useArmazenamentoProjeto } from "../estado/armazenamento";
+import { avisar } from "../estado/aviso";
 import { salvarProjetoGrade } from "./arquivo-grade";
 
-/** Salva o backup e zera a contagem de alterações pendentes. Devolve `null` se a pessoa desiste de escolher o arquivo. */
-export async function salvarBackup(
-  opcoes?: { copia?: boolean },
-): Promise<{ tipo: "sucesso" | "erro"; texto: string } | null> {
+/** Salva o backup e zera a contagem de alterações pendentes. Desistir de escolher o arquivo não muda nada. */
+export async function salvarBackup(opcoes?: { copia?: boolean }): Promise<void> {
   const { projetoAtivo, marcarBackupRealizado } = useArmazenamentoProjeto.getState();
-  if (!projetoAtivo) return null;
-  try {
-    const resultado = await salvarProjetoGrade(projetoAtivo, opcoes);
-    if (resultado.modo === "cancelado") return null;
-    await marcarBackupRealizado(resultado.nomeArquivo);
-    const { modo, nomeArquivo } = resultado;
-    return { tipo: "sucesso", texto: modo === "handle" ? `Salvo em ${nomeArquivo}` : `Backup baixado: ${nomeArquivo}` };
-  } catch (erro) {
-    return { tipo: "erro", texto: erro instanceof Error ? erro.message : "Não foi possível salvar o backup." };
-  }
+  if (!projetoAtivo) return;
+  const resultado = await salvarProjetoGrade(projetoAtivo, opcoes);
+  if (resultado.modo === "cancelado") return;
+  const { modo, nomeArquivo } = resultado;
+  await marcarBackupRealizado(nomeArquivo);
+  avisar({ tipo: "sucesso", texto: modo === "handle" ? `Salvo em ${nomeArquivo}` : `Backup baixado: ${nomeArquivo}` });
 }

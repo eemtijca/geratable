@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
-import { useEdicao, useEdicaoNoDialogo, type EditorProps } from "../edicao";
+import { useEdicaoNoDialogo, type EditorProps } from "../edicao";
 import { Botao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
 import { Campo, Entrada } from "../ui/entrada";
@@ -25,11 +25,10 @@ import { contar, enumerar, gerarId, normalizarTexto } from "../../dominio/utilid
 
 export function TelaDisciplinas() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
-  const { aviso, tentarGravar } = useEdicao();
   const [aberto, setAberto] = useState<Disciplina | "nova" | "padrao" | null>(null);
 
   if (!projeto) return null;
-  const editor: EditorProps = { projeto, tentarGravar, aoFechar: () => setAberto(null) };
+  const editor: EditorProps = { projeto, aoFechar: () => setAberto(null) };
 
   return (
     <div className="flex flex-col gap-4">
@@ -45,8 +44,6 @@ export function TelaDisciplinas() {
           </>
         }
       />
-
-      {aviso}
 
       <Lista rotulo="Disciplinas cadastradas">
         {projeto.entidades.disciplinas.map((disciplina) => (
@@ -71,7 +68,7 @@ export function TelaDisciplinas() {
   );
 }
 
-function DialogoDisciplina({ projeto, tentarGravar, aoFechar, disciplina }: EditorProps & { disciplina?: Disciplina }) {
+function DialogoDisciplina({ projeto, aoFechar, disciplina }: EditorProps & { disciplina?: Disciplina }) {
   const { disciplinas } = projeto.entidades;
   const [nome, setNome] = useState(disciplina?.nome ?? "");
   /** Enquanto ninguém a escreve, a sigla acompanha o nome. */
@@ -80,7 +77,7 @@ function DialogoDisciplina({ projeto, tentarGravar, aoFechar, disciplina }: Edit
     () => disciplina?.corHex ?? proximaCorDisciplina(disciplinas.map((item) => item.corHex)).corHex,
   );
   const [cargaCognitiva, setCargaCognitiva] = useState(disciplina?.cargaCognitiva ?? "media");
-  const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(aoFechar);
   const sigla = siglaEscrita ?? sugerirSigla(nome, disciplinas.map((item) => item.sigla));
 
   const salvar = () => {
@@ -152,9 +149,9 @@ function DialogoDisciplina({ projeto, tentarGravar, aoFechar, disciplina }: Edit
   );
 }
 
-function DialogoPadrao({ projeto, tentarGravar, aoFechar }: EditorProps) {
+function DialogoPadrao({ projeto, aoFechar }: EditorProps) {
   const [conjunto, setConjunto] = useState<ConjuntoDeDisciplinas>("fundamental");
-  const { erro, concluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  const { erro, concluir } = useEdicaoNoDialogo(aoFechar);
   const novas = novasDisciplinasPadrao(projeto, conjunto);
 
   return (

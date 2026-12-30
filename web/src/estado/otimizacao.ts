@@ -17,6 +17,7 @@ import {
   type ResultadoRetomada,
 } from "../servicos/cliente-otimizacao";
 import { useArmazenamentoProjeto } from "./armazenamento";
+import { avisar } from "./aviso";
 import { useInterfaceGrade } from "./interface-grade";
 
 export type EstadoExecucaoOtimizacao =
@@ -112,8 +113,7 @@ function apresentarErro(erro: unknown): ErroApresentado {
 
 /** O painel aberto já mostra a falha; o aviso na página é para quem o fechou. */
 function avisarFalha(mensagem: string): void {
-  const interfaceGrade = useInterfaceGrade.getState();
-  if (!interfaceGrade.painelOtimizadorAberto) interfaceGrade.notificar({ tipo: "erro", texto: mensagem });
+  if (!useInterfaceGrade.getState().painelOtimizadorAberto) avisar({ tipo: "erro", texto: mensagem });
 }
 
 function fecharStreamAtivo(): void {
@@ -211,7 +211,6 @@ function registrarTerminal(
   evento: ProgressoOtimizacao,
 ): void {
   limparReferenciaOtimizacao(obterStorage());
-  const interfaceGrade = useInterfaceGrade.getState();
   const aplicacao = aplicarResultadoSePossivel(referencia, evento);
   const estadoFinal = estadoPorEvento(evento);
   const erroTerminal =
@@ -238,11 +237,11 @@ function registrarTerminal(
       // A própria tela da grade passa a mostrar as regras em conflito.
       useInterfaceGrade.setState({ painelOtimizadorAberto: false });
     } else if (aplicacao.aplicado) {
-      interfaceGrade.notificar({ tipo: "sucesso", texto: aplicacao.mensagem });
+      avisar({ tipo: "sucesso", texto: aplicacao.mensagem });
     } else if (aplicacao.mensagem) {
-      interfaceGrade.notificar({ tipo: "erro", texto: aplicacao.mensagem });
+      avisar({ tipo: "erro", texto: aplicacao.mensagem });
     } else if (evento.evento === "cancelado") {
-      interfaceGrade.notificar({ tipo: "info", texto: "Otimização cancelada sem novo resultado." });
+      avisar({ tipo: "atencao", texto: "Otimização cancelada sem novo resultado." });
     }
   } else if (erroTerminal) {
     avisarFalha(erroTerminal.mensagem);
@@ -329,10 +328,7 @@ export const useOtimizacao = create<EstadoOtimizacao>((set, get) => ({
     const projeto = armazenamento.projetoAtivo;
     const idCenario = armazenamento.idCenarioAtivo;
     if (!projeto || !idCenario) {
-      useInterfaceGrade.getState().notificar({
-        tipo: "erro",
-        texto: "Abra um projeto e selecione um cenário antes de otimizar.",
-      });
+      avisar({ tipo: "erro", texto: "Abra um projeto e selecione um cenário antes de otimizar." });
       return;
     }
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
@@ -412,10 +408,7 @@ export const useOtimizacao = create<EstadoOtimizacao>((set, get) => ({
     const storage = obterStorage();
     const referencia = lerReferenciaOtimizacao(storage);
     if (!referencia) {
-      useInterfaceGrade.getState().notificar({
-        tipo: "info",
-        texto: "Não há otimização ativa para interromper.",
-      });
+      avisar({ tipo: "erro", texto: "Não há otimização ativa para interromper." });
       return;
     }
     set({ estado: "cancelando" });

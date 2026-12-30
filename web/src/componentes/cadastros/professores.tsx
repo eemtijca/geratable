@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
-import { useEdicao, useEdicaoNoDialogo, type EditorProps } from "../edicao";
+import { useEdicaoNoDialogo, type EditorProps } from "../edicao";
+import { AvisoDoAplicativo } from "../ui/aviso";
 import { Botao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
 import { Campo, CampoBusca, Entrada, useBusca } from "../ui/entrada";
@@ -28,7 +29,6 @@ export function TelaProfessores() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
   const idAberto = useInterfaceGrade((s) => s.idProfessorAberto);
   const { buscavel, busca, setBusca } = useBusca(projeto?.entidades.professores.length ?? 0);
-  const { aviso, gravar, tentarGravar } = useEdicao();
   /** O que o diálogo está editando. Fica aqui para não se perder quando girar o tablet troca a gaveta pelo painel. */
   const [rascunho, setRascunho] = useState<Professor | null>(null);
   const telaEstreita = useTelaEstreita();
@@ -42,7 +42,6 @@ export function TelaProfessores() {
   const dialogo = rascunho ? (
     <DialogoProfessor
       projeto={projeto}
-      tentarGravar={tentarGravar}
       aoFechar={() => setRascunho(null)}
       dados={rascunho}
       aoMudar={setRascunho}
@@ -66,7 +65,6 @@ export function TelaProfessores() {
         professor={selecionado}
         projeto={projeto}
         aulasAtribuidas={cargas.get(selecionado.id)?.aulasAtribuidas ?? 0}
-        gravar={gravar}
       />
     </div>
   ) : null;
@@ -83,8 +81,6 @@ export function TelaProfessores() {
           </Botao>
         }
       />
-
-      {naGaveta ? null : aviso}
 
       <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-2">
@@ -124,7 +120,7 @@ export function TelaProfessores() {
         {naGaveta ? (
           <Gaveta aoFechar={() => abrir(null)} titulo={selecionado.nome}>
             {detalhe}
-            {aviso}
+            <AvisoDoAplicativo />
             {dialogo}
           </Gaveta>
         ) : (
@@ -150,13 +146,12 @@ type LimiteDoProfessor = {
 
 function DialogoProfessor({
   projeto,
-  tentarGravar,
   aoFechar,
   dados,
   aoMudar,
 }: EditorProps & { dados: Professor; aoMudar: (dados: Professor) => void }) {
   const { disciplinas, professores } = projeto.entidades;
-  const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(aoFechar);
 
   const salvar = () => {
     const nome = dados.nome.trim();

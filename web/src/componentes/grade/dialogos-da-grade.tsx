@@ -6,7 +6,7 @@ import type { AulaNaBancada } from "../../dominio/gradeAnalise";
 import type { SlotGrade } from "../../dominio/tipos";
 import { formatarMinutos, nomeDiaSemanaCompleto } from "../../dominio/utilidades";
 import type { ResultadoSlotViabilidade } from "../../dominio/viabilidade";
-import { useOperacao } from "../edicao";
+import { useEdicaoNoDialogo } from "../edicao";
 import { Dialogo } from "../ui/dialogo";
 import { EncaixeNaVaga } from "./encaixe-na-vaga";
 import type { ContextoDaGrade } from "./grade-utils";
@@ -55,7 +55,7 @@ function DialogoEncaixar({
   idSala,
   aoFechar,
 }: ContextoDaGrade & { pendente: AulaNaBancada }) {
-  const { erro, concluir } = useOperacao(aoFechar);
+  const { erro, concluir } = useEdicaoNoDialogo(aoFechar);
   const destinos = useMemo(
     () => listarDestinosDoPendente(projeto, cenario.id, pendente, idSala),
     [projeto, cenario.id, pendente, idSala],
@@ -86,7 +86,7 @@ function DialogoVaga({
   idSala,
   aoFechar,
 }: ContextoDaGrade & { slot: SlotGrade; bancada: readonly AulaNaBancada[] }) {
-  const { erro, concluir } = useOperacao(aoFechar);
+  const { erro, concluir } = useEdicaoNoDialogo(aoFechar);
   const tempo = projeto.calendario.turnos.find(({ id }) => id === slot.idTurno)!.tempos[slot.indiceTempo]!;
   return (
     <Dialogo
@@ -116,7 +116,7 @@ function DialogoForcar({
   cenario,
   aoFechar,
 }: ContextoDaGrade & { idAlocacao: string; destino: ResultadoSlotViabilidade }) {
-  const { erro, concluir } = useOperacao(aoFechar);
+  const { erro, concluir } = useEdicaoNoDialogo(aoFechar);
   return (
     <Dialogo
       aoFechar={aoFechar}

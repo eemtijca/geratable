@@ -17,8 +17,8 @@ import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { criarModeloFundamental, criarModeloMedioRegular, criarModeloTempoIntegralEeep } from "../dominio/modelos";
 import { contar } from "../dominio/utilidades";
 import { useArmazenamentoProjeto } from "../estado/armazenamento";
+import { avisar } from "../estado/aviso";
 import {
-  ErroArquivoGrade,
   abrirProjetoGradeComSeletor,
   lerProjetoGrade,
   registrarHandleSessao,
@@ -26,9 +26,9 @@ import {
   suportaFileSystemAccess,
   type HandleArquivoSessao,
 } from "../servicos/arquivo-grade";
+import { useAcao } from "./acao";
 import { MarcaGeraTable } from "./marca";
 import { IndicadorRede } from "./pwa";
-import { useAviso } from "./ui/aviso";
 import { Botao } from "./ui/botao";
 import { Dialogo } from "./ui/dialogo";
 import { LinhaQueAbre, Lista } from "./ui/lista";
@@ -71,22 +71,6 @@ function Origem({
   );
 }
 
-function MensagemDeErro({ erro }: { erro: unknown }) {
-  const detalhes = erro instanceof ErroArquivoGrade ? erro.detalhes : [];
-  return (
-    <>
-      <p className="font-semibold">{erro instanceof Error ? erro.message : "Não foi possível concluir a ação."}</p>
-      {detalhes.length > 0 ? (
-        <ul className="mt-1 list-inside list-disc text-xs">
-          {detalhes.map((detalhe) => (
-            <li key={detalhe}>{detalhe}</li>
-          ))}
-        </ul>
-      ) : null}
-    </>
-  );
-}
-
 /** O que a ação devolve é lido do banco local, que pode não ter mais o projeto ou não conseguir lê-lo. */
 function exigirLeitura<T>(lido: T | null | false): T {
   if (!lido) throw new Error("O projeto não pôde ser lido do armazenamento local.");
@@ -98,8 +82,7 @@ export function PaginaInicial() {
   const carregado = useArmazenamentoProjeto((s) => s.carregado);
   const projetos = useArmazenamentoProjeto((s) => s.projetos);
   const [excluir, setExcluir] = useState<{ id: string; nome: string } | null>(null);
-  const [ocupado, setOcupado] = useState(false);
-  const { aviso, avisar, limparAviso } = useAviso({ className: "mb-4 toque:mb-0" });
+  const { ocupado, executar } = useAcao();
   const inputArquivo = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -107,19 +90,6 @@ export function PaginaInicial() {
       void useArmazenamentoProjeto.getState().carregarInicial();
     }
   }, []);
-
-  /** Uma ação por vez, com o que der errado contado no alto da página. */
-  const executar = async (acao: () => Promise<void>) => {
-    setOcupado(true);
-    limparAviso();
-    try {
-      await acao();
-    } catch (erro) {
-      avisar("erro", <MensagemDeErro erro={erro} />);
-    } finally {
-      setOcupado(false);
-    }
-  };
 
   const comecar = async (projeto: ProjetoGrade): Promise<string> => {
     const id = await useArmazenamentoProjeto.getState().criarProjeto(projeto);
@@ -156,7 +126,7 @@ export function PaginaInicial() {
 
   const duplicar = async (id: string) => {
     exigirLeitura(await useArmazenamentoProjeto.getState().duplicarProjeto(id));
-    avisar("sucesso", "Projeto duplicado neste dispositivo.");
+    avisar({ tipo: "sucesso", texto: "Projeto duplicado neste dispositivo." });
   };
 
   const baixarCopia = async (id: string) => {
@@ -167,7 +137,7 @@ export function PaginaInicial() {
   const confirmarExclusao = async (id: string) => {
     setExcluir(null);
     await useArmazenamentoProjeto.getState().excluirProjeto(id);
-    avisar("sucesso", "Projeto excluído deste dispositivo.");
+    avisar({ tipo: "sucesso", texto: "Projeto excluído deste dispositivo." });
   };
 
   return (
@@ -186,8 +156,6 @@ export function PaginaInicial() {
             Ficam só neste navegador. Para levar um projeto a outro computador, salve o backup dele.
           </p>
         </div>
-
-        {aviso}
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           {!carregado ? (
