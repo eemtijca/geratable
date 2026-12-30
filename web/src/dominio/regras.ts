@@ -251,7 +251,7 @@ export function criarRegraPadrao(
 /** A busca cobre também o modelo e a prioridade, no lugar de um filtro para cada um. */
 export function regraCombinaBusca(regra: RegraPersonalizada, projeto: ProjetoGrade, busca: string): boolean {
   const modelo = TIPOS_REGRA.find(({ tipo }) => tipo === regra.tipo)?.rotulo;
-  const frase = descreverCondicaoRegra(regra, projeto);
+  const frase = descreverCondicaoRegra(regra, projeto, Infinity);
   return normalizarTexto(`${regra.rotulo} ${modelo} ${frase} ${nivelDaRegra(regra).rotulo}`).includes(normalizarTexto(busca));
 }
 

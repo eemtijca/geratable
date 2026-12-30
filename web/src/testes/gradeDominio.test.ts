@@ -472,6 +472,13 @@ describe("regras e diretrizes em frases naturais", () => {
       expect(regraCombinaBusca({ ...descanso, rigor: "obrigatoria", ativa: true }, projeto, busca), busca).toBe(true);
     }
     expect(regraCombinaBusca({ ...descanso, ativa: false }, projeto, "obrigatória")).toBe(false);
+
+    // A frase da tela para nos primeiros nomes, a busca não.
+    const professores = projeto.entidades.professores.slice(0, 8);
+    const regra = { ...regraPreenchida("maximo_dias_trabalho", projeto), idsProfessores: professores.map(({ id }) => id) };
+    const { nome: ultimo } = professores.at(-1)!;
+    expect(descreverCondicaoRegra(regra, projeto)).not.toContain(ultimo);
+    expect(regraCombinaBusca(regra, projeto, ultimo)).toBe(true);
   });
 });
 
