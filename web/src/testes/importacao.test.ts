@@ -63,10 +63,11 @@ describe("leitura do CSV", () => {
     }
   });
 
-  it("o traço sozinho é uma célula vazia", () => {
-    expect(celulas("Turma;Sala;Turno\n6º A;-; — \n-;-;-\n7º A;Sala 2-B;Manhã\n")).toEqual([
+  it("o traço sozinho, “N/A” e “A definir” são uma célula vazia", () => {
+    expect(celulas("Turma;Sala;Turno\n6º A;-; — \n-;N/A;-\n7º A;Sala 2-B;Manhã\n7º B;Nenhuma;a definir\n")).toEqual([
       ["6º A", "", ""],
       ["7º A", "Sala 2-B", "Manhã"],
+      ["7º B", "", ""],
     ]);
   });
 
@@ -131,7 +132,11 @@ describe("reconhecimento das colunas", () => {
 
   it("sem a coluna das turmas não há matriz", () => {
     expect(mapear("Professor;Disciplina")).toEqual({ categoria: "Professores", campos: ["nome", "disciplinasHabilitadas"] });
-    expect(mapear("Professor;Disciplina;Carga horária").campos.at(-1)).toBe("cargaSemanalMaxima");
+    expect(mapear("Professor;Matéria;Carga horária").campos).toEqual(["nome", "disciplinasHabilitadas", "cargaSemanalMaxima"]);
+    expect(mapear("Professor;Disciplina;Carga horária mínima;Carga horária máxima").campos.slice(2)).toEqual([
+      "cargaSemanalMinima",
+      "cargaSemanalMaxima",
+    ]);
   });
 
   it("não adivinha o conteúdo de uma coluna “Nome” sozinha, a menos que a aba diga", () => {
@@ -199,6 +204,59 @@ describe("projeto novo", () => {
     expect(new Set(projeto.matrizCurricular.map(({ requisitoSala }) => requisitoSala.modo))).toEqual(new Set(["sala_base"]));
   });
 
+  it("junta a série e a letra que vêm em colunas separadas", () => {
+    const turmas = (texto: string) =>
+      importarCsvs(emBranco(), texto).projeto.entidades.turmas.map(({ nome, serie }) => `${nome} (${serie})`);
+    const esperadas = ["6º ano A (6º ano)", "6º ano B (6º ano)", "7º ano A (7º ano)", "Manhã 1 (EJA)"];
+    expect(turmas("Série;Turma\n6º ano;A\n6º ano;B\n7º ano;A\nEJA;Manhã 1\n")).toEqual(esperadas);
+    expect(
+      turmas("Matéria;Ano;Turma;Aulas\nArtes;6º ano;A;2\nArtes;6º ano;B;2\nArtes;7º ano;A;2\nArtes;EJA;Manhã 1;2\n"),
+    ).toEqual(esperadas);
+  });
+
+  it("separa quem vem na mesma célula, sem partir um nome que se escreve com “e” ou com barra", () => {
+    const citados = (turmas: string, disciplinas = "Artes") => {
+      const { projeto } = importarCsvs(
+        emBranco(),
+        `Turma;Disciplina;Aulas\n${turmas};Física;2\n`,
+        `Professor;Disciplinas\nPessoa Um;${disciplinas}\n`,
+      );
+      return [projeto.entidades.turmas, projeto.entidades.disciplinas].map(nomes);
+    };
+    for (const escrito of ["6A/6B", "6A e 6B", "6A + 6B", "6A, B", "6A e B"]) {
+      expect(citados(escrito)[0]).toEqual(["6A", "6B"]);
+    }
+    expect(citados("6º ano A, B e C")[0]).toEqual(["6º ano A", "6º ano B", "6º ano C"]);
+    expect(citados("1º/2º ano")[0]).toEqual(["1º/2º ano"]);
+    // “Física” e “Artes” aparecem sozinhas na planilha. “Arte” e “Cultura”, não.
+    expect(citados("6A", "Física e Artes, Artes")[1]).toEqual(["Física", "Artes"]);
+    expect(citados("6A", "Arte e Cultura, C++")[1]).toEqual(["Arte e Cultura", "C++", "Física"]);
+  });
+
+  it("quem não diz a unidade fica na que a planilha dá a todos os outros", () => {
+    const { entidades } = importarCsvs(
+      emBranco(),
+      "Sala;Lugares\nSala 1;35\n",
+      "Turma;Escola;Sala\n6º A;Escola Tal;Sala 1\n",
+    ).projeto;
+    expect(nomes(entidades.unidades)).toEqual(["Escola Tal"]);
+    // Se a coluna só diz a exceção, o resto não está nela.
+    const comAnexo = importarCsvs(emBranco(), "Turma;Unidade\n6º A;\n6º B;Anexo\n").projeto.entidades;
+    expect(nomes(comAnexo.unidades)).toEqual(["Unidade Principal", "Anexo"]);
+  });
+
+  it("a sala sem número de lugares comporta quem a usa, e a que tem o número é conferida", () => {
+    const lugares = (salas: string, turmas: string) => {
+      const { projeto, leituras } = importarCsvs(emBranco(), salas, `Turma;Sala;Alunos\n${turmas}`);
+      return [projeto.entidades.salas.map(({ capacidade }) => capacidade), erros({ leituras })];
+    };
+    expect(lugares("Sala\nSala 1\n", "1º A;Sala 1;38\n")).toEqual([[38], []]);
+    expect(lugares("Sala\nSala 1\n", "1º A;Sala 1;28\n1º B;Sala 1;500\n")).toEqual([
+      [30],
+      ["Alunos deve ser um número inteiro de 1 a 200"],
+    ]);
+  });
+
   it("citar só cadastra o que a planilha não lista", () => {
     const resultado = importarCsvs(
       emBranco(),
@@ -257,6 +315,22 @@ describe("projeto novo", () => {
     const { serie, idTurno, idSalaBase } = origem!;
     expect(subgrupo).toMatchObject({ idTurmaPai: origem!.id, quantidadeAlunos: 14, serie, idTurno, idSalaBase });
     expect(projeto.entidades.salas).toHaveLength(1);
+    const deTras = importarCsvs(emBranco(), "Turma;Subgrupo de\nDupla;Metade\nMetade;6º A\n6º A;\n");
+    expect(erros(deTras)).toEqual([]);
+    expect(nomes(deTras.projeto.entidades.turmas)).toEqual(["6º A", "Metade", "Dupla"]);
+    expect(erros(importarCsvs(existente(), "Turma;Subgrupo de\n6º Ano A;6º Ano B\n6º Ano B;6º Ano A\n"))).toEqual([
+      "6º Ano B não pode ser subgrupo de 6º Ano A",
+    ]);
+  });
+
+  it("não toma a turma de um turno pela de mesmo nome do outro", () => {
+    const linhas = "1º A;Manhã;Artes;2\n1º A;Noite;Artes;2\n1º B;Noite;Artes;2\n";
+    const { projeto, leituras } = importarCsvs(emBranco(), `Turma;Turno;Disciplina;Aulas\n${linhas}`);
+    expect(erros({ leituras })).toEqual(["1º A não é do turno Noite"]);
+    expect(projeto.entidades.turmas.map(({ nome, idTurno }) => [nome, idTurno])).toEqual([
+      ["1º A", projeto.calendario.turnos[0]!.id],
+      ["1º B", projeto.calendario.turnos[1]!.id],
+    ]);
   });
 });
 
@@ -341,6 +415,28 @@ describe("projeto que já existe", () => {
     }
     const lista = "Professor;Disciplina\nPessoa Um;Matemática\nPessoa Dois;História\n";
     expect(quemDa(emBranco(), linhas, lista)).toBe("Pessoa Um");
+  });
+
+  it("o docente a definir sai quando a planilha diz quem dá a aula", () => {
+    const { projeto } = importarCsvs(emBranco(), "Turma;Disciplina;Professor;Aulas\n6º A;Matemática;A definir;5\n");
+    expect(nomes(projeto.entidades.professores)).toEqual(["Docente a definir"]);
+    const professores = "Professor;Disciplina\nPessoa Um;Matemática\n";
+    for (const aula of ["6º A;Matemática;;5", "6º A;Matemática;Pessoa Um;5"]) {
+      const { entidades } = importarCsvs(projeto, professores, `Turma;Disciplina;Professor;Aulas\n${aula}\n`).projeto;
+      expect(nomes(entidades.professores)).toEqual(aula.includes("Pessoa") ? ["Pessoa Um"] : ["Docente a definir", "Pessoa Um"]);
+    }
+  });
+
+  it("entre duas salas com o mesmo nome, vale a da unidade da turma", () => {
+    const partida = existente();
+    const { salas, unidades } = partida.entidades;
+    unidades.push({ ...unidades[0]!, id: "anexo", nome: "Anexo" });
+    salas.push(
+      { ...salas[0]!, id: "lab_anexo", nome: "Laboratório", idUnidade: "anexo" },
+      { ...salas[0]!, id: "lab", nome: "Laboratório" },
+    );
+    const { projeto } = importarCsvs(partida, "Turma;Disciplina;Sala\n6º Ano A;MAT;Laboratório\n");
+    expect(matematicaDaPrimeiraTurma(projeto).requisitoSala).toEqual({ modo: "sala_especifica", idSala: "lab" });
   });
 
   it("cada linha atualiza a aula que mais se parece com ela, venham na ordem que vierem", () => {
@@ -562,8 +658,14 @@ describe("conferência das linhas", () => {
     expect(ler("Sala", "Sala 99")).toBe("Sala inexistente: Sala 99");
     expect(ler("Blocos", "2;2")).toMatchObject({ padraoBlocos: [2, 2], modoGeminacao: "preferencial" });
     expect(ler("Aulas geminadas", "Sempre")).toMatchObject({ padraoBlocos: [2, 2], modoGeminacao: "rigido" });
-    expect(ler("Blocos", "3;3")).toBe("Blocos deve somar as aulas por semana, com até 3 em cada um");
+    expect(ler("Blocos", "2x2")).toMatchObject({ padraoBlocos: [2, 2] });
+    for (const escrito of ["3;3", "4 avulsas", "1 dupla e 2 avulsas"]) {
+      expect(ler("Blocos", escrito)).toBe("Blocos deve somar as aulas por semana, com até 3 em cada um, como 2;2;1");
+    }
+    expect(ler("Blocos", "3;1")).toMatchObject({ padraoBlocos: [3, 1], maximoAulasPorDia: 3 });
     expect(ler("Máximo por dia", "1")).toMatchObject({ maximoAulasPorDia: 1 });
+    const apertado = "Turma;Disciplina;Aulas;Blocos;Máximo por dia\n6º Ano A;MAT;4;2+2;1\n";
+    expect(erros(importarCsvs(partida, apertado))).toEqual(["Máximo por dia precisa ser ao menos 2"]);
     expect(erros(importarCsvs(partida, "Turma;Disciplina;Aulas\n6º Ano A;Arte;51\n"))).toEqual([
       "Aulas por semana deve ser um número inteiro de 1 a 50",
     ]);
@@ -576,7 +678,7 @@ describe("conferência das linhas", () => {
       const modos = projeto.matrizCurricular.map(({ requisitoSala: { modo, idSala } }) => idSala ?? modo);
       return { modos: [...new Set(modos)], salas: nomes(projeto.entidades.salas) };
     };
-    for (const nome of ["Sala de aula", "COMUM", "sala própria", "Regular"]) {
+    for (const nome of ["Sala de aula", "COMUM", "sala própria", "Regular", "Não", "Nenhuma", "N/A"]) {
       expect(lerSalas(`Turma;Disciplina;Aulas;Sala\n6º A;Matemática;5;${nome}\n6º B;Matemática;5;${nome}\n`)).toEqual({
         modos: ["sala_base"],
         salas: ["Sala 6º A", "Sala 6º B"],

@@ -6,12 +6,14 @@ interface CampoDaPlanilha {
   /** O mesmo nome que o campo tem na tela do cadastro. */
   rotulo: string;
   sinonimos: readonly string[];
+  /** Só completa outro campo e, por isso, não ajuda a reconhecer o cabeçalho. */
+  auxiliar?: true;
 }
 
 /** Na ordem em que são importadas: cada categoria só cita as anteriores. */
 export const CAMPOS_POR_CATEGORIA = {
   Disciplinas: [
-    { campo: "nome", rotulo: "Nome", sinonimos: ["disciplina", "nome da disciplina", "componente curricular", "componente"] },
+    { campo: "nome", rotulo: "Nome", sinonimos: ["disciplina", "nome da disciplina", "matéria", "componente curricular", "componente"] },
     { campo: "sigla", rotulo: "Sigla", sinonimos: ["abreviação", "abreviatura", "código", "abrev"] },
     { campo: "cargaCognitiva", rotulo: "Carga cognitiva", sinonimos: ["carga", "complexidade", "esforço cognitivo"] },
     { campo: "corHex", rotulo: "Cor", sinonimos: ["cor hex", "hex", "cor da disciplina"] },
@@ -34,15 +36,15 @@ export const CAMPOS_POR_CATEGORIA = {
   ],
   Professores: [
     { campo: "nome", rotulo: "Nome", sinonimos: ["professor", "nome do professor", "docente", "professora"] },
-    { campo: "disciplinasHabilitadas", rotulo: "Disciplinas", sinonimos: ["disciplina", "disciplinas habilitadas", "habilitações", "componentes habilitados"] },
-    { campo: "cargaSemanalMinima", rotulo: "Mínimo de aulas por semana", sinonimos: ["carga semanal mínima", "carga mínima", "mínimo semanal", "carga min"] },
-    { campo: "cargaSemanalMaxima", rotulo: "Máximo de aulas por semana", sinonimos: ["carga semanal máxima", "carga máxima", "carga horária", "máximo semanal", "carga max"] },
+    { campo: "disciplinasHabilitadas", rotulo: "Disciplinas", sinonimos: ["disciplina", "disciplinas habilitadas", "matéria", "matérias", "habilitações", "componentes habilitados"] },
+    { campo: "cargaSemanalMinima", rotulo: "Mínimo de aulas por semana", sinonimos: ["mínima", "mínimo", "min"] },
+    { campo: "cargaSemanalMaxima", rotulo: "Máximo de aulas por semana", sinonimos: ["carga semanal máxima", "carga máxima", "carga horária", "máximo semanal", "carga max", "ch"] },
     { campo: "maximoAulasDiarias", rotulo: "Aulas por dia", sinonimos: ["máximo de aulas diárias", "máximo aulas diárias", "limite diário"] },
     { campo: "maximoAulasConsecutivas", rotulo: "Aulas seguidas", sinonimos: ["máximo de aulas consecutivas", "aulas consecutivas", "máximo consecutivas", "consecutivas"] },
     { campo: "maximoDiasTrabalho", rotulo: "Dias por semana", sinonimos: ["máximo de dias de trabalho", "máximo dias de trabalho", "dias de trabalho"] },
   ],
   Matriz: [
-    { campo: "disciplina", rotulo: "Disciplina", sinonimos: ["componente curricular", "componente"] },
+    { campo: "disciplina", rotulo: "Disciplina", sinonimos: ["matéria", "componente curricular", "componente"] },
     { campo: "turmas", rotulo: "Turmas", sinonimos: ["turma", "classes", "classe"] },
     { campo: "professores", rotulo: "Professores", sinonimos: ["professor", "docentes", "docente"] },
     { campo: "aulasSemanais", rotulo: "Aulas por semana", sinonimos: ["aulas semanais", "carga horária", "carga semanal", "aulas", "ch"] },
@@ -51,6 +53,9 @@ export const CAMPOS_POR_CATEGORIA = {
     { campo: "padraoBlocos", rotulo: "Blocos", sinonimos: ["padrão de blocos", "agrupamento", "formato dos blocos"] },
     { campo: "permiteDividirNoIntervalo", rotulo: "Pode dividir bloco no intervalo", sinonimos: ["permite dividir no intervalo", "dividir no intervalo", "permite intervalo", "pode dividir"] },
     { campo: "maximoAulasPorDia", rotulo: "Máximo por dia", sinonimos: ["máximo de aulas por dia", "máximo aulas por dia", "limite diário"] },
+    // A coluna Turmas basta. Estas duas a completam em planilhas que separam a série da letra.
+    { campo: "serie", rotulo: "Série", sinonimos: ["ano", "ano escolar", "série escolar"], auxiliar: true },
+    { campo: "turno", rotulo: "Turno", sinonimos: [], auxiliar: true },
     // A coluna Sala basta. Estas duas dizem o mesmo em planilhas que separam o requisito do lugar.
     { campo: "requisitoSala", rotulo: "Requisito de sala", sinonimos: ["requisito sala", "tipo de sala necessário", "modo de sala"] },
     { campo: "grupoRecursos", rotulo: "Grupo de salas", sinonimos: ["grupo de recursos", "grupo", "pool de salas", "laboratório grupo"] },
@@ -63,7 +68,7 @@ export const CATEGORIAS = Object.keys(CAMPOS_POR_CATEGORIA) as CategoriaImportac
 
 /** Sem uma coluna reconhecida, o nome da aba ainda diz o que ela traz. */
 const PISTAS_NO_NOME: Record<CategoriaImportacao, RegExp> = {
-  Disciplinas: /disciplina|componente/,
+  Disciplinas: /disciplina|materia|componente/,
   Salas: /sala|espaco|recurso/,
   Turmas: /turma|classe/,
   Professores: /professor|docente/,
@@ -85,9 +90,10 @@ export function normalizarNome(texto: string): string {
 const CAMPOS = new Map(
   CATEGORIAS.map((categoria) => [
     categoria,
-    CAMPOS_POR_CATEGORIA[categoria].map(({ campo, rotulo, sinonimos }) => ({
+    (CAMPOS_POR_CATEGORIA[categoria] as readonly CampoDaPlanilha[]).map(({ campo, rotulo, sinonimos, auxiliar }) => ({
       campo: campo as CampoImportado,
       nomes: [campo, rotulo, ...sinonimos].map(normalizarNome),
+      auxiliar,
     })),
   ]),
 );
@@ -130,7 +136,10 @@ export function mapearAba<T extends { nome: string; cabecalhos: readonly string[
 /** Quantas colunas têm exatamente um nome conhecido, na categoria em que mais delas têm. */
 export function contarColunasReconhecidas(cabecalhos: readonly string[]): number {
   const colunas = cabecalhos.map(normalizarNome);
-  return Math.max(
-    ...[...CAMPOS.values()].map((campos) => campos.filter(({ nomes }) => nomes.some((nome) => colunas.includes(nome))).length),
+  const contagens = Array.from(
+    CAMPOS.values(),
+    (campos) =>
+      campos.filter(({ nomes, auxiliar }) => !auxiliar && nomes.some((nome) => colunas.includes(nome))).length,
   );
+  return Math.max(...contagens);
 }

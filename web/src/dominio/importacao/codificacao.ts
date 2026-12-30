@@ -14,8 +14,10 @@ export interface AbaPlanilha {
   linhas: LinhaPlanilha[];
 }
 
-/** Um traço sozinho é o jeito comum de dizer que a célula está vazia. */
-const limpar = (celula: string) => (/^\s*[-–—]+\s*$/.test(celula) ? "" : celula.trim());
+/** Como as planilhas dizem que não há nada ali, ou que ainda não se sabe o quê. */
+const VAZIA =
+  /^([-–—]+|n\/a|não se aplica|nenhuma?|vag[oa]|sem (professor|docente|sala)|((docente|professora?|prof\.?|sala) )?a definir)$/i;
+const limpar = (celula: string) => celula.trim().replace(VAZIA, "");
 
 /**
  * Aba sem as linhas em branco. O cabeçalho é a primeira linha preenchida ou, com um título antes dele, a que

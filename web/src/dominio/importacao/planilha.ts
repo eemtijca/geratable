@@ -28,12 +28,13 @@ const LINHAS_DO_MODELO: Record<CategoriaImportacao, string[][]> = {
 
 const INSTRUCOES = [
   ["Aba", "Campo", "Exemplo", "Observação"],
-  ["Matriz", "", "", "Em um projeto novo, basta ela: o que ela citar e não estiver nas outras abas é cadastrado junto."],
+  ["Matriz", "", "", "Em um projeto novo, basta ela: as abas que faltarem são preenchidas com o que ela cita."],
   ["Disciplinas", "Cor", "#E6EEFB", "Em branco, a próxima cor da paleta."],
   ["Turmas", "Segmento", "Fundamental II", "Fundamental I, Fundamental II, Ensino Médio, Médio Integral ou EJA."],
   ["Turmas", "Turno", "Manhã", "Em um projeto que já existe, precisa estar no calendário."],
   ["Professores", "Disciplinas", "Língua Portuguesa; Matemática", "Separe os itens de uma lista por ponto e vírgula."],
-  ["Matriz", "Sala", "Laboratório de Ciências", "Sala base, Qualquer sala, o nome de uma sala ou o de um grupo de salas."],
+  ["Matriz", "Turmas", "6º Ano A; 6º Ano B", "Turmas na mesma linha têm a aula juntas."],
+  ["Matriz", "Sala", "Laboratório de Ciências", "Sala base, Qualquer sala, o nome de uma sala ou o de um grupo já cadastrado."],
   ["Matriz", "Aulas geminadas", "Se possível", "Tanto faz, Se possível, Sempre ou Nunca."],
   ["Matriz", "Blocos", "2;2;1", "A soma precisa dar as aulas por semana."],
 ];

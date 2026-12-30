@@ -1,4 +1,5 @@
 // Uma linha da planilha aberta para leitura: o valor de cada campo, quem ela cita e o que há de errado.
+import { chaveDeNome } from "../utilidades";
 import {
   CAMPOS_POR_CATEGORIA,
   normalizarNome,
@@ -13,7 +14,36 @@ export interface Citavel<T> {
   lista: T[];
   /** Se a citação já cadastra quem falta. */
   cadastra: boolean;
+  achar: (nome: string) => T | undefined;
   citar: (nome: string) => T | undefined;
+  /** Se o nome está no cadastro ou aparece sozinho em alguma célula da planilha. */
+  conhece: (nome: string) => boolean;
+}
+
+/** A turma que diz a própria série, como “6º A”, “1º EM B” e “601”. */
+const dizASerie = (turma: string) => /\d[^a-z0-9]*[a-z]|\d{3}/.test(chaveDeNome(turma));
+/** “A”, “2” e “Única” só dizem qual é a turma junto da série. */
+export const pedeASerie = (turma: string) => /^(\p{L}|\d{1,2}|[uú]nica)$/iu.test(turma);
+/** O que a barra não separa: “1º/2º ano”, “EJA I/II”, “Línguas (inglês/espanhol)” e “C++” são um nome só. */
+const SO_PARTE = /^(\d{1,2}[ºª°]?|[ivx]{2,})?$|\([^)]*$|^[^(]*\)/i;
+/** O que pode juntar dois nomes, além da vírgula e do ponto e vírgula. */
+export const JUNTA_NOMES = /[/+]|\se\s/i;
+
+/**
+ * Os nomes de uma lista. A barra e o “+” separam, a menos que se conheça o nome inteiro. O “e” só separa quando
+ * cada parte é um nome por si: “Matemática e Física” são duas disciplinas, e “Arte e Cultura”, uma.
+ */
+function separar(escrito: string, conhece: (nome: string) => boolean): string[] {
+  const dividir = (sinal: RegExp, ehNome: (parte: string) => boolean) => (nome: string) => {
+    const partes = nome.split(sinal).map((parte) => parte.trim());
+    return !conhece(nome) && partes.every(ehNome) ? partes : [nome];
+  };
+  return escrito
+    .split(/[;,|\n]/)
+    .map((nome) => nome.trim())
+    .filter(Boolean)
+    .flatMap(dividir(/[/+]/, (parte) => !SO_PARTE.test(parte)))
+    .flatMap(dividir(/\se\s/i, (parte) => conhece(parte) || dizASerie(parte) || pedeASerie(parte)));
 }
 
 /** Outros nomes que as escolas dão às opções dos campos. */
@@ -104,9 +134,13 @@ export function abrirLinha(
   };
   const citarUm = <T>(campo: CampoImportado, cadastro: Citavel<T>) =>
     texto(campo) ? citar(cadastro, texto(campo)) : undefined;
-  const citarVarios = <T>(campo: CampoImportado, cadastro: Citavel<T>) => {
-    const nomes = texto(campo).split(/[;,|\n]/).map((nome) => nome.trim());
-    return [...new Set(nomes.filter(Boolean).flatMap((nome) => citar(cadastro, nome) ?? []))];
+  const citarVarios = <T>(
+    campo: CampoImportado,
+    cadastro: Citavel<T>,
+    completar = (nomes: readonly string[]): readonly string[] => nomes,
+  ) => {
+    const nomes = completar(separar(texto(campo), cadastro.conhece));
+    return [...new Set(nomes.flatMap((nome) => citar(cadastro, nome) ?? []))];
   };
   return {
     celulas,

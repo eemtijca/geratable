@@ -62,12 +62,14 @@ export function novaSala({ entidades: { salas, unidades } }: ProjetoGrade, nome:
   };
 }
 
+/** O que vem antes da letra: “6º Ano A” é do “6º Ano”. */
+export const serieDaTurma = (nome: string): string | undefined => /^(.*[\sº°\d])\p{L}$/u.exec(nome)?.[1]?.trim();
+
 /** Quem cadastra turmas costuma cadastrar várias parecidas: o segmento vem da última. */
 export function novaTurma({ calendario, entidades: { turmas, unidades } }: ProjetoGrade, nome: string): Turma {
   return {
     ...identificar("turma", nome, turmas),
-    // “6º Ano A” é do 6º Ano: o que vem antes da letra.
-    serie: (/^(.*[\sº°\d])\p{L}$/u.exec(nome)?.[1] ?? nome).trim().slice(0, 80),
+    serie: (serieDaTurma(nome) ?? nome.trim()).slice(0, 80),
     segmento: turmas.at(-1)?.segmento ?? "fundamental_2",
     idTurno: calendario.turnos[0]!.id,
     idUnidade: unidades[0]!.id,
