@@ -68,6 +68,7 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 - **Comparação entre cenários:** mudar uma grade refaz a medida dos cenários que a têm como referência, e um cenário com referência pode voltar a “Gerar do zero”.
 - **Professores da matriz:** editar uma célula não descarta mais os outros professores da aula, e copiar entre turmas não duplica o que já existe.
 - **Última edição:** trocar de projeto logo depois de editar não perde mais a última mudança.
+- **Backup de um projeto excluído:** o projeto criado depois não grava mais no arquivo de backup do que saiu.
 - **Acompanhamento da otimização:** sem rede, o painel segue tentando enquanto o servidor guarda o resultado, em vez de desistir em um minuto; o resultado que chega com outro projeto aberto espera a volta ao projeto dele; a parada que falha não encerra o acompanhamento; e recarregar a página não zera o tempo nem o gráfico.
 - **Versão nova:** “Atualizar” recarrega a página também para quem já tinha aberto o aplicativo antes.
 - **Projeto aberto cedo demais:** abrir um arquivo antes de a lista local terminar de carregar não leva mais a “Nenhum projeto ativo”.

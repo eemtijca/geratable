@@ -6,6 +6,7 @@ import type { Cenario } from "../contratos/cenarios";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { conferirProjeto } from "../dominio/coerencia";
 import { dataHoraIsoLocal, gerarId } from "../dominio/utilidades";
+import { esquecerArquivo } from "../servicos/arquivo-grade";
 import { repositorioLocal, type RepositorioLocal, type ResumoProjetoLocal } from "../servicos/banco-local";
 import { avisar, limparAviso } from "./aviso";
 
@@ -156,6 +157,7 @@ export function criarArmazenamentoProjeto(
         excluirProjeto: async (id) => {
           await concluirSalvamento();
           await repositorio.excluirProjeto(id);
+          esquecerArquivo(id);
           if (get().projetoAtivo?.projeto.id === id) trocarProjeto(SEM_PROJETO);
           set({ projetos: await repositorio.listarResumos() });
         },

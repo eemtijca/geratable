@@ -218,6 +218,21 @@ describe("File System Access API e fallback de backup", () => {
     expect(seletor).not.toHaveBeenCalled();
   });
 
+  it("não grava no arquivo de um projeto excluído o que volta com o mesmo identificador", async () => {
+    const store = criarArmazenamentoProjeto(criarRepositorioLocal(bancoUnico("excluido")), 5);
+    const antigo = mockHandle("antigo.grade.json");
+    const novo = mockHandle("novo.grade.json");
+    const seletor = vi.fn().mockResolvedValueOnce(antigo.handle).mockResolvedValueOnce(novo.handle);
+    (globalThis as { window?: unknown }).window = { showOpenFilePicker: vi.fn(), showSaveFilePicker: seletor };
+    const projeto = outroProjeto();
+    const id = await store.getState().criarProjeto(projeto);
+    await salvarProjetoGrade(store.getState().projetoAtivo!);
+    await store.getState().excluirProjeto(id);
+    expect(await store.getState().criarProjeto(projeto)).toBe(id);
+    expect(await salvarProjetoGrade(store.getState().projetoAtivo!)).toEqual({ modo: "handle", nomeArquivo: "novo.grade.json" });
+    expect(antigo.escritas).toHaveLength(1);
+  });
+
   it("volta a perguntar onde salvar quando o arquivo escolhido deixa de aceitar a gravação", async () => {
     const projeto = outroProjeto();
     const apagado: HandleArquivoSessao = {

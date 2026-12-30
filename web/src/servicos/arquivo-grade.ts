@@ -82,6 +82,11 @@ export function registrarHandleSessao(idProjeto: string, handle: HandleArquivoSe
   handlesDaSessao.set(idProjeto, handle);
 }
 
+/** Para o projeto que saiu deste aparelho: outro com o mesmo identificador não grava sobre o backup dele. */
+export function esquecerArquivo(idProjeto: string): void {
+  handlesDaSessao.delete(idProjeto);
+}
+
 /** Pede um arquivo no seletor do sistema; `null` se a pessoa desiste. */
 export async function abrirProjetoGradeComSeletor(): Promise<{ arquivo: File; handle: HandleArquivoSessao } | null> {
   try {

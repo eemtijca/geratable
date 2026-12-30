@@ -22,7 +22,7 @@ export function criarProjetoEmBranco(nomeEscola: string, anoLetivo: number, agor
   const criadoEm = dataHoraIsoLocal(agora);
   return {
     versaoEsquema: 1,
-    projeto: { id: "projeto", nomeEscola, anoLetivo, criadoEm, atualizadoEm: criadoEm },
+    projeto: { id: `projeto_${agora.getTime().toString(36)}`, nomeEscola, anoLetivo, criadoEm, atualizadoEm: criadoEm },
     calendario: {
       diasLetivos: [1, 2, 3, 4, 5],
       turnos: [{ id: "manha", nome: "Manhã", tempos: temposDoPeriodo("Manhã") }],
