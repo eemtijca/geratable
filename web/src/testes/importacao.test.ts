@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { conferirProjeto } from "../dominio/coerencia";
 import { lerCsv, type AbaPlanilha } from "../dominio/importacao/codificacao";
-import { importar, resumirMudancas, type LeituraDaAba } from "../dominio/importacao/importar";
+import { importar, preverImportacao, resumirMudancas, type LeituraDaAba } from "../dominio/importacao/importar";
 import { gerarPlanilhaModeloXlsx, lerXlsx } from "../dominio/importacao/planilha";
 import { mapearAba, mapearColunas } from "../dominio/importacao/sinonimos";
 import { criarModeloFundamental, criarProjetoEmBranco } from "../dominio/modelos";
 import { calcularProntidao } from "../dominio/prontidao";
+import { projetoComResultado } from "./auxiliaresGrade";
 
 const dataFixa = new Date("2026-02-02T10:00:00-03:00");
 const emBranco = () => criarProjetoEmBranco("Escola Nova", 2026, dataFixa);
@@ -360,6 +361,37 @@ describe("projeto que já existe", () => {
   });
 });
 
+describe("prévia da importação", () => {
+  const prever = (existenteOuNulo: ProjetoGrade | null, texto: string, soOQueTraz = false) =>
+    preverImportacao(existenteOuNulo, emBranco(), [mapearAba(csv(texto))], soOQueTraz);
+
+  it("conta o que a planilha tira da grade antes de a pessoa importar", () => {
+    const { projeto, resultado } = projetoComResultado(1);
+    const { entidades, matrizCurricular } = projeto;
+    const { id, idTurmas, idDisciplina, aulasSemanais } = matrizCurricular[0]!;
+    const turma = entidades.turmas.find((item) => item.id === idTurmas[0])!.nome;
+    const disciplina = entidades.disciplinas.find((item) => item.id === idDisciplina)!.nome;
+    const soUmaAula = `Turma;Disciplina;Aulas\n${turma};${disciplina};${aulasSemanais}\n`;
+    expect(prever(projeto, soUmaAula)).toMatchObject({
+      avisos: [],
+      impedimento: "O projeto já tem tudo o que a planilha traz.",
+    });
+    const previa = prever(projeto, soUmaAula, true);
+    const perdidas = resultado.alocacoes.filter(({ idEvento }) => idEvento !== id).length;
+    expect(previa.impedimento).toBeNull();
+    expect(previa.avisos[0]).toBe(`${perdidas} aulas saíram da grade.`);
+    // Quem grava o projeto o confere de novo e dá os mesmos avisos.
+    expect(conferirProjeto(previa.projeto)).toMatchObject({ ok: true, avisos: previa.avisos });
+  });
+
+  it("diz por que ainda não dá para importar", () => {
+    expect(prever(null, "Turma;Disciplina\n6º A;Matemática\n").impedimento).toMatch(/^Nenhuma linha entra/);
+    expect(prever(null, "Turma;Disciplina;Aulas\n6º A;Matemática;5\n").impedimento).toBeNull();
+    const turmas = Array.from({ length: 61 }, (_, i) => `Turma ${i};Matemática;2`);
+    expect(prever(null, ["Turma;Disciplina;Aulas", ...turmas].join("\n")).impedimento).toBe("O projeto aceita até 60 turmas.");
+  });
+});
+
 describe("conferência das linhas", () => {
   const importada = (texto: string, partida = existente()) => importarCsvs(partida, texto).leituras[0]!;
 
@@ -369,6 +401,29 @@ describe("conferência das linhas", () => {
     expect(comuns).toEqual(["Informe ao menos uma disciplina"]);
     expect(recusadas.map(({ linha, erros: proprios }) => [linha.numero, proprios])).toEqual([
       [3, ["Máximo de aulas por semana deve ser um número inteiro de 0 a 150"]],
+    ]);
+  });
+
+  it("conta as linhas em que faltou o que a coluna traz nas outras", () => {
+    const { preenchidos } = importada(
+      "Turma;Disciplina;Professor;Aulas\n6º Ano A;Xadrez;Rafael Lima Santos;2\n6º Ano B;Xadrez;;2\n",
+      importarCsvs(existente(), "Disciplina\nXadrez\n").projeto,
+    );
+    expect(preenchidos).toEqual([
+      "Aulas geminadas: Tanto faz",
+      "Sala: sala base",
+      "Máximo por dia: 2",
+      "Professores: a definir (1 linha)",
+    ]);
+    // Sem a coluna, também se diz, porque um docente a definir é uma pendência.
+    const semColuna = "Turma;Disciplina;Aulas\n6º A;Matemática;5\n6º A;Artes;2\n6º B;Matemática;5\n";
+    const lista = "Professor;Disciplina\nPessoa Um;Matemática\n";
+    expect(importarCsvs(emBranco(), semColuna, lista).leituras[0]!.preenchidos).toEqual([
+      "Aulas geminadas: Tanto faz",
+      "Sala: sala base",
+      "Máximo por dia: 2",
+      "Professores: o único habilitado (2 linhas)",
+      "Professores: a definir (1 linha)",
     ]);
   });
 

@@ -5,9 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, FileSpreadsheet, Upload } from "lucide-react";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
-import { conferirProjeto } from "../../dominio/coerencia";
 import { lerCsv, type AbaPlanilha } from "../../dominio/importacao/codificacao";
-import { importar, resumirMudancas, type AbaMapeada } from "../../dominio/importacao/importar";
+import { preverImportacao, type AbaMapeada } from "../../dominio/importacao/importar";
 import { mapearAba } from "../../dominio/importacao/sinonimos";
 import { criarProjetoEmBranco } from "../../dominio/modelos";
 import { contar, enumerar } from "../../dominio/utilidades";
@@ -76,20 +75,10 @@ export function AssistenteImportacao() {
     if (!useArmazenamentoProjeto.getState().carregado) void useArmazenamentoProjeto.getState().carregarInicial();
   }, []);
 
-  const importacao = useMemo(() => {
-    if (abas.length === 0) return null;
-    const { projeto, leituras, ficam } = importar(existente ?? emBranco, abas, existente !== null && retirar);
-    const mudancas = resumirMudancas(existente, projeto);
-    const conferencia = conferirProjeto(projeto);
-    const impedimento = leituras.every(({ aceitas }) => aceitas === 0)
-      ? "Nenhuma linha entra ainda. Confira o que cada aba traz."
-      : mudancas.length === 0
-        ? "O projeto já tem tudo o que a planilha traz."
-        : conferencia.ok
-          ? null
-          : conferencia.motivo;
-    return { projeto: conferencia.ok ? conferencia.projeto : projeto, leituras, ficam, mudancas, impedimento };
-  }, [abas, emBranco, existente, retirar]);
+  const importacao = useMemo(
+    () => (abas.length > 0 ? preverImportacao(existente, emBranco, abas, retirar) : null),
+    [abas, emBranco, existente, retirar],
+  );
   const comErro = importacao?.leituras.reduce((soma, { linhas, aceitas }) => soma + linhas.length - aceitas, 0) ?? 0;
 
   const abrirArquivos = (escolhidos: File[]) =>
@@ -195,6 +184,12 @@ export function AssistenteImportacao() {
                           <dd className="text-tinta">{itens}</dd>
                         </Fragment>
                       ))}
+                      {importacao.avisos.length > 0 ? (
+                        <>
+                          <dt className="text-tinta-secundaria">Com isso</dt>
+                          <dd className="text-atencao-texto">{importacao.avisos.join(" ")}</dd>
+                        </>
+                      ) : null}
                     </dl>
                   )}
                   {comErro > 0 ? (

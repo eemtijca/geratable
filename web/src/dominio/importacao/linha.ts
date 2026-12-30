@@ -45,8 +45,16 @@ export function abrirLinha(
   const erros: string[] = [];
   /** O que faltou e entrou com o valor mais comum: “Segmento: Fundamental II”. */
   const preenchidos: string[] = [];
+  /** Deles, os que não faltam por falta da coluna, e sim nesta linha. */
+  const emBranco: string[] = [];
   const definicoes: readonly { campo: CampoImportado; rotulo: string }[] = CAMPOS_POR_CATEGORIA[categoria];
+  const rotuloDe = (campo: CampoImportado) => definicoes.find((definicao) => definicao.campo === campo)!.rotulo;
   const texto = (campo: CampoImportado) => celulas[campos.indexOf(campo)] ?? "";
+  const preencher = (campo: CampoImportado, valor: string, soNestaLinha = campos.includes(campo)) => {
+    const preenchido = `${rotuloDe(campo)}: ${valor}`;
+    preenchidos.push(preenchido);
+    if (soNestaLinha) emBranco.push(preenchido);
+  };
 
   /** O que a célula diz ou, em branco, o que já valia. */
   const ler = <T>(
@@ -56,14 +64,13 @@ export function abrirLinha(
     exigencia: string,
     valorPorExtenso?: string,
   ): T => {
-    const { rotulo } = definicoes.find((definicao) => definicao.campo === campo)!;
     const escrito = texto(campo);
     if (escrito === "") {
-      if (valorPorExtenso) preenchidos.push(`${rotulo}: ${valorPorExtenso}`);
+      if (valorPorExtenso) preencher(campo, valorPorExtenso);
       return valor;
     }
     const lido = interpretar(escrito);
-    if (lido === undefined) erros.push(`${rotulo} ${exigencia}`);
+    if (lido === undefined) erros.push(`${rotuloDe(campo)} ${exigencia}`);
     return lido ?? valor;
   };
   const curto = (campo: CampoImportado, valor: string, maximo: number) =>
@@ -98,7 +105,21 @@ export function abrirLinha(
     const nomes = texto(campo).split(/[;,|\n]/).map((nome) => nome.trim());
     return [...new Set(nomes.filter(Boolean).flatMap((nome) => citar(cadastro, nome) ?? []))];
   };
-  return { celulas, erros, preenchidos, texto, ler, curto, inteiro, opcao, citar, citarUm, citarVarios };
+  return {
+    celulas,
+    erros,
+    preenchidos,
+    emBranco,
+    texto,
+    preencher,
+    ler,
+    curto,
+    inteiro,
+    opcao,
+    citar,
+    citarUm,
+    citarVarios,
+  };
 }
 
 export type Linha = ReturnType<typeof abrirLinha>;

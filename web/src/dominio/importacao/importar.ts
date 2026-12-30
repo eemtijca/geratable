@@ -17,10 +17,11 @@ import {
   porQueNaoExcluir,
 } from "../cadastros";
 import { MAXIMO_TEMPOS, acrescentarTempo } from "../calendario";
+import { conferirProjeto } from "../coerencia";
 import { ROTULOS_GEMINACAO, acertarEvento, blocosComuns, guardarEvento, proporEvento, usaBlocos } from "../matriz";
 import { completarCadastros } from "../modelos";
 import { calcularProntidao } from "../prontidao";
-import { contar, enumerar, normalizarTexto } from "../utilidades";
+import { agruparPor, contar, enumerar, normalizarTexto } from "../utilidades";
 import type { AbaPlanilha, LinhaPlanilha } from "./codificacao";
 import { abrirLinha, type Citavel, type Linha, type Nomeado } from "./linha";
 import { CATEGORIAS, normalizarNome, type CampoImportado, type CategoriaImportacao, type MapeamentoAba } from "./sinonimos";
@@ -33,7 +34,7 @@ export interface LeituraDaAba {
   linhas: LinhaPlanilha[];
   /** Quantas delas entram no projeto. */
   aceitas: number;
-  /** O que falta em todas as linhas novas e entra com o valor mais comum: “Segmento: Fundamental II”. */
+  /** O que falta nas linhas novas e entra com o valor mais comum: “Segmento: Fundamental II”. */
   preenchidos: string[];
   /** O que impede todas as linhas, em geral uma coluna que falta. */
   erros: string[];
@@ -53,6 +54,14 @@ const comuns = (listas: readonly string[][]) =>
 const mesmosItens = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((item) => b.includes(item));
 const ids = (itens: readonly { id: string }[]) => itens.map(({ id }) => id);
+
+/** O que entrou por padrão em todas as linhas e, do que ficou em branco só em algumas, em quantas. */
+function juntarPreenchidos(linhas: readonly Linha[]): string[] {
+  const gerais = comuns(linhas.map(({ preenchidos }) => preenchidos));
+  const avulsos = linhas.flatMap(({ emBranco }) => emBranco).filter((item) => !gerais.includes(item));
+  const porItem = agruparPor(avulsos, (item) => item);
+  return [...gerais, ...Array.from(porItem, ([item, { length }]) => `${item} (${contar(length, "linha", "linhas")})`)];
+}
 
 /** Um nome se repete por centenas de linhas. */
 function lembrar(funcao: (texto: string) => string): (texto: string) => string {
@@ -162,7 +171,7 @@ function citarSala({ sala }: Destino, linha: Linha, nome: string, idUnidade: str
 }
 
 function lerTurma(destino: Destino, linha: Linha): boolean {
-  const { texto, erros, preenchidos } = linha;
+  const { texto, erros } = linha;
   return lerCadastro(destino, linha, destino.turma.lista, novaTurma, (propria, existe) => {
     const origem = linha.citarUm("turmaPai", destino.turma);
     // O subgrupo começa igual à turma de que sai.
@@ -170,7 +179,7 @@ function lerTurma(destino: Destino, linha: Linha): boolean {
     const turno = linha.citarUm("turno", destino.turno);
     if (!existe && !origem && texto("turno") === "") {
       if (destino.exigeTurno()) erros.push("Informe o turno");
-      else preenchidos.push(`Turno: ${destino.turno.lista[0]!.nome}`);
+      else linha.preencher("turno", destino.turno.lista[0]!.nome);
     }
     const idUnidade = linha.citarUm("unidade", destino.unidade)?.id ?? base.idUnidade;
     const sala = texto("salaBase")
@@ -291,7 +300,7 @@ function prepararMatriz(destino: Destino, linhas: readonly Linha[]): void {
 
 function lerEvento(destino: Destino, linha: Linha): boolean {
   const { projeto } = destino;
-  const { texto, erros, preenchidos, inteiro } = linha;
+  const { texto, erros, preencher, inteiro } = linha;
   const { disciplina, turmas, docentes } = lerCitados(destino, linha);
   if (texto("disciplina") === "") erros.push("Informe a disciplina");
   if (texto("turmas") === "") erros.push("Informe ao menos uma turma");
@@ -317,9 +326,7 @@ function lerEvento(destino: Destino, linha: Linha): boolean {
   const blocosDoModo =
     modoGeminacao === base.modoGeminacao ? base.padraoBlocos : blocosComuns(modoGeminacao, aulasSemanais);
   const requisitoSala = lerRequisito(destino, linha, turmas);
-  if (!requisitoSala) {
-    preenchidos.push(`Sala: ${base.requisitoSala.modo === "sala_base" ? "sala base" : "qualquer sala"}`);
-  }
+  if (!requisitoSala) preencher("sala", base.requisitoSala.modo === "sala_base" ? "sala base" : "qualquer sala");
   const evento = {
     ...base,
     idProfessores: docentes.length > 0 ? docentes : base.idProfessores,
@@ -334,7 +341,9 @@ function lerEvento(destino: Destino, linha: Linha): boolean {
     maximoAulasPorDia: inteiro("maximoAulasPorDia", base.maximoAulasPorDia, 1, 15),
     requisitoSala: requisitoSala ?? base.requisitoSala,
   };
-  if (evento.idProfessores.length === 0) preenchidos.push("Professores: a definir");
+  if (docentes.length === 0) {
+    preencher("professores", evento.idProfessores.length > 0 ? "o único habilitado" : "a definir", true);
+  }
   if (erros.length === 0) guardarEvento(projeto, evento);
   return !atual;
 }
@@ -449,14 +458,14 @@ export function importar(
         const linha = abrir(aba, daPlanilha);
         const entra = LEITURAS[categoria](destino, linha);
         if (linha.erros.length > 0) listas.forEach((lista, l) => (lista.length = tamanhos[l]!));
-        return { erros: [...new Set(linha.erros)], preenchidos: linha.preenchidos, entra };
+        return { ...linha, erros: [...new Set(linha.erros)], entra };
       };
       const primeira = leitura.linhas.map(receber);
       // Um subgrupo pode vir antes da turma de que sai.
       const lidas = primeira.map((lida, l) => (lida.erros.length > 0 ? receber(leitura.linhas[l]!) : lida));
       const aceitas = lidas.filter(({ erros }) => erros.length === 0);
       leitura.aceitas = aceitas.length;
-      leitura.preenchidos = comuns(aceitas.filter(({ entra }) => entra).map(({ preenchidos }) => preenchidos));
+      leitura.preenchidos = juntarPreenchidos(aceitas.filter(({ entra }) => entra));
       leitura.erros = lidas.length > 1 ? comuns(lidas.map(({ erros }) => erros)) : [];
       leitura.recusadas = lidas
         .map(({ erros }, l) => ({
@@ -507,4 +516,25 @@ export function resumirMudancas(antes: ProjetoGrade | null, depois: ProjetoGrade
     ["Saem", descrever(antes, depois, (_, novo) => !novo)],
   ];
   return efeitos.filter(([, itens]) => itens !== "");
+}
+
+/**
+ * O que a importação fará, para se conferir antes: o que entra, muda e sai, o que isso solta da grade e o que
+ * ainda a impede. O projeto vai como saiu da planilha, e quem o grava o confere de novo.
+ */
+export function preverImportacao(
+  existente: ProjetoGrade | null,
+  emBranco: ProjetoGrade,
+  abas: readonly AbaMapeada[],
+  soOQueTraz: boolean,
+) {
+  const { projeto, leituras, ficam } = importar(existente ?? emBranco, abas, existente !== null && soOQueTraz);
+  const mudancas = resumirMudancas(existente, projeto);
+  const conferencia = conferirProjeto(projeto);
+  let impedimento = conferencia.ok ? null : conferencia.motivo;
+  if (mudancas.length === 0) impedimento = "O projeto já tem tudo o que a planilha traz.";
+  if (leituras.every(({ aceitas }) => aceitas === 0)) {
+    impedimento = "Nenhuma linha entra ainda. Confira o que cada aba traz.";
+  }
+  return { projeto, leituras, ficam, mudancas, avisos: conferencia.ok ? conferencia.avisos : [], impedimento };
 }
