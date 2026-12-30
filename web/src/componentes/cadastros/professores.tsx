@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { AvisoDoAplicativo } from "../avisos";
 import { CabecalhoPagina } from "../shell-projeto";
@@ -23,11 +23,11 @@ import { calcularProntidao, descreverCarga } from "../../dominio/prontidao";
 import { contar, enumerar, gerarId, normalizarTexto } from "../../dominio/utilidades";
 import { Disponibilidade } from "./disponibilidade";
 
-const abrir = (idProfessorAberto: string | null) => useInterfaceGrade.setState({ idProfessorAberto });
-
 export function TelaProfessores() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
-  const idAberto = useInterfaceGrade((s) => s.idProfessorAberto);
+  // Um atalho pode ter pedido um professor. Lido o pedido, a escolha é só desta visita.
+  const [idAberto, abrir] = useState(() => useInterfaceGrade.getState().idProfessorPedido);
+  useEffect(() => useInterfaceGrade.setState({ idProfessorPedido: null }), []);
   const { buscavel, busca, setBusca } = useBusca(projeto?.entidades.professores.length ?? 0);
   /** O que o diálogo está editando. Fica aqui para não se perder quando girar o tablet troca a gaveta pelo painel. */
   const [rascunho, setRascunho] = useState<Professor | null>(null);
@@ -45,6 +45,7 @@ export function TelaProfessores() {
       aoFechar={() => setRascunho(null)}
       dados={rascunho}
       aoMudar={setRascunho}
+      aoGuardar={abrir}
     />
   ) : null;
   const detalhe = selecionado ? (
@@ -155,7 +156,8 @@ function DialogoProfessor({
   aoFechar,
   dados,
   aoMudar,
-}: EditorProps & { dados: Professor; aoMudar: (dados: Professor) => void }) {
+  aoGuardar,
+}: EditorProps & { dados: Professor; aoMudar: (dados: Professor) => void; aoGuardar: (id: string) => void }) {
   const { disciplinas, professores } = projeto.entidades;
   const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(aoFechar);
 
@@ -170,7 +172,7 @@ function DialogoProfessor({
     const gravou = concluir((rascunho) =>
       guardarNaLista(rascunho.entidades.professores, { ...dados, id, nome, maximoAulasConsecutivas }),
     );
-    if (gravou) abrir(id);
+    if (gravou) aoGuardar(id);
   };
   const limite = (campo: LimiteDoProfessor, rotulo: string, minimo: number, maximo: number) => (
     <Campo id={`professor-${campo}`} rotulo={rotulo}>

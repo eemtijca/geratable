@@ -36,7 +36,7 @@ function LinhaLimite({ limite, aoSoltar }: { limite: LimiteEmConflito; aoSoltar:
     <LinhaQueAbre
       acao="Rever"
       aoAbrir={() => {
-        if (limite.idProfessor) useInterfaceGrade.setState({ idProfessorAberto: limite.idProfessor });
+        if (limite.idProfessor) useInterfaceGrade.setState({ idProfessorPedido: limite.idProfessor });
         router.push(`/projeto/cadastros/${limite.pagina}`);
       }}
     >

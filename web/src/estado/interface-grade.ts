@@ -21,8 +21,8 @@ interface EstadoInterfaceGrade {
   destaque: { idAlocacao: string } | null;
   painelAberto: PainelGrade | null;
   painelOtimizadorAberto: boolean;
-  /** Professor aberto na tela de professores. */
-  idProfessorAberto: string | null;
+  /** Professor que a tela de professores abre ao entrar. */
+  idProfessorPedido: string | null;
   /** Leva a grade à turma, ao professor, à sala ou ao turno e, se for o caso, destaca uma aula nela. */
   irPara: (visao: VisaoGrade, id: string, aula?: Pick<Alocacao, "id" | "dia">) => void;
 }
@@ -36,7 +36,7 @@ export const useInterfaceGrade = create<EstadoInterfaceGrade>((set) => ({
   destaque: null,
   painelAberto: null,
   painelOtimizadorAberto: false,
-  idProfessorAberto: null,
+  idProfessorPedido: null,
   irPara: (visao, id, aula) =>
     set(({ escolhas, dia }) => ({
       visao,
