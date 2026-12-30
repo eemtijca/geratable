@@ -27,7 +27,17 @@ export function CampoBusca({ rotulo, className, ...props }: ComponentProps<"inpu
         size={15}
         className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-tinta-auxiliar"
       />
-      <Entrada type="search" aria-label={rotulo} placeholder={rotulo} className="pl-8" {...props} />
+      <Entrada
+        type="search"
+        aria-label={rotulo}
+        placeholder={rotulo}
+        className="pl-8"
+        // A lista já filtra enquanto se digita: num diálogo, o Enter da busca não é o de salvar.
+        onKeyDown={(evento) => {
+          if (evento.key === "Enter") evento.preventDefault();
+        }}
+        {...props}
+      />
     </div>
   );
 }

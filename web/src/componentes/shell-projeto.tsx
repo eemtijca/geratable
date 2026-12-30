@@ -49,9 +49,11 @@ function useAtalhos(salvar: () => void) {
     const editavel = evento.target instanceof Element && evento.target.matches("input, textarea, select");
     if (tecla !== "s" && editavel) return;
     evento.preventDefault();
+    const editorAberto = document.querySelector("form") !== null;
     if (tecla === "s") {
       if (!evento.repeat) salvar();
-    } else if (tecla === "y" || evento.shiftKey) refazer();
+    } else if (editorAberto) return;
+    else if (tecla === "y" || evento.shiftKey) refazer();
     else desfazer();
   });
   useEffect(() => {
