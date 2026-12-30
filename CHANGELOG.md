@@ -101,6 +101,7 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 - **Planilhas incompletas ou repetidas:** um arquivo só com disciplinas, salas, turmas ou professores abre um projeto; importar de novo não duplica a matriz nem troca por valor padrão o que a planilha não traz, e cada linha atualiza a aula que mais se parece com ela, venham na ordem que vierem; e títulos e linhas em branco acima do cabeçalho são ignorados.
 - **Planilhas como as escolas as escrevem:** “6º A”, “6ºA”, “6° A” e “6 A” são a mesma turma; “Matutino”, “M” e “1º turno” são a manhã, e o turno que a planilha cria começa na hora que o nome indica; “Sala de aula” e “Comum” são a sala da turma; “1.000” e “30,0” são números; e o traço sozinho, a fórmula com erro e as células vazias mescladas não dizem nada.
 - **Rolagem pelo teclado:** as tabelas longas da pré-visualização e a do gráfico da otimização recebem o foco, como as da grade e da matriz.
+- **Foco depois de uma edição:** mover, trocar ou tirar uma aula da grade pelo teclado deixa o foco no conteúdo, e não no topo da página.
 - **Prontidão:** ter uma regra obrigatória ativa não deixa mais a etapa Matriz em alerta.
 - **Cadastros:** as turmas seguem a ordem natural, com “Manhã 2” antes de “Manhã 10”, e os campos de hora do calendário não são mais cortados em telas de 1366px.
 - **Listas suspensas sob a CSP estrita:** a lista é a do navegador e não injeta mais um `<style>` inline, que a política de produção bloqueava com erro no console.

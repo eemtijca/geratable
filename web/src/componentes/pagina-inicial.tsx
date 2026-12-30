@@ -148,7 +148,7 @@ export function PaginaInicial() {
         </div>
       </header>
 
-      <main id="conteudo-principal" className="mx-auto max-w-[1320px] px-4 py-6">
+      <main id="conteudo-principal" tabIndex={-1} className="mx-auto max-w-[1320px] px-4 py-6 outline-none">
         <div className="mb-5">
           <h1 className="text-xl font-semibold tracking-tight text-tinta sm:text-2xl">Projetos</h1>
           <p className="mt-1 max-w-3xl text-sm text-tinta-secundaria">

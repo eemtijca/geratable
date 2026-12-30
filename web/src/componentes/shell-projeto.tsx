@@ -166,7 +166,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main id="conteudo-principal" className="flex-1 pb-20 md:pb-6">
+        <main id="conteudo-principal" tabIndex={-1} className="flex-1 pb-20 outline-none md:pb-6">
           {!carregado ? (
             <div className="mx-auto max-w-[1440px] px-4 py-8" role="status">
               <div className="h-5 w-48 rounded-sm bg-secundaria" />

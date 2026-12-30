@@ -4,6 +4,7 @@ import type { FormEvent, ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Trash2, X } from "lucide-react";
 import { Botao, classeBotao } from "./botao";
+import { useFocoAoFechar } from "./foco";
 import { cn } from "./utilitarios";
 
 const LARGURAS = {
@@ -44,6 +45,7 @@ export function Dialogo({
   aoExcluir,
   erro,
 }: DialogoProps) {
+  useFocoAoFechar();
   const enviar = (evento: FormEvent) => {
     evento.preventDefault();
     evento.stopPropagation();

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Drawer } from "@base-ui/react/drawer";
 import { X } from "lucide-react";
 import { classeBotao } from "./botao";
+import { useFocoAoFechar } from "./foco";
 import { useTelaPequena } from "./midia";
 import { cn } from "./utilitarios";
 
@@ -19,6 +20,7 @@ interface GavetaProps {
 
 export function Gaveta({ aberto = true, aoFechar, titulo, descricao, folha = false, children }: GavetaProps) {
   const deBaixo = useTelaPequena() && folha;
+  useFocoAoFechar();
   return (
     <Drawer.Root
       open={aberto}

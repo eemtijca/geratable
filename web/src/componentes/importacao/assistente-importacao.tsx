@@ -132,7 +132,7 @@ export function AssistenteImportacao() {
           </Link>
         </div>
       </header>
-      <main id="conteudo-principal" className="mx-auto max-w-[1440px] px-3 py-4 pb-20 sm:px-4 md:pb-6">
+      <main id="conteudo-principal" tabIndex={-1} className="mx-auto max-w-[1440px] px-3 py-4 pb-20 outline-none sm:px-4 md:pb-6">
         <h1 className="mb-3 text-xl font-semibold tracking-tight text-tinta sm:text-2xl">Importar planilha</h1>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(340px,420px)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-borda bg-painel p-3 sm:p-4">
