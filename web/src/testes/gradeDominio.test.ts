@@ -14,6 +14,7 @@ import {
   travarAulas,
   type ResultadoOperacaoGrade,
 } from "../dominio/grade";
+import { guardarNaLista } from "../dominio/cadastros";
 import { descreverPosicao } from "../dominio/gradeAnalise";
 import { auditGradeSeguro, sincronizarResultado } from "../dominio/gradeAuditoria";
 import { chaveSlot, listarBlocosPendentes, obterBlocosEvento } from "../dominio/gradeBlocos";
@@ -24,12 +25,11 @@ import {
   descreverCondicaoRegra,
   excluirRegra,
   faltaNaRegra,
-  guardarRegra,
   nivelDaRegra,
   regraCombinaBusca,
   rotuloSugeridoRegra,
 } from "../dominio/regras";
-import { aplicarAcaoCorretiva, derivarAcoesCorretivas, lerImpedimentos } from "../dominio/iis";
+import { lerConflito, relaxarRegra, soltarTravas } from "../dominio/iis";
 import {
   compararCenarios,
   definirReferencia,
@@ -330,7 +330,7 @@ describe("regras e diretrizes em frases naturais", () => {
       expect(frase).not.toMatch(/undefined|…|\(s\)|\b(?:turma|prof|disc|ev|sala)_/);
       expect(nivelDaRegra(regra).rotulo).toBe("Prioridade média");
       expect(regra.rotulo).toBe(rotuloSugeridoRegra(regra, projeto));
-      guardarRegra(projeto, regra);
+      guardarNaLista(projeto.restricoes.regrasPersonalizadas, regra);
     }
     expect(projeto.restricoes.regrasPersonalizadas).toHaveLength(existentes.length + TIPOS_REGRA.length);
     expect(projetoGradeSchema.safeParse(projeto).success).toBe(true);
@@ -429,7 +429,7 @@ describe("regras e diretrizes em frases naturais", () => {
     const { projeto } = projetoComResultado(8);
     const [primeira, segunda] = projeto.restricoes.regrasPersonalizadas;
     const total = projeto.restricoes.regrasPersonalizadas.length;
-    guardarRegra(projeto, { ...segunda!, rigor: "obrigatoria" });
+    guardarNaLista(projeto.restricoes.regrasPersonalizadas, { ...segunda!, rigor: "obrigatoria" });
     expect(projeto.restricoes.regrasPersonalizadas).toHaveLength(total);
     expect(projeto.restricoes.regrasPersonalizadas[1]!.rigor).toBe("obrigatoria");
     excluirRegra(projeto, primeira!.id);
@@ -444,112 +444,86 @@ describe("regras e diretrizes em frases naturais", () => {
 });
 
 describe("regras em conflito, pelo IIS real do Cenário 06", () => {
-  it("lê a estrutura real do MotorCli e aplica relaxamento de regra em um clique", () => {
+  function carregar06() {
     const { projeto } = projetoComResultado(6);
     const cenario = projeto.cenarios[0]!;
-    const diagnostico = cenario.resultado!.diagnosticoInviabilidade!;
-    expect(diagnostico.regrasConflitantes).toHaveLength(3);
-    expect(diagnostico.regrasConflitantes.map((r) => r.idRegra)).toEqual([
+    return { projeto, cenario, diagnostico: cenario.resultado!.diagnosticoInviabilidade! };
+  }
+
+  it("diz o conflito com as frases da tela de Regras e os nomes do cadastro", () => {
+    const { projeto, cenario, diagnostico } = carregar06();
+    const { regras, limites, umaBasta } = lerConflito(projeto, cenario)!;
+    expect(regras.map(({ idRegra }) => idRegra)).toEqual([
       "iis_restricao_lab_1",
       "iis_restricao_lab_2",
       "iis_restricao_lab_3",
     ]);
-    const acoes = derivarAcoesCorretivas(projeto, cenario.id);
-    const relaxar = acoes.find((a) => a.tipo === "relaxar_regra" && a.idRegra === "iis_restricao_lab_1");
-    expect(relaxar?.disponivel).toBe(true);
-    expect(acoes.some((a) => a.tipo === "desativar_regra" && a.idRegra === "iis_restricao_lab_1")).toBe(true);
-    expect(acoes.some((a) => a.tipo === "editar_disponibilidade")).toBe(true);
-    expect(relaxar).toBeDefined();
-    if (!relaxar) return;
-    const resultado = aplicarAcaoCorretiva(projeto, cenario.id, relaxar);
-    expect(resultado.ok).toBe(true);
-    if (!resultado.ok) return;
-    expect(resultado.projeto).toBeDefined();
-    if (!resultado.projeto) return;
-    const regra = resultado.projeto.restricoes.regrasPersonalizadas.find((r) => r.id === "iis_restricao_lab_1")!;
-    expect(regra.rigor).toBe("preferencial");
-    expect(regra.peso).toBe(100);
-    expect(resultado.projeto.cenarios[0]!.resultado).toBeUndefined();
-    expect(projetoGradeSchema.safeParse(resultado.projeto).success).toBe(true);
-  });
-
-  it("diz o conflito com as frases da tela de Regras e os nomes do cadastro", () => {
-    const { projeto } = projetoComResultado(6);
-    const cenario = projeto.cenarios[0]!;
-    const diagnostico = cenario.resultado!.diagnosticoInviabilidade!;
-    const { regras, limites, umaBasta } = lerImpedimentos(projeto, cenario.id);
-    expect(regras.map(({ idRegra }) => idRegra)).toEqual(diagnostico.regrasConflitantes.map(({ idRegra }) => idRegra));
-    for (const { idRegra, titulo } of regras) {
+    for (const { idRegra, titulo, nivel } of regras) {
       const regra = projeto.restricoes.regrasPersonalizadas.find(({ id }) => id === idRegra)!;
       expect(titulo).toBe(descreverCondicaoRegra(regra, projeto));
       expect(titulo).toContain("Ciências");
+      expect(nivel.nivel).toBe("obrigatoria");
     }
     const laboratorio = projeto.entidades.salas.find(({ id }) => id === "lab_unico")!;
     expect(diagnostico.resumo).toContain(`capacidade_sala_${laboratorio.id}`);
-    expect(limites).toEqual([`${laboratorio.nome}: uma aula por vez`]);
+    expect(limites).toEqual([expect.objectContaining({ texto: `${laboratorio.nome}: uma aula por vez`, pagina: "espacos" })]);
     expect(umaBasta).toBe(true);
+
+    const { projeto: viavel } = projetoComResultado(5);
+    expect(lerConflito(viavel, viavel.cenarios[0]!)).toBeNull();
   });
 
-  it("não aponta como causa a regra que o motor cita só como referência", () => {
-    const { projeto } = projetoComResultado(6);
-    const cenario = projeto.cenarios[0]!;
-    const diagnostico = cenario.resultado!.diagnosticoInviabilidade!;
-    const [professor] = projeto.entidades.professores;
+  it("relaxa a regra em um clique e esquece o diagnóstico, sem deixar o projeto inválido", () => {
+    const { projeto, cenario } = carregar06();
+    const [regra, outra] = lerConflito(projeto, cenario)!.regras;
+    relaxarRegra(projeto, cenario.id, regra!);
+    const [relaxada, intacta] = [regra!, outra!].map(({ idRegra }) =>
+      projeto.restricoes.regrasPersonalizadas.find(({ id }) => id === idRegra),
+    );
+    expect(relaxada).toMatchObject({ ativa: true, rigor: "preferencial", peso: 100 });
+    expect(intacta).toMatchObject({ rigor: "obrigatoria" });
+    expect(projeto.cenarios[0]!.resultado).toBeUndefined();
+    expect(projetoGradeSchema.safeParse(projeto).success).toBe(true);
+  });
+
+  it("leva cada limite a quem o muda, e não aponta a regra que o motor cita só como referência", () => {
+    const { projeto, cenario, diagnostico } = carregar06();
+    const professor = projeto.entidades.professores[0]!;
+    const homonimo = projeto.entidades.professores[1]!;
+    homonimo.nome = professor.nome;
+    const evento = projeto.matrizCurricular.find(({ id }) => id === "ev_06_010_turma_01_ciencias")!;
+    cenario.travas = ["a", "b"].map((id, indiceTempo) => ({ id, idEvento: evento.id, dia: 1, idTurno: "manha", indiceTempo }));
     diagnostico.regrasConflitantes = diagnostico.regrasConflitantes
       .slice(0, 1)
       .map((regra) => ({ ...regra, descricao: "Regra registrada como referência." }));
-    const homonimo = projeto.entidades.professores[1]!;
-    homonimo.nome = professor!.nome;
-    diagnostico.resumo = `Restrições estruturais envolvidas: carga_semanal_${professor!.id}, carga_semanal_${homonimo.id}, limite_desconhecido. Reveja os cadastros.`;
-    diagnostico.minimalidadeVerificada = false;
-    expect(lerImpedimentos(projeto, cenario.id)).toEqual({
-      regras: [],
-      limites: [`${professor!.nome}: carga semanal`],
-      umaBasta: false,
-    });
+    diagnostico.resumo =
+      `Restrições estruturais envolvidas: carga_semanal_${professor.id}, limite_dias_${homonimo.id}, ` +
+      `geminacao_proibida_${evento.id}, trava_a, limite_desconhecido. Reveja os cadastros.`;
+    const { regras, limites } = lerConflito(projeto, cenario)!;
+    expect(regras).toEqual([]);
+    expect(limites).toMatchObject([
+      { pagina: "professores", idProfessor: professor.id },
+      { pagina: "professores", idProfessor: homonimo.id },
+      { pagina: "matriz" },
+      { travas: ["a"] },
+    ]);
+    expect(limites.at(-1)!.texto).toMatch(/^Ciências \(.+\), .+: aula travada$/);
 
-    const { projeto: viavel } = projetoComResultado(5);
-    expect(lerImpedimentos(viavel, viavel.cenarios[0]!.id)).toEqual({ regras: [], limites: [], umaBasta: false });
+    soltarTravas(projeto, cenario.id, ["a"]);
+    expect(projeto.cenarios[0]!.travas.map(({ id }) => id)).toEqual(["b"]);
+    expect(projeto.cenarios[0]!.resultado).toBeUndefined();
   });
 
-  it("desativa regra, destrava aulas relacionadas e devolve navegação para disponibilidade", () => {
-    const { projeto } = projetoComResultado(6);
-    const cenario = projeto.cenarios[0]!;
-    const acoes = derivarAcoesCorretivas(projeto, cenario.id);
-    const desativar = acoes.find((a) => a.tipo === "desativar_regra" && a.idRegra === "iis_restricao_lab_2")!;
-    const desativado = aplicarAcaoCorretiva(projeto, cenario.id, desativar);
-    expect(desativado.ok).toBe(true);
-    if (desativado.ok && desativado.projeto) {
-      expect(desativado.projeto.restricoes.regrasPersonalizadas.find((r) => r.id === "iis_restricao_lab_2")!.ativa).toBe(false);
-      expect(projetoGradeSchema.safeParse(desativado.projeto).success).toBe(true);
-    }
-    const navegar = acoes.find((a) => a.tipo === "editar_disponibilidade")!;
-    const nav = aplicarAcaoCorretiva(projeto, cenario.id, navegar);
-    expect(nav.ok && nav.navegacao?.rota === "/projeto/cadastros/professores").toBe(true);
-
-    const comTrava = structuredClone(projeto);
-    const eventoIis = comTrava.matrizCurricular.find((e) => e.id === "ev_06_010_turma_01_ciencias")!;
-    comTrava.cenarios[0]!.travas = [
-      {
-        id: "trava_iis_teste",
-        idEvento: eventoIis.id,
-        dia: comTrava.calendario.diasLetivos[0]!,
-        idTurno: "manha",
-        indiceTempo: 0,
-      },
-    ];
-    const projetoComTrava = projetoGradeSchema.parse(comTrava);
-    const acoesComTrava = derivarAcoesCorretivas(projetoComTrava, cenario.id);
-    const destravar = acoesComTrava.find((a) => a.tipo === "destravar_aulas");
-    expect(destravar).toBeDefined();
-    if (destravar) {
-      const res = aplicarAcaoCorretiva(projetoComTrava, cenario.id, destravar);
-      expect(res.ok).toBe(true);
-      if (res.ok && res.projeto) {
-        expect(res.projeto.cenarios[0]!.travas).toHaveLength(0);
-        expect(projetoGradeSchema.safeParse(res.projeto).success).toBe(true);
-      }
-    }
+  it("sem causa apontada, sugere rever salas, disponibilidade e travas", () => {
+    const { projeto, cenario, diagnostico } = carregar06();
+    diagnostico.regrasConflitantes = diagnostico.regrasConflitantes
+      .slice(0, 1)
+      .map((regra) => ({ ...regra, descricao: "Restrições estruturais de recursos e turnos impedem uma grade viável." }));
+    diagnostico.resumo = "Não foi possível provar a inviabilidade com as suposições semânticas.";
+    expect(lerConflito(projeto, cenario)!.limites.map(({ texto }) => texto)).toEqual([
+      "Capacidade das salas",
+      "Disponibilidade dos professores",
+    ]);
   });
 });
 

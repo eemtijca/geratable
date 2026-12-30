@@ -15,20 +15,22 @@ import { cn } from "../ui/utilitarios";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { RegraPersonalizada, RestricoesGlobais } from "../../contratos/restricoes";
+import { guardarNaLista } from "../../dominio/cadastros";
 import {
   ACOES_FAIXA,
   DIRETRIZES_GLOBAIS,
   NIVEIS_REGRA,
   TIPOS_REGRA,
+  ajustesDoNivel,
   criarRegraPadrao,
   descreverCondicaoRegra,
   excluirRegra,
   faltaNaRegra,
-  guardarRegra,
   nivelDaRegra,
   regraCombinaBusca,
   rotuloSugeridoRegra,
   type ChaveDiretrizGlobal,
+  type NivelRegra,
   type TipoRegraPersonalizada,
 } from "../../dominio/regras";
 import { contar, nomeDiaSemana, nomeDiaSemanaCompleto } from "../../dominio/utilidades";
@@ -134,7 +136,11 @@ function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
                     <SeletorDeNivel
                       alvo={frase}
                       regra={regra}
-                      aoMudar={(ajustes) => gravar((rascunho) => guardarRegra(rascunho, { ...regra, ...ajustes }))}
+                      aoMudar={(ajustes) =>
+                        gravar(({ restricoes }) =>
+                          guardarNaLista(restricoes.regrasPersonalizadas, { ...regra, ...ajustes }),
+                        )
+                      }
                     />
                   }
                 >
@@ -157,8 +163,6 @@ function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
   );
 }
 
-type AjustesDeNivel = (typeof NIVEIS_REGRA)[number]["ajustes"];
-
 function SeletorDeNivel({
   id,
   alvo,
@@ -169,14 +173,14 @@ function SeletorDeNivel({
   /** De quem é o ajuste, para o nome acessível: a tela mostra vários destes seletores. */
   alvo?: string;
   regra: Pick<RegraPersonalizada, "ativa" | "rigor" | "peso">;
-  aoMudar: (ajustes: AjustesDeNivel) => void;
+  aoMudar: (ajustes: ReturnType<typeof ajustesDoNivel>) => void;
 }) {
   return (
     <Seletor
       id={id}
       aria-label={alvo}
       valor={nivelDaRegra(regra).nivel}
-      aoMudarValor={(nivel) => aoMudar(NIVEIS_REGRA.find((opcao) => opcao.nivel === nivel)!.ajustes)}
+      aoMudarValor={(nivel) => aoMudar(ajustesDoNivel(nivel as NivelRegra))}
       opcoes={NIVEIS_REGRA.map(({ nivel, rotulo }) => ({ valor: nivel, rotulo }))}
       className={cn("w-48", !regra.ativa && "text-tinta-auxiliar")}
     />
@@ -289,7 +293,10 @@ function DialogoRegra({
   const salvar = () => {
     const falta = faltaNaRegra(regra);
     if (falta) return setErro(falta);
-    concluir((rascunho) => guardarRegra(rascunho, regra), nova ? "Regra criada." : "Regra atualizada.");
+    concluir(
+      ({ restricoes }) => guardarNaLista(restricoes.regrasPersonalizadas, regra),
+      nova ? "Regra criada." : "Regra atualizada.",
+    );
   };
 
   const lista = (tipo: TipoAlvo, selecionados: string[], aoMudarSelecionados: (ids: string[]) => void) => (

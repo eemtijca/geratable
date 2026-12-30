@@ -29,6 +29,12 @@ export function nivelDaRegra({ ativa, rigor, peso }: Importancia): (typeof NIVEI
   return NIVEIS_REGRA.find((grau) => (extremo ? grau.nivel === extremo : "ate" in grau && peso <= grau.ate))!;
 }
 
+export type NivelRegra = (typeof NIVEIS_REGRA)[number]["nivel"];
+
+export function ajustesDoNivel(nivel: NivelRegra): Partial<Importancia> {
+  return NIVEIS_REGRA.find((grau) => grau.nivel === nivel)!.ajustes;
+}
+
 /** Títulos completos: quem lê a diretriz não precisa de uma segunda frase para saber o que ela faz. */
 export const DIRETRIZES_GLOBAIS: readonly { chave: ChaveDiretrizGlobal; titulo: string }[] = [
   { chave: "janelasProfessores", titulo: "Evitar janelas de professores" },
@@ -147,11 +153,21 @@ export function descreverCondicaoRegra(
   }
 }
 
+/** Como o resultado do motor cita uma regra: pelo id da personalizada ou pela chave da diretriz global. */
+interface RegraCitada {
+  origem: string;
+  idRegra: string;
+}
+
+export function acharRegra({ restricoes }: ProjetoGrade, { origem, idRegra }: RegraCitada): Importancia | undefined {
+  const diretrizes: Partial<Record<string, Importancia>> = restricoes.globais;
+  return origem === "personalizada"
+    ? restricoes.regrasPersonalizadas.find(({ id }) => id === idRegra)
+    : diretrizes[idRegra];
+}
+
 /** A regra citada fora da tela de Regras, com a mesma frase de lá. */
-export function nomearRegra(
-  projeto: ProjetoGrade,
-  { origem, idRegra }: { origem: string; idRegra: string },
-): string | undefined {
+export function nomearRegra(projeto: ProjetoGrade, { origem, idRegra }: RegraCitada): string | undefined {
   if (origem !== "personalizada") return DIRETRIZES_GLOBAIS.find(({ chave }) => chave === idRegra)?.titulo;
   const regra = projeto.restricoes.regrasPersonalizadas.find(({ id }) => id === idRegra);
   return regra && descreverCondicaoRegra(regra, projeto);
@@ -183,77 +199,57 @@ export function rotuloSugeridoRegra(regra: RegraPersonalizada, projeto: ProjetoG
   return texto.length > 160 ? `${texto.slice(0, 159)}…` : texto;
 }
 
+type SoDoTipo<T extends TipoRegraPersonalizada> = Omit<
+  Extract<RegraPersonalizada, { tipo: T }>,
+  "id" | "tipo" | "ativa" | "rigor" | "peso" | "rotulo"
+>;
+
+/** Regra nova, já com os primeiros cadastros: quem a cria só troca o que for diferente. */
 export function criarRegraPadrao(
   tipo: TipoRegraPersonalizada,
   projeto: ProjetoGrade,
   existentes: Iterable<string>,
 ): RegraPersonalizada {
-  const id = gerarId(`regra_${tipo}`, existentes);
-  const primeiraTurma = projeto.entidades.turmas[0]?.id ?? "turma_1";
-  const primeiroProfessor = projeto.entidades.professores[0]?.id ?? "professor_1";
-  const primeiraDisciplina = projeto.entidades.disciplinas[0]?.id ?? "disciplina_1";
-  const segundaDisciplina = projeto.entidades.disciplinas[1]?.id ?? primeiraDisciplina;
-  const primeiroEvento = projeto.matrizCurricular[0]?.id ?? "evento_1";
-  const segundoEvento = projeto.matrizCurricular[1]?.id ?? primeiroEvento;
-  const primeiroTurno = projeto.calendario.turnos[0];
-  const idTurno = primeiroTurno?.id ?? "turno_1";
-  const ultimoTempo = Math.max(0, (primeiroTurno?.tempos.length ?? 1) - 1);
-  const base = {
-    id,
-    ativa: true,
-    rigor: "preferencial" as const,
-    peso: 100,
-    rotulo: "Nova regra",
+  const { calendario, entidades, matrizCurricular } = projeto;
+  const primeiros = (itens: readonly { id: string }[], quantos = 1) => itens.slice(0, quantos).map(({ id }) => id);
+  const idsTurmas = primeiros(entidades.turmas);
+  const idsProfessores = primeiros(entidades.professores);
+  const idDisciplina = entidades.disciplinas[0]!.id;
+  const { id: idTurno, tempos } = calendario.turnos[0]!;
+  const ultimoTempo = tempos.length - 1;
+  const campos: { [T in TipoRegraPersonalizada]: SoDoTipo<T> } = {
+    maximo_consecutivas: { tipoAlvo: "professor", idsAlvos: idsProfessores, maximoTempos: 3 },
+    maximo_dias_trabalho: { idsProfessores, maximoDias: 5 },
+    evitar_apos_disciplina: {
+      idsTurmas,
+      idDisciplinaPrimeira: idDisciplina,
+      idDisciplinaSegunda: entidades.disciplinas[1]?.id ?? idDisciplina,
+      ignorarSeSeparadasPorIntervalo: true,
+    },
+    descanso_interjornada: {
+      idsProfessores,
+      idTurnoFinal: idTurno,
+      indicesTemposFinais: [ultimoTempo],
+      idTurnoInicial: idTurno,
+      indicesTemposIniciais: [0],
+    },
+    eventos_sincronizados: { idsEventos: primeiros(matrizCurricular, 2) },
+    preferencia_faixa_horaria: {
+      tipoAlvo: "professor",
+      idsAlvos: idsProfessores,
+      acao: "proibir",
+      horarios: [{ dia: calendario.diasLetivos[0]!, idTurno, indiceTempo: ultimoTempo }],
+    },
+    intervalo_minimo_dias: { idsTurmas, idDisciplina, minimoDias: 2 },
+    maximo_aulas_dia_disciplina: { idsTurmas, idDisciplina, maximoAulasPorDia: 2 },
   };
-  let regra: RegraPersonalizada;
-  switch (tipo) {
-    case "maximo_consecutivas":
-      regra = { ...base, tipo, tipoAlvo: "professor", idsAlvos: [primeiroProfessor], maximoTempos: 3 };
-      break;
-    case "maximo_dias_trabalho":
-      regra = { ...base, tipo, idsProfessores: [primeiroProfessor], maximoDias: 5 };
-      break;
-    case "evitar_apos_disciplina":
-      regra = {
-        ...base,
-        tipo,
-        idsTurmas: [primeiraTurma],
-        idDisciplinaPrimeira: primeiraDisciplina,
-        idDisciplinaSegunda: segundaDisciplina,
-        ignorarSeSeparadasPorIntervalo: true,
-      };
-      break;
-    case "descanso_interjornada":
-      regra = {
-        ...base,
-        tipo,
-        idsProfessores: [primeiroProfessor],
-        idTurnoFinal: idTurno,
-        indicesTemposFinais: [ultimoTempo],
-        idTurnoInicial: idTurno,
-        indicesTemposIniciais: [0],
-      };
-      break;
-    case "eventos_sincronizados":
-      regra = { ...base, tipo, idsEventos: [primeiroEvento, segundoEvento] };
-      break;
-    case "preferencia_faixa_horaria":
-      regra = {
-        ...base,
-        tipo,
-        tipoAlvo: "professor",
-        idsAlvos: [primeiroProfessor],
-        acao: "proibir",
-        horarios: [{ dia: projeto.calendario.diasLetivos[0] ?? 1, idTurno, indiceTempo: ultimoTempo }],
-      };
-      break;
-    case "intervalo_minimo_dias":
-      regra = { ...base, tipo, idsTurmas: [primeiraTurma], idDisciplina: primeiraDisciplina, minimoDias: 2 };
-      break;
-    case "maximo_aulas_dia_disciplina":
-      regra = { ...base, tipo, idsTurmas: [primeiraTurma], idDisciplina: primeiraDisciplina, maximoAulasPorDia: 2 };
-      break;
-  }
+  const regra = {
+    id: gerarId(`regra_${tipo}`, existentes),
+    tipo,
+    rotulo: "",
+    ...comPeso(100),
+    ...campos[tipo],
+  } as RegraPersonalizada;
   return { ...regra, rotulo: rotuloSugeridoRegra(regra, projeto) };
 }
 
@@ -262,12 +258,6 @@ export function regraCombinaBusca(regra: RegraPersonalizada, projeto: ProjetoGra
   const modelo = TIPOS_REGRA.find(({ tipo }) => tipo === regra.tipo)?.rotulo;
   const frase = descreverCondicaoRegra(regra, projeto);
   return normalizarTexto(`${regra.rotulo} ${modelo} ${frase} ${nivelDaRegra(regra).rotulo}`).includes(normalizarTexto(busca));
-}
-
-export function guardarRegra({ restricoes }: ProjetoGrade, regra: RegraPersonalizada): void {
-  const posicao = restricoes.regrasPersonalizadas.findIndex(({ id }) => id === regra.id);
-  if (posicao < 0) restricoes.regrasPersonalizadas.push(regra);
-  else restricoes.regrasPersonalizadas[posicao] = regra;
 }
 
 export function excluirRegra({ restricoes }: ProjetoGrade, idRegra: string): void {

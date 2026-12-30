@@ -93,7 +93,7 @@ export function WorkspaceGrade() {
       {temGrade ? <GradeInterativa key={cenario.id} projeto={projeto} cenario={cenario} /> : null}
       {inviavel ? (
         <div className="rolagem-fina min-h-0 flex-1 overflow-y-auto">
-          <PainelConflitoIis projeto={projeto} idCenario={cenario.id} />
+          <PainelConflitoIis projeto={projeto} cenario={cenario} />
         </div>
       ) : null}
       {!temGrade && !inviavel ? (
