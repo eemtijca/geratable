@@ -8,6 +8,7 @@ import { cn } from "../ui/utilitarios";
 import type { Professor } from "../../contratos/entidades";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import { marcarDisponibilidade, type StatusDisponibilidade } from "../../dominio/cadastros";
+import { diasEmOrdem } from "../../dominio/calendario";
 import { chaveSlot } from "../../dominio/gradeBlocos";
 import type { SlotGrade } from "../../dominio/tipos";
 import { contar, nomeDiaSemana } from "../../dominio/utilidades";
@@ -47,7 +48,8 @@ export function Disponibilidade({
   projeto: ProjetoGrade;
   aulasAtribuidas: number;
 }) {
-  const { diasLetivos, turnos } = projeto.calendario;
+  const { turnos } = projeto.calendario;
+  const dias = diasEmOrdem(projeto.calendario);
   const toque = useMidia("(pointer: coarse)");
   const tambemToque = useMidia("(any-pointer: coarse)");
   const gradeRef = useRef<HTMLDivElement>(null);
@@ -60,7 +62,7 @@ export function Disponibilidade({
 
   const colunas = turnos.flatMap((turno) => turno.tempos.map((tempo) => ({ turno, tempo })));
   const horarios: Horarios = new Map(
-    diasLetivos
+    dias
       .flatMap((dia) => colunas.map(({ turno, tempo }) => ({ dia, idTurno: turno.id, indiceTempo: tempo.indice })))
       .map((horario) => [chaveSlot(horario), horario]),
   );
@@ -238,7 +240,7 @@ export function Disponibilidade({
             </tr>
           </thead>
           <tbody>
-            {diasLetivos.map((dia) => (
+            {dias.map((dia) => (
               <tr key={dia}>
                 <th scope="row" className="sticky left-0 z-10 border border-borda bg-painel text-tinta">
                   {cabecalho(nomeDiaSemana(dia), () => pintarOnde((horario) => horario.dia === dia))}

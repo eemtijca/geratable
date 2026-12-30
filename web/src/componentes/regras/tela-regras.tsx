@@ -16,6 +16,7 @@ import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { RegraPersonalizada, RestricoesGlobais } from "../../contratos/restricoes";
 import { guardarNaLista } from "../../dominio/cadastros";
+import { diasEmOrdem } from "../../dominio/calendario";
 import {
   ACOES_FAIXA,
   DIRETRIZES_GLOBAIS,
@@ -537,7 +538,7 @@ function GradeDeHorarios({
   aoMudar: (horarios: Horario[]) => void;
 }) {
   const [idTurno, setIdTurno] = useState(horarios[0]?.idTurno ?? turnos[0]?.valor ?? "");
-  const dias = projeto.calendario.diasLetivos;
+  const dias = diasEmOrdem(projeto.calendario);
   const tempos = projeto.calendario.turnos.find((turno) => turno.id === idTurno)?.tempos ?? [];
 
   return (
