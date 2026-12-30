@@ -6,8 +6,9 @@ import { ROTULOS_TIPO_SALA } from "../../dominio/cadastros";
 import type { ConfiguracaoExportacao } from "../../dominio/exportacao/configuracao";
 import {
   ROTULOS_LAYOUT,
+  ROTULOS_SITUACAO_CARGA,
+  SEM_PAGINAS,
   destacarSituacaoCarga,
-  nomearDisciplina,
   type BrasaoArmazenado,
   type CelulaBloco,
   type ExportacaoPreparada,
@@ -17,6 +18,7 @@ import {
   type PaginaQuadroMestre,
   type ResumoOcupacaoSala,
   type ResumoProfessorExportacao,
+  type SituacaoCarga,
 } from "../../dominio/exportacao/tipos";
 import { contar, nomeDiaSemana, nomeDiaSemanaCompleto } from "../../dominio/utilidades";
 import { Botao } from "../ui/botao";
@@ -26,9 +28,7 @@ import { ImagemDoBrasao } from "./brasao";
 
 const CELULA_DE_CABECALHO = "border border-borda bg-secundaria px-1 py-1 text-center text-[9px] font-semibold";
 
-/** Em cada coluna fica um dia ou uma turma. */
-type Coluna = string | number;
-type Aula = Omit<CelulaBloco, "id" | "dia" | "idEvento" | "idsAlocacoes"> & { coluna: Coluna };
+type Coluna = CelulaBloco["coluna"];
 
 /** Os tempos de um turno. A aula geminada ocupa mais de uma linha. */
 function Tempos({
@@ -41,15 +41,14 @@ function Tempos({
 }: {
   linhas: LinhaGrade[];
   colunas: Coluna[];
-  aulas: Aula[];
+  aulas: CelulaBloco[];
   config: ConfiguracaoExportacao;
   comHorario?: boolean;
   ehJanela?: (coluna: Coluna, indiceTempo: number) => boolean;
 }) {
-  const pintar = ({ corFundo, corTexto }: Aula) =>
-    config.estilo === "colorido"
-      ? { backgroundColor: corFundo, color: corTexto }
-      : { backgroundColor: "#FFFFFF", color: "#000000" };
+  const colorido = config.estilo === "colorido";
+  const pintar = ({ corFundo, corTexto }: CelulaBloco) =>
+    colorido ? { backgroundColor: corFundo, color: corTexto } : { backgroundColor: "#FFFFFF", color: "#000000" };
   return linhas.map((linha, indice) => {
     if (linha.tipo === "intervalo") {
       return (
@@ -82,7 +81,8 @@ function Tempos({
                 key={coluna}
                 className={cn(
                   "border border-borda",
-                  janela && "bg-atencao-fundo px-0.5 text-center text-[8px] font-semibold text-atencao-texto",
+                  janela && "px-0.5 text-center text-[8px] font-semibold",
+                  janela && (colorido ? "bg-atencao-fundo text-atencao-texto" : "bg-secundaria text-tinta"),
                 )}
               >
                 {janela ? "Janela" : null}
@@ -97,9 +97,9 @@ function Tempos({
               className="break-words border border-tinta/60 p-1 align-top leading-tight"
               style={pintar(aula)}
             >
-              <span className="block font-bold">{nomearDisciplina(config, aula)}</span>
-              {aula.detalhes.map((detalhe) => (
-                <span key={detalhe} className="block text-[8px]">
+              <span className="block font-bold">{aula.disciplina}</span>
+              {aula.detalhes.map((detalhe, posicao) => (
+                <span key={posicao} className="block text-[8px]">
                   {detalhe}
                 </span>
               ))}
@@ -139,7 +139,7 @@ function Semana({
   ehJanela,
 }: {
   descricao: string;
-  grade: Pick<GradeTurnoExportacao, "linhas" | "blocos">;
+  grade: GradeTurnoExportacao;
   dados: ExportacaoPreparada;
   ehJanela?: (dia: Coluna, indiceTempo: number) => boolean;
 }) {
@@ -149,7 +149,7 @@ function Semana({
         <Tempos
           linhas={linhas}
           colunas={dias}
-          aulas={blocos.map((bloco) => ({ ...bloco, coluna: bloco.dia }))}
+          aulas={blocos}
           config={config}
           comHorario
           ehJanela={ehJanela}
@@ -249,9 +249,9 @@ function QuadroMestre({ quadro, dados }: { quadro: PaginaQuadroMestre; dados: Ex
   return (
     <Quadro
       descricao={`Turmas do turno ${quadro.nomeTurno}`}
-      colunas={["Dia / Tempo", ...quadro.colunas.map(({ nomeCurto }) => nomeCurto)]}
+      colunas={["Dia / Tempo", ...quadro.colunas.map(({ nome }) => nome)]}
     >
-      {quadro.dias.map(({ dia, linhas, blocos }) => (
+      {quadro.dias.map(({ dia, blocos }) => (
         <tbody key={dia}>
           <tr>
             <th scope="colgroup" colSpan={quadro.colunas.length + 1} className={cn(CELULA_DE_CABECALHO, "text-left")}>
@@ -259,13 +259,9 @@ function QuadroMestre({ quadro, dados }: { quadro: PaginaQuadroMestre; dados: Ex
             </th>
           </tr>
           <Tempos
-            linhas={linhas}
+            linhas={quadro.linhas}
             colunas={quadro.colunas.map(({ idTurma }) => idTurma)}
-            aulas={blocos.map((bloco) => ({
-              ...bloco,
-              coluna: bloco.idTurma,
-              detalhes: bloco.textoProfessor ? [bloco.textoProfessor] : [],
-            }))}
+            aulas={blocos}
             config={dados.config}
           />
         </tbody>
@@ -331,7 +327,15 @@ function Tabela<T>({
   );
 }
 
-function TabelaDeDocentes({ titulo, dados }: { titulo: string; dados: ExportacaoPreparada }) {
+function TabelaDeDocentes({
+  titulo,
+  dados,
+  situar,
+}: {
+  titulo: string;
+  dados: ExportacaoPreparada;
+  situar: (situacao: SituacaoCarga) => string;
+}) {
   return (
     <Tabela
       titulo={titulo}
@@ -341,7 +345,7 @@ function TabelaDeDocentes({ titulo, dados }: { titulo: string; dados: Exportacao
         { rotulo: "Alocadas", valor: ({ aulasAlocadas }) => aulasAlocadas },
         { rotulo: "Dias", valor: ({ diasTrabalhados }) => diasTrabalhados },
         { rotulo: "Janelas", valor: ({ totalJanelas }) => totalJanelas },
-        { rotulo: "Situação", valor: ({ situacaoCarga }) => destacarSituacaoCarga(situacaoCarga) },
+        { rotulo: "Situação", valor: ({ situacaoCarga }) => situar(situacaoCarga) },
       ]}
       itens={dados.professores}
       maximo={40}
@@ -351,14 +355,14 @@ function TabelaDeDocentes({ titulo, dados }: { titulo: string; dados: Exportacao
 }
 
 function Auditoria({ dados }: { dados: ExportacaoPreparada }) {
-  const { mural, professores, salas, basePlana, problemas, violados, temResultado } = dados;
+  const { config, totalTurmas, professores, salas, basePlana, problemas, violados, temGrade } = dados;
   return (
     <>
       <Resumo>
-        Turmas: {mural.length} · Docentes: {professores.length} · Salas: {salas.length} · Aulas alocadas:{" "}
+        Turmas: {totalTurmas} · Docentes: {professores.length} · Salas: {salas.length} · Aulas alocadas:{" "}
         {basePlana.length} · Regras violadas: {violados.length}
       </Resumo>
-      <TabelaDeDocentes titulo="1. Resumo de docentes" dados={dados} />
+      <TabelaDeDocentes titulo="1. Resumo de docentes" dados={dados} situar={destacarSituacaoCarga} />
       <Tabela
         titulo="2. Ocupação de salas e laboratórios"
         colunas={[
@@ -378,7 +382,10 @@ function Auditoria({ dados }: { dados: ExportacaoPreparada }) {
         <Rolagem aria-label="Violações da auditoria" className="max-h-40 rounded-sm">
           <ul className="divide-y divide-borda text-[9px]">
             {problemas.map((problema) => (
-              <li key={problema} className="bg-atencao-fundo px-2 py-1">
+              <li
+                key={problema}
+                className={cn("px-2 py-1", config.estilo === "colorido" ? "bg-atencao-fundo" : "bg-secundaria")}
+              >
                 {problema}
               </li>
             ))}
@@ -388,9 +395,9 @@ function Auditoria({ dados }: { dados: ExportacaoPreparada }) {
                 {penalidade.toLocaleString("pt-BR")}
               </li>
             ))}
-            {temResultado && problemas.length + violados.length > 0 ? null : (
+            {temGrade && problemas.length + violados.length > 0 ? null : (
               <li className="px-2 py-1">
-                {temResultado ? "Nenhuma violação." : "Este cenário ainda não tem grade para auditar."}
+                {temGrade ? "Nenhuma violação." : "Este cenário ainda não tem grade para auditar."}
               </li>
             )}
           </ul>
@@ -410,10 +417,10 @@ function listarFolhas(dados: ExportacaoPreparada): Folha[] {
   const { layout } = dados.config.pdf;
   return {
     mural_turmas: () =>
-      dados.mural.map(({ nomeTurma, complemento, ...grade }) => ({
-        titulo: `Mural de Turmas — ${nomeTurma}`,
-        complemento,
-        conteudo: <Semana descricao={`Semana da turma ${nomeTurma}`} grade={grade} dados={dados} />,
+      dados.mural.map((pagina) => ({
+        titulo: `Mural de Turmas — ${pagina.nomeTurma}`,
+        complemento: pagina.complemento,
+        conteudo: <Semana descricao={`Semana da turma ${pagina.nomeTurma}`} grade={pagina} dados={dados} />,
       })),
     professores: () =>
       dados.fichas.map(({ professores }) => ({
@@ -447,7 +454,7 @@ function PreviaPdf({ dados, brasao }: { dados: ExportacaoPreparada; brasao: Bras
   const folhas = listarFolhas(dados);
   const pagina = Math.min(pedida, folhas.length - 1);
   const folha = folhas[pagina];
-  if (!folha) return <p className="p-1 text-sm text-tinta-secundaria">Nenhuma página com os filtros atuais.</p>;
+  if (!folha) return <p className="p-1 text-sm text-tinta-secundaria">{SEM_PAGINAS}</p>;
   const { subtituloVigencia } = dados.config.cabecalho;
   return (
     <div className="flex flex-col gap-2">
@@ -507,11 +514,13 @@ const COLUNAS_DA_BASE: (keyof LinhaBasePlana)[] = [
 ];
 
 function PreviaExcel({ dados }: { dados: ExportacaoPreparada }) {
+  const { config, quadros, totalTurmas, professores, basePlana } = dados;
   const abas = [
     "Resumo e Lotação",
-    ...dados.quadros.map(({ nomeTurno }) => `Quadro Geral - ${nomeTurno}`),
-    "Turmas",
-    "Professores",
+    ...quadros.map(({ nomeTurno }) => `Quadro Geral - ${nomeTurno}`),
+    ...(config.excel.abasIndividuais
+      ? [contar(totalTurmas, "aba de turma", "abas de turmas"), contar(professores.length, "aba de professor", "abas de professores")]
+      : ["Turmas", "Professores"]),
     "Base Plana (Dados)",
   ];
   return (
@@ -527,11 +536,11 @@ function PreviaExcel({ dados }: { dados: ExportacaoPreparada }) {
           </li>
         ))}
       </ul>
-      <TabelaDeDocentes titulo="Resumo e Lotação" dados={dados} />
+      <TabelaDeDocentes titulo="Resumo e Lotação" dados={dados} situar={(situacao) => ROTULOS_SITUACAO_CARGA[situacao]} />
       <Tabela
         titulo="Base Plana (Dados)"
         colunas={COLUNAS_DA_BASE.map((coluna) => ({ rotulo: coluna, valor: (linha: LinhaBasePlana) => linha[coluna] }))}
-        itens={dados.basePlana}
+        itens={basePlana}
         maximo={8}
         vazio="Nenhuma aula no filtro atual."
       />

@@ -133,7 +133,7 @@ describe("geração vetorial de PDF", () => {
     for (const pagina of prepA4.quadroMestre) {
       const ids = new Set<string>();
       for (const dia of pagina.dias) {
-        for (const bloco of dia.blocos) ids.add(bloco.idTurma);
+        for (const bloco of dia.blocos) ids.add(String(bloco.coluna));
       }
       for (const id of ids) expect(pagina.colunas.some((c) => c.idTurma === id)).toBe(true);
     }
@@ -196,6 +196,44 @@ describe("geração vetorial de PDF", () => {
     expect(await ler("mural_turmas")).toContain("Cenário ainda sem grade");
     expect(await ler("auditoria")).toContain("Este cenário ainda não tem grade para auditar.");
   });
+
+  it("não baixa folha em branco, e o que não cabe no Quadro Mestre termina em reticências", async () => {
+    const { projeto } = projetoComResultado(5, 0);
+    const semTurmas = configurar("mural_turmas");
+    semTurmas.filtros = { ...semTurmas.filtros, turmas: [] };
+    await expect(
+      gerarPdfExportacao(prepararExportacao(projeto, projeto.cenarios[0]!.id, semTurmas), FONTES),
+    ).rejects.toThrow("Nenhuma página com os filtros atuais.");
+
+    const palavras = "Alfa Beta Gama Delta Épsilon Zeta Eta Teta Iota Capa Lambda Ômicron Rô Sigma Tau Ômega".split(" ");
+    for (const disciplina of projeto.entidades.disciplinas) disciplina.nome = palavras.join(" ");
+    const quadro = configurar("quadro_mestre", { formatoQuadroMestre: "a4" });
+    quadro.detalhes = { ...quadro.detalhes, disciplina: "nome", ocultarProfessores: true };
+    const textos = await textosDoPdf(prepararExportacao(projeto, projeto.cenarios[0]!.id, quadro));
+    const daAula = (texto = "") => palavras.some((palavra) => texto.startsWith(palavra)) && !texto.startsWith("Alfa");
+    const ultimas = textos.filter(
+      (texto, indice) => (texto.startsWith("Alfa") || daAula(texto)) && !daAula(textos[indice + 1]),
+    );
+    expect(ultimas.length).toBeGreaterThan(0);
+    for (const texto of ultimas) expect(texto).toMatch(/(…|Ômega)$/);
+    expect(ultimas.some((texto) => texto.endsWith("…"))).toBe(true);
+  }, 60_000);
+
+  it("no Econômico P&B, nada sai colorido", async () => {
+    const { projeto } = projetoComResultado(5, 0);
+    const pintura = vi.spyOn(PDFPage.prototype, "drawRectangle");
+    try {
+      for (const layout of Object.keys(ROTULOS_LAYOUT) as LayoutPdf[]) {
+        const config = configurar(layout, {}, "monocromatico");
+        await gerarPdfExportacao(prepararExportacao(projeto, projeto.cenarios[0]!.id, config), FONTES);
+      }
+      const cores = pintura.mock.calls.flatMap(([opcoes]) => (opcoes?.color?.type === "RGB" ? [opcoes.color] : []));
+      expect(cores.length).toBeGreaterThan(0);
+      for (const { red, green, blue } of cores) expect(Math.max(red, green, blue) - Math.min(red, green, blue)).toBeLessThan(0.05);
+    } finally {
+      pintura.mockRestore();
+    }
+  }, 60_000);
 
   it("mescla blocos geminados sem atravessar intervalo e aceita brasão PNG opcional", async () => {
     const { projeto } = projetoComResultado(1, 0);

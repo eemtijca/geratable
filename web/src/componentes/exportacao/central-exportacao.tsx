@@ -158,7 +158,7 @@ function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guard
 
   return (
     <>
-      {dados.temResultado || formato === "backup" ? null : (
+      {dados.temGrade || formato === "backup" ? null : (
         <p className="mb-3 flex items-start gap-2 rounded-md border border-atencao-texto/40 bg-atencao-fundo px-3 py-2 text-sm text-atencao-texto">
           <AlertTriangle aria-hidden="true" size={16} className="mt-0.5 shrink-0" />
           Este cenário ainda não tem grade, e o arquivo sairá vazio.

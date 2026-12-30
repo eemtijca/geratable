@@ -54,7 +54,7 @@ flowchart LR
 | **Grade interativa** | Quatro visões sincronizadas (Turma, Professor, Sala e Visão geral virtualizada), travas individuais e em lote, arrastar-e-soltar com viabilidade, lista de destinos por clique, toque ou teclado e, no celular, o dia em linha do tempo e a semana inteira na largura da tela. |
 | **Regras e cenários** | Seis diretrizes globais e oito modelos de regra com prévia em português; cenários com perturbação mínima, alterações destacadas na grade e comparação. |
 | **Otimização** | CP-SAT com 4 threads, parada graciosa, watchdog, regras em conflito (IIS) com a saída de cada uma ao lado, SSE com reconexão e snapshot mobile. |
-| **Exportação e PWA** | Cinco PDFs vetoriais, Excel com fórmulas `COUNTIF`/`SUM`/`MAX`, backup `.grade.json`, compartilhamento mobile, modo offline e atualização controlada. |
+| **Exportação e PWA** | Cinco PDFs vetoriais, Excel com fórmulas `SUM`/`MAX`, backup `.grade.json`, compartilhamento mobile, modo offline e atualização controlada. |
 
 ## Monorepo
 

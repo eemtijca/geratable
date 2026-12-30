@@ -3,16 +3,14 @@ import ExcelJS from "exceljs";
 import { ROTULOS_TIPO_SALA } from "../../dominio/cadastros";
 import {
   ROTULOS_SITUACAO_CARGA,
-  nomearDisciplina,
+  type CelulaBloco,
   type ExportacaoPreparada,
   type GradeTurnoExportacao,
   type LinhaBasePlana,
   type LinhaGrade,
   type QuadroTurno,
 } from "../../dominio/exportacao/tipos";
-import { nomeDiaSemana } from "../../dominio/utilidades";
-
-const ABA_BASE = "Base Plana (Dados)";
+import { agruparPor, nomeDiaSemana, somar } from "../../dominio/utilidades";
 
 type Valor = string | number | ExcelJS.CellFormulaValue;
 
@@ -48,7 +46,7 @@ function criarTema(economico: boolean) {
     linha,
     intervalo: { ...cabecalho, fundo: "#E6E6E6" },
     vaga: { ...linha, tamanho: 8 },
-    aviso: { ...linha, fundo: "#FBF1DD", texto: "#8A5A00" },
+    aviso: economico ? cabecalho : { ...linha, fundo: "#FBF1DD", texto: "#8A5A00" },
     aula: ({ corFundo, corTexto }: { corFundo: string; corTexto: string }): Estilo => ({
       ...cabecalho,
       fundo: economico ? "#FFFFFF" : corFundo,
@@ -78,12 +76,20 @@ function escreverFaixa(aba: ExcelJS.Worksheet, linha: number, colunas: number, t
   aba.getRow(linha).height = 24;
 }
 
-/** O Excel aceita até 31 caracteres no nome da aba, sem pontuação de fórmula nem repetição. */
+/** Com altura fixa, a planilha corta o texto que passa dela: conta as linhas em que ele quebra na largura da coluna. */
+function alturaDoTexto(textos: readonly string[], largura: number): number {
+  return 3 + 11 * somar(textos, ({ length }) => Math.ceil(length / largura));
+}
+
+/**
+ * O Excel aceita até 31 caracteres no nome da aba, sem pontuação de fórmula nem repetição, e guarda “History” para si.
+ * O apóstrofo reto delimita o nome nas referências; o curvo passa.
+ */
 function criarAba(livro: ExcelJS.Workbook, desejado: string, tema: Tema): ExcelJS.Worksheet {
-  const base = desejado.replace(/[[\]:*?/\\]/g, " ").replace(/^'+|'+$/g, "").trim().slice(0, 31) || "Planilha";
-  const existe = (nome: string) => livro.worksheets.some(({ name }) => name.toLowerCase() === nome.toLowerCase());
+  const base = desejado.replace(/[[\]:*?/\\]/g, " ").replace(/'/g, "’").trim().slice(0, 31) || "Planilha";
+  const usados = new Set(["history", ...livro.worksheets.map(({ name }) => name.toLowerCase())]);
   let nome = base;
-  for (let copia = 2; existe(nome); copia += 1) {
+  for (let copia = 2; usados.has(nome.toLowerCase()); copia += 1) {
     const sufixo = ` (${copia})`;
     nome = base.slice(0, 31 - sufixo.length) + sufixo;
   }
@@ -142,45 +148,28 @@ function escreverTabela<T>(
       const estilo = { ...tema.linha, negrito: indice === 0, centro: !texto };
       escrever(aba, primeira + posicao, indice + 1, valor(item, primeira + posicao), estilo);
     });
-    aba.getRow(primeira + posicao).height = 19;
   });
   return primeira + itens.length;
 }
 
-function contarNaBase(coluna: "H" | "I", { basePlana }: ExportacaoPreparada, linha: number, result: number): Valor {
-  const ultima = Math.max(2, basePlana.length + 1);
-  return { formula: `COUNTIF('${ABA_BASE}'!$${coluna}$2:$${coluna}$${ultima},$A${linha})`, result };
-}
+const COLUNAS_DE_SALAS: Coluna<ExportacaoPreparada["salas"][number]>[] = [
+  { rotulo: "Espaço", largura: 32, texto: true, valor: ({ nomeSala }) => nomeSala },
+  { rotulo: "Tipo", largura: 20, texto: true, valor: ({ tipo }) => ROTULOS_TIPO_SALA[tipo] },
+  { rotulo: "Capacidade", largura: 12, valor: ({ capacidade }) => capacidade },
+  { rotulo: "Aulas alocadas", largura: 15, valor: ({ totalAlocacoes }) => totalAlocacoes },
+  { rotulo: "Ocupação", largura: 15, valor: ({ taxaOcupacao }) => `${Math.round(taxaOcupacao * 100)}%` },
+  { rotulo: "Alunos atendidos", largura: 15, valor: ({ totalAlunosAtendidos }) => totalAlunosAtendidos },
+  { rotulo: "Excessos de lotação", largura: 19, valor: ({ excessosLotacao }) => excessosLotacao },
+];
 
-function colunasDeSalas(dados: ExportacaoPreparada): Coluna<ExportacaoPreparada["salas"][number]>[] {
-  return [
-    { rotulo: "Espaço", largura: 32, texto: true, valor: ({ nomeSala }) => nomeSala },
-    { rotulo: "Tipo", largura: 20, texto: true, valor: ({ tipo }) => ROTULOS_TIPO_SALA[tipo] },
-    { rotulo: "Capacidade", largura: 12, valor: ({ capacidade }) => capacidade },
-    {
-      rotulo: "Aulas alocadas",
-      largura: 15,
-      valor: ({ totalAlocacoes }, linha) => contarNaBase("I", dados, linha, totalAlocacoes),
-    },
-    { rotulo: "Ocupação", largura: 15, valor: ({ taxaOcupacao }) => `${Math.round(taxaOcupacao * 100)}%` },
-    { rotulo: "Alunos atendidos", largura: 15, valor: ({ totalAlunosAtendidos }) => totalAlunosAtendidos },
-    { rotulo: "Excessos de lotação", largura: 19, valor: ({ excessosLotacao }) => excessosLotacao },
-  ];
-}
-
-function escreverResumo(aba: ExcelJS.Worksheet, dados: ExportacaoPreparada, tema: Tema): void {
+function escreverResumo(aba: ExcelJS.Worksheet, { professores, salas }: ExportacaoPreparada, tema: Tema): void {
   type Docente = ExportacaoPreparada["professores"][number];
-  const { professores } = dados;
   const acima = ({ aulasAlocadas, cargaMaxima }: Docente) => Math.max(0, aulasAlocadas - cargaMaxima);
   const colunas: Coluna<Docente>[] = [
     { rotulo: "Docente", largura: 32, texto: true, valor: ({ nome }) => nome },
     { rotulo: "Carga mínima", largura: 13, valor: ({ cargaMinima }) => cargaMinima },
     { rotulo: "Carga máxima", largura: 13, valor: ({ cargaMaxima }) => cargaMaxima },
-    {
-      rotulo: "Aulas alocadas",
-      largura: 15,
-      valor: ({ aulasAlocadas }, linha) => contarNaBase("H", dados, linha, aulasAlocadas),
-    },
+    { rotulo: "Aulas alocadas", largura: 15, valor: ({ aulasAlocadas }) => aulasAlocadas },
     {
       rotulo: "Aulas acima do máximo",
       largura: 20,
@@ -195,7 +184,7 @@ function escreverResumo(aba: ExcelJS.Worksheet, dados: ExportacaoPreparada, tema
   if (professores.length > 0) {
     const total = (coluna: string, valor: (docente: Docente) => number): Valor => ({
       formula: `SUM(${coluna}3:${coluna}${linha - 1})`,
-      result: professores.reduce((soma, docente) => soma + valor(docente), 0),
+      result: somar(professores, valor),
     });
     const totais = [
       "TOTAIS",
@@ -214,7 +203,7 @@ function escreverResumo(aba: ExcelJS.Worksheet, dados: ExportacaoPreparada, tema
     linha += 1;
   }
   const tituloSalas = "Ocupação consolidada de salas e laboratórios";
-  escreverTabela(aba, linha + 1, tituloSalas, colunasDeSalas(dados), dados.salas, "Nenhum espaço no filtro atual.", tema);
+  escreverTabela(aba, linha + 1, tituloSalas, COLUNAS_DE_SALAS, salas, "Nenhum espaço no filtro atual.", tema);
   aba.views = [{ state: "frozen", ySplit: 2, activeCell: "A3" }];
   configurarPagina(aba, "1:2");
 }
@@ -241,28 +230,38 @@ function escreverTempos(
   });
 }
 
-function escreverAula(
+/** Escreve cada aula na coluna dela, a partir de `antes`, e dá às linhas a altura de que o texto precisa. */
+function escreverAulas(
   aba: ExcelJS.Worksheet,
   primeira: number,
-  coluna: number,
-  bloco: { linhaInicio: number; linhaFim: number; corFundo: string; corTexto: string },
-  textos: string[],
+  antes: number,
+  colunas: readonly CelulaBloco["coluna"][],
+  aulas: readonly CelulaBloco[],
   tema: Tema,
 ): void {
-  const linha = aba.getRow(primeira + bloco.linhaInicio);
-  if (bloco.linhaFim > bloco.linhaInicio) aba.mergeCells(linha.number, coluna, primeira + bloco.linhaFim, coluna);
-  // Com altura fixa, a planilha corta o texto que passa dela: a aula de um tempo só pode ter três linhas ou mais.
-  else linha.height = Math.max(linha.height, 3 + 11 * textos.length);
-  escrever(aba, linha.number, coluna, textos.join("\n"), tema.aula(bloco));
+  for (const aula of aulas) {
+    const coluna = antes + 1 + colunas.indexOf(aula.coluna);
+    const [inicio, fim] = [primeira + aula.linhaInicio, primeira + aula.linhaFim];
+    const textos = [aula.disciplina, ...aula.detalhes];
+    if (fim > inicio) aba.mergeCells(inicio, coluna, fim, coluna);
+    escrever(aba, inicio, coluna, textos.join("\n"), tema.aula(aula));
+    const altura = alturaDoTexto(textos, aba.getColumn(coluna).width!) / (fim - inicio + 1);
+    for (let numero = inicio; numero <= fim; numero += 1) {
+      const linha = aba.getRow(numero);
+      linha.height = Math.max(linha.height, altura);
+    }
+  }
 }
 
 /** Uma linha de cabeçalho com as colunas da grade, todas da mesma largura depois da primeira. */
 function escreverColunas(aba: ExcelJS.Worksheet, linha: number, rotulos: string[], larguras: number[], tema: Tema): void {
-  rotulos.forEach((rotulo, indice) => {
+  const alturas = rotulos.map((rotulo, indice) => {
+    const largura = larguras[indice] ?? larguras.at(-1)!;
     escrever(aba, linha, indice + 1, rotulo, tema.cabecalho);
-    aba.getColumn(indice + 1).width = larguras[indice] ?? larguras.at(-1)!;
+    aba.getColumn(indice + 1).width = largura;
+    return alturaDoTexto([rotulo], largura);
   });
-  aba.getRow(linha).height = 28;
+  aba.getRow(linha).height = Math.max(28, ...alturas);
 }
 
 /** Semana de uma turma ou de um professor em um turno. Devolve a primeira linha livre depois dela. */
@@ -270,8 +269,8 @@ function escreverGrade(
   aba: ExcelJS.Worksheet,
   inicio: number,
   titulo: string,
-  { linhas, blocos }: Pick<GradeTurnoExportacao, "linhas" | "blocos">,
-  { config, dias }: ExportacaoPreparada,
+  { linhas, blocos }: GradeTurnoExportacao,
+  { dias }: ExportacaoPreparada,
   tema: Tema,
 ): number {
   const fim = 1 + dias.length;
@@ -279,16 +278,13 @@ function escreverGrade(
   escreverFaixa(aba, inicio, fim, titulo, { ...tema.cabecalho, tamanho: 11, centro: false });
   escreverColunas(aba, inicio + 1, ["Horário", ...dias.map(nomeDiaSemana)], [22], tema);
   escreverTempos(aba, primeira, linhas, { inicio: 1, fim }, (t) => `${t.indiceTempo + 1}º · ${t.horario}`, tema);
-  for (const bloco of blocos) {
-    const coluna = 2 + dias.indexOf(bloco.dia);
-    escreverAula(aba, primeira, coluna, bloco, [nomearDisciplina(config, bloco), ...bloco.detalhes], tema);
-  }
+  escreverAulas(aba, primeira, 1, dias, blocos, tema);
   return primeira + linhas.length;
 }
 
 interface DonoDeGrades {
   nome: string;
-  grades: (Pick<GradeTurnoExportacao, "linhas" | "blocos"> & { complemento: string })[];
+  grades: (GradeTurnoExportacao & { complemento: string })[];
 }
 
 /** Turmas ou professores, cada um na sua folha impressa: todos em uma aba ou uma aba para cada. */
@@ -313,8 +309,8 @@ function escreverGrades(
         linha += 2;
         continue;
       }
-      for (const { complemento, ...grade } of dono.grades) {
-        linha = escreverGrade(aba, linha, `${dono.nome} — ${complemento}`, grade, dados, tema) + 1;
+      for (const grade of dono.grades) {
+        linha = escreverGrade(aba, linha, `${dono.nome} — ${grade.complemento}`, grade, dados, tema) + 1;
       }
       aba.getRow(linha - 2).addPageBreak(1, colunas);
     }
@@ -323,24 +319,21 @@ function escreverGrades(
   }
 }
 
-function escreverQuadroGeral(aba: ExcelJS.Worksheet, quadro: QuadroTurno, dados: ExportacaoPreparada, tema: Tema): void {
-  const fim = 2 + quadro.colunas.length;
-  escreverFaixa(aba, 1, fim, `Quadro Geral — ${quadro.nomeTurno}`, tema.titulo);
-  escreverColunas(aba, 2, ["Dia", "Tempo", ...quadro.colunas.map(({ nomeCurto }) => nomeCurto)], [16, 11, 17], tema);
+function escreverQuadroGeral(aba: ExcelJS.Worksheet, { nomeTurno, colunas, linhas, dias }: QuadroTurno, tema: Tema): void {
+  const fim = 2 + colunas.length;
+  escreverFaixa(aba, 1, fim, `Quadro Geral — ${nomeTurno}`, tema.titulo);
+  escreverColunas(aba, 2, ["Dia", "Tempo", ...colunas.map(({ nome }) => nome)], [16, 11, 17], tema);
+  const turmas = colunas.map(({ idTurma }) => idTurma);
   let primeira = 3;
-  for (const { dia, linhas, blocos } of quadro.dias) {
+  for (const { dia, blocos } of dias) {
     escreverTempos(aba, primeira, linhas, { inicio: 2, fim }, ({ indiceTempo }) => `${indiceTempo + 1}º`, tema);
     if (linhas.length > 1) aba.mergeCells(primeira, 1, primeira + linhas.length - 1, 1);
     escrever(aba, primeira, 1, nomeDiaSemana(dia), tema.cabecalho);
-    for (const bloco of blocos) {
-      const coluna = 3 + quadro.colunas.findIndex(({ idTurma }) => idTurma === bloco.idTurma);
-      const textos = [nomearDisciplina(dados.config, bloco), bloco.textoProfessor].filter(Boolean);
-      escreverAula(aba, primeira, coluna, bloco, textos, tema);
-    }
+    escreverAulas(aba, primeira, 2, turmas, blocos, tema);
     primeira += linhas.length;
   }
   aba.views = [{ state: "frozen", xSplit: 2, ySplit: 2, activeCell: "C3" }];
-  configurarPagina(aba, "1:2", quadro.colunas.length > 10 ? A3 : A4);
+  configurarPagina(aba, "1:2", colunas.length > 10 ? A3 : A4);
 }
 
 const LARGURAS_BASE: Record<keyof LinhaBasePlana, number> = {
@@ -356,7 +349,7 @@ const LARGURAS_BASE: Record<keyof LinhaBasePlana, number> = {
   Travada: 10,
 };
 
-/** Uma linha por aula, sem célula mesclada, para filtro, tabela dinâmica e as fórmulas do resumo. */
+/** Uma linha por aula, sem célula mesclada, para filtro e tabela dinâmica. */
 function escreverBasePlana(aba: ExcelJS.Worksheet, { basePlana }: ExportacaoPreparada, tema: Tema): void {
   const colunas = Object.keys(LARGURAS_BASE) as (keyof LinhaBasePlana)[];
   colunas.forEach((coluna, indice) => {
@@ -384,15 +377,18 @@ export async function gerarPlanilhaExportacao(dados: ExportacaoPreparada): Promi
 
   escreverResumo(criarAba(livro, "Resumo e Lotação", tema), dados, tema);
   for (const quadro of dados.quadros) {
-    escreverQuadroGeral(criarAba(livro, `Quadro Geral - ${quadro.nomeTurno}`, tema), quadro, dados, tema);
+    escreverQuadroGeral(criarAba(livro, `Quadro Geral - ${quadro.nomeTurno}`, tema), quadro, tema);
   }
-  const turmas = dados.mural.map(({ nomeTurma: nome, ...grade }) => ({ nome, grades: [grade] }));
+  const turmas = [...agruparPor(dados.mural, ({ idTurma }) => idTurma).values()].map((grades) => ({
+    nome: grades[0]!.nomeTurma,
+    grades,
+  }));
   escreverGrades(livro, "Turmas", turmas, "Nenhuma turma no filtro atual.", dados, tema);
   const professores = dados.professores.map(({ nome, turnos }) => ({
     nome,
-    grades: turnos.map(({ nomeTurno, ...grade }) => ({ complemento: nomeTurno, ...grade })),
+    grades: turnos.map((grade) => ({ ...grade, complemento: grade.nomeTurno })),
   }));
   escreverGrades(livro, "Professores", professores, "Nenhum docente no filtro atual.", dados, tema);
-  escreverBasePlana(criarAba(livro, ABA_BASE, tema), dados, tema);
+  escreverBasePlana(criarAba(livro, "Base Plana (Dados)", tema), dados, tema);
   return new Uint8Array(await livro.xlsx.writeBuffer());
 }

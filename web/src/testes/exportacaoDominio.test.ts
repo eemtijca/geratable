@@ -7,7 +7,8 @@ import {
   type ConfiguracaoExportacao,
 } from "../dominio/exportacao/configuracao";
 import { prepararExportacao } from "../dominio/exportacao/preparacao";
-import { criarModeloFundamental } from "../dominio/modelos";
+import { chaveSlot } from "../dominio/gradeBlocos";
+import { criarModeloFundamental, criarModeloTempoIntegralEeep } from "../dominio/modelos";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { CelulaBloco } from "../dominio/exportacao/tipos";
 
@@ -146,6 +147,93 @@ describe("preparação pura da exportação", () => {
     }
   });
 
+  it("um filtro escolhe o que aparece e não muda a carga, as janelas nem a ocupação de ninguém", () => {
+    const { projeto } = projetoComResultado(5, 0);
+    const preparar = (filtros: Partial<ConfiguracaoExportacao["filtros"]> = {}) =>
+      prepararExportacao(projeto, projeto.cenarios[0]!.id, {
+        ...CONFIGURACAO_PADRAO,
+        filtros: { ...CONFIGURACAO_PADRAO.filtros, ...filtros },
+      });
+    const inteira = preparar();
+    const [turma] = projeto.entidades.turmas;
+    const daTurma = preparar({ turmas: [turma!.id] });
+    const semQuadros = (item: object) => ({ ...item, turnos: undefined });
+    const quemTemAula = new Set(daTurma.basePlana.flatMap(({ Professor }) => Professor.split("; ")));
+    expect(quemTemAula.size).toBeGreaterThan(1);
+    expect(daTurma.professores.map(semQuadros)).toEqual(
+      inteira.professores.filter(({ nome }) => quemTemAula.has(nome)).map(semQuadros),
+    );
+    const salasUsadas = new Set(daTurma.basePlana.map(({ Sala }) => Sala));
+    expect(daTurma.salas.map(semQuadros)).toEqual(
+      inteira.salas.filter(({ nomeSala }) => salasUsadas.has(nomeSala)).map(semQuadros),
+    );
+    expect(daTurma.professores.flatMap(({ turnos }) => turnos.flatMap(({ blocos }) => blocos)).length).toBeLessThan(
+      daTurma.professores.reduce((soma, { aulasAlocadas }) => soma + aulasAlocadas, 0),
+    );
+
+    // Quem foi escolhido pelo nome tem a sua folha mesmo sem aula.
+    projeto.entidades.professores.push({ ...projeto.entidades.professores[0]!, id: "prof_novo", nome: "Sem Aula Ainda" });
+    expect(preparar({ professores: ["prof_novo"] }).professores.map(({ nome }) => nome)).toEqual(["Sem Aula Ainda"]);
+    expect(preparar({ turmas: [turma!.id] }).professores.map(({ nome }) => nome)).not.toContain("Sem Aula Ainda");
+    expect(preparar().professores).toHaveLength(projeto.entidades.professores.length);
+  });
+
+  it("aulas no mesmo horário dividem a célula, e nenhuma some do papel", () => {
+    const { projeto } = projetoComResultado(2, 0);
+    const { alocacoes } = projeto.cenarios[0]!.resultado!;
+    const [quem] = projeto.entidades.professores;
+    // Trocar professores na matriz com a grade pronta põe uma pessoa em dois lugares.
+    for (const evento of projeto.matrizCurricular.slice(0, 12)) evento.idProfessores = [quem!.id];
+    const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, CONFIGURACAO_PADRAO);
+    const conferir = (blocos: CelulaBloco[], esperadas: string[]) => {
+      const horarios = blocos.flatMap(({ coluna, linhaInicio, linhaFim }) =>
+        Array.from({ length: linhaFim - linhaInicio + 1 }, (_, passo) => `${coluna}|${linhaInicio + passo}`),
+      );
+      expect(new Set(horarios).size).toBe(horarios.length);
+      expect(blocos.flatMap(({ idsAlocacoes }) => idsAlocacoes).sort()).toEqual(esperadas.sort());
+    };
+    const eventos = new Map(projeto.matrizCurricular.map((evento) => [evento.id, evento]));
+    const aulasDe = (campo: "idTurmas" | "idProfessores", id: string) =>
+      alocacoes.filter(({ idEvento }) => eventos.get(idEvento)![campo].includes(id)).map((aula) => aula.id);
+    for (const pagina of preparada.mural) conferir(pagina.blocos, aulasDe("idTurmas", pagina.idTurma));
+    for (const { idProfessor, turnos } of preparada.professores) {
+      const porTurno = turnos.map(({ blocos }) => blocos);
+      if (porTurno.length === 1) conferir(porTurno[0]!, aulasDe("idProfessores", idProfessor));
+    }
+    const emChoque = preparada.professores[0]!.turnos.flatMap(({ blocos }) => blocos).filter(({ detalhes }) =>
+      detalhes.some((detalhe) => detalhe.startsWith("+ ")),
+    );
+    expect(emChoque.length).toBeGreaterThan(0);
+    for (const { idsAlocacoes, detalhes, linhaInicio, linhaFim } of emChoque) {
+      expect(linhaFim).toBe(linhaInicio);
+      expect(detalhes.filter((detalhe) => detalhe.startsWith("+ "))).toHaveLength(idsAlocacoes.length - 1);
+    }
+  });
+
+  it("a turma que mudou de turno depois da grade continua com as aulas dela no papel", () => {
+    const { projeto } = projetoComResultado(5, 0);
+    const [turma] = projeto.entidades.turmas;
+    const anterior = projeto.calendario.turnos.find(({ id }) => id === turma!.idTurno)!;
+    const novo = projeto.calendario.turnos.find(({ id }) => id !== turma!.idTurno)!;
+    const aulas = (mural: { idTurma: string; blocos: CelulaBloco[] }[]) =>
+      mural.filter(({ idTurma }) => idTurma === turma!.id).flatMap(({ blocos }) => blocos.flatMap((b) => b.idsAlocacoes));
+    const preparar = () => prepararExportacao(projeto, projeto.cenarios[0]!.id, CONFIGURACAO_PADRAO);
+    const antes = preparar();
+    turma!.idTurno = novo.id;
+    const depois = preparar();
+    expect(aulas(antes.mural).length).toBeGreaterThan(0);
+    expect(aulas(depois.mural)).toEqual(aulas(antes.mural));
+    expect(depois.mural.find(({ idTurma }) => idTurma === turma!.id)!.nomeTurno).toBe(anterior.nome);
+    const comColuna = depois.quadros.filter(({ colunas }) => colunas.some(({ idTurma }) => idTurma === turma!.id));
+    expect(comColuna.map(({ idTurno }) => idTurno).sort()).toEqual([anterior.id, novo.id].sort());
+  });
+
+  it("cada coluna do quadro se distingue das outras, mesmo com grupos da mesma turma", () => {
+    const projeto = criarModeloTempoIntegralEeep();
+    const { quadros } = prepararExportacao(projeto, projeto.cenarios[0]!.id, CONFIGURACAO_PADRAO);
+    for (const { colunas } of quadros) expect(new Set(colunas.map(({ nome }) => nome)).size).toBe(colunas.length);
+  });
+
   it("consolida carga, dias, janelas, lotação e auditoria completas", () => {
     const { projeto } = projetoComResultado(5, 0);
     const cenario = projeto.cenarios[0]!;
@@ -200,10 +288,21 @@ describe("preparação pura da exportação", () => {
     );
     conjunta.idProfessores.push(projeto.entidades.professores.find(({ id }) => id !== conjunta.idProfessores[0])!.id);
     const eventos = new Map(projeto.matrizCurricular.map((evento) => [evento.id, evento]));
+    // As aulas que a conjunta passa a tomar saem da grade: em choque, elas dividiriam a célula com ela.
+    const resultado = projeto.cenarios[0]!.resultado!;
+    const horarios = new Set(resultado.alocacoes.filter(({ idEvento }) => idEvento === conjunta.id).map(chaveSlot));
+    resultado.alocacoes = resultado.alocacoes.filter((aula) => {
+      const { id, idTurmas, idProfessores } = eventos.get(aula.idEvento)!;
+      const disputa =
+        idTurmas.some((turma) => conjunta.idTurmas.includes(turma)) ||
+        idProfessores.some((professor) => conjunta.idProfessores.includes(professor));
+      return id === conjunta.id || !disputa || !horarios.has(chaveSlot(aula));
+    });
     const nomes = (lista: readonly { id: string; nome: string }[], ids: readonly string[]) =>
       ids.map((id) => lista.find((item) => item.id === id)!.nome);
+    const alocacoes = new Map(projeto.cenarios[0]!.resultado!.alocacoes.map((aula) => [aula.id, aula]));
     const deQuem = (bloco: CelulaBloco) => {
-      const { idTurmas, idProfessores } = eventos.get(bloco.idEvento)!;
+      const { idTurmas, idProfessores } = eventos.get(alocacoes.get(bloco.idsAlocacoes[0]!)!.idEvento)!;
       return {
         turmas: nomes(projeto.entidades.turmas, idTurmas),
         professores: nomes(projeto.entidades.professores, idProfessores),
@@ -217,7 +316,6 @@ describe("preparação pura da exportação", () => {
     const preparada = preparar();
 
     const salas = new Map(projeto.entidades.salas.map(({ id, nome }) => [id, nome]));
-    const alocacoes = new Map(projeto.cenarios[0]!.resultado!.alocacoes.map((aula) => [aula.id, aula]));
     let foraDaSalaBase = 0;
     for (const pagina of preparada.mural) {
       const { idSalaBase } = projeto.entidades.turmas.find(({ id }) => id === pagina.idTurma)!;
@@ -331,7 +429,9 @@ describe("preparação pura da exportação", () => {
     expect(config.filtros.turmas).toBeNull();
     expect(config.pdf.formatoQuadroMestre).toBe("a4");
     const preparada = prepararExportacao(semResultado, semResultado.cenarios[0]!.id, config);
-    expect(preparada.temResultado).toBe(false);
+    expect(preparada.temGrade).toBe(false);
+    projeto.cenarios[0]!.resultado = { ...projeto.cenarios[0]!.resultado!, status: "inviavel", alocacoes: [] };
+    expect(prepararExportacao(projeto, projeto.cenarios[0]!.id, config).temGrade).toBe(false);
     expect(preparada.basePlana).toEqual([]);
     expect(preparada.mural.every((pagina) => pagina.blocos.length === 0)).toBe(true);
   });

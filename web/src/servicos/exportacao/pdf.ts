@@ -4,8 +4,8 @@ import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB }
 import { ROTULOS_TIPO_SALA } from "../../dominio/cadastros";
 import {
   ROTULOS_LAYOUT,
+  SEM_PAGINAS,
   destacarSituacaoCarga,
-  nomearDisciplina,
   type CelulaBloco,
   type ExportacaoPreparada,
   type GradeTurnoExportacao,
@@ -45,8 +45,6 @@ const BORDA_SUAVE = cor("#6F7A71");
 const FUNDO_CABECALHO = cor("#EEF0ED");
 const FUNDO_INTERVALO = cor("#E5E7E4");
 const TRACO_INTERVALO = cor("#9AA39C");
-const FUNDO_ATENCAO = cor("#FBF1DD");
-const TINTA_ATENCAO = cor("#8A5A00");
 
 /** Medidas a partir do canto superior esquerdo; o PDF conta a altura de baixo para cima. */
 interface Caixa {
@@ -124,7 +122,7 @@ function escrever(folha: Folha, texto: string, caixa: Caixa, opcoes: OpcoesTexto
   const linhas = quebrar(fonte, texto, tamanho, larguraInterna);
   const cabem = Math.floor((caixa.altura - margem * 2 + (entrelinha - tamanho)) / entrelinha);
   const visiveis = linhas.slice(0, Math.max(1, Math.min(opcoes.maxLinhas ?? 1, cabem)));
-  if (linhas.length > visiveis.length) visiveis.push(truncar(fonte, visiveis.pop()!, tamanho, larguraInterna));
+  if (linhas.length > visiveis.length) visiveis.push(truncar(fonte, `${visiveis.pop()!} …`, tamanho, larguraInterna));
   const topoTexto = caixa.topo + Math.max(margem, (caixa.altura - visiveis.length * entrelinha) / 2);
   visiveis.forEach((linhaTexto, indice) => {
     const sobra = caixa.largura - fonte.widthOfTextAtSize(linhaTexto, tamanho);
@@ -202,7 +200,7 @@ function abrirFolha(
   subtitulo?: string,
 ): Folha {
   const { largura, altura } = tamanho;
-  const complemento = [subtitulo, !dados.temResultado && "Cenário ainda sem grade"].filter(Boolean).join(" · ");
+  const complemento = [subtitulo, !dados.temGrade && "Cenário ainda sem grade"].filter(Boolean).join(" · ");
   const page = doc.addPage([largura, altura]);
   const folha: Folha = {
     page,
@@ -264,10 +262,21 @@ function empilhar(linhas: readonly LinhaGrade[], topo: number, alturaDoTempo: nu
   });
 }
 
-function coresDaAula({ dados }: Folha, bloco: { corFundo: string; corTexto: string }): { fundo: RGB; texto: RGB } {
+interface Cores {
+  fundo: RGB;
+  texto: RGB;
+}
+
+function coresDaAula({ dados }: Folha, bloco: CelulaBloco): Cores {
   return dados.config.estilo === "monocromatico"
     ? { fundo: PAPEL, texto: TINTA }
     : { fundo: cor(bloco.corFundo), texto: cor(bloco.corTexto) };
+}
+
+function coresDeAtencao({ config }: ExportacaoPreparada): Cores {
+  return config.estilo === "monocromatico"
+    ? { fundo: FUNDO_INTERVALO, texto: TINTA }
+    : { fundo: cor("#FBF1DD"), texto: cor("#8A5A00") };
 }
 
 /** A disciplina no maior corpo que a célula permite e, no espaço que sobra, quem dá a aula e onde. */
@@ -301,7 +310,7 @@ function desenharAula(folha: Folha, bloco: CelulaBloco, caixa: Caixa, compacto: 
     });
   };
   const cabemNomes = Math.max(1, Math.floor((alturaInterna * 0.58) / (tamanhoDisciplina * 1.04)));
-  const nome = quebrar(bold, nomearDisciplina(folha.dados.config, bloco), tamanhoDisciplina, larguraInterna);
+  const nome = quebrar(bold, bloco.disciplina, tamanhoDisciplina, larguraInterna);
   escreverLinhas(nome, compacto ? Math.min(2, cabemNomes) : cabemNomes, bold, tamanhoDisciplina, 1.04);
   const detalhes = bloco.detalhes.flatMap((detalhe) => quebrar(regular, detalhe, tamanhoDetalhe, larguraInterna));
   const cabemDetalhes = Math.max(0, Math.floor((topo + altura - 4 - cursor) / (tamanhoDetalhe * 1.08)));
@@ -311,24 +320,24 @@ function desenharAula(folha: Folha, bloco: CelulaBloco, caixa: Caixa, compacto: 
 function desenharGrade(
   folha: Folha,
   { x, topo, largura, altura }: Caixa,
-  { idTurno, linhas, blocos }: Omit<GradeTurnoExportacao, "nomeTurno">,
+  { idTurno, linhas, blocos }: GradeTurnoExportacao,
   opcoes: { larguraTempo?: number; compacto?: boolean; chavesJanela?: string[] } = {},
 ): void {
   const { larguraTempo = limitar(largura * 0.105, 30, 54), compacto = false, chavesJanela = [] } = opcoes;
   const { dias } = folha.dados;
   const larguraDia = (largura - larguraTempo) / dias.length;
   const alturaCabecalho = compacto ? 15 : 20;
-  const xDoDia = (dia: number) => x + larguraTempo + dias.indexOf(dia) * larguraDia;
+  const xDaColuna = (indice: number) => x + larguraTempo + indice * larguraDia;
 
   celulaDeCabecalho(folha, { x, topo, largura: larguraTempo, altura: alturaCabecalho }, "Horário", {
     tamanho: limitar(larguraTempo / 6.5, 5.6, 7.5),
   });
-  for (const dia of dias) {
+  dias.forEach((dia, indice) => {
     const rotulo = compacto || larguraDia < 58 ? nomeDiaSemana(dia) : nomeDiaSemanaCompleto(dia);
-    celulaDeCabecalho(folha, { x: xDoDia(dia), topo, largura: larguraDia, altura: alturaCabecalho }, rotulo, {
+    celulaDeCabecalho(folha, { x: xDaColuna(indice), topo, largura: larguraDia, altura: alturaCabecalho }, rotulo, {
       tamanho: limitar(larguraDia / 10, 5.2, 8),
     });
-  }
+  });
 
   const alturaDoTempo = Math.max(1, altura - alturaCabecalho) / somarPesos(linhas, 0.6);
   const faixas = empilhar(linhas, topo + alturaCabecalho, alturaDoTempo, 0.6);
@@ -361,25 +370,27 @@ function desenharGrade(
     } else {
       escrever(folha, rotulo, caixa, { negrito: true, alinhamento: "centro", tamanho });
     }
-    for (const dia of dias) {
-      const vaga = { x: xDoDia(dia), largura: larguraDia, ...daLinha };
+    dias.forEach((dia, coluna) => {
+      const vaga = { x: xDaColuna(coluna), largura: larguraDia, ...daLinha };
       if (chavesJanela.includes(`${dia}|${idTurno}|${linha.indiceTempo}`)) desenharJanela(folha, vaga);
       retangulo(folha, vaga, { borda: BORDA_SUAVE, espessura: 0.35 });
-    }
+    });
   });
 
   for (const bloco of blocos) {
     const inicio = faixas[bloco.linhaInicio]!;
     const ultima = faixas[bloco.linhaFim]!;
     const altura = ultima.topo + ultima.altura - inicio.topo;
-    desenharAula(folha, bloco, { x: xDoDia(bloco.dia), topo: inicio.topo, largura: larguraDia, altura }, compacto);
+    const x = xDaColuna(dias.findIndex((dia) => dia === bloco.coluna));
+    desenharAula(folha, bloco, { x, topo: inicio.topo, largura: larguraDia, altura }, compacto);
   }
   retangulo(folha, { x, topo, largura, altura: fim - topo }, { borda: TINTA, espessura: 0.7 });
 }
 
 function desenharJanela(folha: Folha, { x, topo, largura, altura }: Caixa): void {
+  const { fundo, texto } = coresDeAtencao(folha.dados);
   retangulo(folha, { x: x + 1, topo: topo + 1, largura: largura - 2, altura: altura - 2 }, {
-    fundo: FUNDO_ATENCAO,
+    fundo,
     borda: BORDA_SUAVE,
     espessura: 0.35,
   });
@@ -389,14 +400,14 @@ function desenharJanela(folha: Folha, { x, topo, largura, altura }: Caixa): void
     negrito: true,
     alinhamento: "centro",
     tamanho,
-    cor: TINTA_ATENCAO,
+    cor: texto,
   });
 }
 
-function desenharMural(documento: Documento, { idTurma, nomeTurma, complemento, ...grade }: PaginaMural): void {
-  const folha = abrirFolha(documento, A4_PAISAGEM, `Mural de Turmas — ${nomeTurma}`, complemento);
+function desenharMural(documento: Documento, pagina: PaginaMural): void {
+  const folha = abrirFolha(documento, A4_PAISAGEM, `Mural de Turmas — ${pagina.nomeTurma}`, pagina.complemento);
   const caixa = { x: MARGEM, topo: folha.topo, largura: folha.larguraUtil, altura: folha.base - folha.topo };
-  desenharGrade(folha, caixa, { idTurno: idTurma, ...grade }, { larguraTempo: 58 });
+  desenharGrade(folha, caixa, pagina, { larguraTempo: 58 });
 }
 
 function desenharFicha(folha: Folha, professor: ResumoProfessorExportacao, topo: number, altura: number, comNome: boolean): void {
@@ -514,16 +525,16 @@ function desenharQuadroMestre(documento: Documento, quadro: PaginaQuadroMestre):
     "Dia / Tempo",
     { tamanho: a3 ? 7 : 5.6, maxLinhas: 2 },
   );
-  quadro.colunas.forEach(({ nomeCurto }, indice) => {
+  quadro.colunas.forEach(({ nome }, indice) => {
     const caixa = { x: xDaColuna(indice), topo: folha.topo, largura: larguraTurma, altura: alturaCabecalho };
-    celulaDeCabecalho(folha, caixa, nomeCurto, { tamanho: a3 ? 7.6 : 6.2, maxLinhas: 2 });
+    celulaDeCabecalho(folha, caixa, nome, { tamanho: a3 ? 7.6 : 6.2, maxLinhas: 2 });
   });
 
-  const pesos = quadro.dias.reduce((soma, { linhas }) => soma + somarPesos(linhas, 0.55), 0);
+  const { linhas, dias } = quadro;
   const alturaDoTempo =
-    (folha.base - folha.topo - alturaCabecalho - quadro.dias.length * alturaDia - 2) / pesos;
+    (folha.base - folha.topo - alturaCabecalho - dias.length * alturaDia - 2) / (dias.length * somarPesos(linhas, 0.55));
   let cursor = folha.topo + alturaCabecalho;
-  for (const { dia, linhas, blocos } of quadro.dias) {
+  for (const { dia, blocos } of dias) {
     const caixaDia = { ...linhaInteira, topo: cursor, altura: alturaDia };
     retangulo(folha, caixaDia, { fundo: FUNDO_CABECALHO, borda: BORDA_SUAVE });
     escrever(folha, nomeDiaSemanaCompleto(dia), { ...caixaDia, x: caixaDia.x + 3, largura: caixaDia.largura - 6 }, {
@@ -548,7 +559,7 @@ function desenharQuadroMestre(documento: Documento, quadro: PaginaQuadroMestre):
       });
     });
     for (const bloco of blocos) {
-      const x = xDaColuna(quadro.colunas.findIndex(({ idTurma }) => idTurma === bloco.idTurma));
+      const x = xDaColuna(quadro.colunas.findIndex(({ idTurma }) => idTurma === bloco.coluna));
       const inicio = faixas[bloco.linhaInicio]!;
       const ultima = faixas[bloco.linhaFim]!;
       const altura = ultima.topo + ultima.altura - inicio.topo;
@@ -561,7 +572,7 @@ function desenharQuadroMestre(documento: Documento, quadro: PaginaQuadroMestre):
       const tamanho = limitar((larguraTurma - 3) / 3.4, 4.1, a3 ? 7.6 : 5.6);
       escrever(
         folha,
-        [nomearDisciplina(folha.dados.config, bloco), bloco.textoProfessor].filter(Boolean).join(" "),
+        [bloco.disciplina, ...bloco.detalhes].join(" "),
         { x: x + 1.2, topo: inicio.topo + 1, largura: larguraTurma - 2.4, altura: altura - 2 },
         {
           negrito: true,
@@ -616,6 +627,7 @@ const COLUNAS_VIOLACOES: ColunaRelatorio[] = [
 function desenharAuditoria(documento: Documento): void {
   const { dados, fontes } = documento;
   const { professores, salas, problemas, violados } = dados;
+  const { fundo: atencao } = coresDeAtencao(dados);
   let folha!: Folha;
   let cursor = 0;
 
@@ -670,7 +682,7 @@ function desenharAuditoria(documento: Documento): void {
   faixa(
     folha,
     caixa(20),
-    `Turmas: ${dados.mural.length} · Docentes: ${professores.length} · Salas: ${salas.length} · Aulas alocadas: ${dados.basePlana.length} · Regras violadas: ${violados.length}`,
+    `Turmas: ${dados.totalTurmas} · Docentes: ${professores.length} · Salas: ${salas.length} · Aulas alocadas: ${dados.basePlana.length} · Regras violadas: ${violados.length}`,
   );
   cursor += 28;
 
@@ -706,11 +718,11 @@ function desenharAuditoria(documento: Documento): void {
   cursor += 10;
 
   secao("3. Violações da auditoria");
-  if (!dados.temResultado) {
-    recado("Violações da auditoria", "Este cenário ainda não tem grade para auditar.", FUNDO_ATENCAO);
+  if (!dados.temGrade) {
+    recado("Violações da auditoria", "Este cenário ainda não tem grade para auditar.", atencao);
     return;
   }
-  for (const problema of problemas) recado("Violações da auditoria", problema, FUNDO_ATENCAO);
+  for (const problema of problemas) recado("Violações da auditoria", problema, atencao);
   if (problemas.length + violados.length === 0) recado("Violações da auditoria", "Nenhuma violação.");
   if (violados.length === 0) return;
   cabecalho(COLUNAS_VIOLACOES);
@@ -765,6 +777,7 @@ export async function gerarPdfExportacao(
     auditoria: () => desenharAuditoria(documento),
   };
   desenhar[layout]();
+  if (documento.folhas.length === 0) throw new Error(SEM_PAGINAS);
   if (dados.config.detalhes.incluirRodape) desenharRodapes(documento, geradoEm);
   return doc.save();
 }

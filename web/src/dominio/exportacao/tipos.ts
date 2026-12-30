@@ -21,6 +21,8 @@ export const ROTULOS_LAYOUT: Record<LayoutPdf, string> = {
   auditoria: "Relatório de Auditoria e Lotação",
 };
 
+export const SEM_PAGINAS = "Nenhuma página com os filtros atuais.";
+
 export type SituacaoCarga = "abaixo" | "adequada" | "acima" | "sem_carga";
 
 export const ROTULOS_SITUACAO_CARGA: Record<SituacaoCarga, string> = {
@@ -35,34 +37,23 @@ export function destacarSituacaoCarga(situacao: SituacaoCarga): string {
   return situacao === "adequada" ? "" : ROTULOS_SITUACAO_CARGA[situacao];
 }
 
-/** O nome que a pessoa escolheu ver nas aulas: a sigla ou o nome inteiro da disciplina. */
-export function nomearDisciplina(
-  { detalhes }: ConfiguracaoExportacao,
-  { siglaDisciplina, nomeDisciplina }: { siglaDisciplina: string; nomeDisciplina: string },
-): string {
-  return detalhes.disciplina === "nome" ? nomeDisciplina : siglaDisciplina;
-}
-
 export type LinhaGrade =
   | { tipo: "tempo"; indiceTempo: number; rotulo: string; horario: string }
   | { tipo: "intervalo"; rotulo: string };
 
-interface BlocoNaFolha {
-  id: string;
-  dia: number;
+/** Uma aula, ou as seguidas que se mostram como uma só, no lugar dela na folha. */
+export interface CelulaBloco {
+  /** O dia ou, no quadro com todas as turmas, a turma. */
+  coluna: number | string;
   linhaInicio: number;
   linhaFim: number;
-  siglaDisciplina: string;
-  nomeDisciplina: string;
-  corFundo: string;
-  corTexto: string;
-}
-
-export interface CelulaBloco extends BlocoNaFolha {
-  idEvento: string;
-  idsAlocacoes: string[];
+  /** A sigla ou o nome inteiro, como a pessoa escolheu. */
+  disciplina: string;
   /** Linhas abaixo da disciplina, sem o nome que já dá título à grade. */
   detalhes: string[];
+  corFundo: string;
+  corTexto: string;
+  idsAlocacoes: string[];
 }
 
 export interface GradeTurnoExportacao {
@@ -72,13 +63,12 @@ export interface GradeTurnoExportacao {
   blocos: CelulaBloco[];
 }
 
-export interface PaginaMural {
+/** A semana de uma turma em um turno. */
+export interface PaginaMural extends GradeTurnoExportacao {
   idTurma: string;
   nomeTurma: string;
   /** Turno e, quando as salas aparecem, a sala base. */
   complemento: string;
-  linhas: LinhaGrade[];
-  blocos: CelulaBloco[];
 }
 
 export interface ResumoProfessorExportacao {
@@ -111,17 +101,13 @@ export interface ResumoOcupacaoSala {
   turnos: GradeTurnoExportacao[];
 }
 
-export interface BlocoQuadroMestre extends BlocoNaFolha {
-  idTurma: string;
-  textoProfessor: string;
-}
-
 /** Todas as turmas de um turno, dia a dia. */
 export interface QuadroTurno {
   idTurno: string;
   nomeTurno: string;
-  colunas: { idTurma: string; nomeCurto: string }[];
-  dias: { dia: number; linhas: LinhaGrade[]; blocos: BlocoQuadroMestre[] }[];
+  colunas: { idTurma: string; nome: string }[];
+  linhas: LinhaGrade[];
+  dias: { dia: number; blocos: CelulaBloco[] }[];
 }
 
 /** O quadro de um turno, com as colunas que cabem na folha. */
@@ -151,9 +137,10 @@ export interface ExportacaoPreparada {
   anoLetivo: number;
   cenarioNome: string;
   cenarioSituacao: string;
-  temResultado: boolean;
+  temGrade: boolean;
   geradoEm: string;
   dias: number[];
+  totalTurmas: number;
   mural: PaginaMural[];
   professores: ResumoProfessorExportacao[];
   /** Os professores divididos em folhas de um ou dois. */

@@ -8,10 +8,9 @@ import { ROTULOS_SITUACAO } from "../cenarios";
 import { detalharGrade, juntarSeguidas, type AulaNaGrade } from "../gradeAnalise";
 import { chaveSlot, listarJanelas, type Bloco } from "../gradeBlocos";
 import { PALETA_DISCIPLINAS } from "../identidade";
-import { formatarMinutos, nomeDiaSemanaCompleto, somar } from "../utilidades";
-import { filtroInclui, type ConfiguracaoExportacao } from "./configuracao";
+import { agruparPor, formatarMinutos, nomeDiaSemanaCompleto, somar } from "../utilidades";
+import { filtroInclui, type ConfiguracaoExportacao, type FiltrosExportacao } from "./configuracao";
 import type {
-  BlocoQuadroMestre,
   CelulaBloco,
   ExportacaoPreparada,
   GradeTurnoExportacao,
@@ -26,8 +25,6 @@ import type {
   SituacaoCarga,
 } from "./tipos";
 
-const NOME_TURMA_CURTO_MAX = 16;
-
 /** Cada grade é de uma turma, de um professor ou de uma sala, e leva esse nome no título. */
 type Dono = { tipo: "turma"; turma: Turma } | { tipo: "professor"; professor: Professor } | { tipo: "sala"; sala: Sala };
 
@@ -36,7 +33,9 @@ interface Contexto {
   dias: number[];
   /** Turnos que o filtro deixa passar, do mais cedo ao mais tarde. */
   turnos: Turno[];
-  aulas: AulaNaGrade[];
+  /** A grade inteira: a carga e a ocupação são as reais, seja qual for o filtro. */
+  grade: AulaNaGrade[];
+  /** O que o filtro deixa passar, com as aulas seguidas já juntas. */
   blocos: Bloco<AulaNaGrade>[];
 }
 
@@ -48,10 +47,6 @@ function iniciaisNome(nome: string): string {
   const ligacoes = new Set(["de", "da", "do", "das", "dos", "e"]);
   const partes = nome.split(/\s+/).filter((parte) => parte && !ligacoes.has(parte.toLowerCase()));
   return partes.slice(0, 3).map((parte) => parte[0]!.toUpperCase()).join("") || "—";
-}
-
-function encurtar(nome: string): string {
-  return nome.length <= NOME_TURMA_CURTO_MAX ? nome : `${nome.slice(0, NOME_TURMA_CURTO_MAX - 1)}…`;
 }
 
 /** No papel só entram as cores com contraste conferido; as demais viram o cinza neutro. */
@@ -80,7 +75,7 @@ function linhasDoTurno(turno: Turno): LinhaGrade[] {
 
 function passaNosFiltros(
   { idTurno, turmas, professores, sala }: AulaNaGrade,
-  filtros: ConfiguracaoExportacao["filtros"],
+  filtros: FiltrosExportacao,
 ): boolean {
   return (
     filtroInclui(filtros.turnos, idTurno) &&
@@ -113,46 +108,59 @@ function pertenceAo(dono: Dono, aula: AulaNaGrade): boolean {
   return aula.sala === dono.sala;
 }
 
-/** Onde o bloco cai na folha e como se mostra a disciplina dele. */
-function posicionar(bloco: Bloco<AulaNaGrade>, linhas: readonly LinhaGrade[]) {
-  const [{ id, dia, disciplina }] = bloco;
+/** As aulas nas linhas da folha. As que caem no mesmo horário dividem a célula, para uma não esconder a outra. */
+function montarCelulas(
+  { config }: Contexto,
+  blocos: readonly Bloco<AulaNaGrade>[],
+  linhas: readonly LinhaGrade[],
+  coluna: (aula: AulaNaGrade) => CelulaBloco["coluna"],
+  detalhar: (aula: AulaNaGrade) => string[],
+): CelulaBloco[] {
+  const noHorario = agruparPor(blocos.flat(), chaveSlot);
+  const nomear = ({ disciplina }: AulaNaGrade) =>
+    config.detalhes.disciplina === "nome" ? disciplina.nome : disciplina.sigla;
   const linhaDa = ({ indiceTempo }: AulaNaGrade) =>
     linhas.findIndex((linha) => linha.tipo === "tempo" && linha.indiceTempo === indiceTempo);
-  return {
-    id: `bloco:${id}`,
-    dia,
+  const montar = (bloco: Bloco<AulaNaGrade>, noMesmoHorario: AulaNaGrade[] = []): CelulaBloco => ({
+    coluna: coluna(bloco[0]),
     linhaInicio: linhaDa(bloco[0]),
     linhaFim: linhaDa(bloco.at(-1)!),
-    siglaDisciplina: disciplina.sigla,
-    nomeDisciplina: disciplina.nome,
-    ...corAuditada(disciplina.corHex),
-  };
+    disciplina: nomear(bloco[0]),
+    detalhes: [
+      ...detalhar(bloco[0]),
+      ...noMesmoHorario.map((aula) => `+ ${[nomear(aula), ...detalhar(aula)].join(" · ")}`),
+    ],
+    idsAlocacoes: [...bloco, ...noMesmoHorario].map(({ id }) => id),
+    ...corAuditada(bloco[0].disciplina.corHex),
+  });
+  return blocos.flatMap((bloco) => {
+    if (bloco.every((aula) => noHorario.get(chaveSlot(aula))!.length === 1)) return [montar(bloco)];
+    return bloco.flatMap((aula) => {
+      const [primeira, ...outras] = noHorario.get(chaveSlot(aula))!;
+      return aula === primeira ? [montar([aula], outras)] : [];
+    });
+  });
 }
 
-function montarCelulas({ blocos, config }: Contexto, turno: Turno, dono: Dono): CelulaBloco[] {
-  const linhas = linhasDoTurno(turno);
-  return blocos
-    .filter(([aula]) => aula.idTurno === turno.id && pertenceAo(dono, aula))
-    .sort(([a], [b]) => a.disciplina.id.localeCompare(b.disciplina.id) || a.id.localeCompare(b.id))
-    .map((bloco) => ({
-      ...posicionar(bloco, linhas),
-      idEvento: bloco[0].idEvento,
-      idsAlocacoes: bloco.map(({ id }) => id),
-      detalhes: detalharCelula(bloco[0], dono, config),
-    }))
-    .sort((a, b) => a.dia - b.dia || a.linhaInicio - b.linhaInicio);
-}
-
-/** Um quadro por turno em que o professor ou a sala tem aula. */
+/** Um quadro por turno em que há aula. A turma sem nenhuma fica com o do turno dela, em branco. */
 function montarGrades(contexto: Contexto, dono: Dono): GradeTurnoExportacao[] {
+  const blocos = contexto.blocos.filter(([aula]) => pertenceAo(dono, aula));
+  const usados = new Set(blocos.map(([{ idTurno }]) => idTurno));
+  if (usados.size === 0 && dono.tipo === "turma") usados.add(dono.turma.idTurno);
   return contexto.turnos
-    .map((turno) => ({
-      idTurno: turno.id,
-      nomeTurno: turno.nome,
-      linhas: linhasDoTurno(turno),
-      blocos: montarCelulas(contexto, turno, dono),
-    }))
-    .filter(({ blocos }) => blocos.length > 0);
+    .filter(({ id }) => usados.has(id))
+    .map((turno) => {
+      const linhas = linhasDoTurno(turno);
+      const doTurno = blocos.filter(([{ idTurno }]) => idTurno === turno.id);
+      return {
+        idTurno: turno.id,
+        nomeTurno: turno.nome,
+        linhas,
+        blocos: montarCelulas(contexto, doTurno, linhas, ({ dia }) => dia, (aula) =>
+          detalharCelula(aula, dono, contexto.config),
+        ),
+      };
+    });
 }
 
 function classificarCarga(alocadas: number, minima: number, maxima: number): SituacaoCarga {
@@ -162,7 +170,7 @@ function classificarCarga(alocadas: number, minima: number, maxima: number): Sit
 }
 
 function resumirProfessor(contexto: Contexto, professor: Professor): ResumoProfessorExportacao {
-  const aulas = contexto.aulas.filter((aula) => aula.professores.includes(professor));
+  const aulas = contexto.grade.filter((aula) => aula.professores.includes(professor));
   const chavesJanela = listarJanelas(aulas).map(chaveSlot);
   const { cargaSemanalMinima, cargaSemanalMaxima } = professor;
   return {
@@ -179,9 +187,8 @@ function resumirProfessor(contexto: Contexto, professor: Professor): ResumoProfe
   };
 }
 
-function resumirSala(contexto: Contexto, sala: Sala): ResumoOcupacaoSala {
-  const aulas = contexto.aulas.filter((aula) => aula.sala === sala);
-  const temposNaSemana = contexto.dias.length * somar(contexto.turnos, ({ tempos }) => tempos.length);
+function resumirSala(contexto: Contexto, sala: Sala, temposNaSemana: number): ResumoOcupacaoSala {
+  const aulas = contexto.grade.filter((aula) => aula.sala === sala);
   return {
     idSala: sala.id,
     nomeSala: sala.nome,
@@ -218,23 +225,21 @@ function paginarProfessores(professores: ResumoProfessorExportacao[], porPagina:
 
 function montarQuadro(contexto: Contexto, turno: Turno, turmas: Turma[]): QuadroTurno {
   const linhas = linhasDoTurno(turno);
-  const { ocultarProfessores } = contexto.config.detalhes;
-  const blocos = contexto.blocos
-    .filter(([aula]) => aula.idTurno === turno.id)
-    .flatMap((bloco): BlocoQuadroMestre[] => {
-      const base = posicionar(bloco, linhas);
-      const [{ professores, turmas: daAula }] = bloco;
-      const textoProfessor = ocultarProfessores ? "" : professores.map(({ nome }) => iniciaisNome(nome)).join(" / ");
-      return daAula
-        .filter((turma) => turmas.includes(turma))
-        .map(({ id }) => ({ ...base, id: `${base.id}:${id}`, idTurma: id, textoProfessor }));
-    })
-    .sort((a, b) => a.linhaInicio - b.linhaInicio || a.idTurma.localeCompare(b.idTurma));
+  const detalhar = ({ professores }: AulaNaGrade) =>
+    contexto.config.detalhes.ocultarProfessores ? [] : [professores.map(({ nome }) => iniciaisNome(nome)).join(" / ")];
+  const doTurno = contexto.blocos.filter(([{ idTurno }]) => idTurno === turno.id);
   return {
     idTurno: turno.id,
     nomeTurno: turno.nome,
-    colunas: turmas.map(({ id, nome }) => ({ idTurma: id, nomeCurto: encurtar(nome) })),
-    dias: contexto.dias.map((dia) => ({ dia, linhas, blocos: blocos.filter((bloco) => bloco.dia === dia) })),
+    colunas: turmas.map(({ id, nome }) => ({ idTurma: id, nome })),
+    linhas,
+    dias: contexto.dias.map((dia) => ({
+      dia,
+      blocos: turmas.flatMap((turma) => {
+        const daColuna = doTurno.filter(([aula]) => aula.dia === dia && aula.turmas.includes(turma));
+        return montarCelulas(contexto, daColuna, linhas, () => turma.id, detalhar);
+      }),
+    })),
   };
 }
 
@@ -251,7 +256,7 @@ function paginarQuadro(quadro: QuadroTurno, formato: PaginaQuadroMestre["formato
       colunas,
       dias: quadro.dias.map((dia) => ({
         ...dia,
-        blocos: dia.blocos.filter((bloco) => colunas.some(({ idTurma }) => idTurma === bloco.idTurma)),
+        blocos: dia.blocos.filter(({ coluna }) => colunas.some(({ idTurma }) => idTurma === coluna)),
       })),
     };
   });
@@ -299,7 +304,8 @@ export function prepararExportacao(
   const { calendario, entidades } = projeto;
   const { filtros, detalhes, pdf } = config;
   const cenario = projeto.cenarios.find(({ id }) => id === idCenario) ?? projeto.cenarios[0]!;
-  const aulas = detalharGrade(projeto, cenario).filter((aula) => passaNosFiltros(aula, filtros));
+  const grade = detalharGrade(projeto, cenario);
+  const aulas = grade.filter((aula) => passaNosFiltros(aula, filtros));
   const comeco = ({ tempos }: Turno) => Math.min(...tempos.map(({ inicioMinutos }) => inicioMinutos));
   const contexto: Contexto = {
     config,
@@ -307,20 +313,43 @@ export function prepararExportacao(
     turnos: calendario.turnos
       .filter(({ id }) => filtroInclui(filtros.turnos, id))
       .sort((a, b) => comeco(a) - comeco(b) || a.id.localeCompare(b.id)),
-    aulas,
+    grade,
     blocos: juntarSeguidas(calendario.turnos, aulas),
   };
+
+  // Quem a pessoa escolheu pelo nome aparece mesmo sem aula. Com um filtro de outro tipo, só quem tem aula no que sobra.
+  const comAula = new Set(aulas.flatMap(({ turmas, professores, sala }) => [...turmas, ...professores, sala]));
+  const { turmas: porTurma, professores: porProfessor, salas: porSala, turnos: porTurno, tiposSala: porTipo } = filtros;
+  const semFiltro = (...selecoes: FiltrosExportacao[keyof FiltrosExportacao][]) =>
+    selecoes.every((selecao) => selecao === null);
   const turmas = entidades.turmas.filter(
-    ({ id, idTurno }) => filtroInclui(filtros.turmas, id) && filtroInclui(filtros.turnos, idTurno),
+    (turma) =>
+      filtroInclui(porTurma, turma.id) &&
+      (comAula.has(turma) || (filtroInclui(porTurno, turma.idTurno) && semFiltro(porProfessor, porSala, porTipo))),
   );
   const professores = entidades.professores
-    .filter(({ id }) => filtroInclui(filtros.professores, id))
+    .filter(
+      (professor) =>
+        filtroInclui(porProfessor, professor.id) &&
+        (comAula.has(professor) || semFiltro(porTurma, porSala, porTurno, porTipo)),
+    )
     .map((professor) => resumirProfessor(contexto, professor));
+  const temposNaSemana = contexto.dias.length * somar(calendario.turnos, ({ tempos }) => tempos.length);
   const salas = entidades.salas
-    .filter(({ id, tipo }) => filtroInclui(filtros.salas, id) && filtroInclui(filtros.tiposSala, tipo))
-    .map((sala) => resumirSala(contexto, sala));
+    .filter(
+      (sala) =>
+        filtroInclui(porSala, sala.id) &&
+        filtroInclui(porTipo, sala.tipo) &&
+        (comAula.has(sala) || semFiltro(porTurma, porProfessor, porTurno)),
+    )
+    .map((sala) => resumirSala(contexto, sala, temposNaSemana));
+
   const quadros = contexto.turnos.flatMap((turno) => {
-    const doTurno = turmas.filter(({ idTurno }) => idTurno === turno.id);
+    // Quem mudou de turno depois da grade tem coluna também no turno em que as aulas ficaram.
+    const doTurno = turmas.filter(
+      (turma) =>
+        turma.idTurno === turno.id || aulas.some((aula) => aula.idTurno === turno.id && aula.turmas.includes(turma)),
+    );
     return doTurno.length > 0 ? [montarQuadro(contexto, turno, doTurno)] : [];
   });
   const { problemas, violados } = lerAuditoria(projeto, cenario.id);
@@ -331,19 +360,20 @@ export function prepararExportacao(
     anoLetivo: projeto.projeto.anoLetivo,
     cenarioNome: cenario.nome,
     cenarioSituacao: ROTULOS_SITUACAO[cenario.situacao],
-    temResultado: cenario.resultado !== undefined,
+    temGrade: grade.length > 0,
     geradoEm: geradoEm.toISOString(),
     dias: contexto.dias,
-    mural: turmas.map((turma): PaginaMural => {
-      const turno = contexto.turnos.find(({ id }) => id === turma.idTurno)!;
+    totalTurmas: turmas.length,
+    mural: turmas.flatMap((turma) => {
       const salaBase = detalhes.incluirSala && entidades.salas.find(({ id }) => id === turma.idSalaBase)?.nome;
-      return {
-        idTurma: turma.id,
-        nomeTurma: turma.nome,
-        complemento: `Turno: ${turno.nome}${salaBase ? ` · Sala base: ${salaBase}` : ""}`,
-        linhas: linhasDoTurno(turno),
-        blocos: montarCelulas(contexto, turno, { tipo: "turma", turma }),
-      };
+      return montarGrades(contexto, { tipo: "turma", turma }).map(
+        (semana): PaginaMural => ({
+          ...semana,
+          idTurma: turma.id,
+          nomeTurma: turma.nome,
+          complemento: `Turno: ${semana.nomeTurno}${salaBase ? ` · Sala base: ${salaBase}` : ""}`,
+        }),
+      );
     }),
     professores,
     fichas: paginarProfessores(professores, pdf.professoresPorPagina),

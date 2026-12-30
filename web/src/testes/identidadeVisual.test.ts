@@ -179,10 +179,10 @@ describe("auditoria anti-AI slop das telas", () => {
       path.join(base, "src", "servicos", "exportacao", "planilha.ts"),
       "utf8",
     );
-    expect(xlsx).toContain("COUNTIF");
+    expect(xlsx).toContain("SUM(");
+    expect(xlsx).toContain("MAX(");
     expect(xlsx).toContain("fullCalcOnLoad = true");
-    expect(xlsx).toContain('const ABA_BASE = "Base Plana (Dados)"');
-    expect(xlsx).toContain("'${ABA_BASE}'!");
+    expect(xlsx).toContain('"Base Plana (Dados)"');
     const brasao = fs.readFileSync(path.join(base, "src", "servicos", "brasao-local.ts"), "utf8");
     expect(brasao).toContain("2 * 1024 * 1024");
     expect(brasao).toContain("LADO_MAXIMO = 512");
