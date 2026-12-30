@@ -1211,7 +1211,7 @@ async function fluxo09LayoutNoToque(page) {
   await importarProjeto(page, lerResultado(1, 0), "escola-pequena-toque.grade.json");
   await medirTodasAsTelas(page);
 
-  // Cada etapa da importação abre do começo, e avançar não exige rolar a lista inteira de linhas.
+  // O botão que importa aparece junto do que a planilha traz, sem rolar a lista de linhas.
   await abrirRota(page, "/importar/");
   const linhas = Array.from({ length: 30 }, (_, i) => `${6 + (i % 4)}º Ano A;Matemática;Docente ${i + 1};4`);
   await page.locator('input[type="file"]').first().setInputFiles({
@@ -1219,12 +1219,14 @@ async function fluxo09LayoutNoToque(page) {
     mimeType: "text/csv",
     buffer: Buffer.from(["Turma;Disciplina;Professor;Aulas", ...linhas].join("\r\n"), "utf8"),
   });
-  await page.getByRole("button", { name: "Próxima etapa" }).tap();
-  await esperarDentroDaTela(page, page.locator("#titulo-etapa2"), "Título da etapa 2");
-  await page.getByRole("button", { name: "Próxima etapa" }).tap();
-  await esperarDentroDaTela(page, page.locator("#titulo-etapa3"), "Título da etapa 3");
-  await esperarDentroDaTela(page, page.getByRole("button", { name: "Próxima etapa" }), "Avançar da etapa 3");
-  assert.deepEqual(await medirLayoutDeToque(page), LAYOUT_ESPERADO, "Layout de toque na etapa 3 da importação");
+  await esperarDentroDaTela(page, page.getByRole("button", { name: "Importar", exact: true }), "Botão de importar");
+  assert.deepEqual(await medirLayoutDeToque(page), LAYOUT_ESPERADO, "Layout de toque da importação");
+  await page.getByRole("button", { name: "Conferir as colunas da aba matriz-toque" }).tap();
+  await esperarDentroDaTela(page, page.getByRole("dialog"), "Colunas da aba");
+  assert.deepEqual(await medirLayoutDeToque(page), LAYOUT_ESPERADO, "Layout de toque das colunas da aba");
+  await page.getByRole("button", { name: "Cancelar", exact: true }).tap();
+  await page.getByRole("button", { name: "Importar", exact: true }).tap();
+  await page.getByText("4 turmas e 30 professores").waitFor({ state: "visible", timeout: 10000 });
 
   await abrirRota(page, "/projeto/cadastros/professores/");
   await page.getByRole("button", { name: "Novo professor", exact: true }).tap();

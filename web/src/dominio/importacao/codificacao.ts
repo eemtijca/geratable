@@ -1,117 +1,73 @@
-// Decodificação segura de CSV e detecção automática de separador (sem ExcelJS).
+// Leitura de CSV e a forma comum das abas, venham elas de CSV ou de Excel (sem ExcelJS).
 import Papa from "papaparse";
-import type { AbaPlanilha, ArquivoImportacao } from "./tipos";
+import { contarColunasReconhecidas } from "./sinonimos";
 
-export interface TextoDecodificado {
-  texto: string;
-  codificacao: "utf-8" | "windows-1252" | "utf-16le" | "utf-16be";
+export interface LinhaPlanilha {
+  /** O número que a linha tem no arquivo. */
+  numero: number;
+  celulas: string[];
 }
 
-function possuiMojibake(texto: string): boolean {
-  return /Ã[\u0080-\u00bf]|Â[\u0080-\u00bf]|â€|ðŸ/.test(texto);
+export interface AbaPlanilha {
+  nome: string;
+  cabecalhos: string[];
+  linhas: LinhaPlanilha[];
 }
 
-function repararMojibake(texto: string): string | null {
+/**
+ * Aba sem as linhas em branco. O cabeçalho é a primeira linha preenchida ou, com um título antes dele, a que
+ * tem mais colunas conhecidas entre as dez primeiras.
+ */
+export function montarAba(nome: string, linhas: readonly LinhaPlanilha[]): AbaPlanilha {
+  const preenchidas = linhas
+    .map(({ numero, celulas }) => ({ numero, celulas: celulas.map((celula) => celula.trim()) }))
+    .filter(({ celulas }) => celulas.some(Boolean));
+  const conhecidas = preenchidas.slice(0, 10).map(({ celulas }) => contarColunasReconhecidas(celulas));
+  const maximo = Math.max(...conhecidas);
+  // Uma só pode ser coincidência: “Sala” também é um valor comum.
+  const posicao = maximo > 1 ? conhecidas.indexOf(maximo) : 0;
+  return { nome, cabecalhos: preenchidas[posicao]?.celulas ?? [], linhas: preenchidas.slice(posicao + 1) };
+}
+
+/** Desfaz o UTF-8 lido como Windows-1252, em que “História” aparece como “HistÃ³ria”. */
+function repararMojibake(texto: string): string {
+  const suspeito = /Ã[\u0080-\u00bf]|Â[\u0080-\u00bf]|â€|ðŸ/;
+  const codigos = Array.from({ length: texto.length }, (_, i) => texto.charCodeAt(i));
+  if (!suspeito.test(texto) || codigos.some((codigo) => codigo > 255)) return texto;
   try {
-    const bytes = new Uint8Array(texto.length);
-    for (let i = 0; i < texto.length; i++) {
-      const codigo = texto.charCodeAt(i);
-      if (codigo > 255) return null;
-      bytes[i] = codigo;
-    }
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    const reparado = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(codigos));
+    return suspeito.test(reparado) ? texto : reparado;
   } catch {
-    return null;
+    return texto;
   }
 }
 
-export function decodificarTexto(bytes: Uint8Array): TextoDecodificado {
-  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
-    return {
-      texto: new TextDecoder("utf-8").decode(bytes.subarray(3)),
-      codificacao: "utf-8",
-    };
-  }
-  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
-    return { texto: new TextDecoder("utf-16le").decode(bytes.subarray(2)), codificacao: "utf-16le" };
-  }
-  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
-    return { texto: new TextDecoder("utf-16be").decode(bytes.subarray(2)), codificacao: "utf-16be" };
-  }
+function decodificarTexto(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
   try {
-    const texto = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    if (possuiMojibake(texto)) {
-      const reparado = repararMojibake(texto);
-      if (reparado && !possuiMojibake(reparado)) {
-        return { texto: reparado, codificacao: "utf-8" };
-      }
-    }
-    return { texto, codificacao: "utf-8" };
+    return repararMojibake(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
-    const texto = new TextDecoder("windows-1252").decode(bytes);
-    if (possuiMojibake(texto)) {
-      const reparado = repararMojibake(texto);
-      if (reparado && !possuiMojibake(reparado)) {
-        return { texto: reparado, codificacao: "windows-1252" };
-      }
-    }
-    return { texto, codificacao: "windows-1252" };
+    return repararMojibake(new TextDecoder("windows-1252").decode(bytes));
   }
 }
 
-const SEPARADORES = [";", "\t", ","] as const;
-
-/** Quem decide é o cabeçalho: as listas dentro das células usam os mesmos sinais que separam as colunas. */
-export function detectarSeparador(texto: string): (typeof SEPARADORES)[number] {
-  const cabecalho = texto.split(/\r?\n/).find((linha) => linha.trim() !== "") ?? "";
-  const foraDeAspas = cabecalho.replace(/"[^"]*"/g, "");
-  const partes = (separador: string) => foraDeAspas.split(separador).length;
-  return SEPARADORES.reduce((melhor, atual) => (partes(atual) > partes(melhor) ? atual : melhor));
-}
-
-function limparCelula(valor: unknown): string {
-  return String(valor ?? "")
-    .replace(/^\uFEFF/, "")
-    .trim();
-}
-
-export function lerCsv(bytes: Uint8Array, nomeArquivo: string): ArquivoImportacao {
-  const { texto, codificacao } = decodificarTexto(bytes);
-  const separador = detectarSeparador(texto);
-  const resultado = Papa.parse<string[]>(texto, {
-    delimiter: separador,
-    header: false,
-    skipEmptyLines: "greedy",
-  });
-  const linhasBrutas = (resultado.data ?? [])
-    .map((linha) => linha.map(limparCelula))
-    .filter((linha) => linha.some((c) => c.length > 0));
-  const cabecalhos = linhasBrutas[0] ?? [];
-  const linhas = linhasBrutas.slice(1);
-  const aba: AbaPlanilha = {
-    nome: nomeArquivo.replace(/\.[^.]+$/, ""),
-    cabecalhos,
-    linhas,
-  };
-  return {
-    nome: nomeArquivo,
-    tipo: "csv",
-    codificacao,
-    separador,
-    abas: [aba],
-  };
-}
-
-export function planilhaDeMatriz(
-  nome: string,
-  linhasBrutas: string[][],
-): AbaPlanilha {
-  const limpas = linhasBrutas
-    .map((linha) => linha.map((c) => String(c ?? "").trim()))
-    .filter((linha) => linha.some((c) => c.length > 0));
-  return {
-    nome,
-    cabecalhos: limpas[0] ?? [],
-    linhas: limpas.slice(1),
-  };
+/**
+ * Fica o separador que mostra mais colunas conhecidas e, no empate, mais colunas. Só o cabeçalho conta: as
+ * listas dentro das células usam os mesmos sinais.
+ */
+export function lerCsv(bytes: Uint8Array, nome: string): AbaPlanilha {
+  const texto = decodificarTexto(bytes);
+  const [aba] = [";", "\t", ","]
+    .map((delimiter) =>
+      montarAba(
+        nome,
+        Papa.parse<string[]>(texto, { delimiter }).data.map((celulas, i) => ({ numero: i + 1, celulas })),
+      ),
+    )
+    .sort(
+      ({ cabecalhos: a }, { cabecalhos: b }) =>
+        contarColunasReconhecidas(b) - contarColunasReconhecidas(a) || b.length - a.length,
+    );
+  return aba!;
 }

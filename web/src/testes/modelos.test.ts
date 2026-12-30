@@ -7,7 +7,6 @@ import {
   criarModeloFundamental,
   criarModeloMedioRegular,
   criarModeloTempoIntegralEeep,
-  criarProjetoMinimo,
 } from "../dominio/modelos";
 import { projetoGradeSchema } from "../contratos/indice";
 import { calcularProntidao, descreverCarga } from "../dominio/prontidao";
@@ -22,7 +21,6 @@ describe("modelos prontos e escola de exemplo", () => {
     ["médio", criarModeloMedioRegular(dataFixa)],
     ["integral/EEEP", criarModeloTempoIntegralEeep(dataFixa)],
     ["escola de exemplo", criarEscolaExemplo(dataFixa)],
-    ["projeto mínimo", criarProjetoMinimo("Escola Importada", 2026, dataFixa)],
   ])("gera projeto v1 válido: %s", (_, projeto) => {
     const validado = projetoGradeSchema.safeParse(projeto);
     expect(validado.success, validado.success ? "" : validado.error.message).toBe(true);

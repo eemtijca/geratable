@@ -238,7 +238,7 @@ describe("resposta de cada edição", () => {
       .filter((nome) => /\.tsx?$/.test(nome))
       .filter((nome) => /\b(?:substituirProjeto|alterarProjeto)\(/.test(fs.readFileSync(path.join(componentes, nome), "utf8")))
       .map((nome) => nome.split(path.sep).join("/"));
-    expect(gravam.sort()).toEqual(["edicao.ts", "importacao/assistente-importacao.tsx"]);
+    expect(gravam).toEqual(["edicao.ts"]);
   });
 });
 

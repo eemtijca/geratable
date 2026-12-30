@@ -4,9 +4,11 @@ import type { TempoTurno, Turno } from "../contratos/calendario";
 import type { Disciplina, Professor, Sala, Turma, Unidade } from "../contratos/entidades";
 import type { EventoMatriz } from "../contratos/matrizCurricular";
 import type { RestricoesGlobais } from "../contratos/restricoes";
-import { montarTempos } from "./calendario";
+import { criarSalasBase, novaDisciplina, novaTurma } from "./cadastros";
+import { montarTempos, temposDoPeriodo } from "./calendario";
 import { novoCenario } from "./cenarios";
 import { PALETA_DISCIPLINAS, type ParDisciplina } from "./identidade";
+import { guardarEventoProvisorio } from "./matriz";
 import { dataHoraIsoLocal } from "./utilidades";
 
 function turno(id: string, nome: string, tempos: TempoTurno[]): Turno {
@@ -441,23 +443,28 @@ export function criarEscolaExemplo(agora = new Date()): ProjetoGrade {
   };
 }
 
-export function criarProjetoMinimo(
-  nomeEscola: string,
-  anoLetivo: number,
-  agora = new Date(),
-): ProjetoGrade {
-  const criadoEm = dataHoraIsoLocal(agora);
+/** Só o calendário e a unidade mais comuns: o resto vem de quem chama. */
+export function criarProjetoEmBranco(nomeEscola: string, anoLetivo: number, agora = new Date()): ProjetoGrade {
   return criarProjetoEstruturado({
-    id: "projeto_importado",
-    nomeEscola: nomeEscola.trim() || "Novo projeto escolar",
+    id: "projeto",
+    nomeEscola,
     anoLetivo,
-    criadoEm,
+    criadoEm: dataHoraIsoLocal(agora),
     diasLetivos: [1, 2, 3, 4, 5],
-    turnos: [turno("manha", "Manhã", montarTempos(420, 5, 50, { 1: 15 }))],
-    disciplinas: [disciplinaDoPar(PALETA_DISCIPLINAS[0]!, "disciplina_geral", "Disciplina inicial", "GER", "media")],
-    salas: [{ id: "sala_geral", nome: "Sala geral", idUnidade: "unidade_principal", capacidade: 30, tipo: "regular", disciplinasExclusivas: [] }],
-    turmas: [{ id: "turma_geral", nome: "Turma inicial", serie: "Série inicial", segmento: "fundamental_2", idTurno: "manha", idUnidade: "unidade_principal", quantidadeAlunos: 25, idSalaBase: "sala_geral" }],
-    professores: [professor("prof_geral", "Professor inicial", ["disciplina_geral"], 5)],
-    eventos: [eventoMatriz({ id: "ev_geral", idDisciplina: "disciplina_geral", idTurmas: ["turma_geral"], idProfessores: ["prof_geral"], aulasSemanais: 1 })],
+    turnos: [turno("manha", "Manhã", temposDoPeriodo("Manhã"))],
+    disciplinas: [],
+    salas: [],
+    turmas: [],
+    professores: [],
+    eventos: [],
   });
+}
+
+/** Põe um cadastro provisório onde o contrato exige ao menos um e ainda não há nenhum. */
+export function completarCadastros(rascunho: ProjetoGrade): void {
+  const { disciplinas, turmas, salas } = rascunho.entidades;
+  if (disciplinas.length === 0) disciplinas.push(novaDisciplina(rascunho, "Disciplina inicial"));
+  if (turmas.length === 0) turmas.push(novaTurma(rascunho, "Turma inicial"));
+  if (salas.length === 0) criarSalasBase(rascunho);
+  if (rascunho.matrizCurricular.length === 0) guardarEventoProvisorio(rascunho);
 }

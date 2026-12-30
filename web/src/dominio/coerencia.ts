@@ -6,7 +6,8 @@ import type { RegraPersonalizada } from "../contratos/restricoes";
 import { encadearTempos, terminaDepoisDaMeiaNoite } from "./calendario";
 import { sincronizarResultado } from "./grade";
 import { chaveSlot } from "./gradeBlocos";
-import { contar, gerarId } from "./utilidades";
+import { guardarEventoProvisorio } from "./matriz";
+import { contar } from "./utilidades";
 
 export type ResultadoConferencia =
   | { ok: true; projeto: ProjetoGrade; avisos: string[] }
@@ -404,22 +405,7 @@ export function recuperarProjeto(gravado: ProjetoGrade): { projeto: ProjetoGrade
       );
     }
     if (matrizCurricular.length === 0) {
-      const professor = entidades.professores[0];
-      const idDisciplina = professor?.disciplinasHabilitadas[0];
-      const turma = entidades.turmas[0];
-      if (!professor || !idDisciplina || !turma) return null;
-      matrizCurricular.push({
-        id: gerarId(`ev_${turma.id}_${idDisciplina}`, []),
-        idDisciplina,
-        idTurmas: [turma.id],
-        idProfessores: [professor.id],
-        aulasSemanais: 1,
-        padraoBlocos: [1],
-        modoGeminacao: "livre",
-        permiteDividirNoIntervalo: false,
-        maximoAulasPorDia: 1,
-        requisitoSala: { modo: "qualquer" },
-      });
+      guardarEventoProvisorio(projeto);
       ajustes.push("A matriz curricular estava vazia e recebeu um evento provisório.");
     }
 

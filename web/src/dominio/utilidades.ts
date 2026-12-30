@@ -1,6 +1,8 @@
 // Utilitários puros para identificadores, tempo e normalização textual.
+/** Texto para comparar e buscar: sem acento, em minúsculas e com “6° ano”, do sinal de grau, igual a “6º ano”. */
 export function normalizarTexto(texto: string): string {
   return texto
+    .replace(/°/g, "º")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()

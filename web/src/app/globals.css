@@ -193,12 +193,8 @@
   }
 }
 
-/*
- * O que fica preso na base da tela. Quem se posiciona acima soma as alturas do que estiver presente:
- * sem isso, o convite para atualizar o aplicativo cobre os avisos e os botões das etapas.
- */
+/* Os avisos ficam acima do convite para atualizar o aplicativo, que também se prende à base da tela. */
 :root {
-  --altura-nav: 0px;
   --altura-convite: 0px;
 }
 

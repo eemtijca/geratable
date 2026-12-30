@@ -44,8 +44,8 @@ export function Aviso({ tipo, children, aoFechar, aoDesfazer, flutuante = false,
     <div
       role={urgente ? "alert" : "status"}
       className={cn(
-        "flex items-start justify-between gap-2 rounded-md border px-3 py-2 text-xs",
-        "toque:fixed toque:inset-x-3 toque:bottom-[calc(var(--altura-nav)+var(--altura-convite)+0.5rem)] toque:z-30 toque:items-center toque:text-[13px] toque:md:left-auto toque:md:w-96",
+        "flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs",
+        "toque:fixed toque:inset-x-3 toque:bottom-[calc(var(--altura-convite)+0.5rem)] toque:z-30 toque:text-[13px] toque:md:left-auto toque:md:w-96",
         flutuante && "fixed bottom-[calc(var(--altura-convite)+0.5rem)] right-3 z-30 md:w-96",
         VARIANTES[tipo],
         className,

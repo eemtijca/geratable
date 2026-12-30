@@ -41,7 +41,7 @@ import type { Cenario } from "../contratos/cenarios";
 import { criarArmazenamentoProjeto } from "../estado/armazenamento";
 import { criarRepositorioLocal } from "../servicos/banco-local";
 import { projetoComResultado, projetoComResultadoSemValidar } from "./auxiliaresGrade";
-import { criarProjetoMinimo } from "../dominio/modelos";
+import { completarCadastros, criarProjetoEmBranco } from "../dominio/modelos";
 import { descreverHorario } from "../dominio/utilidades";
 
 const DATA_FIXA = new Date("2026-02-02T10:00:00-03:00");
@@ -52,7 +52,9 @@ function bancoUnico(sufixo: string): string {
 
 describe("operações puras da grade", () => {
   it("agrupa blocos geminados pelo padrão do evento e move o bloco inteiro", () => {
-    const projeto = criarProjetoMinimo("Escola Bloco", 2026, DATA_FIXA);
+    const projeto = criarProjetoEmBranco("Escola Bloco", 2026, DATA_FIXA);
+    completarCadastros(projeto);
+    const idSala = projeto.entidades.salas[0]!.id;
     const evento = projeto.matrizCurricular[0]!;
     evento.aulasSemanais = 4;
     evento.padraoBlocos = [2, 2];
@@ -75,10 +77,10 @@ describe("operações puras da grade", () => {
         otimoComprovado: false,
       },
       alocacoes: [
-        { id: "aloc_1", idEvento: evento.id, dia: 1, idTurno: "manha", indiceTempo: 0, idSala: "sala_geral" },
-        { id: "aloc_2", idEvento: evento.id, dia: 1, idTurno: "manha", indiceTempo: 1, idSala: "sala_geral" },
-        { id: "aloc_3", idEvento: evento.id, dia: 2, idTurno: "manha", indiceTempo: 0, idSala: "sala_geral" },
-        { id: "aloc_4", idEvento: evento.id, dia: 2, idTurno: "manha", indiceTempo: 1, idSala: "sala_geral" },
+        { id: "aloc_1", idEvento: evento.id, dia: 1, idTurno: "manha", indiceTempo: 0, idSala },
+        { id: "aloc_2", idEvento: evento.id, dia: 1, idTurno: "manha", indiceTempo: 1, idSala },
+        { id: "aloc_3", idEvento: evento.id, dia: 2, idTurno: "manha", indiceTempo: 0, idSala },
+        { id: "aloc_4", idEvento: evento.id, dia: 2, idTurno: "manha", indiceTempo: 1, idSala },
       ],
       auditoria: [],
     };

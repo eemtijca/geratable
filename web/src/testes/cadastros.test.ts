@@ -106,7 +106,13 @@ describe("cadastros", () => {
     ["Base Técnica e Profissional", "BTP"],
     ["Projeto de Vida", "PV"],
     ["  ", ""],
+    ["数学", "数学"],
   ])("sugere a sigla de %s", (nome, sigla) => expect(sugerirSigla(nome)).toBe(sigla));
+
+  it("a sigla sugerida não repete uma que já existe", () => {
+    expect(sugerirSigla("Matemática Aplicada", ["MAT", "MA"])).toBe("MA2");
+    expect(sugerirSigla("Matemática", ["MAT", "MAT2"])).toBe("MAT3");
+  });
 
   it("separa os nomes digitados em um campo só", () => {
     expect(separarNomes(" A, B;C / D\n, a ")).toHaveLength(4);
@@ -176,13 +182,16 @@ describe("eventos da matriz", () => {
   });
 
   it("refaz os blocos e o limite diário quando a quantidade de aulas muda", () => {
-    expect(acertarEvento(evento({}))).toEqual(evento({}));
-    expect(acertarEvento(evento({ aulasSemanais: 5 })).padraoBlocos).toEqual([2, 2, 1]);
-    expect(acertarEvento(evento({ aulasSemanais: 1 }))).toMatchObject({ padraoBlocos: [1], maximoAulasPorDia: 1 });
-    expect(acertarEvento(evento({ padraoBlocos: [3, 1] })).maximoAulasPorDia).toBe(3);
+    const acertar = (alteracoes: Partial<EventoMatriz>) => acertarEvento(evento(alteracoes), 5);
+    expect(acertar({})).toEqual(evento({}));
+    expect(acertar({ aulasSemanais: 5 }).padraoBlocos).toEqual([2, 2, 1]);
+    expect(acertar({ aulasSemanais: 1 })).toMatchObject({ padraoBlocos: [1], maximoAulasPorDia: 1 });
+    expect(acertar({ padraoBlocos: [3, 1] }).maximoAulasPorDia).toBe(3);
+    // Onze aulas em cinco dias pedem três em algum deles.
+    expect(acertar({ aulasSemanais: 11 }).maximoAulasPorDia).toBe(3);
     // Sem geminação, o limite pode ser menor que o bloco.
     const livre = { modoGeminacao: "livre", padraoBlocos: blocosComuns("livre", 4), maximoAulasPorDia: 1 } as const;
-    expect(acertarEvento(evento({ ...livre, padraoBlocos: [...livre.padraoBlocos] }))).toMatchObject(livre);
+    expect(acertar({ ...livre, padraoBlocos: [...livre.padraoBlocos] })).toMatchObject(livre);
   });
 
   it("propõe a uma turma o que a disciplina já tem em outra da mesma série", () => {

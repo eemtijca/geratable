@@ -1,7 +1,9 @@
 // Operações puras de cadastro. As que criam devolvem só o que entra de novo, para a tela poder mostrar antes de
 // gravar; as que mudam o que já existe alteram o rascunho recebido.
+import type { Turno } from "../contratos/calendario";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
-import type { Disciplina, Professor, Sala, Turma } from "../contratos/entidades";
+import type { Disciplina, Professor, Sala, Turma, Unidade } from "../contratos/entidades";
+import { temposDoPeriodo } from "./calendario";
 import { chaveSlot } from "./gradeBlocos";
 import { proximaCorDisciplina } from "./identidade";
 import type { SlotGrade } from "./tipos";
@@ -17,6 +19,74 @@ export const ROTULOS_TIPO_SALA: Record<Sala["tipo"], string> = {
   auditorio: "Auditório",
   outro: "Outro espaço",
 };
+
+export const ROTULOS_SEGMENTO: Record<Turma["segmento"], string> = {
+  fundamental_1: "Fundamental I",
+  fundamental_2: "Fundamental II",
+  medio: "Ensino Médio",
+  medio_integral: "Médio Integral",
+  eja: "EJA",
+};
+
+const identificar = (prefixo: string, nome: string, lista: readonly { id: string }[]) => ({
+  id: gerarId(`${prefixo}_${nome}`, lista.map(({ id }) => id)),
+  nome,
+});
+
+// Cadastros novos, com os valores mais comuns no lugar do que ainda não se sabe.
+
+export function novoTurno({ calendario }: ProjetoGrade, nome: string): Turno {
+  return { ...identificar("turno", nome, calendario.turnos), tempos: temposDoPeriodo(nome) };
+}
+
+export function novaUnidade({ entidades }: ProjetoGrade, nome: string): Unidade {
+  return { ...identificar("unidade", nome, entidades.unidades), deslocamentosMinutos: {} };
+}
+
+export function novaDisciplina({ entidades: { disciplinas } }: ProjetoGrade, nome: string): Disciplina {
+  return {
+    ...identificar("disc", nome, disciplinas),
+    sigla: sugerirSigla(nome, disciplinas.map(({ sigla }) => sigla)),
+    corHex: proximaCorDisciplina(disciplinas.map(({ corHex }) => corHex)).corHex,
+    cargaCognitiva: "media",
+  };
+}
+
+export function novaSala({ entidades: { salas, unidades } }: ProjetoGrade, nome: string): Sala {
+  return {
+    ...identificar("sala", nome, salas),
+    idUnidade: unidades[0]!.id,
+    capacidade: 30,
+    tipo: "regular",
+    disciplinasExclusivas: [],
+  };
+}
+
+/** Quem cadastra turmas costuma cadastrar várias parecidas: o segmento vem da última. */
+export function novaTurma({ calendario, entidades: { turmas, unidades } }: ProjetoGrade, nome: string): Turma {
+  return {
+    ...identificar("turma", nome, turmas),
+    // “6º Ano A” é do 6º Ano: o que vem antes da letra.
+    serie: (/^(.*[\sº°\d])\p{L}$/u.exec(nome)?.[1] ?? nome).trim().slice(0, 80),
+    segmento: turmas.at(-1)?.segmento ?? "fundamental_2",
+    idTurno: calendario.turnos[0]!.id,
+    idUnidade: unidades[0]!.id,
+    quantidadeAlunos: 30,
+  };
+}
+
+export function novoProfessor({ entidades: { professores } }: ProjetoGrade, nome: string): Professor {
+  return {
+    ...identificar("prof", nome, professores),
+    disciplinasHabilitadas: [],
+    cargaSemanalMinima: 0,
+    cargaSemanalMaxima: 20,
+    maximoAulasDiarias: 5,
+    maximoAulasConsecutivas: 5,
+    maximoDiasTrabalho: 5,
+    disponibilidade: [],
+  };
+}
 
 /** Põe o item no lugar do que tem o mesmo identificador ou, se for novo, no fim da lista. */
 export function guardarNaLista<T extends { id: string }>(lista: T[], item: T): void {
@@ -116,31 +186,31 @@ export function turmasSemSalaBaseValida({ entidades }: ProjetoGrade): Turma[] {
   });
 }
 
+/** Cadastra uma sala só da turma. */
+export function criarSalaBase(rascunho: ProjetoGrade, turma: Turma): void {
+  const sala = novaSala(rascunho, `Sala ${turma.nome}`);
+  sala.idUnidade = turma.idUnidade;
+  sala.capacidade = Math.max(sala.capacidade, turma.quantidadeAlunos);
+  rascunho.entidades.salas.push(sala);
+  turma.idSalaBase = sala.id;
+}
+
 export function criarSalasBase(rascunho: ProjetoGrade): void {
-  const { salas } = rascunho.entidades;
-  for (const turma of turmasSemSalaBaseValida(rascunho)) {
-    const id = gerarId(`sala_${turma.nome}`, salas.map((sala) => sala.id));
-    salas.push({
-      id,
-      nome: `Sala ${turma.nome}`,
-      idUnidade: turma.idUnidade,
-      capacidade: Math.max(30, turma.quantidadeAlunos),
-      tipo: "regular",
-      disciplinasExclusivas: [],
-    });
-    turma.idSalaBase = id;
-  }
+  for (const turma of turmasSemSalaBaseValida(rascunho)) criarSalaBase(rascunho, turma);
 }
 
 const PALAVRAS_DE_LIGACAO = new Set(["a", "as", "o", "os", "e", "em", "de", "da", "das", "do", "dos", "para"]);
 
-/** Sigla como a escola costuma abreviar: Matemática vira MAT, e Língua Portuguesa vira LP. */
-export function sugerirSigla(nome: string): string {
+/** Sigla como a escola costuma abreviar: Matemática vira MAT, e Língua Portuguesa vira LP. Repetida, ganha número. */
+export function sugerirSigla(nome: string, usadas: readonly string[] = []): string {
   const palavras = normalizarTexto(nome)
     .split(/[^a-z0-9]+/)
     .filter((palavra) => palavra !== "" && !PALAVRAS_DE_LIGACAO.has(palavra));
-  const sigla = palavras.length > 1 ? palavras.map((palavra) => palavra[0]).join("") : (palavras[0] ?? "").slice(0, 3);
-  return sigla.slice(0, 12).toUpperCase();
+  const iniciais = palavras.length > 1 ? palavras.map((palavra) => palavra[0]).join("") : (palavras[0] ?? nome.trim()).slice(0, 3);
+  const base = iniciais.slice(0, 10).toUpperCase();
+  let sigla = base;
+  for (let numero = 2; sigla !== "" && usadas.includes(sigla); numero++) sigla = `${base}${numero}`;
+  return sigla;
 }
 
 type DisciplinaPadrao = readonly [nome: string, sigla: string, carga: Disciplina["cargaCognitiva"]];

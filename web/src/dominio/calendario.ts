@@ -95,14 +95,20 @@ export function acrescentarTempo(tempos: Tempos): ResultadoTempos {
 }
 
 const PERIODOS = [
-  { nome: "Manhã", inicio: 7 * 60 },
-  { nome: "Tarde", inicio: 13 * 60 },
-  { nome: "Noite", inicio: 19 * 60 },
+  { nome: "Manhã", inicio: 7 * 60, outrosNomes: /manha|matutino/ },
+  { nome: "Tarde", inicio: 13 * 60, outrosNomes: /tarde|vespertino/ },
+  { nome: "Noite", inicio: 19 * 60, outrosNomes: /noite|noturno/ },
 ];
+
+/** Os horários mais comuns no período do dia que o nome do turno indica ou, sem indicar, pela manhã. */
+export function temposDoPeriodo(nome: string): TempoTurno[] {
+  const { inicio } = PERIODOS.find(({ outrosNomes }) => outrosNomes.test(normalizarTexto(nome))) ?? PERIODOS[0]!;
+  return montarTempos(inicio, 5, 50, { 1: 15 });
+}
 
 /** O próximo turno mais provável: o período do dia ainda livre, com o formato do último turno. */
 export function proporTurno(turnos: readonly Turno[]) {
-  const tempos = turnos.at(-1)?.tempos ?? montarTempos(PERIODOS[0]!.inicio, 5, 50, { 1: 15 });
+  const tempos = turnos.at(-1)?.tempos ?? temposDoPeriodo("");
   const quantidade = tempos.length;
   const duracao = tempos[0]!.fimMinutos - tempos[0]!.inicioMinutos;
   const antesDoIntervalo = tempos.find((tempo) => tempo.intervaloAposMinutos > 0);

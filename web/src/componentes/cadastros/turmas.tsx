@@ -10,20 +10,12 @@ import { Campo, Entrada } from "../ui/entrada";
 import { EntradaNumerica } from "../ui/entrada-numerica";
 import { Etiqueta } from "../ui/etiqueta";
 import { LinhaQueAbre, Lista } from "../ui/lista";
-import { Seletor } from "../ui/seletor";
+import { Seletor, opcoesDe } from "../ui/seletor";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import type { Turma } from "../../contratos/entidades";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
-import { guardarNaLista, novasTurmas, novosSubgrupos } from "../../dominio/cadastros";
+import { ROTULOS_SEGMENTO, guardarNaLista, novasTurmas, novosSubgrupos } from "../../dominio/cadastros";
 import { contar, enumerar } from "../../dominio/utilidades";
-
-const SEGMENTOS: { valor: Turma["segmento"]; rotulo: string }[] = [
-  { valor: "fundamental_1", rotulo: "Fundamental I" },
-  { valor: "fundamental_2", rotulo: "Fundamental II" },
-  { valor: "medio", rotulo: "Ensino Médio" },
-  { valor: "medio_integral", rotulo: "Médio Integral" },
-  { valor: "eja", rotulo: "EJA" },
-];
 
 const { compare: compararNomes } = new Intl.Collator("pt-BR", { numeric: true });
 
@@ -124,7 +116,7 @@ function CamposComuns({
           id="turma-segmento"
           valor={turma.segmento}
           aoMudarValor={(segmento) => aoMudar({ segmento: segmento as Turma["segmento"] })}
-          opcoes={SEGMENTOS}
+          opcoes={opcoesDe(ROTULOS_SEGMENTO)}
         />
       </Campo>
       <Campo id="turma-alunos" rotulo={rotuloAlunos}>

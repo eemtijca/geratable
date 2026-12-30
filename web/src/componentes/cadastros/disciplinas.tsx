@@ -81,7 +81,7 @@ function DialogoDisciplina({ projeto, tentarGravar, aoFechar, disciplina }: Edit
   );
   const [cargaCognitiva, setCargaCognitiva] = useState(disciplina?.cargaCognitiva ?? "media");
   const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
-  const sigla = siglaEscrita ?? sugerirSigla(nome);
+  const sigla = siglaEscrita ?? sugerirSigla(nome, disciplinas.map((item) => item.sigla));
 
   const salvar = () => {
     const nova = { nome: nome.trim(), sigla: sigla.trim(), corHex, cargaCognitiva };

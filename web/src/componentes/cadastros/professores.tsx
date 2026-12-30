@@ -17,22 +17,10 @@ import { cn } from "../ui/utilitarios";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import { useInterfaceGrade } from "../../estado/interface-grade";
 import type { Professor } from "../../contratos/entidades";
-import { guardarNaLista } from "../../dominio/cadastros";
+import { guardarNaLista, novoProfessor } from "../../dominio/cadastros";
 import { calcularProntidao, descreverCarga } from "../../dominio/prontidao";
 import { enumerar, gerarId, normalizarTexto } from "../../dominio/utilidades";
 import { Disponibilidade } from "./disponibilidade";
-
-const NOVO_PROFESSOR: Professor = {
-  id: "",
-  nome: "",
-  disciplinasHabilitadas: [],
-  cargaSemanalMinima: 0,
-  cargaSemanalMaxima: 20,
-  maximoAulasDiarias: 5,
-  maximoAulasConsecutivas: 5,
-  maximoDiasTrabalho: 5,
-  disponibilidade: [],
-};
 
 export function TelaProfessores() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
@@ -88,7 +76,7 @@ export function TelaProfessores() {
       <CabecalhoPagina
         titulo="Professores e disponibilidade"
         acoes={
-          <Botao variante="primario" onClick={() => setRascunho(NOVO_PROFESSOR)}>
+          <Botao variante="primario" onClick={() => setRascunho({ ...novoProfessor(projeto, ""), id: "" })}>
             <Plus aria-hidden="true" size={16} />
             Novo professor
           </Botao>

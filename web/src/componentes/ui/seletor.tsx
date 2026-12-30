@@ -8,6 +8,11 @@ export interface OpcaoSelecao {
   desabilitado?: boolean;
 }
 
+/** As opções de um dicionário de rótulos, na ordem dele. */
+export function opcoesDe(rotulos: Record<string, string>): OpcaoSelecao[] {
+  return Object.entries(rotulos).map(([valor, rotulo]) => ({ valor, rotulo }));
+}
+
 interface SeletorProps extends Omit<ComponentProps<"select">, "value" | "onChange" | "children"> {
   valor: string;
   aoMudarValor: (valor: string) => void;

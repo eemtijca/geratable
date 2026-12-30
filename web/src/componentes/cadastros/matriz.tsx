@@ -13,7 +13,7 @@ import { Opcao } from "../ui/interruptor";
 import { LinhaQueAbre, Lista } from "../ui/lista";
 import { useTelaPequena } from "../ui/midia";
 import { Recolhido } from "../ui/recolhido";
-import { Seletor } from "../ui/seletor";
+import { Seletor, opcoesDe } from "../ui/seletor";
 import { SeletorMultiplo } from "../ui/seletor-multiplo";
 import {
   CabecalhoTabela,
@@ -30,6 +30,7 @@ import type { EventoMatriz } from "../../contratos/matrizCurricular";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import { coresDisciplinaParaFundo } from "../../dominio/identidade";
 import {
+  ROTULOS_GEMINACAO,
   acertarEvento,
   agruparPorTurmas,
   arranjosDeBlocos,
@@ -43,14 +44,6 @@ import {
 import { calcularProntidao, descreverCarga } from "../../dominio/prontidao";
 import type { PreenchimentoTurma, SaldoProfessor } from "../../dominio/tipos";
 import { contar, descreverBlocos, enumerar } from "../../dominio/utilidades";
-
-
-const GEMINACOES: { valor: EventoMatriz["modoGeminacao"]; rotulo: string }[] = [
-  { valor: "livre", rotulo: "Tanto faz" },
-  { valor: "preferencial", rotulo: "Se possível" },
-  { valor: "rigido", rotulo: "Sempre" },
-  { valor: "proibido", rotulo: "Nunca" },
-];
 
 export function TelaMatriz() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
@@ -97,7 +90,7 @@ export function TelaMatriz() {
       {sobrecarregados.length > 0 ? (
         <p
           role="alert"
-          className="sticky bottom-[var(--altura-nav)] z-20 -mx-3 border-t border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs font-medium text-erro-texto max-md:line-clamp-2 sm:-mx-4 sm:px-4 md:truncate tela-baixa:static"
+          className="sticky bottom-0 z-20 -mx-3 border-t border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs font-medium text-erro-texto max-md:line-clamp-2 sm:-mx-4 sm:px-4 md:truncate tela-baixa:static"
         >
           {sobrecarregados.slice(0, 4).map((professor) => `${professor.nome}: ${descreverCarga(professor)}`).join("; ")}
           {sobrecarregados.length > 4 ? ` e mais ${sobrecarregados.length - 4}` : ""}
@@ -277,7 +270,7 @@ function DialogoEvento({
   const { disciplinas, turmas, professores: cadastro } = projeto.entidades;
   const [escolhido, setEscolhido] = useState(eventoInicial);
   const { erro, setErro, concluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
-  const evento = acertarEvento(escolhido);
+  const evento = acertarEvento(escolhido, projeto.calendario.diasLetivos.length);
   const mudar = (mudanca: Partial<EventoMatriz>) => setEscolhido({ ...escolhido, ...mudanca });
 
   const disciplina = disciplinas.find(({ id }) => id === evento.idDisciplina)!;
@@ -382,7 +375,7 @@ function DialogoEvento({
                 id="evento-geminacao"
                 valor={evento.modoGeminacao}
                 aoMudarValor={(modo) => mudarGeminacao(modo as EventoMatriz["modoGeminacao"])}
-                opcoes={GEMINACOES}
+                opcoes={opcoesDe(ROTULOS_GEMINACAO)}
               />
             </Campo>
             {usaBlocos(evento.modoGeminacao) ? (

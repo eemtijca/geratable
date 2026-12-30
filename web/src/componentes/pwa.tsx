@@ -67,7 +67,7 @@ export function AvisoAtualizacaoPwa() {
       role="status"
       aria-live="polite"
       data-convite-atualizacao=""
-      className="fixed bottom-[calc(var(--altura-nav)+0.5rem)] right-3 z-40 flex max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-md border border-borda-controle bg-painel py-2 pl-3 pr-1.5 text-xs text-tinta"
+      className="fixed bottom-2 right-3 z-40 flex max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-md border border-borda-controle bg-painel py-2 pl-3 pr-1.5 text-xs text-tinta"
     >
       <span>Nova versão do GeraTable disponível.</span>
       <button

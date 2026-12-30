@@ -1,253 +1,372 @@
-// Testes do motor puro de importação CSV/Excel e do assistente em 4 etapas.
+// Importação de CSV e Excel: leitura do arquivo, reconhecimento das colunas e a passada sobre as linhas.
 import { describe, expect, it } from "vitest";
-import { criarModeloFundamental } from "../dominio/modelos";
-import { criarProjetoMinimo } from "../dominio/modelos";
-import { projetoGradeSchema } from "../contratos/indice";
-import {
-  detectarSeparador,
-  lerCsv,
-} from "../dominio/importacao/codificacao";
+import type { ProjetoGrade } from "../contratos/projetoGrade";
+import { conferirProjeto } from "../dominio/coerencia";
+import { lerCsv, type AbaPlanilha } from "../dominio/importacao/codificacao";
+import { importar, resumirMudancas, type LeituraDaAba } from "../dominio/importacao/importar";
 import { gerarPlanilhaModeloXlsx, lerXlsx } from "../dominio/importacao/planilha";
-import {
-  aplicarMesclagem,
-  detectarMapeamentos,
-  executarDryRun,
-} from "../dominio/importacao/analise";
-import { agruparPorAba, valoresDaLinha } from "../dominio/importacao/conferencia";
-import { mapearAba } from "../dominio/importacao/sinonimos";
-import type { ArquivoImportacao } from "../dominio/importacao/tipos";
+import { mapearAba, mapearColunas } from "../dominio/importacao/sinonimos";
+import { criarModeloFundamental, criarProjetoEmBranco } from "../dominio/modelos";
+import { calcularProntidao } from "../dominio/prontidao";
 
 const dataFixa = new Date("2026-02-02T10:00:00-03:00");
+const emBranco = () => criarProjetoEmBranco("Escola Nova", 2026, dataFixa);
+const existente = () => criarModeloFundamental(dataFixa);
 
-function csvArquivo(conteudo: string, nome = "dados.csv"): ArquivoImportacao {
-  const bytes = new TextEncoder().encode(conteudo);
-  return lerCsv(bytes, nome);
+const csv = (texto: string, nome = "dados") => lerCsv(new TextEncoder().encode(texto), nome);
+const celulas = (texto: string) => csv(texto).linhas.map((linha) => linha.celulas);
+
+/** Importa as abas como a tela faz e garante que o resultado pode ser gravado. */
+function importarAbas(partida: ProjetoGrade, abas: AbaPlanilha[], soOQueTraz = false) {
+  const antes = structuredClone(partida);
+  const resultado = importar(partida, abas.map(mapearAba), soOQueTraz);
+  const conferido = conferirProjeto(resultado.projeto);
+  expect(conferido.ok ? "" : conferido.motivo).toBe("");
+  expect(partida).toEqual(antes);
+  return resultado;
 }
+const importarCsvs = (partida: ProjetoGrade, ...textos: string[]) =>
+  importarAbas(partida, textos.map((texto) => csv(texto)));
+const nomes = (itens: readonly { nome: string }[]) => itens.map(({ nome }) => nome);
+const erros = ({ leituras }: { leituras: LeituraDaAba[] }) =>
+  leituras.flatMap((aba) => [...aba.erros, ...aba.recusadas.flatMap((recusada) => recusada.erros)]);
 
-function bytesLatin1(texto: string): Uint8Array {
-  return Uint8Array.from([...texto].map((c) => c.charCodeAt(0) & 0xff));
-}
-
-describe("decodificação e parsing de CSV", () => {
-  it("detecta separador e decodifica UTF-8 com acentos", () => {
-    const texto = "Nome;Sigla;Carga cognitiva\nHistória;HIS;media\nGeografia;GEO;media\n";
-    expect(detectarSeparador(texto)).toBe(";");
-    const arquivo = csvArquivo(texto);
-    expect(arquivo.codificacao).toBe("utf-8");
-    expect(arquivo.separador).toBe(";");
-    expect(arquivo.abas[0]?.linhas[0]?.[0]).toBe("História");
-  });
-
+describe("leitura do CSV", () => {
   it("a lista dentro da célula não se confunde com o separador das colunas", () => {
-    const celulas = (texto: string) => csvArquivo(texto).abas[0]?.linhas[0];
     for (const [separador, lista] of [
       [";", "Matemática, Física, Química"],
       [",", "Matemática; Física; Química"],
       ["\t", "Matemática, Física; Química"],
     ] as const) {
       const linhas = [["Professor", "Disciplinas"], ["Pessoa Um", lista]].map((linha) => linha.join(separador));
-      expect(celulas(linhas.join("\n"))).toEqual(["Pessoa Um", lista]);
+      expect(celulas(linhas.join("\n"))).toEqual([["Pessoa Um", lista]]);
     }
-    expect(celulas('"Nome, completo";Sigla\nHistória;HIS\n')).toEqual(["História", "HIS"]);
-    expect(celulas("Nome\nSala 1, bloco A\n")).toEqual(["Sala 1, bloco A"]);
+    expect(celulas('"Nome, completo";Sigla\nHistória;HIS\n')).toEqual([["História", "HIS"]]);
+    expect(celulas("Nome\nSala 1, bloco A\n")).toEqual([["Sala 1, bloco A"]]);
   });
 
-  it("decodifica ISO-8859-1/Windows-1252 com ponto e vírgula", () => {
-    const texto = "Nome;Sigla\nHistória;HIS\nEducação Física;EF\n";
-    const arquivo = lerCsv(bytesLatin1(texto), "latin.csv");
-    expect(arquivo.codificacao).toBe("windows-1252");
-    expect(arquivo.separador).toBe(";");
-    expect(arquivo.abas[0]?.linhas[0]?.[0]).toBe("História");
-    expect(arquivo.abas[0]?.linhas[1]?.[0]).toBe("Educação Física");
+  it("lê os acentos do UTF-8, do Windows-1252 e do UTF-8 gravado errado", () => {
+    const texto = "Nome;Sigla\nEducação Física;EF\n";
+    const latin1 = Uint8Array.from([...texto].map((letra) => letra.charCodeAt(0)));
+    for (const bytes of [
+      new TextEncoder().encode(texto),
+      latin1,
+      new TextEncoder().encode("Nome;Sigla\nEducaÃ§Ã£o FÃ­sica;EF\n"),
+    ]) {
+      expect(lerCsv(bytes, "dados").linhas).toEqual([{ numero: 2, celulas: ["Educação Física", "EF"] }]);
+    }
   });
 
-  it("corrige mojibake UTF-8", () => {
-    const bytes = new TextEncoder().encode("Nome;Sigla\nHistÃ³ria;HIS\n");
-    const arquivo = lerCsv(bytes, "mojibake.csv");
-    expect(arquivo.abas[0]?.linhas[0]?.[0]).toBe("História");
-  });
-});
-
-describe("planilha modelo .xlsx e leitura multi-aba", () => {
-  it("gera as seis abas oficiais e relê o arquivo em round-trip", async () => {
-    const bytes = await gerarPlanilhaModeloXlsx();
-    expect(bytes.byteLength).toBeGreaterThan(1000);
-    const arquivo = await lerXlsx(bytes, "modelo.xlsx");
-    expect(arquivo.tipo).toBe("xlsx");
-    expect(arquivo.abas.map((a) => a.nome)).toEqual([
-      "Disciplinas",
-      "Salas",
-      "Turmas",
-      "Professores",
-      "Matriz",
-      "Exemplos",
-    ]);
-    expect(arquivo.abas[0]?.cabecalhos).toEqual(["Nome", "Sigla", "Carga cognitiva", "Cor"]);
-    const mapeamentos = detectarMapeamentos(arquivo);
-    expect(mapeamentos.find((m) => m.aba === "Matriz")?.colunas.every((c) => c.campo !== null)).toBe(true);
-  });
-
-  it("mapeia sinônimos escolares brasileiros", () => {
-    const mapeado = mapearAba("Minhas Disciplinas", [
-      "Componente Curricular",
-      "Abreviação",
-      "Esforço cognitivo",
-      "Cor da disciplina",
-    ]);
-    expect(mapeado.categoria).toBe("Disciplinas");
-    expect(mapeado.colunas.map((c) => c.campo)).toEqual(["nome", "sigla", "cargaCognitiva", "corHex"]);
+  it("pula o título e as linhas em branco sem perder a conta das linhas", () => {
+    const aba = csv("Escola Tal;;\n;;\nTurma;Turno;Alunos\n;;\n6º A;Manhã;28\n");
+    expect(aba.cabecalhos).toEqual(["Turma", "Turno", "Alunos"]);
+    expect(aba.linhas).toEqual([{ numero: 5, celulas: ["6º A", "Manhã", "28"] }]);
   });
 });
 
-describe("dry-run, ajustes por acento/caixa e mesclagem", () => {
-  const base = criarModeloFundamental(dataFixa);
+describe("reconhecimento das colunas", () => {
+  const mapear = (cabecalho: string, nome = "Planilha1") => {
+    const { categoria, campos } = mapearAba({ nome, cabecalhos: cabecalho.split(";") });
+    return { categoria, campos };
+  };
 
-  it("classifica linhas em prontas, ajustes e erros e aplica política de mesclagem", () => {
-    const arquivo = csvArquivo(
-      "Nome;Sigla;Carga cognitiva;Cor\n" +
-        "Filosofia;FIL;media;#EFEAF4\n" +
-        "historia;HIS2;media;#F4E8D8\n" +
-        "Disciplina Quebrada;;carga_invalida;cor_ruim\n",
-    );
-    const mapeamentos = detectarMapeamentos(arquivo);
-    const dry = executarDryRun(base, arquivo, mapeamentos);
-    expect(dry.resumo.prontas).toBe(1);
-    expect(dry.resumo.ajustes).toBe(1);
-    expect(dry.resumo.erros).toBe(1);
-    const linhaAjuste = dry.linhas.find((l) => l.status === "ajuste")!;
-    const ajusteSemelhante = linhaAjuste.ajustes.find((a) => a.tipo === "nome_semelhante")!;
-    expect(ajusteSemelhante.idExistente).toBe("historia");
-    expect(ajusteSemelhante.opcoes).toEqual(["vincular", "criar"]);
-
-    expect(() => aplicarMesclagem(base, dry, { modo: "adicionar" })).toThrow(/erro bloqueante/i);
-
-    const addIgnorando = aplicarMesclagem(base, dry, { modo: "adicionar", ignorarLinhasComErro: true });
-    expect(addIgnorando.projeto.entidades.disciplinas.some((d) => d.nome === "Filosofia")).toBe(true);
-    expect(addIgnorando.projeto.entidades.disciplinas.filter((d) => d.id === "historia")).toHaveLength(1);
-    expect(addIgnorando.resumo.errosIgnorados).toBe(1);
-
-    const criarNova = aplicarMesclagem(base, dry, {
-      modo: "adicionar",
-      ignorarLinhasComErro: true,
-      decisoesAjustes: { [`${linhaAjuste.id}:${ajusteSemelhante.id}`]: "criar" },
+  it("aceita os nomes que as escolas dão às colunas", () => {
+    expect(mapear("Componente Curricular;Abreviação;Esforço cognitivo;Cor da disciplina")).toEqual({
+      categoria: "Disciplinas",
+      campos: ["nome", "sigla", "cargaCognitiva", "corHex"],
     });
-    expect(criarNova.projeto.entidades.disciplinas.some((d) => d.nome === "historia")).toBe(true);
-    expect(criarNova.projeto.entidades.disciplinas.filter((d) => d.nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") === "historia").length).toBe(2);
+    expect(mapear("Turma;Disciplina;Professor;Aulas")).toEqual({
+      categoria: "Matriz",
+      campos: ["turmas", "disciplina", "professores", "aulasSemanais"],
+    });
+    expect(mapear("Nome completo do(a) professor(a);Disciplinas que leciona")).toEqual({
+      categoria: "Professores",
+      campos: ["nome", "disciplinasHabilitadas"],
+    });
   });
 
-  it("aplica modos adicionar, atualizar e substituir categoria", () => {
-    const arquivoAtualizar = csvArquivo(
-      "Nome;Sigla;Carga cognitiva;Cor\nMatemática;MAT;baixa;#E6EEFB\n",
+  it("sem a coluna das turmas não há matriz", () => {
+    expect(mapear("Professor;Disciplina")).toEqual({ categoria: "Professores", campos: ["nome", "disciplinasHabilitadas"] });
+    expect(mapear("Professor;Disciplina;Carga horária").campos.at(-1)).toBe("cargaSemanalMaxima");
+  });
+
+  it("não adivinha o conteúdo de uma coluna “Nome” sozinha, a menos que a aba diga", () => {
+    expect(mapear("Nome").categoria).toBeNull();
+    expect(mapear("Nome", "Professores 2026").categoria).toBe("Professores");
+  });
+
+  it("deixa de fora a coluna que só se parece com um campo", () => {
+    expect(mapearColunas(["", "Nº", "Turma", "Obs.", "Ano letivo"], "Turmas").campos).toEqual([null, null, "nome", null, null]);
+    expect(mapear("Disciplina;Carga horária")).toEqual({ categoria: "Disciplinas", campos: ["nome", null] });
+    expect(mapear("Disciplina;Carga")).toEqual({ categoria: "Disciplinas", campos: ["nome", "cargaCognitiva"] });
+    expect(mapear("Nome do responsável;Telefone").categoria).toBeNull();
+  });
+});
+
+describe("projeto novo", () => {
+  it.each([
+    ["disciplinas", "Disciplina;Sigla\nMatemática;MAT\nHistória;HIS\n"],
+    ["salas", "Sala;Lugares\nSala 1;35\nLaboratório;20\n"],
+    ["turmas", "Turma;Turno;Alunos\n6º A;Manhã;28\n1º EM;Tarde;40\n"],
+    ["professores", "Professor;Disciplina\nPessoa Um;Matemática\nPessoa Dois;História, Geografia\n"],
+    ["a matriz", "Turma;Disciplina;Professor;Aulas\n6º A;Matemática;Pessoa Um;5\n6º A;História;;3\n"],
+  ])("basta uma lista: %s", (_, texto) => {
+    const { leituras, projeto } = importarCsvs(emBranco(), texto);
+    expect(erros({ leituras })).toEqual([]);
+    expect(leituras[0]!.aceitas).toBe(2);
+    expect(calcularProntidao(projeto).etapas.filter(({ estado }) => estado === "vermelho")).toEqual([]);
+  });
+
+  it("a planilha modelo entra inteira, sem nenhum cadastro provisório", async () => {
+    const abas = await lerXlsx(await gerarPlanilhaModeloXlsx());
+    expect(nomes(abas)).toEqual(["Disciplinas", "Salas", "Turmas", "Professores", "Matriz", "Exemplos"]);
+    const mapeadas = abas.map(mapearAba);
+    expect(mapeadas.map(({ categoria }) => categoria)).toEqual([...nomes(abas.slice(0, 5)), null]);
+    expect(mapeadas.slice(0, 5).flatMap(({ campos }) => campos)).not.toContain(null);
+
+    const resultado = importarAbas(emBranco(), abas);
+    expect(erros(resultado)).toEqual([]);
+    const { entidades, matrizCurricular, calendario } = resultado.projeto;
+    expect(nomes(entidades.disciplinas)).toEqual(["Língua Portuguesa", "Matemática", "Ciências"]);
+    expect(nomes(entidades.salas)).toEqual(["Sala 101", "Laboratório de Ciências"]);
+    expect(nomes(entidades.turmas)).toEqual(["6º Ano A"]);
+    expect(nomes(entidades.professores)).toEqual(["Ana Souza", "Bruno Lima"]);
+    expect(nomes(calendario.turnos)).toEqual(["Manhã"]);
+    expect(matrizCurricular.map(({ padraoBlocos, requisitoSala }) => [padraoBlocos, requisitoSala.modo])).toEqual([
+      [[2, 2, 1], "sala_base"],
+      [[2, 2, 1], "sala_base"],
+      [[1, 1, 1], "sala_especifica"],
+    ]);
+  });
+
+  it("a matriz sozinha cadastra o que cita, com sala, turno e limites que a comportam", () => {
+    const disciplinas = ["Matemática", "História", "Física", "Química", "Artes", "Inglês"];
+    const linhas = ["7º A", "7º B"].flatMap((turma) => disciplinas.map((nome) => `${turma};${nome};Pessoa Um;6`));
+    const { projeto } = importarCsvs(emBranco(), ["Turma;Disciplina;Professor;Aulas", ...linhas].join("\n"));
+    const { entidades, calendario } = projeto;
+    expect(nomes(entidades.disciplinas)).toEqual(disciplinas);
+    expect(nomes(entidades.salas)).toEqual(["Sala 7º A", "Sala 7º B"]);
+    expect(entidades.turmas.map(({ serie, idSalaBase }) => [serie, idSalaBase])).toEqual(
+      entidades.salas.map(({ id }) => ["7º", id]),
     );
-    const dry = executarDryRun(base, arquivoAtualizar);
-    expect(dry.linhas[0]?.idExistente).toBe("matematica");
-    const atualizado = aplicarMesclagem(base, dry, { modo: "atualizar" });
-    expect(atualizado.projeto.entidades.disciplinas.find((d) => d.id === "matematica")?.cargaCognitiva).toBe("baixa");
-    expect(atualizado.resumo.atualizados).toBe(1);
+    // 36 aulas por turma e 72 da mesma pessoa, em cinco dias.
+    expect(calendario.turnos[0]!.tempos).toHaveLength(8);
+    expect(entidades.professores[0]).toMatchObject({ cargaSemanalMaxima: 72, maximoAulasDiarias: 15 });
+    expect(new Set(projeto.matrizCurricular.map(({ requisitoSala }) => requisitoSala.modo))).toEqual(new Set(["sala_base"]));
+  });
 
-    const adicionar = aplicarMesclagem(base, dry, { modo: "adicionar" });
-    expect(adicionar.projeto.entidades.disciplinas.find((d) => d.id === "matematica")?.cargaCognitiva).toBe("alta");
-    expect(adicionar.resumo.ignorados).toBe(1);
-
-    const minimo = criarProjetoMinimo("Escola Substituir", 2026, dataFixa);
-    const arquivoSalas = csvArquivo(
-      "Nome;Tipo;Capacidade;Unidade\nSala geral;regular;35;Unidade Principal\nLaboratório;laboratorio;30;Unidade Principal\n",
+  it("citar só cadastra o que a planilha não lista", () => {
+    const resultado = importarCsvs(
+      emBranco(),
+      "Turma;Turno\n6º A;Manhã\n",
+      "Turma;Disciplina;Professor;Aulas\n6º A;Artes;Pessoa Um;2\n6° A;Matemática;Pessoa Um;5\n6º B;Artes;Pessoa Dois;2\n",
     );
-    const drySalas = executarDryRun(minimo, arquivoSalas);
-    expect(drySalas.resumo.erros).toBe(0);
-    const substituido = aplicarMesclagem(minimo, drySalas, { modo: "substituir" });
-    expect(substituido.projeto.entidades.salas.map((s) => s.nome)).toEqual(["Sala geral", "Laboratório"]);
-    expect(substituido.resumo.substituidos).toBe(1);
-    expect(projetoGradeSchema.safeParse(substituido.projeto).success).toBe(true);
+    expect(erros(resultado)).toEqual(["Turma inexistente: 6º B"]);
+    expect(nomes(resultado.projeto.entidades.professores)).toEqual(["Pessoa Um"]);
   });
 
-  it("importa o modelo completo em projeto existente sem referências órfãs", async () => {
-    const bytes = await gerarPlanilhaModeloXlsx();
-    const arquivo = await lerXlsx(bytes, "modelo.xlsx");
-    const dry = executarDryRun(base, arquivo);
-    expect(dry.resumo.erros).toBe(0);
-    const resultado = aplicarMesclagem(base, dry, { modo: "atualizar" });
-    expect(resultado.resumo.adicionados).toBeGreaterThan(0);
-    const validado = projetoGradeSchema.safeParse(resultado.projeto);
-    expect(validado.success, validado.success ? "" : validado.error.message).toBe(true);
+  it("cadastra os turnos citados e pede o turno a quem ficou sem ele", () => {
+    const resultado = importarCsvs(emBranco(), "Turma;Turno\n6º A;\n6º B;Vespertino\n6º C;\n");
+    expect(resultado.leituras[0]!.recusadas.map(({ linha, erros: motivos }) => [linha.numero, motivos])).toEqual([
+      [2, ["Informe o turno"]],
+      [4, ["Informe o turno"]],
+    ]);
+    const [turno, ...outros] = resultado.projeto.calendario.turnos;
+    expect(outros).toEqual([]);
+    expect(turno).toMatchObject({ nome: "Vespertino", tempos: [{ inicioMinutos: 13 * 60 }, {}, {}, {}, {}] });
+    expect(importarCsvs(emBranco(), "Turma\n6º A\n6º B\n").leituras[0]!.preenchidos).toContain("Turno: Manhã");
   });
 
-  it("permite ignorar linhas com erro e validar resultado final", () => {
-    const arquivo = csvArquivo("Nome;Sigla;Carga;Cor\nhistoria;X;media;#F4E8D8\n");
-    const dry = executarDryRun(base, arquivo);
-    expect(dry.linhas[0]?.status).toBe("ajuste");
-    expect(dry.linhas[0]?.ajustes.some((a) => a.tipo === "valor_automatico" || a.tipo === "nome_semelhante")).toBe(true);
+  it("o subgrupo herda da turma de que sai, venha ela antes ou depois", () => {
+    const { projeto } = importarCsvs(
+      emBranco(),
+      "Turma;Turno;Série;Alunos;Sala base;Subgrupo de\n6º A inglês;;;14;;6º A\n6º A;Tarde;6º ano;28;Sala 7;\n",
+    );
+    const [subgrupo, origem] = ["6º A inglês", "6º A"].map((nome) =>
+      projeto.entidades.turmas.find((turma) => turma.nome === nome),
+    );
+    const { serie, idTurno, idSalaBase } = origem!;
+    expect(subgrupo).toMatchObject({ idTurmaPai: origem!.id, quantidadeAlunos: 14, serie, idTurno, idSalaBase });
+    expect(projeto.entidades.salas).toHaveLength(1);
+  });
+});
+
+describe("projeto que já existe", () => {
+  it("muda só o que a planilha traz", () => {
+    const projeto = existente();
+    const { disciplinas, professores, turmas } = projeto.entidades;
+    professores[1]!.disponibilidade = [{ dia: 1, idTurno: "manha", indiceTempo: 0, status: "indisponivel" }];
+    const resultado = importarCsvs(
+      projeto,
+      "Disciplina;Sigla\nmatematica;MT\n",
+      "Professor;Disciplina;Dias de trabalho\ncarlos eduardo souza;Matemática;4\n",
+      "Turma;Alunos\n6° ano a;25\n",
+    );
+    expect(erros(resultado)).toEqual([]);
+    const { entidades } = resultado.projeto;
+    expect(entidades.disciplinas[1]).toEqual({ ...disciplinas[1], sigla: "MT" });
+    // Ciências continua com ele, porque é ele quem a dá na matriz.
+    expect(entidades.professores[1]).toEqual({ ...professores[1], maximoDiasTrabalho: 4 });
+    expect(entidades.turmas[0]).toEqual({ ...turmas[0], quantidadeAlunos: 25 });
+    expect(resumirMudancas(projeto, resultado.projeto)).toEqual([
+      ["Mudam", "1 disciplina, 1 turma e 1 professor"],
+    ]);
+  });
+
+  it("importar outra vez a mesma planilha não muda nada", async () => {
+    const abas = await lerXlsx(await gerarPlanilhaModeloXlsx());
+    for (const partida of [emBranco(), existente()]) {
+      const { projeto } = importarAbas(partida, abas);
+      expect(resumirMudancas(projeto, importarAbas(projeto, abas).projeto)).toEqual([]);
+    }
+  });
+
+  it("atualiza a aula que a turma já tem, sem duplicá-la", () => {
+    const projeto = existente();
+    const original = projeto.matrizCurricular.find(({ id }) => id === "ev_turma_6a_matematica")!;
+    const resultado = importarCsvs(projeto, "Turma;Disciplina;Aulas\n6º Ano A;MAT;4\n");
+    const aulas = resultado.projeto.matrizCurricular.filter(({ id }) => id === original.id);
+    expect(aulas).toEqual([{ ...original, aulasSemanais: 4, padraoBlocos: [1, 1, 1, 1] }]);
+    expect(resultado.projeto.matrizCurricular).toHaveLength(projeto.matrizCurricular.length);
+  });
+
+  it("quem é escalado na matriz passa a dar a disciplina, e sem ninguém escalado entra um docente a definir", () => {
+    const { projeto, leituras } = importarCsvs(
+      existente(),
+      "Disciplina\nFilosofia\n",
+      "Turma;Disciplina;Professor;Aulas\n6º Ano A;Filosofia;Mariana Alves Costa;1\n6º Ano B;Filosofia;;1\n",
+    );
+    expect(erros({ leituras })).toEqual([]);
+    const [filosofia] = projeto.entidades.disciplinas.slice(-1);
+    const habilitados = projeto.entidades.professores.filter((professor) =>
+      professor.disciplinasHabilitadas.includes(filosofia!.id),
+    );
+    // Mariana é a única habilitada quando a segunda linha chega.
+    expect(nomes(habilitados)).toEqual(["Mariana Alves Costa"]);
+    const semNinguem = importarCsvs(existente(), "Disciplina\nXadrez\n", "Turma;Disciplina;Aulas\n6º Ano A;Xadrez;1\n");
+    expect(semNinguem.projeto.entidades.professores.at(-1)!.nome).toBe("Docente a definir");
+  });
+
+  it("a linha com erro fica de fora inteira, com um motivo só para cada problema", () => {
+    const projeto = existente();
+    const resultado = importarCsvs(
+      projeto,
+      "Professor;Disciplinas\nPessoa Nova;Alquimia, Alquimia\nCarlos Eduardo Souza;Matemática\nCarlos Eduardo Souza;História\n",
+    );
+    expect(resultado.leituras[0]!.recusadas).toEqual([
+      { linha: { numero: 2, celulas: ["Pessoa Nova", "Alquimia, Alquimia"] }, erros: ["Disciplina inexistente: Alquimia"] },
+      { linha: { numero: 4, celulas: ["Carlos Eduardo Souza", "História"] }, erros: ["Nome repetido na planilha"] },
+    ]);
+    expect(resumirMudancas(projeto, resultado.projeto)).toEqual([]);
+  });
+
+  it("a pedido, retira o que não está na planilha e diz por que o resto fica", () => {
+    const projeto = existente();
+    projeto.entidades.salas.push({ ...projeto.entidades.salas[0]!, id: "sala_vazia", nome: "Sala vazia" });
+    const abas = [csv("Sala;Lugares\nSala 6º Ano A;32\nSala nova;20\n")];
+    expect(resumirMudancas(projeto, importarAbas(projeto, abas).projeto)).toEqual([
+      ["Entram", "1 sala"],
+      ["Mudam", "1 sala"],
+    ]);
+
+    const resultado = importarAbas(projeto, abas, true);
+    expect(resumirMudancas(projeto, resultado.projeto)).toEqual([
+      ["Entram", "1 sala"],
+      ["Mudam", "1 sala"],
+      ["Saem", "1 sala"],
+    ]);
+    expect(resultado.ficam).toEqual([expect.stringContaining("Sala 6º Ano B")]);
+
+    const comErro = importarAbas(projeto, [csv("Sala;Lugares\nSala 6º Ano A;32\nSala nova;muitos\n")], true);
+    expect(resumirMudancas(projeto, comErro.projeto).map(([verbo]) => verbo)).not.toContain("Saem");
+    expect(comErro.ficam).toEqual(["Salas: nada sai enquanto houver linha com erro."]);
+  });
+
+  it("trocar a matriz inteira libera quem só estava na antiga", () => {
+    const projeto = existente();
+    const abas = [
+      csv("Professor;Disciplina\nCarlos Eduardo Souza;Matemática\n"),
+      csv("Turma;Disciplina;Professor;Aulas\n6º Ano A;Matemática;Carlos Eduardo Souza;5\n6º Ano B;Matemática;Carlos Eduardo Souza;5\n"),
+    ];
+    const resultado = importarAbas(projeto, abas, true);
+    expect(resultado.ficam).toEqual([]);
+    expect(nomes(resultado.projeto.entidades.professores)).toEqual(["Carlos Eduardo Souza"]);
+    expect(resultado.projeto.matrizCurricular).toHaveLength(2);
   });
 });
 
 describe("conferência das linhas", () => {
-  const base = criarModeloFundamental(dataFixa);
-  const analisar = (csv: string) => executarDryRun(base, csvArquivo(csv));
+  const importada = (texto: string, partida = existente()) => importarCsvs(partida, texto).leituras[0]!;
 
-  it("diz uma vez por aba o que falta em todas as linhas, e na linha só o que é dela", () => {
-    const { linhas } = analisar("Nome;Sigla\nFilosofia;FIL\nSociologia;SOC\nhistoria;HI2\n");
-    const [aba, ...outras] = agruparPorAba(linhas);
-    expect(outras).toEqual([]);
-    expect(aba!.preenchidoEmTodas).toEqual(["Carga cognitiva: média"]);
-    expect(aba!.linhas.map(({ linha }) => linha.numeroLinha)).toEqual(linhas.map(({ numeroLinha }) => numeroLinha));
-    // A cor é outra em cada linha, e a pergunta sobre o nome é só da terceira.
-    expect(aba!.linhas.map(({ ajustes }) => ajustes.map(({ tipo }) => tipo))).toEqual([
-      ["valor_automatico"],
-      ["valor_automatico"],
-      ["valor_automatico", "nome_semelhante"],
+  it("diz uma vez por aba o que falta em todas as linhas", () => {
+    expect(importada("Nome;Sigla\nFilosofia;FIL\nSociologia;SOC\n").preenchidos).toEqual(["Carga cognitiva: média"]);
+    const { erros: comuns, recusadas } = importada("Professor;Carga máxima\nPessoa Um;20\nPessoa Dois;abc\n");
+    expect(comuns).toEqual(["Informe ao menos uma disciplina"]);
+    expect(recusadas.map(({ linha, erros: proprios }) => [linha.numero, proprios])).toEqual([
+      [3, ["Máximo de aulas por semana deve ser um número inteiro de 0 a 150"]],
     ]);
-    const ditos = aba!.preenchidoEmTodas.length + aba!.linhas.reduce((soma, { ajustes }) => soma + ajustes.length, 0);
-    expect(ditos).toBeLessThan(linhas.reduce((soma, { ajustes }) => soma + ajustes.length, 0));
   });
 
-  it("o nome que não existe no projeto rende um erro só", () => {
-    const [professor] = analisar("Professor;Disciplinas\nPessoa Nova;Alquimia, Alquimia\n").linhas;
-    expect(professor!.erros).toEqual(["Disciplina habilitada inexistente: Alquimia"]);
-    const [aula] = analisar("Disciplina;Turmas;Aulas semanais\nMatemática;Turma que não existe;3\n").linhas;
-    expect(aula!.erros).toEqual(["Turma inexistente: Turma que não existe"]);
+  it("o valor que ninguém informou não gera erro", () => {
+    // Quatro aulas por dia limitam as seguidas, e 24 no mínimo elevam o máximo de 20.
+    const { projeto } = importarCsvs(
+      existente(),
+      "Professor;Disciplinas;Carga mínima;Aulas por dia\nPessoa Nova;Matemática;24;4\n",
+    );
+    expect(projeto.entidades.professores.at(-1)).toMatchObject({ cargaSemanalMaxima: 24, maximoAulasConsecutivas: 4 });
+    // A turma sem número de alunos cabe na sala que a planilha lhe dá.
+    const turmas = importarCsvs(emBranco(), "Sala;Lugares\nSala 1;22\n", "Turma;Sala\n6º A;Sala 1\n").projeto.entidades.turmas;
+    expect(turmas).toMatchObject([{ quantidadeAlunos: 22 }]);
+    // O que a planilha diz continua conferido.
+    expect(erros(importarCsvs(emBranco(), "Sala;Lugares\nSala 1;22\n", "Turma;Sala;Alunos\n6º A;Sala 1;30\n"))).toEqual([
+      "Sala 1 tem 22 lugares para 30 alunos",
+    ]);
   });
 
-  it("a linha com erro não esconde o que as outras têm em comum", () => {
-    const { linhas } = analisar("Nome;Sigla\nFilosofia;FIL\nSociologia;SOC\n");
-    const comErro = { ...linhas[0]!, numeroLinha: 9, status: "erro" as const, erros: ["Nome repetido"] };
-    const [aba] = agruparPorAba([...linhas, comErro]);
-    expect(aba!.preenchidoEmTodas).toEqual(["Carga cognitiva: média"]);
-    expect(aba!.linhas.at(-1)).toMatchObject({ ajustes: [], erros: ["Nome repetido"] });
-  });
-
-  it("com uma linha só, o que falta fica na própria linha", () => {
-    const [aba] = agruparPorAba(analisar("Nome;Sigla\nFilosofia;FIL\n").linhas);
-    expect(aba!.preenchidoEmTodas).toEqual([]);
-    expect(aba!.linhas[0]!.ajustes.map(({ campo }) => campo)).toEqual(["cargaCognitiva", "corHex"]);
-  });
-
-  it("a coluna que falta é um erro só, e não um por linha", () => {
-    const semDisciplinas = "Informe ao menos uma disciplina habilitada";
-    const { linhas } = analisar("Nome;Carga máxima\nPessoa Um;20\nPessoa Dois;abc\nPessoa Três;12\n");
-    expect(linhas.every(({ erros }) => erros.includes(semDisciplinas))).toBe(true);
-    const [aba] = agruparPorAba(linhas);
-    expect(aba!.errosEmTodas).toEqual([semDisciplinas]);
-    expect(aba!.linhas.map(({ erros }) => erros.length)).toEqual([0, 1, 0]);
-  });
-
-  it("mostra a linha como está na planilha, só com as colunas importadas", () => {
-    const { linhas, mapeamentos } = analisar("Nome;Observação;Sigla;Cor\nFilosofia;só no 9º ano;FIL;\n");
-    expect(valoresDaLinha(linhas[0]!, mapeamentos[0])).toBe("Filosofia · FIL");
+  it("lê a sala, os blocos e o limite diário da matriz", () => {
+    const partida = existente();
+    partida.entidades.salas.push({ ...partida.entidades.salas[0]!, id: "lab", nome: "Laboratório" });
+    partida.entidades.gruposRecursos.push({ id: "labs", nome: "Laboratórios", idsSalas: ["lab"] });
+    const ler = (cabecalho: string, valor: string) => {
+      const { projeto, leituras } = importarCsvs(partida, `Turma;Disciplina;Aulas;${cabecalho}\n6º Ano A;MAT;4;"${valor}"\n`);
+      return erros({ leituras })[0] ?? projeto.matrizCurricular.find(({ id }) => id === "ev_turma_6a_matematica")!;
+    };
+    expect(ler("Sala", "Laboratório")).toMatchObject({ requisitoSala: { modo: "sala_especifica", idSala: "lab" } });
+    expect(ler("Sala", "Sala 6º Ano A")).toMatchObject({ requisitoSala: { modo: "sala_base" } });
+    expect(ler("Sala", "qualquer sala")).toMatchObject({ requisitoSala: { modo: "qualquer" } });
+    expect(ler("Grupo de recursos", "laboratorios")).toMatchObject({ requisitoSala: { idGrupoRecursos: "labs" } });
+    expect(ler("Sala", "Sala 99")).toBe("Sala inexistente: Sala 99");
+    expect(ler("Blocos", "2;2")).toMatchObject({ padraoBlocos: [2, 2], modoGeminacao: "preferencial" });
+    expect(ler("Aulas geminadas", "Sempre")).toMatchObject({ padraoBlocos: [2, 2], modoGeminacao: "rigido" });
+    expect(ler("Blocos", "3;3")).toBe("Blocos deve somar as aulas por semana, com até 3 em cada um");
+    expect(ler("Máximo por dia", "1")).toMatchObject({ maximoAulasPorDia: 1 });
+    expect(erros(importarCsvs(partida, "Turma;Disciplina;Aulas\n6º Ano A;Arte;51\n"))).toEqual([
+      "Aulas por semana deve ser um número inteiro de 1 a 50",
+    ]);
   });
 
   it("fala de campos e valores com o nome que a tela usa", () => {
-    const planilhas = [
-      "Nome;Turno\n9º Z;Manhã\n9º Y;Manhã\n",
-      "Disciplina;Turmas;Aulas semanais\nMatemática;6º A;3\n",
-      "Professor;Disciplinas\nPessoa Nova;Matemática\n",
-      "Nome;Tipo\nSala Nova;regular\n",
-    ];
-    const mensagens = planilhas.flatMap((csv) =>
-      analisar(csv).linhas.flatMap(({ ajustes, erros }) => [...ajustes.map(({ mensagem }) => mensagem), ...erros]),
-    );
-    expect(mensagens).toContain("Série: não informada");
-    expect(mensagens).toContain("Segmento: Fundamental II");
-    expect(mensagens).toContain("Requisito de sala: sala base");
+    const leituras = [
+      "Turma;Segmento;Turno\n9º Z;creche;Manhã\n",
+      "Disciplina;Turmas;Aulas semanais\nMatemática;6º Z;3\n",
+      "Professor;Disciplinas;Consecutivas\nPessoa Nova;Matemática;20\n",
+      "Sala;Tipo\nSala Nova;oficina\n",
+      "Disciplina;Cor;Sigla\nXadrez;azul;SIGLA MUITO LONGA\n",
+    ].map((texto) => importada(texto));
+    const mensagens = leituras.flatMap((aba) => [...aba.preenchidos, ...erros({ leituras: [aba] })]);
+    expect(mensagens).toContain("Segmento deve ser Fundamental I, Fundamental II, Ensino Médio, Médio Integral ou EJA");
+    expect(mensagens).toContain("Aulas seguidas deve ser um número inteiro de 1 a 15");
     expect(mensagens.filter((mensagem) => /_|[a-z][A-Z]|assumid/.test(mensagem))).toEqual([]);
+  });
+
+  it("uma planilha com mil aulas é conferida enquanto a pessoa ainda olha para a tela", () => {
+    const linhas = Array.from({ length: 1000 }, (_, i) =>
+      [`Turma ${i % 50}`, `Disciplina ${i % 20}`, `Pessoa ${i % 100}`, "2"].join(";"),
+    );
+    const aba = csv(["Turma;Disciplina;Professor;Aulas", ...linhas].join("\n"));
+    const inicio = performance.now();
+    const { leituras } = importar(emBranco(), [mapearAba(aba)]);
+    expect(leituras[0]!.aceitas).toBe(1000);
+    expect(performance.now() - inicio).toBeLessThan(2000);
   });
 });

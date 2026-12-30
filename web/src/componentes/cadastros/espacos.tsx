@@ -10,13 +10,18 @@ import { Campo, CampoBusca, Entrada, useBusca } from "../ui/entrada";
 import { EntradaNumerica } from "../ui/entrada-numerica";
 import { Etiqueta } from "../ui/etiqueta";
 import { LinhaQueAbre, Lista } from "../ui/lista";
-import { Seletor } from "../ui/seletor";
+import { Seletor, opcoesDe } from "../ui/seletor";
 import { SeletorMultiplo } from "../ui/seletor-multiplo";
 import { EstadoVazio } from "../ui/tabela";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import type { GrupoRecursos, Sala } from "../../contratos/entidades";
-import { tipoSalaSchema } from "../../contratos/enums";
-import { ROTULOS_TIPO_SALA, criarSalasBase, guardarNaLista, turmasSemSalaBaseValida } from "../../dominio/cadastros";
+import {
+  ROTULOS_TIPO_SALA,
+  criarSalasBase,
+  guardarNaLista,
+  novaSala,
+  turmasSemSalaBaseValida,
+} from "../../dominio/cadastros";
 import { contar, gerarId, normalizarTexto } from "../../dominio/utilidades";
 
 type Aberto = { sala: Sala | null } | { grupo: GrupoRecursos | null } | null;
@@ -117,13 +122,10 @@ function DialogoSala({ projeto, tentarGravar, aoFechar, sala }: EditorProps & { 
   const [dados, setDados] = useState<Sala>(
     () =>
       sala ?? {
+        ...novaSala(projeto, ""),
         id: "",
-        nome: "",
-        tipo: "regular",
-        idUnidade: unidades[0]!.id,
         // Uma sala em que qualquer turma cabe.
         capacidade: Math.max(...turmas.map((turma) => turma.quantidadeAlunos)),
-        disciplinasExclusivas: [],
       },
   );
   const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
@@ -154,7 +156,7 @@ function DialogoSala({ projeto, tentarGravar, aoFechar, sala }: EditorProps & { 
             id="sala-tipo"
             valor={dados.tipo}
             aoMudarValor={(tipo) => mudar({ tipo: tipo as Sala["tipo"] })}
-            opcoes={tipoSalaSchema.options.map((tipo) => ({ valor: tipo, rotulo: ROTULOS_TIPO_SALA[tipo] }))}
+            opcoes={opcoesDe(ROTULOS_TIPO_SALA)}
           />
         </Campo>
         <Campo id="sala-capacidade" rotulo="Lugares">

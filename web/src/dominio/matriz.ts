@@ -7,6 +7,13 @@ import { descreverBlocos, gerarId } from "./utilidades";
 
 type Geminacao = EventoMatriz["modoGeminacao"];
 
+export const ROTULOS_GEMINACAO: Record<Geminacao, string> = {
+  livre: "Tanto faz",
+  preferencial: "Se possível",
+  rigido: "Sempre",
+  proibido: "Nunca",
+};
+
 const repetir = (bloco: number, vezes: number) => Array.from({ length: vezes }, () => bloco);
 
 /** O padrão de blocos só vale na geminação rígida e na preferencial; nas outras o otimizador não o considera. */
@@ -32,13 +39,14 @@ export function arranjosDeBlocos(aulas: number): number[][] {
   return arranjos;
 }
 
-/** Acerta o que depende do resto do evento: os blocos somam as aulas, e o limite diário comporta o maior deles. */
-export function acertarEvento(evento: EventoMatriz): EventoMatriz {
+/** Acerta o que depende do resto: os blocos somam as aulas, e o limite diário comporta o maior deles e a semana. */
+export function acertarEvento(evento: EventoMatriz, diasLetivos: number): EventoMatriz {
   const { aulasSemanais, modoGeminacao } = evento;
   const soma = evento.padraoBlocos.reduce((total, bloco) => total + bloco, 0);
   const padraoBlocos = soma === aulasSemanais ? evento.padraoBlocos : blocosComuns(modoGeminacao, aulasSemanais);
   const maiorBloco = usaBlocos(modoGeminacao) ? Math.max(...padraoBlocos) : 1;
-  const maximoAulasPorDia = Math.min(Math.max(evento.maximoAulasPorDia, maiorBloco), aulasSemanais, 15);
+  const minimoPorDia = Math.max(maiorBloco, Math.ceil(aulasSemanais / diasLetivos));
+  const maximoAulasPorDia = Math.min(Math.max(evento.maximoAulasPorDia, minimoPorDia), aulasSemanais, 15);
   return { ...evento, padraoBlocos, maximoAulasPorDia };
 }
 
@@ -70,19 +78,6 @@ export function proporEvento(projeto: ProjetoGrade, idDisciplina: string, turma?
   return evento;
 }
 
-/** Grava o evento e habilita na disciplina quem foi escolhido para dá-la. */
-export function guardarEvento(rascunho: ProjetoGrade, evento: EventoMatriz): void {
-  const { matrizCurricular, entidades } = rascunho;
-  const { idDisciplina, idTurmas, idProfessores } = evento;
-  const id = evento.id || gerarId(`ev_${idDisciplina}_${idTurmas.join("_")}`, matrizCurricular.map((item) => item.id));
-  guardarNaLista(matrizCurricular, { ...acertarEvento(evento), id });
-  for (const { id: idProfessor, disciplinasHabilitadas } of entidades.professores) {
-    if (idProfessores.includes(idProfessor) && !disciplinasHabilitadas.includes(idDisciplina)) {
-      disciplinasHabilitadas.push(idDisciplina);
-    }
-  }
-}
-
 function docenteADefinir(idDisciplina: string): Professor {
   return {
     id: gerarId(`a_definir_${idDisciplina}`, []),
@@ -98,8 +93,39 @@ function docenteADefinir(idDisciplina: string): Professor {
 }
 
 /**
+ * Grava o evento e habilita na disciplina quem foi escolhido para dá-la. Sem ninguém escolhido, entra um
+ * docente a definir, porque o contrato exige alguém em cada evento.
+ */
+export function guardarEvento(rascunho: ProjetoGrade, evento: EventoMatriz): void {
+  const { calendario, matrizCurricular, entidades } = rascunho;
+  const { idDisciplina, idTurmas } = evento;
+  const idProfessores = [...evento.idProfessores];
+  if (idProfessores.length === 0) {
+    const provisorio = docenteADefinir(idDisciplina);
+    if (!entidades.professores.some(({ id }) => id === provisorio.id)) entidades.professores.push(provisorio);
+    idProfessores.push(provisorio.id);
+  }
+  const id = evento.id || gerarId(`ev_${idDisciplina}_${idTurmas.join("_")}`, matrizCurricular.map((item) => item.id));
+  guardarNaLista(matrizCurricular, { ...acertarEvento(evento, calendario.diasLetivos.length), id, idProfessores });
+  for (const { id: idProfessor, disciplinasHabilitadas } of entidades.professores) {
+    if (idProfessores.includes(idProfessor) && !disciplinasHabilitadas.includes(idDisciplina)) {
+      disciplinasHabilitadas.push(idDisciplina);
+    }
+  }
+}
+
+/** Uma aula qualquer, para o projeto que não tem nenhuma: o contrato exige ao menos um evento. */
+export function guardarEventoProvisorio(rascunho: ProjetoGrade): void {
+  const { disciplinas, turmas, professores } = rascunho.entidades;
+  const professor = professores.find(({ disciplinasHabilitadas }) => disciplinasHabilitadas.length > 0);
+  const idDisciplina = professor?.disciplinasHabilitadas[0] ?? disciplinas[0]!.id;
+  const evento = proporEvento(rascunho, idDisciplina, turmas[0]);
+  guardarEvento(rascunho, { ...evento, aulasSemanais: 1, idProfessores: professor ? [professor.id] : [] });
+}
+
+/**
  * Os eventos de uma turma refeitos para outras, sem as disciplinas que cada uma já tem. Sem manter os
- * professores, cada disciplina fica com um docente a definir, porque o contrato exige alguém em cada evento.
+ * professores, cada disciplina fica com um docente a definir.
  */
 export function eventosCopiados(
   { entidades, matrizCurricular }: ProjetoGrade,
