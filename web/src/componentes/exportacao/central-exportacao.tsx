@@ -94,9 +94,13 @@ function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guard
   const [config, setConfig] = useState(() => resolverConfiguracao(projeto, guardado.preferencias));
   const [brasao, setBrasao] = useState(guardado.brasao);
   const [formato, setFormato] = useState<FormatoArquivo>("pdf");
-  const { ocupado, emCurso, executar } = useAcao();
+  const { ocupado, emCurso, executar: agir } = useAcao();
   /** Arquivo gerado que espera um novo toque para o navegador abrir o menu do dispositivo. */
   const [pronto, setPronto] = useState<File | null>(null);
+  const executar: typeof agir = (acao, nome) => {
+    setPronto(null);
+    return agir(acao, nome);
+  };
 
   const configAdiada = useDeferredValue(config);
   const dados = useMemo(
@@ -116,7 +120,6 @@ function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guard
 
   const baixar = () =>
     executar(async () => {
-      setPronto(null);
       if (formato === "backup") return salvarBackup();
       const arquivo = await gerar();
       baixarArquivoParaDispositivo(arquivo);
@@ -125,7 +128,6 @@ function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guard
 
   const compartilhar = (gerado: File | null) =>
     executar(async () => {
-      setPronto(null);
       const arquivo = gerado ?? (await gerar());
       const { modo } = await compartilharOuBaixar(arquivo, {
         titulo: arquivo.name,
@@ -155,6 +157,7 @@ function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guard
 
   const { cabecalho, detalhes, pdf } = config;
   const filtrosAtivos = Object.values(config.filtros).filter((selecao) => selecao !== null).length;
+  const temAulas = formato === "excel" || (formato === "pdf" && pdf.layout !== "auditoria");
 
   return (
     <>
@@ -273,7 +276,7 @@ function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guard
               ) : null}
             </div>
 
-            {formato === "backup" ? null : (
+            {temAulas ? (
               <Recolhido titulo="O que aparece nas aulas">
                 <div className="px-4 py-2">
                   <Opcao
@@ -293,7 +296,7 @@ function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guard
                   />
                 </div>
               </Recolhido>
-            )}
+            ) : null}
             {formato === "pdf" ? (
               <Recolhido titulo="Cabeçalho, brasão e rodapé">
                 <div className="flex flex-col gap-3 px-4 py-3">
