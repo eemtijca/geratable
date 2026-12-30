@@ -280,7 +280,11 @@ function DialogoNovoTurno({
   turnos: readonly Turno[];
   aoFechar: () => void;
 }) {
-  const [turno, setTurno] = useState(() => proporTurno(turnos));
+  const [escolhas, setEscolhas] = useState(() => proporTurno(turnos));
+  const mudar = (mudanca: Partial<typeof escolhas>) => setEscolhas({ ...escolhas, ...mudanca });
+  // Com menos tempos o intervalo recua junto: depois do último não há aula a esperar.
+  const intervaloDepoisDe = Math.max(1, Math.min(escolhas.intervaloDepoisDe, escolhas.quantidade - 1));
+  const turno = { ...escolhas, intervaloDepoisDe };
   const { erro, setErro, concluir } = useEdicaoNoDialogo(aoFechar);
   const tempos = montarTempos(turno.inicio, turno.quantidade, turno.duracao, {
     [turno.intervaloDepoisDe - 1]: turno.intervalo,
@@ -305,7 +309,7 @@ function DialogoNovoTurno({
         minimo={minimo}
         maximo={maximo}
         valor={turno[campo]}
-        aoMudarValor={(valor) => setTurno({ ...turno, [campo]: valor })}
+        aoMudarValor={(valor) => mudar({ [campo]: valor })}
       />
     </Campo>
   );
@@ -318,7 +322,7 @@ function DialogoNovoTurno({
             id="turno-nome"
             value={turno.nome}
             maxLength={80}
-            onChange={(evento) => setTurno({ ...turno, nome: evento.target.value })}
+            onChange={(evento) => mudar({ nome: evento.target.value })}
           />
         </Campo>
         <Campo id="turno-inicio" rotulo="Início">
@@ -326,9 +330,7 @@ function DialogoNovoTurno({
             id="turno-inicio"
             type="time"
             defaultValue={formatarMinutos(turno.inicio)}
-            onChange={(evento) =>
-              setTurno({ ...turno, inicio: converterHoraParaMinutos(evento.target.value) ?? turno.inicio })
-            }
+            onChange={(evento) => mudar({ inicio: converterHoraParaMinutos(evento.target.value) ?? turno.inicio })}
           />
         </Campo>
         {numero("quantidade", "Tempos", 1, MAXIMO_TEMPOS)}
