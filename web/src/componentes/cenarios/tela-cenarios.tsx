@@ -12,6 +12,7 @@ import { EntradaNumerica } from "../ui/entrada-numerica";
 import { Etiqueta, type EtiquetaProps } from "../ui/etiqueta";
 import { LinhaQueAbre, Lista } from "../ui/lista";
 import { Recolhido } from "../ui/recolhido";
+import { Rolagem } from "../ui/rolagem";
 import { Seletor } from "../ui/seletor";
 import { cn } from "../ui/utilitarios";
 import type { Cenario } from "../../contratos/cenarios";
@@ -299,16 +300,11 @@ function Comparacao({ projeto }: { projeto: ProjetoGrade }) {
   })).filter(({ valores }) => valores.some((valor) => valor !== null));
 
   return (
-    <section aria-labelledby="titulo-comparacao-cenarios" className="flex flex-col gap-3">
+    <section className="flex flex-col gap-3">
       <h2 id="titulo-comparacao-cenarios" className="text-base font-semibold text-tinta">
         Comparação
       </h2>
-      <div
-        className="rolagem-fina max-w-full overflow-x-auto rounded-lg border border-borda bg-painel focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco"
-        tabIndex={0}
-        role="region"
-        aria-labelledby="titulo-comparacao-cenarios"
-      >
+      <Rolagem aria-labelledby="titulo-comparacao-cenarios">
         <table aria-labelledby="titulo-comparacao-cenarios" className="w-full border-collapse text-sm">
           <thead>
             <tr className="bg-papel text-left text-xs text-tinta-secundaria">
@@ -367,7 +363,7 @@ function Comparacao({ projeto }: { projeto: ProjetoGrade }) {
             })}
           </tbody>
         </table>
-      </div>
+      </Rolagem>
     </section>
   );
 }

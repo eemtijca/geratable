@@ -8,6 +8,7 @@ import type { AulaNaGrade } from "../../dominio/gradeAnalise";
 import { chaveSlot } from "../../dominio/gradeBlocos";
 import { nomeDiaSemanaCompleto } from "../../dominio/utilidades";
 import { useTelaPequena } from "../ui/midia";
+import { Rolagem } from "../ui/rolagem";
 import { cn } from "../ui/utilitarios";
 import { CartaoAula } from "./cartao-aula";
 
@@ -66,13 +67,7 @@ export function VisaoGeral({
   const abaixo = virtualizador.getTotalSize() - (linhas.at(-1)?.end ?? 0);
 
   return (
-    <div
-      ref={rolagem}
-      className="rolagem-fina h-full overflow-auto rounded-lg border border-borda bg-painel focus-visible:outline-2 focus-visible:outline-foco"
-      tabIndex={0}
-      role="region"
-      aria-label={`Visão geral do turno ${nome}`}
-    >
+    <Rolagem ref={rolagem} aria-label={`Visão geral do turno ${nome}`} className="h-full">
       <table
         className="table-fixed border-separate border-spacing-0"
         style={{ width: larguraTurma + colunas.length * LARGURA_COLUNA }}
@@ -156,6 +151,6 @@ export function VisaoGeral({
           {abaixo > 0 ? <tr aria-hidden="true" style={{ height: abaixo }} /> : null}
         </tbody>
       </table>
-    </div>
+    </Rolagem>
   );
 }

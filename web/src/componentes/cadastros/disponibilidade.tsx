@@ -183,9 +183,9 @@ export function Disponibilidade({
   return (
     <section aria-labelledby="titulo-disponibilidade" className="rounded-lg border border-borda bg-painel">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-borda px-3 py-2.5">
-        <h3 id="titulo-disponibilidade" className="text-sm font-semibold text-tinta">
+        <h2 id="titulo-disponibilidade" className="text-sm font-semibold text-tinta">
           Disponibilidade
-        </h3>
+        </h2>
         <div className="grid w-full grid-cols-3 gap-1.5 sm:w-auto" role="group" aria-label="Pincel de disponibilidade">
           {(Object.keys(STATUS) as StatusDisponibilidade[]).map((status) => (
             <button

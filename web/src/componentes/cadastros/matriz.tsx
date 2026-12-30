@@ -13,6 +13,7 @@ import { Opcao } from "../ui/interruptor";
 import { LinhaQueAbre, Lista } from "../ui/lista";
 import { useTelaPequena } from "../ui/midia";
 import { Recolhido } from "../ui/recolhido";
+import { Rolagem } from "../ui/rolagem";
 import { Seletor, opcoesDe } from "../ui/seletor";
 import { SeletorDeVarios } from "../ui/seletor-de-varios";
 import { SeletorMultiplo } from "../ui/seletor-multiplo";
@@ -107,12 +108,7 @@ function Planilha({ projeto, cargas, aoAbrir }: VistaProps) {
   const { turmas, disciplinas } = projeto.entidades;
   const cabecalho = "sticky top-0 border-b border-borda bg-papel px-2.5 py-2 text-left";
   return (
-    <div
-      role="region"
-      aria-label="Matriz curricular por turma e disciplina"
-      tabIndex={0}
-      className="rolagem-fina max-h-[70dvh] overflow-auto rounded-lg border border-borda bg-painel"
-    >
+    <Rolagem aria-label="Matriz curricular por turma e disciplina" className="max-h-[70dvh]">
       <table className="w-full border-collapse text-sm">
         <thead>
           <tr>
@@ -178,7 +174,7 @@ function Planilha({ projeto, cargas, aoAbrir }: VistaProps) {
           ))}
         </tbody>
       </table>
-    </div>
+    </Rolagem>
   );
 }
 

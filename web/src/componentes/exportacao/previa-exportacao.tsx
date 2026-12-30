@@ -20,6 +20,7 @@ import {
 } from "../../dominio/exportacao/tipos";
 import { contar, nomeDiaSemana, nomeDiaSemanaCompleto } from "../../dominio/utilidades";
 import { Botao } from "../ui/botao";
+import { Rolagem } from "../ui/rolagem";
 import { cn } from "../ui/utilitarios";
 import { ImagemDoBrasao } from "./brasao";
 
@@ -288,9 +289,9 @@ function Tabela<T>({
   vazio: string;
 }) {
   return (
-    <section aria-label={titulo}>
+    <section>
       <h3 className="mb-1 text-[10px] font-semibold text-tinta">{titulo}</h3>
-      <div className="rolagem-fina max-h-52 overflow-auto rounded-sm border border-borda">
+      <Rolagem aria-label={titulo} className="max-h-52 rounded-sm">
         <table className="w-full border-collapse text-left text-[9px] tabular-nums">
           <thead className="sticky top-0 bg-secundaria">
             <tr>
@@ -320,7 +321,7 @@ function Tabela<T>({
             ) : null}
           </tbody>
         </table>
-      </div>
+      </Rolagem>
       {itens.length > maximo ? (
         <p className="mt-0.5 text-[8px] text-tinta-secundaria">
           {maximo} de {itens.length} linhas. O arquivo traz todas.
@@ -372,26 +373,28 @@ function Auditoria({ dados }: { dados: ExportacaoPreparada }) {
         maximo={40}
         vazio="Nenhum espaço no filtro atual."
       />
-      <section aria-label="Violações da auditoria">
+      <section>
         <h3 className="mb-1 text-[10px] font-semibold text-tinta">3. Violações da auditoria</h3>
-        <ul className="rolagem-fina max-h-40 divide-y divide-borda overflow-auto rounded-sm border border-borda text-[9px]">
-          {problemas.map((problema) => (
-            <li key={problema} className="bg-atencao-fundo px-2 py-1">
-              {problema}
-            </li>
-          ))}
-          {violados.map(({ id, titulo, violacoes, penalidade }) => (
-            <li key={id} className="px-2 py-1">
-              <span className="font-semibold">{titulo}</span> · {contar(violacoes, "violação", "violações")} · custo{" "}
-              {penalidade.toLocaleString("pt-BR")}
-            </li>
-          ))}
-          {temResultado && problemas.length + violados.length > 0 ? null : (
-            <li className="px-2 py-1">
-              {temResultado ? "Nenhuma violação." : "Este cenário ainda não tem grade para auditar."}
-            </li>
-          )}
-        </ul>
+        <Rolagem aria-label="Violações da auditoria" className="max-h-40 rounded-sm">
+          <ul className="divide-y divide-borda text-[9px]">
+            {problemas.map((problema) => (
+              <li key={problema} className="bg-atencao-fundo px-2 py-1">
+                {problema}
+              </li>
+            ))}
+            {violados.map(({ id, titulo, violacoes, penalidade }) => (
+              <li key={id} className="px-2 py-1">
+                <span className="font-semibold">{titulo}</span> · {contar(violacoes, "violação", "violações")} · custo{" "}
+                {penalidade.toLocaleString("pt-BR")}
+              </li>
+            ))}
+            {temResultado && problemas.length + violados.length > 0 ? null : (
+              <li className="px-2 py-1">
+                {temResultado ? "Nenhuma violação." : "Este cenário ainda não tem grade para auditar."}
+              </li>
+            )}
+          </ul>
+        </Rolagem>
       </section>
     </>
   );
@@ -513,7 +516,8 @@ function PreviaExcel({ dados }: { dados: ExportacaoPreparada }) {
   ];
   return (
     <div className="flex flex-col gap-2">
-      <ul aria-label="Abas da planilha" className="flex flex-wrap gap-1">
+      <h2 className="sr-only">Abas da planilha</h2>
+      <ul className="flex flex-wrap gap-1">
         {abas.map((aba) => (
           <li
             key={aba}

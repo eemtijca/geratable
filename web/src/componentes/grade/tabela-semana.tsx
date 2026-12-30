@@ -18,6 +18,7 @@ import {
 import { useInterfaceGrade } from "../../estado/interface-grade";
 import { Etiqueta } from "../ui/etiqueta";
 import { useTelaPequena } from "../ui/midia";
+import { Rolagem } from "../ui/rolagem";
 import { cn } from "../ui/utilitarios";
 import { CelulaSlot } from "./arraste";
 import { CartaoArrastavel } from "./cartao-aula";
@@ -61,12 +62,7 @@ export function TabelaSemana({ projeto, grade, visao, id, aoAbrirAula, aoVerVaga
       <div className="flex flex-wrap items-center gap-2 px-1 empty:hidden">
         <Resumo projeto={projeto} aulas={aulas} visao={visao} id={id} />
       </div>
-      <div
-        className="rolagem-fina min-h-0 flex-1 overflow-auto rounded-lg border border-borda bg-painel focus-visible:outline-2 focus-visible:outline-foco"
-        tabIndex={0}
-        role="region"
-        aria-labelledby={idLegenda}
-      >
+      <Rolagem aria-labelledby={idLegenda} className="min-h-0 flex-1">
         <table
           className="w-full table-fixed border-separate border-spacing-0 text-sm"
           style={{ minWidth: compacta ? `${2.75 * (dias.length + 1)}rem` : larguraMinimaSemana(dias.length) }}
@@ -232,7 +228,7 @@ export function TabelaSemana({ projeto, grade, visao, id, aoAbrirAula, aoVerVaga
             </tbody>
           ))}
         </table>
-      </div>
+      </Rolagem>
     </div>
   );
 }

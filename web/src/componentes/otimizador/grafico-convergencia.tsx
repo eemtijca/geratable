@@ -1,6 +1,7 @@
 "use client";
 
 import type { EventoOtimizacao } from "../../servicos/cliente-otimizacao";
+import { Rolagem } from "../ui/rolagem";
 
 /** Uma grade encontrada, com o custo dela e o menor custo que ainda é possível. */
 export type PontoConvergencia = Required<
@@ -108,7 +109,7 @@ export function GraficoConvergencia({ pontos }: { pontos: readonly PontoConverge
       </figcaption>
       <details className="mt-2 rounded-sm border border-borda bg-papel px-2 py-1.5 text-xs">
         <summary className="cursor-pointer font-medium text-tinta-secundaria">Ver em tabela</summary>
-        <div className="rolagem-fina mt-2 max-h-40 overflow-auto">
+        <Rolagem aria-label="Custo ao longo do tempo" className="mt-2 max-h-40 rounded-none border-0 bg-papel">
           <table className="w-full text-left text-[11px] tabular-nums [&_:is(td,th)]:px-1 [&_:is(td,th)]:py-0.5">
             <caption className="sr-only">Custo ao longo do tempo</caption>
             <thead className="text-tinta-secundaria">
@@ -132,7 +133,7 @@ export function GraficoConvergencia({ pontos }: { pontos: readonly PontoConverge
               ))}
             </tbody>
           </table>
-        </div>
+        </Rolagem>
       </details>
     </figure>
   );
