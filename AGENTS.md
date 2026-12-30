@@ -25,6 +25,7 @@ Guia técnico obrigatório para qualquer agente de IA ou pessoa que trabalhe no 
 
 - Parta da `main` atualizada e use `tipo/descricao-curta`, em minúsculas, com hífens, sem acento e sem cedilha.
 - Tipos: `feat/`, `fix/`, `hotfix/`, `docs/`, `test/`, `refactor/`, `perf/`, `chore/`, `ci/` e `release/`.
+- Agentes não enviam commits nem abrem pull request a partir de nomes gerados pela ferramenta, como `claude/...`. Crie a branch no padrão antes do primeiro envio; se o ambiente restringir o envio a outro nome, peça autorização a quem conduz a sessão.
 - Todos os commits do assunto ficam em uma única branch e um único pull request.
 
 ### Pull requests, etiquetas e revisão
@@ -170,7 +171,7 @@ Invariantes não negociáveis:
 - `api-dotnet.yml` produz o check `Api .NET` compilando a solução Release e executando `Contratos.Testes` e `ApiWeb.Testes` contra Redis 7 efêmero em RAM e subprocesso real do `MotorCli`; a suíte do motor é executada no check próprio `Motor .NET`.
 - `web.yml` produz o check `Web` com `pnpm install --frozen-lockfile`, ESLint, `tsc --noEmit`, Vitest e `pnpm build` (que gera `out/sw.js`), validando a saída estática sem URLs externas, com manifesto, ícones, fontes TTF e ExcelJS/`pdf-lib` fora dos HTMLs iniciais.
 - `infra.yml` produz o check `Infra Docker` com Hadolint, `docker compose config`, validação de Caddyfiles, build das imagens, subida da stack, auditoria de endurecimento via `docker inspect` e smoke de produção (CSP/cabeçalhos, 413, `/metricas`, otimização SSE real do Cenário 01 e Zero-PII).
-- `validar.yml` produz o check obrigatório `validar` em `pull_request`, fora de rascunho, com permissões de leitura.
+- `validar.yml` produz o check obrigatório `validar` em `pull_request`, fora de rascunho, com permissões de leitura. Confere o nome da branch, o título e as etiquetas; pull requests do Dependabot e do release-please são isentos do nome da branch e das etiquetas.
 - `etiquetas.yml` roda em `pull_request_target` apenas para classificar etiquetas, sem checkout de código do pull request.
 - O ruleset `Qualidade` exige na `main` os contextos `Higiene e estrutura`, `validar`, `Contratos .NET`, `Contratos Web`, `Laboratorio Python`, `Motor .NET`, `Api .NET` e `Web`, com status checks estritos, bloqueio de force-push e bloqueio de exclusão, sem bypass. O check `Infra Docker` é produzido pelo workflow e pode ser promovido a contexto obrigatório após revisão e merge.
 - O ruleset `Revisão` exige pull request, squash, uma aprovação, revisão de CODEOWNERS, resolução de conversas e bypass de `OrganizationAdmin` somente via pull request.
