@@ -34,8 +34,9 @@ type Leitor = readonly [padrao: string, ler: (projeto: ProjetoGrade, ...partes: 
 
 const ID = "([\\w.:-]+)";
 
-function nomeEm(lista: (projeto: ProjetoGrade) => readonly { id: string; nome: string }[]): Leitor {
-  return [ID, (projeto, id) => lista(projeto).find((item) => item.id === id)?.nome ?? id!];
+/** O nome no cadastro ou, quando a grade cita o que não existe mais, uma frase no lugar do identificador. */
+function nomeEm(lista: (projeto: ProjetoGrade) => readonly { id: string; nome: string }[], ausente: string): Leitor {
+  return [ID, (projeto, id) => lista(projeto).find((item) => item.id === id)?.nome ?? ausente];
 }
 
 const LISTA = "([^\\]]*)";
@@ -56,12 +57,16 @@ const LEITORES = {
         indiceTempo: Number(indice),
       }),
   ],
-  evento: [ID, (projeto, id) => nomeEvento(projeto, id!)],
-  professor: nomeEm((projeto) => projeto.entidades.professores),
-  turma: nomeEm((projeto) => projeto.entidades.turmas),
-  sala: nomeEm((projeto) => projeto.entidades.salas),
-  grupo: nomeEm((projeto) => projeto.entidades.gruposRecursos),
-  unidade: nomeEm((projeto) => projeto.entidades.unidades),
+  evento: [
+    ID,
+    (projeto, id) =>
+      projeto.matrizCurricular.some((evento) => evento.id === id) ? nomeEvento(projeto, id!) : "aula fora da matriz",
+  ],
+  professor: nomeEm((projeto) => projeto.entidades.professores, "professor não cadastrado"),
+  turma: nomeEm((projeto) => projeto.entidades.turmas, "turma não cadastrada"),
+  sala: nomeEm((projeto) => projeto.entidades.salas, "sala não cadastrada"),
+  grupo: nomeEm((projeto) => projeto.entidades.gruposRecursos, "grupo não cadastrado"),
+  unidade: nomeEm((projeto) => projeto.entidades.unidades, "unidade não cadastrada"),
 } satisfies Record<string, Leitor>;
 
 /** O que o auditor escreve, a causa e o lugar que a tela mostra. O número no fim distingue trechos do mesmo tipo. */
@@ -92,6 +97,17 @@ const FRASES: readonly (readonly [auditor: string, causa: string, onde?: string]
   ["professor {professor}: deslocamento insuficiente entre {unidade} e {unidade2} ({n} < {n2} min)", "{professor}: {n} min entre {unidade} e {unidade2}, abaixo dos {n2} min de deslocamento"],
   ["professor {professor}: {n} aulas consecutivas excedem {n2} em {diaTurno}", "{professor}: {n} aulas seguidas, acima do máximo de {n2}", "{diaTurno}"],
   ["trava {id}: evento {evento} não está alocado em {horario}", "{evento}: trava em um horário sem a aula", "{horario}"],
+  ["trava {id}: sala None difere de {sala}", "{sala}: trava em uma aula sem sala"],
+  ["trava {id}: sala {sala} difere de {sala2}", "{sala2}: trava em uma aula que está em {sala}"],
+  // Citação quebrada: só acontece em arquivo alterado por fora do aplicativo.
+  ["alocação duplicada id={id}", "Aula registrada mais de uma vez"],
+  ["alocação com evento inexistente {id}", "Aula fora da matriz"],
+  ["alocação duplicada para evento {evento} no slot {horario}", "{evento}: registrada mais de uma vez no mesmo horário", "{horario}"],
+  ["alocação de {evento} em dia não letivo {dia}", "{evento}: aula em dia não letivo", "{dia}"],
+  ["alocação de {evento} com turno/índice inválido {horario}", "{evento}: aula em um tempo que não existe", "{horario}"],
+  ["alocação de {evento} referencia sala inexistente {id}", "{evento}: aula em sala não cadastrada"],
+  ["evento {evento}: grupo de recursos inexistente {id}", "{evento}: grupo de espaços não cadastrado"],
+  ["O cenário ainda não possui resultado de otimização.", "Ainda não há grade para conferir"],
   ["janelasProfessores: {professor} tem {n} janelas em {diaTurno} acima do teto {n2}", "{professor}: {n} janelas no mesmo dia, acima do teto de {n2}", "{diaTurno}"],
 ];
 
@@ -109,6 +125,9 @@ const SEM_COMPARACAO = "perturbação ativa sem diferencaPerturbacao";
 
 /** A grade base mudou depois da comparação, e cada alteração que ficou para trás rende um erro. */
 const COMPARACAO_ANTIGA = /^(?:alteração |diferencaPerturbacao\.)/;
+
+/** Resultado sem grade possível que mesmo assim traz aulas ou números. */
+const INVIAVEL_COM_DADOS = /^resultado inviavel /;
 
 /** Aulas da bancada: contadas juntas, porque a bancada já lista uma por uma. */
 const FALTA_NA_GRADE = /^evento \S+: (\d+) alocações para aulasSemanais=(\d+)$/;
@@ -132,9 +151,16 @@ const TRADUCOES = FRASES.map(([auditor, causa, onde]) => {
   return { padrao: new RegExp(`^${padrao}$`), trechos, causa, onde };
 });
 
-/** Uma frase que o quadro não conhece aparece como o auditor a escreveu. */
+export const PROBLEMA_DESCONHECIDO = "A grade tem um problema que não foi possível descrever";
+
+function iniciarComMaiuscula(texto: string): string {
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+/** O texto do auditor nunca chega à tela: a frase que o quadro não conhece rende um aviso genérico. */
 function lerErro(projeto: ProjetoGrade, erro: string): { causa: string; onde?: string } {
   if (COMPARACAO_ANTIGA.test(erro)) return { causa: "A comparação com a grade base está desatualizada" };
+  if (INVIAVEL_COM_DADOS.test(erro)) return { causa: "O resultado diz que não há grade possível, mas traz dados de uma" };
   for (const { padrao, trechos, causa, onde } of TRADUCOES) {
     const achado = padrao.exec(erro);
     if (!achado) continue;
@@ -146,9 +172,9 @@ function lerErro(projeto: ProjetoGrade, erro: string): { causa: string; onde?: s
     }
     const preencher = (frase: string) =>
       frase.replace(/\{(\w+)\}/g, (_trecho, nome: string) => valores.get(nome) ?? "");
-    return { causa: preencher(causa), ...(onde ? { onde: preencher(onde) } : {}) };
+    return { causa: iniciarComMaiuscula(preencher(causa)), ...(onde ? { onde: preencher(onde) } : {}) };
   }
-  return { causa: erro.charAt(0).toUpperCase() + erro.slice(1) };
+  return { causa: PROBLEMA_DESCONHECIDO };
 }
 
 /** Quase toda regra violada é preferencial, então só a obrigatória se identifica. */

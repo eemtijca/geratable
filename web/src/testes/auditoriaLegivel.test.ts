@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { RAIZ_REPOSITORIO } from "./auxiliares";
 import { projetoComResultado } from "./auxiliaresGrade";
-import { escreverProblema, lerAuditoria } from "../dominio/auditoriaLegivel";
+import { PROBLEMA_DESCONHECIDO, escreverProblema, lerAuditoria } from "../dominio/auditoriaLegivel";
 import { auditGradeSeguro } from "../dominio/gradeAuditoria";
 import { atualizarDiretrizGlobal, descreverCondicaoRegra } from "../dominio/regras";
 import { descreverHorario } from "../dominio/utilidades";
@@ -44,12 +44,8 @@ function mensagensDoAuditor(exemplo: (expressao: string) => string): string[] {
   return mensagens;
 }
 
-/** Só acontecem em arquivo alterado por fora: abrir e salvar o projeto já conserta a citação quebrada. */
-const CITACAO_QUEBRADA =
-  /^(?:resultado inviavel |alocação (?:duplicada|com evento inexistente|de \S+ (?:em dia não letivo|com turno|referencia sala))|evento \S+: grupo de recursos inexistente|trava \S+: sala )/;
-
 describe("auditoria em português da escola", () => {
-  it("traduz toda mensagem do auditor que a grade pode provocar", () => {
+  it("traduz toda mensagem do auditor", () => {
     const { projeto } = projetoComResultado(8);
     const { entidades, calendario, matrizCurricular } = projeto;
     const exemplos: [RegExp, string][] = [
@@ -68,7 +64,7 @@ describe("auditoria em português da escola", () => {
     ];
     const mensagens = mensagensDoAuditor(
       (expressao) => exemplos.find(([padrao]) => padrao.test(expressao))?.[1] ?? "3",
-    ).filter((mensagem) => !CITACAO_QUEBRADA.test(mensagem));
+    );
     expect(mensagens.length).toBeGreaterThan(40);
 
     const vazia = { valido: false, penalidadeObrigatoria: 0, penalidadePreferencial: 0, custoTotal: 0, itens: [] };
@@ -76,8 +72,44 @@ describe("auditoria em português da escola", () => {
       vi.mocked(auditGradeSeguro).mockReturnValueOnce({ ...vazia, erros: [mensagem] });
       return lerProblemas(projeto, projeto.cenarios[0]!.id);
     });
-    expect(problemas.length).toBeGreaterThan(20);
+    expect(problemas.length).toBeGreaterThan(30);
+    expect(problemas).not.toContain(PROBLEMA_DESCONHECIDO);
     expect(problemas.filter((problema) => INTERNO.test(problema))).toEqual([]);
+
+    // Os mesmos avisos sobre cadastros que não existem: nenhum identificador chega à tela.
+    const ausentes = mensagensDoAuditor((expressao) =>
+      /^slot\w*\.dia|\bdia$|\.dia$|indiceTempo|length|quantidade|bonds|maxim|alunos|capacidade|concorrentes|size|necessario|inicio|limite/i.test(expressao)
+        ? "2"
+        : "ausente_9",
+    ).flatMap((mensagem) => {
+      vi.mocked(auditGradeSeguro).mockReturnValueOnce({ ...vazia, erros: [mensagem] });
+      return lerProblemas(projeto, projeto.cenarios[0]!.id);
+    });
+    expect(ausentes.filter((problema) => INTERNO.test(problema))).toEqual([]);
+  });
+
+  it("mensagem que ninguém traduziu vira aviso genérico, sem o texto do auditor", () => {
+    const { projeto } = projetoComResultado(8);
+    const cenario = projeto.cenarios[0]!;
+    vi.mocked(auditGradeSeguro).mockReturnValueOnce({
+      valido: false,
+      penalidadeObrigatoria: 0,
+      penalidadePreferencial: 0,
+      custoTotal: 0,
+      itens: [],
+      erros: ["regra nova sala_7: evento_3 fora do lugar", "Tempo inexistente: turno_1/9"],
+    });
+    expect(lerProblemas(projeto, cenario.id)).toEqual([PROBLEMA_DESCONHECIDO]);
+
+    // O auditor de verdade, em um arquivo alterado por fora.
+    const aulas = cenario.resultado!.alocacoes;
+    aulas.push({ ...aulas[0]! });
+    aulas.push({ ...aulas[1]!, id: "aula_estranha", idEvento: "evento_que_nao_existe" });
+    const auditoria = lerAuditoria(projeto, cenario.id);
+    expect(auditoria.valida).toBe(false);
+    const causas = auditoria.problemas.map(({ causa }) => causa);
+    expect(causas).toEqual(expect.arrayContaining(["Aula registrada mais de uma vez", "Aula fora da matriz"]));
+    expect(auditoria.problemas.map(escreverProblema).filter((problema) => INTERNO.test(problema))).toEqual([]);
   });
 
   it("nomeia as regras como a tela de Regras, com as violadas à vista e as atendidas à parte", () => {
