@@ -13,13 +13,14 @@ import {
   type BlocoPendente,
 } from "./gradeBlocos";
 import type { SlotGrade } from "./tipos";
-import { contar, descreverHorario, gerarId } from "./utilidades";
+import { contar, descreverHorario, gerarId, indexarPorId } from "./utilidades";
 import {
   avaliarDestinos,
   cabeNoTurno,
   listarChoques,
   prepararContextoViabilidade,
   salasDoEvento,
+  salasPossiveis,
   type ResultadoSlotViabilidade,
 } from "./viabilidade";
 
@@ -146,14 +147,20 @@ export function recolocarBlocoDaBancada(
   return levarAoDestino(projeto, cenario, criarBloco(projeto, cenario, pendente), destino, feito);
 }
 
+const temTrava = ({ travas }: Cenario, aulas: Iterable<Alocacao>) =>
+  [...aulas].some((aula) => alocacaoTravada(travas, aula));
+
 /** O bloco da aula, ou por que não se pode mexer nele. */
 function obterBlocoSolto(projeto: ProjetoGrade, cenario: Cenario, idAlocacao: string) {
   const bloco = obterBloco(projeto, cenario, idAlocacao);
   if (!bloco) return "A aula não está mais na grade.";
-  return bloco.some((aula) => alocacaoTravada(cenario.travas, aula)) ? "A aula está travada. Destrave antes." : bloco;
+  return temTrava(cenario, bloco) ? "A aula está travada. Destrave antes." : bloco;
 }
 
-/** Põe a aula no horário mesmo contra as regras. As que não podem acontecer junto com ela vão para a bancada. */
+/**
+ * Põe a aula no horário mesmo contra as regras. As que não podem acontecer junto com ela vão para a bancada, cada
+ * uma com o bloco dela.
+ */
 export function forcarAlocacaoBloco(
   projeto: ProjetoGrade,
   idCenario: string,
@@ -163,14 +170,17 @@ export function forcarAlocacaoBloco(
   const cenario = obterCenario(projeto, idCenario);
   const bloco = obterBlocoSolto(projeto, cenario, idAlocacao);
   if (typeof bloco === "string") return falha(bloco);
-  const aulas = levarBloco(bloco, destino);
   const contexto = prepararContextoViabilidade(projeto, cenario);
+  const [idSala] = salasPossiveis(contexto, bloco[0], destino.idSala);
+  const aulas = levarBloco(bloco, { ...destino, idSala });
   if (!cabeNoTurno(contexto, aulas)) return falha("O bloco passa do fim do turno.");
-  const emConflito = new Set(
+  const emConflito = indexarPorId(
     aulas
-      .flatMap((aula) => listarChoques(contexto, aula).flatMap((choque) => choque.aulas.map(({ id }) => id)))
-      .filter((id) => !bloco.some((aula) => aula.id === id)),
+      .flatMap((aula) => listarChoques(contexto, aula).flatMap((choque) => choque.aulas))
+      .filter(({ id }) => !bloco.some((aula) => aula.id === id))
+      .flatMap(({ id }) => obterBloco(projeto, cenario, id) ?? []),
   );
+  if (temTrava(cenario, emConflito.values())) return falha("Uma aula em conflito está travada. Destrave antes.");
   const deslocadas = contar(emConflito.size, "aula em conflito foi", "aulas em conflito foram");
   return aplicarMudanca(
     projeto,
@@ -185,12 +195,19 @@ export function retirarBlocoParaBancada(
   idCenario: string,
   idAlocacao: string,
 ): ResultadoOperacaoGrade {
-  const bloco = obterBlocoSolto(projeto, obterCenario(projeto, idCenario), idAlocacao);
+  const cenario = obterCenario(projeto, idCenario);
+  const bloco = obterBlocoSolto(projeto, cenario, idAlocacao);
   if (typeof bloco === "string") return falha(bloco);
+  const [{ idEvento }] = bloco;
+  const naGrade = cenario.resultado!.alocacoes.filter((aula) => aula.idEvento === idEvento).length;
+  // A aula que passa das que a matriz pede não falta: sai da grade e não tem o que fazer na bancada.
+  const sobra = naGrade > projeto.matrizCurricular.find(({ id }) => id === idEvento)!.aulasSemanais;
   return aplicarMudanca(
     projeto,
     idCenario,
-    `${contar(bloco.length, "aula foi", "aulas foram")} para a bancada.`,
+    sobra
+      ? `${contar(bloco.length, "aula saiu", "aulas saíram")} da grade.`
+      : `${contar(bloco.length, "aula foi", "aulas foram")} para a bancada.`,
     (alocacoes) => alocacoes.filter(({ id }) => !bloco.some((aula) => aula.id === id)),
   );
 }

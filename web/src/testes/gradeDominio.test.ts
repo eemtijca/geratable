@@ -172,6 +172,24 @@ describe("mudanças na grade", () => {
     expect(retirarBlocoParaBancada(travado, cenario.id, aula!.id).ok).toBe(false);
   });
 
+  it("à força, tira a dupla inteira, e não tira a que está travada", () => {
+    const { projeto, cenario, alocacoes } = abrir(1);
+    const { calendario, matrizCurricular } = projeto;
+    const [turma] = projeto.entidades.turmas;
+    const daTurma = blocosDe({ calendario }, matrizCurricular.filter(({ idTurmas }) => idTurmas.includes(turma!.id)), alocacoes);
+    const dupla = daTurma.find(({ length }) => length === 2)!;
+    const [avulsa] = daTurma.find(([{ idEvento }, ...outras]) => outras.length === 0 && idEvento !== dupla[0].idEvento)!;
+    const { aulas, projeto: novo } = aceita(forcarAlocacaoBloco(projeto, cenario.id, avulsa.id, lugar(dupla[0])));
+    expect(aulas.filter(({ id }) => dupla.some((aula) => aula.id === id))).toEqual([]);
+    expect(pendentes(novo)).toContainEqual(expect.objectContaining({ idEvento: dupla[0].idEvento, tamanho: 2 }));
+
+    const travado = aceita(travarAulas(projeto, cenario.id, [dupla[1]!.id], true)).projeto;
+    expect(forcarAlocacaoBloco(travado, cenario.id, avulsa.id, lugar(dupla[0]))).toEqual({
+      ok: false,
+      motivo: "Uma aula em conflito está travada. Destrave antes.",
+    });
+  });
+
   it("oferece às aulas da bancada só o que a auditoria aceita, com outras ainda fora da grade", () => {
     const { projeto, cenario, alocacoes } = abrir(1);
     const idTurma = projeto.entidades.turmas[0]!.id;
@@ -195,6 +213,34 @@ describe("mudanças na grade", () => {
     }
     expect(problemas).toEqual([]);
     expect([...encaixados].sort()).toEqual([...eventos].sort());
+  });
+
+  it("oferece à metade de uma dupla que não se separa só o lugar ao lado da outra metade", () => {
+    const { projeto, cenario, alocacoes } = abrir(1);
+    const rigidos = projeto.matrizCurricular.filter(({ modoGeminacao }) => modoGeminacao === "rigido");
+    const duplas = blocosDe(projeto, rigidos, alocacoes);
+    expect(duplas.length).toBeGreaterThan(20);
+    for (const [fica, sai] of duplas) {
+      cenario.resultado!.alocacoes = alocacoes.filter((aula) => aula !== sai);
+      const [pendente] = pendentes(projeto);
+      expect(pendente).toMatchObject({ idEvento: fica.idEvento, tamanho: 1 });
+      const possiveis = listarDestinosDoPendente(projeto, cenario.id, pendente!).filter(({ estado }) => estado !== "bloqueado");
+      expect(possiveis.map(({ chave }) => chave)).toContain(chaveSlot(sai!));
+      for (const { dia, idTurno, indiceTempo } of possiveis) {
+        expect([dia, idTurno, Math.abs(indiceTempo - fica.indiceTempo)]).toEqual([fica.dia, fica.idTurno, 1]);
+      }
+    }
+  });
+
+  it("diz que a aula saiu da grade, e não que foi para a bancada, quando a matriz já não a pede", () => {
+    const { projeto, cenario, alocacoes } = abrir(1);
+    const evento = projeto.matrizCurricular.find(({ padraoBlocos }) => String(padraoBlocos) === "1,1")!;
+    Object.assign(evento, { aulasSemanais: 1, padraoBlocos: [1], maximoAulasPorDia: 1 });
+    const sobrando = alocacoes.filter(({ idEvento }) => idEvento === evento.id);
+    const { descricao, projeto: novo } = aceita(retirarBlocoParaBancada(projeto, cenario.id, sobrando[0]!.id));
+    expect([descricao, pendentes(novo)]).toEqual(["1 aula saiu da grade.", []]);
+    const ultima = aceita(retirarBlocoParaBancada(novo, cenario.id, sobrando[1]!.id));
+    expect([ultima.descricao, pendentes(ultima.projeto).length]).toEqual(["1 aula foi para a bancada.", 1]);
   });
 
   it.each([1, 2, 3, 4, 5, 8])("devolve ao horário de origem uma aula retirada no Cenário 0%i", (numero) => {
