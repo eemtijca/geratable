@@ -14,7 +14,14 @@ import {
   separarNomes,
   sugerirSigla,
 } from "../dominio/cadastros";
-import { acrescentarTempo, montarTempos, mudarHorario, proporTurno } from "../dominio/calendario";
+import {
+  acrescentarTempo,
+  montarTempos,
+  mudarHorario,
+  proporTurno,
+  retirarUltimoTempo,
+  temposDoPeriodo,
+} from "../dominio/calendario";
 import { PALETA_DISCIPLINAS, proximaCorDisciplina } from "../dominio/identidade";
 import {
   acertarEvento,
@@ -343,5 +350,41 @@ describe("linha do tempo de um turno", () => {
     });
     const tarde = { id: "tarde", nome: "Tarde", tempos: montarTempos(780, 5, 45) };
     expect(proporTurno([manha, tarde])).toMatchObject({ nome: "Noite", inicio: 1140, duracao: 45, intervalo: 0 });
+  });
+
+  it("propõe só o que cabe entre os turnos que já existem", () => {
+    const turno = (nome: string, inicio: number, quantidade: number, intervalos = {}) => ({
+      id: nome,
+      nome,
+      tempos: montarTempos(inicio, quantidade, 50, intervalos),
+    });
+    // O integral vai das 7:00 às 15:25, e à noite só cabem cinco tempos depois da pausa.
+    const integral = turno("Integral", 420, 9, { 2: 15, 5: 40 });
+    expect(proporTurno([integral])).toMatchObject({ nome: "Noite", inicio: 1140, quantidade: 5, intervaloDepoisDe: 3 });
+    // A manhã que passa das 13:00 empurra o começo da tarde, e a tarde que começa às 12:30 encurta a manhã.
+    expect(proporTurno([turno("Matutino", 420, 8)])).toMatchObject({ nome: "Tarde", inicio: 820, quantidade: 8 });
+    expect(proporTurno([turno("Vespertino", 750, 7)])).toMatchObject({ nome: "Manhã", inicio: 420, quantidade: 6 });
+    // Com outro nome, quem está em aula às 9:00 já tomou a manhã.
+    expect(proporTurno([turno("Turno A", 450, 5)])).toMatchObject({ nome: "Tarde", inicio: 780, quantidade: 5 });
+    const cheios = [turno("Manhã", 420, 5), turno("Tarde", 780, 5), turno("Noite", 1140, 4)];
+    expect(proporTurno(cheios)).toMatchObject({ nome: "", inicio: 420 });
+  });
+
+  it("retirar o último tempo leva o intervalo que vinha antes dele", () => {
+    const tempos = retirarUltimoTempo(montarTempos(420, 3, 50, { 1: 15 }));
+    expect(tempos).toEqual(montarTempos(420, 2, 50));
+    expect(proporTurno([{ id: "manha", nome: "Manhã", tempos }])).toMatchObject({ quantidade: 2, intervalo: 0 });
+  });
+
+  it("começa o turno na hora que o nome indica", () => {
+    const comeco = (nome: string, ...turnos: string[]) =>
+      temposDoPeriodo(nome, turnos.map((outro) => ({ id: outro, nome: outro, tempos: temposDoPeriodo(outro) })))[0]!
+        .inicioMinutos / 60;
+    for (const nome of ["Manhã", "MATUTINO", "M", "1º turno", "Fundamental II — Manhã"]) expect(comeco(nome)).toBe(7);
+    for (const nome of ["Tarde", "Vesp.", "T", "2o turno", "Tarde 1"]) expect(comeco(nome)).toBe(13);
+    for (const nome of ["Noite (EJA)", "Noturno", "N", "3° Turno"]) expect(comeco(nome)).toBe(19);
+    // Um nome que não diz a hora fica com o primeiro período livre, e o integral começa com a manhã.
+    expect(comeco("Turno B", "Manhã")).toBe(13);
+    expect(comeco("Tempo integral", "Manhã")).toBe(7);
   });
 });

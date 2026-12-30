@@ -10,6 +10,18 @@ export function normalizarTexto(texto: string): string {
     .replace(/\s+/g, " ");
 }
 
+/**
+ * Nome de um cadastro para comparar com outro. Além do que `normalizarTexto` ignora, “6ºA”, “6o A” e “6 A” são a
+ * mesma turma. Os outros sinais contam: “C” não é “C++”.
+ */
+export function chaveDeNome(nome: string): string {
+  return normalizarTexto(
+    normalizarTexto(nome)
+      .replace(/(\d) ?(?:[ºª]|o\b|a(?= serie))/g, "$1 ")
+      .replace(/\d(?=[a-z])|[a-z](?=\d)/g, "$& "),
+  );
+}
+
 /** Começo de um nome de arquivo: minúsculas sem acento, separadas por hífen. */
 export function nomeParaArquivo(texto: string): string {
   const nome = normalizarTexto(texto)

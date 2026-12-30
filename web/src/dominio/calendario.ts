@@ -1,6 +1,6 @@
 // Linha do tempo de um turno: um tempo depois do outro, e a folga entre dois é o intervalo.
 import type { Calendario, TempoTurno, Turno } from "../contratos/calendario";
-import { formatarMinutos, normalizarTexto } from "./utilidades";
+import { chaveDeNome, formatarMinutos } from "./utilidades";
 
 const FIM_DO_DIA = 24 * 60;
 export const MAXIMO_TEMPOS = 15;
@@ -99,38 +99,76 @@ export function acrescentarTempo(tempos: Tempos): ResultadoTempos {
   return { ok: true, tempos: novos };
 }
 
-const PERIODOS = [
-  { nome: "Manhã", inicio: 7 * 60, outrosNomes: /manha|matutino/ },
-  { nome: "Tarde", inicio: 13 * 60, outrosNomes: /tarde|vespertino/ },
-  { nome: "Noite", inicio: 19 * 60, outrosNomes: /noite|noturno/ },
-];
-
-/** Os horários mais comuns no período do dia que o nome do turno indica ou, sem indicar, pela manhã. */
-export function temposDoPeriodo(nome: string): TempoTurno[] {
-  const { inicio } = PERIODOS.find(({ outrosNomes }) => outrosNomes.test(normalizarTexto(nome))) ?? PERIODOS[0]!;
-  return montarTempos(inicio, 5, 50, { 1: 15 });
+/** O turno sem o último tempo nem o intervalo que vinha antes dele. */
+export function retirarUltimoTempo(tempos: Tempos): TempoTurno[] {
+  return tempos.slice(0, -1).map((tempo, i) => (i === tempos.length - 2 ? { ...tempo, intervaloAposMinutos: 0 } : tempo));
 }
 
-/** O próximo turno mais provável: o período do dia ainda livre, com o formato do último turno. */
+const PERIODOS = [
+  { nome: "Manhã", inicio: 7 * 60, nomes: ["manha", "matutino", "mat", "m", "1 turno"] },
+  { nome: "Tarde", inicio: 13 * 60, nomes: ["tarde", "vespertino", "vesp", "t", "2 turno"] },
+  { nome: "Noite", inicio: 19 * 60, nomes: ["noite", "noturno", "not", "n", "3 turno"] },
+];
+
+/** “Matutino”, “M” e “1º turno” são a mesma manhã. “Manhã B” já é outro turno. */
+export function mesmoPeriodo(a: string, b: string): boolean {
+  return PERIODOS.some(({ nomes }) => [a, b].every((nome) => nomes.includes(chaveDeNome(nome).replace(/\.$/, ""))));
+}
+
+/** O período do dia de que o nome fala, inteiro (“2º turno”) ou em uma das palavras (“Ensino Médio, tarde”). */
+function periodoDe(nome: string) {
+  const chave = chaveDeNome(nome);
+  const partes = [chave, ...chave.split(/[^a-z]+/)];
+  return PERIODOS.find(({ nomes }) => partes.some((parte) => nomes.includes(parte)));
+}
+
+/** O primeiro período em que ninguém tem aula, e de quando a quando os turnos vizinhos o deixam livre. */
+function periodoLivre(turnos: readonly Turno[]) {
+  const ocupados = turnos.map(({ nome, tempos }) => ({
+    periodo: periodoDe(nome),
+    comeco: tempos[0]!.inicioMinutos,
+    fim: tempos.at(-1)!.fimMinutos,
+  }));
+  for (const periodo of PERIODOS) {
+    // O turno que passa um pouco da hora só encosta no período seguinte. Quem o toma está em aula no meio dele.
+    const meio = periodo.inicio + 120;
+    const antes = ocupados.filter(({ fim }) => fim <= meio);
+    const depois = ocupados.filter(({ comeco }) => comeco > meio);
+    if (antes.length + depois.length < ocupados.length) continue;
+    if (ocupados.some((ocupado) => ocupado.periodo === periodo)) continue;
+    return {
+      nome: periodo.nome,
+      inicio: Math.max(periodo.inicio, ...antes.map(({ fim }) => fim)),
+      fim: Math.min(FIM_DO_DIA, ...depois.map(({ comeco }) => comeco)),
+    };
+  }
+  return undefined;
+}
+
+/** Os horários mais comuns no período de que o nome fala ou, se ele não diz qual, no primeiro ainda livre. */
+export function temposDoPeriodo(nome: string, turnos: readonly Turno[] = []): TempoTurno[] {
+  // O integral começa com a manhã, haja ou não outro turno nela.
+  const periodo = /integral/i.test(nome) ? undefined : (periodoDe(nome) ?? periodoLivre(turnos));
+  return montarTempos(periodo?.inicio ?? PERIODOS[0]!.inicio, 5, 50, { 1: 15 });
+}
+
+/** O próximo turno mais provável: o período ainda livre, com o formato do último turno e os tempos que couberem. */
 export function proporTurno(turnos: readonly Turno[]) {
   const tempos = turnos.at(-1)?.tempos ?? temposDoPeriodo("");
-  const quantidade = tempos.length;
   const duracao = tempos[0]!.fimMinutos - tempos[0]!.inicioMinutos;
-  const antesDoIntervalo = tempos.find((tempo) => tempo.intervaloAposMinutos > 0);
-  const livre = PERIODOS.find(
-    ({ nome, inicio }) =>
-      turnos.every((turno) => {
-        const comeco = turno.tempos[0]!.inicioMinutos;
-        const fim = turno.tempos.at(-1)!.fimMinutos;
-        return normalizarTexto(turno.nome) !== normalizarTexto(nome) && (fim <= inicio || comeco > inicio);
-      }) && inicio + quantidade * duracao <= FIM_DO_DIA,
+  const antesDoIntervalo = tempos.slice(0, -1).find((tempo) => tempo.intervaloAposMinutos > 0);
+  const posicao = antesDoIntervalo?.indice ?? 1;
+  const intervalo = antesDoIntervalo?.intervaloAposMinutos ?? 0;
+  const livre = periodoLivre(turnos) ?? { nome: "", inicio: PERIODOS[0]!.inicio, fim: FIM_DO_DIA };
+  const cabem = montarTempos(livre.inicio, tempos.length, duracao, { [posicao]: intervalo }).filter(
+    ({ fimMinutos }) => fimMinutos <= livre.fim,
   );
   return {
-    nome: livre?.nome ?? "",
-    inicio: livre?.inicio ?? PERIODOS[0]!.inicio,
-    quantidade,
+    nome: livre.nome,
+    inicio: livre.inicio,
+    quantidade: Math.max(1, cabem.length),
     duracao,
-    intervaloDepoisDe: (antesDoIntervalo?.indice ?? 1) + 1,
-    intervalo: antesDoIntervalo?.intervaloAposMinutos ?? 0,
+    intervaloDepoisDe: posicao + 1,
+    intervalo,
   };
 }

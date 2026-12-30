@@ -35,8 +35,8 @@ const identificar = (prefixo: string, nome: string, lista: readonly { id: string
 
 // Cadastros novos, com os valores mais comuns no lugar do que ainda não se sabe.
 
-export function novoTurno({ calendario }: ProjetoGrade, nome: string): Turno {
-  return { ...identificar("turno", nome, calendario.turnos), tempos: temposDoPeriodo(nome) };
+export function novoTurno({ calendario: { turnos } }: ProjetoGrade, nome: string): Turno {
+  return { ...identificar("turno", nome, turnos), tempos: temposDoPeriodo(nome, turnos) };
 }
 
 export function novaUnidade({ entidades }: ProjetoGrade, nome: string): Unidade {

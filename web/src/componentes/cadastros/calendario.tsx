@@ -17,6 +17,7 @@ import {
   montarTempos,
   mudarHorario,
   proporTurno,
+  retirarUltimoTempo,
   terminaDepoisDaMeiaNoite,
 } from "../../dominio/calendario";
 import {
@@ -154,7 +155,7 @@ export function TelaCalendario() {
                     </Botao>
                   ) : null}
                   {turno.tempos.length > 1 ? (
-                    <Botao tamanho="sm" variante="discreto" onClick={() => trocarTempos(turno, turno.tempos.slice(0, -1))}>
+                    <Botao tamanho="sm" variante="discreto" onClick={() => trocarTempos(turno, retirarUltimoTempo(turno.tempos))}>
                       Remover o último
                     </Botao>
                   ) : null}
