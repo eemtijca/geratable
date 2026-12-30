@@ -428,6 +428,17 @@ describe("armazenamento local", () => {
     repositorio.fechar();
   });
 
+  it("diz por que a cópia de um projeto não foi salva", async () => {
+    const { store, repositorio } = await abrirArmazenamento();
+    const id = await store.getState().criarProjeto(projetoComResultado(8).projeto);
+    vi.spyOn(repositorio, "salvarProjeto").mockRejectedValueOnce(new DOMException("", "QuotaExceededError"));
+    await expect(store.getState().duplicarProjeto(id)).rejects.toThrow(
+      "O navegador não salvou a cópia (falta espaço no aparelho).",
+    );
+    expect(store.getState().projetos).toHaveLength(1);
+    repositorio.fechar();
+  });
+
   it("não deixa a troca de projeto perder o que o navegador não salvou", async () => {
     const { store, repositorio } = await abrirArmazenamento();
     const { criarProjeto, abrirProjeto, obterProjetoLocal, marcarBackupRealizado } = store.getState();

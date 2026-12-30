@@ -172,7 +172,9 @@ export function criarArmazenamentoProjeto(
             criadoEm: agora,
             atualizadoEm: agora,
           };
-          await repositorio.salvarProjeto(copia);
+          await repositorio.salvarProjeto(copia).catch((erro) => {
+            throw new Error(`O navegador não salvou a cópia (${causaDe(erro)}).`);
+          });
           set({ projetos: await repositorio.listarResumos() });
           return copia.projeto.id;
         },
