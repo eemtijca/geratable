@@ -75,6 +75,12 @@ describe("modelos prontos e escola de exemplo", () => {
     expect(resumo("matriz").resumo).toMatch(/^\d+ turmas? com mais aulas que tempos e 1 evento sem professor$/);
     expect(resumo("matriz").estado).toBe("vermelho");
 
+    const semTempos = structuredClone(projeto);
+    for (const turno of semTempos.calendario.turnos) turno.tempos = [];
+    const matriz = calcularProntidao(semTempos).etapas.find(({ chave }) => chave === "matriz")!;
+    expect(matriz.resumo).toMatch(/turmas? sem tempos no turno/);
+    expect(matriz.resumo).not.toContain("mais aulas que tempos");
+
     projeto.matrizCurricular = [];
     expect(resumo("matriz")).toMatchObject({ estado: "vermelho", resumo: "Nenhuma aula cadastrada" });
 

@@ -190,7 +190,12 @@ export function calcularProntidao(projeto: ProjetoGrade): RelatorioProntidao {
       [
         matrizCurricular.length === 0 && "nenhuma aula cadastrada",
         quantos(
-          turmas.filter((t) => t.estado === "vermelho"),
+          turmas.filter((t) => t.capacidadeSemanal === 0),
+          "turma sem tempos no turno",
+          "turmas sem tempos no turno",
+        ),
+        quantos(
+          turmas.filter((t) => t.capacidadeSemanal > 0 && t.aulasPlanejadas > t.capacidadeSemanal),
           "turma com mais aulas que tempos",
           "turmas com mais aulas que tempos",
         ),

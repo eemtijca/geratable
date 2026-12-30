@@ -399,7 +399,8 @@ export const useOtimizacao = create<EstadoOtimizacao>((set, get) => ({
       void iniciarStream(referencia);
     } catch (erro) {
       const apresentado = apresentarErro(erro);
-      set({ estado: "erro", erro: apresentado, terminal: "erro" });
+      // A otimização não chegou a começar, então não há o que reabrir depois como “Última otimização”.
+      set({ estado: "erro", erro: apresentado, terminal: "erro", acompanhamento: null });
       if (apresentado.tipo !== "rede" && apresentado.tipo !== "limite") {
         useInterfaceGrade.getState().abrirPainelOtimizador(true);
       }

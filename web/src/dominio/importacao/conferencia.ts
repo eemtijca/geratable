@@ -15,7 +15,7 @@ function emComum([primeira, ...demais]: readonly string[][]): string[] {
   return primeira.filter((mensagem) => demais.every((lista) => lista.includes(mensagem)));
 }
 
-/** A linha com erro fica de fora: o que foi preenchido nela só interessa depois da correção. */
+/** O que foi preenchido em uma linha com erro só interessa depois da correção. */
 function ajustesQueValem({ status, ajustes }: LinhaAnalisada): AjusteImportacao[] {
   return status === "erro" ? [] : ajustes;
 }
@@ -25,11 +25,11 @@ export function agruparPorAba(linhas: readonly LinhaAnalisada[]): LinhasDaAba[] 
   for (const linha of linhas) porAba.set(linha.aba, [...(porAba.get(linha.aba) ?? []), linha]);
   return [...porAba].map(([aba, daAba]) => {
     const preenchidoEmTodas = emComum(
-      daAba.map((linha) =>
-        ajustesQueValem(linha)
-          .filter(({ tipo }) => tipo === "valor_automatico")
-          .map(({ mensagem }) => mensagem),
-      ),
+      daAba
+        .filter(({ status }) => status !== "erro")
+        .map(({ ajustes }) =>
+          ajustes.filter(({ tipo }) => tipo === "valor_automatico").map(({ mensagem }) => mensagem),
+        ),
     );
     const errosEmTodas = emComum(daAba.map(({ erros }) => erros));
     return {

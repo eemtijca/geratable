@@ -207,6 +207,14 @@ describe("conferência das linhas", () => {
     expect(aula!.erros).toEqual(["Turma inexistente: Turma que não existe"]);
   });
 
+  it("a linha com erro não esconde o que as outras têm em comum", () => {
+    const { linhas } = analisar("Nome;Sigla\nFilosofia;FIL\nSociologia;SOC\n");
+    const comErro = { ...linhas[0]!, numeroLinha: 9, status: "erro" as const, erros: ["Nome repetido"] };
+    const [aba] = agruparPorAba([...linhas, comErro]);
+    expect(aba!.preenchidoEmTodas).toEqual(["Carga cognitiva: média"]);
+    expect(aba!.linhas.at(-1)).toMatchObject({ ajustes: [], erros: ["Nome repetido"] });
+  });
+
   it("com uma linha só, o que falta fica na própria linha", () => {
     const [aba] = agruparPorAba(analisar("Nome;Sigla\nFilosofia;FIL\n").linhas);
     expect(aba!.preenchidoEmTodas).toEqual([]);
