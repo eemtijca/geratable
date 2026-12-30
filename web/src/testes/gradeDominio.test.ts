@@ -576,6 +576,12 @@ describe("cenários A/B, perturbação mínima e diff enriquecido", () => {
     expect(perturbado.percentualPreservado).toBeCloseTo(97.93, 1);
     expect(perturbado.aulasNaoAlocadas).toBe(0);
 
+    // Uma aula a mais em um evento não compensa a que falta em outro.
+    const { alocacoes } = projeto.cenarios[1]!.resultado!;
+    const outra = alocacoes.find(({ idEvento }) => idEvento !== alocacoes[0]!.idEvento)!;
+    alocacoes[0] = { ...outra, id: "a_mais" };
+    expect(compararCenarios(projeto)[1]!.aulasNaoAlocadas).toBe(1);
+
     // Sem grade não há o que comparar.
     delete projeto.cenarios[1]!.resultado;
     expect(compararCenarios(projeto).map(({ id }) => id)).toEqual([projeto.cenarios[0]!.id]);

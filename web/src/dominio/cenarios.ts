@@ -6,6 +6,7 @@ import type { ItemAuditoria } from "../contratos/resultado";
 import { auditarGrade } from "./auditor";
 import { guardarNaLista } from "./cadastros";
 import { sincronizarResultado } from "./gradeAuditoria";
+import { resumirSituacaoGrade } from "./situacao";
 import { dataHoraIsoLocal, gerarId, somar } from "./utilidades";
 
 export const ROTULOS_SITUACAO: Readonly<Record<Cenario["situacao"], string>> = {
@@ -78,9 +79,7 @@ export interface ComparacaoCenario {
 
 /** O que o auditor mede hoje em cada cenário com grade. */
 export function compararCenarios(projeto: ProjetoGrade): ComparacaoCenario[] {
-  const { matrizCurricular: eventos } = projeto;
-  const aulasPrevistas = somar(eventos, ({ aulasSemanais }) => aulasSemanais);
-  const professores = new Map(eventos.map((evento) => [evento.id, evento.idProfessores]));
+  const professores = new Map(projeto.matrizCurricular.map((evento) => [evento.id, evento.idProfessores]));
   return projeto.cenarios.flatMap(({ id, nome, resultado }) => {
     if (!resultado?.alocacoes.length) return [];
     const { alocacoes } = resultado;
@@ -96,7 +95,7 @@ export function compararCenarios(projeto: ProjetoGrade): ComparacaoCenario[] {
         nome,
         violacoesObrigatorias: violacoes("obrigatoria"),
         violacoesPreferenciais: violacoes("preferencial"),
-        aulasNaoAlocadas: Math.max(0, aulasPrevistas - alocacoes.length),
+        aulasNaoAlocadas: resumirSituacaoGrade(projeto, { resultado }).faltam,
         totalJanelas: contagens.janelasTotais ?? 0,
         diasTrabalhoDocente: diasDeTrabalho.size,
         percentualPreservado: resultado.diferencaPerturbacao?.percentualPreservado ?? null,
