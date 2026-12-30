@@ -2,19 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { RefreshCw, WifiOff, X } from "lucide-react";
-import {
-  assinarEstadoPwa,
-  ativarAtualizacaoPwa,
-  registrarServiceWorker,
-  type EstadoPwa,
-} from "../servicos/pwa";
-
-export function RegistradorPwa() {
-  useEffect(() => {
-    void registrarServiceWorker();
-  }, []);
-  return null;
-}
+import { ativarAtualizacaoPwa, registrarServiceWorker } from "../servicos/pwa";
 
 function assinarRede(aoMudar: () => void): () => void {
   window.addEventListener("online", aoMudar);
@@ -25,7 +13,7 @@ function assinarRede(aoMudar: () => void): () => void {
   };
 }
 
-export function useRedeDisponivel(): boolean {
+function useRedeDisponivel(): boolean {
   return useSyncExternalStore(
     assinarRede,
     () => navigator.onLine !== false,
@@ -50,18 +38,13 @@ export function IndicadorRede() {
   );
 }
 
-export function AvisoAtualizacaoPwa() {
-  const [estado, setEstado] = useState<EstadoPwa>({
-    suportado: false,
-    controlado: false,
-    atualizacaoDisponivel: false,
-  });
+/** Prepara o aplicativo para abrir sem rede e, quando sai uma versão nova, convida a trocar. */
+export function AtualizacaoDoAplicativo() {
+  const [convite, setConvite] = useState(false);
 
-  const [adiada, setAdiada] = useState(false);
+  useEffect(() => void registrarServiceWorker(() => setConvite(true)), []);
 
-  useEffect(() => assinarEstadoPwa(setEstado), []);
-
-  if (!estado.atualizacaoDisponivel || adiada) return null;
+  if (!convite) return null;
   return (
     <div
       role="status"
@@ -72,7 +55,7 @@ export function AvisoAtualizacaoPwa() {
       <span>Nova versão do GeraTable disponível.</span>
       <button
         type="button"
-        onClick={() => ativarAtualizacaoPwa()}
+        onClick={ativarAtualizacaoPwa}
         className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-full border border-marca bg-marca px-3.5 font-medium text-white hover:bg-marca-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco sm:min-h-8 toque:min-h-10"
       >
         <RefreshCw aria-hidden="true" size={13} />
@@ -81,7 +64,7 @@ export function AvisoAtualizacaoPwa() {
       <button
         type="button"
         aria-label="Atualizar depois"
-        onClick={() => setAdiada(true)}
+        onClick={() => setConvite(false)}
         className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-foco toque:size-10"
       >
         <X aria-hidden="true" size={14} />
