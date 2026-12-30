@@ -155,10 +155,9 @@ export function eventosCopiados(
   return { eventos, professores };
 }
 
-/** Só o que foge do comum: aulas avulsas, duas ou três por dia e a sala base da turma. */
-export function descreverParticularidades({ entidades }: ProjetoGrade, evento: EventoMatriz): string {
+/** O que foge do comum na distribuição das aulas: o comum são aulas avulsas, duas ou três por dia. */
+export function descreverRitmo(evento: EventoMatriz): string {
   const { modoGeminacao, padraoBlocos, permiteDividirNoIntervalo, maximoAulasPorDia, aulasSemanais } = evento;
-  const { modo, idSala, idGrupoRecursos } = evento.requisitoSala;
   const blocos = descreverBlocos(padraoBlocos);
   return [
     modoGeminacao === "rigido" && (blocos || "aulas avulsas"),
@@ -166,6 +165,16 @@ export function descreverParticularidades({ entidades }: ProjetoGrade, evento: E
     modoGeminacao === "proibido" && "sem aulas seguidas",
     modoGeminacao !== "livre" && permiteDividirNoIntervalo && "pode dividir no intervalo",
     (maximoAulasPorDia > 3 || (maximoAulasPorDia === 1 && aulasSemanais > 1)) && `até ${maximoAulasPorDia} por dia`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** Só o que foge do comum, com a sala quando não é a base da turma. */
+export function descreverParticularidades({ entidades }: ProjetoGrade, evento: EventoMatriz): string {
+  const { modo, idSala, idGrupoRecursos } = evento.requisitoSala;
+  return [
+    descreverRitmo(evento),
     modo === "sala_especifica" && entidades.salas.find((sala) => sala.id === idSala)?.nome,
     modo === "grupo_recursos" && entidades.gruposRecursos.find((grupo) => grupo.id === idGrupoRecursos)?.nome,
     modo === "qualquer" && "qualquer sala",

@@ -1392,12 +1392,32 @@ async function fluxo12EdicaoERecarga(page) {
   assert.equal(await dialogo.locator("#sala-capacidade").inputValue(), "5", "O que foi digitado não pode se perder");
   await dialogo.getByRole("button", { name: "Cancelar" }).tap();
 
+  // Aula com dois professores: acrescentar um guarda os dois, e tirar um deixa o outro.
+  await abrirRota(page, "/projeto/cadastros/matriz/");
+  const comDois = async () => {
+    await page.waitForTimeout(700);
+    return (await lerProjetoSalvo(page)).matrizCurricular.filter((evento) => evento.idProfessores.length === 2).length;
+  };
+  const antes = await comDois();
+  await page.locator("main summary").first().tap();
+  const aula = page.getByRole("button", { name: /^Editar/ }).first();
+  await aula.tap();
+  await dialogo.getByLabel("Acrescentar professor").selectOption({ index: 1 });
+  await dialogo.getByRole("button", { name: "Salvar", exact: true }).tap();
+  await dialogo.waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await comDois(), antes + 1, "Os dois professores precisam ficar gravados");
+  await aula.tap();
+  await dialogo.getByRole("button", { name: /^Tirar/ }).first().tap();
+  await dialogo.getByRole("button", { name: "Salvar", exact: true }).tap();
+  await dialogo.waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await comDois(), antes, "Tirar um professor precisa deixar o outro");
+
   // Campo numérico: apagar antes de digitar funciona, e o valor fora da faixa vira o limite.
   await abrirRota(page, "/projeto/cenarios/");
   const limite = page.locator("#cenario-limite-tempo");
   const abrirLimites = async () => {
     await page.getByRole("button", { name: /^Editar cenário/ }).first().tap();
-    await page.getByText("Tempo e precisão", { exact: true }).tap();
+    await page.getByText(/^Tempo e precisão/).tap();
     await limite.waitFor({ state: "visible", timeout: 5000 });
   };
   await abrirLimites();

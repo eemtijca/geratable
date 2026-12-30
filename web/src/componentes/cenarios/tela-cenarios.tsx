@@ -136,6 +136,7 @@ function DialogoCenario({
   const novo = outros.length === projeto.cenarios.length;
   const { opcoesOtimizador, perturbacao } = cenario;
   const { pesos } = perturbacao;
+  const folga = Number((opcoesOtimizador.limiteFolgaRelativa * 100).toFixed(2));
   const referencias = outros.filter(
     ({ id, resultado }) => resultado?.alocacoes.length || id === perturbacao.idCenarioBase,
   );
@@ -221,7 +222,10 @@ function DialogoCenario({
             />
           </Campo>
         ) : null}
-        <Recolhido titulo={perturbacao.ativa ? "Tempo, precisão e pesos" : "Tempo e precisão"}>
+        <Recolhido
+          titulo={perturbacao.ativa ? "Tempo, precisão e pesos" : "Tempo e precisão"}
+          resumo={`Até ${opcoesOtimizador.limiteTempoSegundos} s ou ${folga}% do ótimo`}
+        >
           <div className="grid gap-3 p-3">
             <Campo id="cenario-limite-tempo" rotulo="Tempo máximo (1 a 180 s)">
               <EntradaNumerica
@@ -238,7 +242,7 @@ function DialogoCenario({
                 decimal
                 minimo={0}
                 maximo={100}
-                valor={Number((opcoesOtimizador.limiteFolgaRelativa * 100).toFixed(2))}
+                valor={folga}
                 aoMudarValor={(percentual) => mudarOpcoes({ limiteFolgaRelativa: percentual / 100 })}
               />
             </Campo>

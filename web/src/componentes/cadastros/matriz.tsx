@@ -14,6 +14,7 @@ import { LinhaQueAbre, Lista } from "../ui/lista";
 import { useTelaPequena } from "../ui/midia";
 import { Recolhido } from "../ui/recolhido";
 import { Seletor, opcoesDe } from "../ui/seletor";
+import { SeletorDeVarios } from "../ui/seletor-de-varios";
 import { SeletorMultiplo } from "../ui/seletor-multiplo";
 import { cn } from "../ui/utilitarios";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
@@ -28,6 +29,7 @@ import {
   arranjosDeBlocos,
   blocosComuns,
   descreverParticularidades,
+  descreverRitmo,
   eventosCopiados,
   guardarEvento,
   proporEvento,
@@ -275,13 +277,10 @@ function DialogoEvento({
   const habilitados = new Set(
     cadastro.filter((item) => item.disciplinasHabilitadas.includes(disciplina.id)).map(({ id }) => id),
   );
-  const opcoesProfessores = professores
-    .map((carga) => ({
-      valor: carga.idProfessor,
-      rotulo: carga.nome,
-      detalhe: habilitados.has(carga.idProfessor) ? descreverCarga(carga) : "Ainda não dá esta disciplina",
-    }))
-    .sort((a, b) => Number(habilitados.has(b.valor)) - Number(habilitados.has(a.valor)));
+  const opcoesDeProfessores = (jaDao: boolean) =>
+    professores
+      .filter(({ idProfessor }) => habilitados.has(idProfessor) === jaDao)
+      .map((carga) => ({ valor: carga.idProfessor, rotulo: `${carga.nome} (${descreverCarga(carga)})` }));
 
   const mudarDisciplina = (idDisciplina: string) => {
     if (!evento.id) {
@@ -298,8 +297,8 @@ function DialogoEvento({
     mudar({ modoGeminacao, padraoBlocos: blocosComuns(modoGeminacao, evento.aulasSemanais) });
 
   const salvar = () => {
-    if (evento.idTurmas.length === 0) return setErro("Escolha ao menos uma turma.");
-    if (evento.idProfessores.length === 0) return setErro("Escolha ao menos um professor.");
+    if (evento.idTurmas.length === 0) return setErro("Escolha a turma.");
+    if (evento.idProfessores.length === 0) return setErro("Escolha o professor.");
     const passamADar = cadastro.filter(({ id }) => evento.idProfessores.includes(id) && !habilitados.has(id));
     concluir(
       (rascunho) => guardarEvento(rascunho, evento),
@@ -339,26 +338,25 @@ function DialogoEvento({
             aoMudarValor={(aulasSemanais) => mudar({ aulasSemanais })}
           />
         </Campo>
-        <fieldset className="min-w-0">
-          <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">Turmas</legend>
-          <SeletorMultiplo
-            id="evento-turmas"
-            opcoes={turmas.map(({ id, nome }) => ({ valor: id, rotulo: nome }))}
-            selecionados={evento.idTurmas}
-            aoMudarSelecionados={(idTurmas) => mudar({ idTurmas })}
-            placeholderBusca="Buscar turma"
-          />
-        </fieldset>
-        <fieldset className="min-w-0">
-          <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">Professores</legend>
-          <SeletorMultiplo
-            id="evento-professores"
-            opcoes={opcoesProfessores}
-            selecionados={evento.idProfessores}
-            aoMudarSelecionados={(idProfessores) => mudar({ idProfessores })}
-            placeholderBusca="Buscar professor"
-          />
-        </fieldset>
+        <SeletorDeVarios
+          id="evento-turma"
+          rotulo="Turma"
+          acrescentar="Juntar outra turma"
+          opcoes={turmas.map(({ id, nome }) => ({ valor: id, rotulo: nome }))}
+          escolhidos={evento.idTurmas}
+          aoMudar={(idTurmas) => mudar({ idTurmas })}
+        />
+        <SeletorDeVarios
+          id="evento-professor"
+          rotulo="Professor"
+          acrescentar="Acrescentar professor"
+          opcoes={[
+            ...opcoesDeProfessores(true),
+            { grupo: `Ainda não dão ${disciplina.nome}`, opcoes: opcoesDeProfessores(false) },
+          ]}
+          escolhidos={evento.idProfessores}
+          aoMudar={(idProfessores) => mudar({ idProfessores })}
+        />
         <Campo id="evento-sala" rotulo="Sala" className="sm:col-span-2">
           <SelecaoDeSala
             projeto={projeto}
@@ -366,7 +364,7 @@ function DialogoEvento({
             aoMudar={(requisitoSala) => mudar({ requisitoSala })}
           />
         </Campo>
-        <Recolhido titulo="Geminação e limite por dia" aberto={eventoInicial.modoGeminacao !== "livre"} className="sm:col-span-2">
+        <Recolhido titulo="Geminação e limite por dia" resumo={descreverRitmo(evento)} className="sm:col-span-2">
           <div className="grid gap-3 p-3 sm:grid-cols-2">
             <Campo id="evento-geminacao" rotulo="Aulas geminadas">
               <Seletor

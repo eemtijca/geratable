@@ -86,7 +86,7 @@ export function Dialogo({
               </p>
             ) : null}
             {aoConfirmar ? (
-              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-borda bg-papel px-4 py-3">
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-borda bg-papel px-4 py-3 max-[22.5rem]:gap-1 max-[22.5rem]:*:px-3">
                 {aoExcluir ? (
                   <Botao variante="discreto" onClick={aoExcluir} className="-ml-2 mr-auto px-3">
                     <Trash2 aria-hidden="true" size={15} />

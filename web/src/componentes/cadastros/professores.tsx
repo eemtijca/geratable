@@ -12,14 +12,15 @@ import { EntradaNumerica } from "../ui/entrada-numerica";
 import { Gaveta } from "../ui/gaveta";
 import { EstadoVazio, LinhaQueAbre, Lista } from "../ui/lista";
 import { useTelaEstreita } from "../ui/midia";
-import { SeletorMultiplo } from "../ui/seletor-multiplo";
+import { Recolhido } from "../ui/recolhido";
+import { SeletorDeVarios } from "../ui/seletor-de-varios";
 import { cn } from "../ui/utilitarios";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import { useInterfaceGrade } from "../../estado/interface-grade";
 import type { Professor } from "../../contratos/entidades";
 import { guardarNaLista, novoProfessor } from "../../dominio/cadastros";
 import { calcularProntidao, descreverCarga } from "../../dominio/prontidao";
-import { enumerar, gerarId, normalizarTexto } from "../../dominio/utilidades";
+import { contar, enumerar, gerarId, normalizarTexto } from "../../dominio/utilidades";
 import { Disponibilidade } from "./disponibilidade";
 
 const abrir = (idProfessorAberto: string | null) => useInterfaceGrade.setState({ idProfessorAberto });
@@ -56,7 +57,9 @@ export function TelaProfessores() {
               disciplinas.filter(({ id }) => selecionado.disciplinasHabilitadas.includes(id)).map(({ nome }) => nome),
             )}
           </span>
-          <span className="w-full text-xs text-tinta-secundaria">{descreverLimites(selecionado)}</span>
+          <span className="w-full text-xs text-tinta-secundaria">
+            Até {contar(selecionado.cargaSemanalMaxima, "aula", "aulas")} por semana, {descreverOutrosLimites(selecionado)}.
+          </span>
         </LinhaQueAbre>
       </Lista>
       <Disponibilidade
@@ -132,11 +135,15 @@ export function TelaProfessores() {
   );
 }
 
-function descreverLimites(professor: Professor): string {
-  const { cargaSemanalMinima, cargaSemanalMaxima, maximoAulasDiarias, maximoAulasConsecutivas, maximoDiasTrabalho } =
-    professor;
-  const semana = cargaSemanalMinima > 0 ? `De ${cargaSemanalMinima} a` : "Até";
-  return `${semana} ${cargaSemanalMaxima} aulas por semana, ${maximoAulasDiarias} por dia, ${maximoAulasConsecutivas} seguidas e ${maximoDiasTrabalho} dias.`;
+/** Os limites além do máximo por semana. */
+function descreverOutrosLimites(professor: Professor): string {
+  const { cargaSemanalMinima, maximoAulasDiarias, maximoAulasConsecutivas, maximoDiasTrabalho } = professor;
+  return enumerar([
+    `${maximoAulasDiarias} por dia`,
+    `${maximoAulasConsecutivas} seguidas`,
+    contar(maximoDiasTrabalho, "dia", "dias"),
+    ...(cargaSemanalMinima > 0 ? [`mínimo de ${cargaSemanalMinima} por semana`] : []),
+  ]);
 }
 
 type LimiteDoProfessor = {
@@ -195,25 +202,23 @@ function DialogoProfessor({
             onChange={(e) => aoMudar({ ...dados, nome: e.target.value })}
           />
         </Campo>
-        <fieldset>
-          <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">Disciplinas</legend>
-          <SeletorMultiplo
-            id="professor-disciplinas"
-            opcoes={disciplinas.map(({ id, nome }) => ({ valor: id, rotulo: nome }))}
-            selecionados={dados.disciplinasHabilitadas}
-            aoMudarSelecionados={(disciplinasHabilitadas) => aoMudar({ ...dados, disciplinasHabilitadas })}
-            placeholderBusca="Buscar disciplina"
-          />
-        </fieldset>
-        <div className="grid grid-cols-2 items-end gap-3">
-          {limite("cargaSemanalMinima", "Mínimo de aulas por semana", 0, 150)}
-          {limite("cargaSemanalMaxima", "Máximo de aulas por semana", 0, 150)}
-        </div>
-        <div className="grid grid-cols-3 items-end gap-3">
-          {limite("maximoAulasDiarias", "Aulas por dia", 1, 15)}
-          {limite("maximoAulasConsecutivas", "Aulas seguidas", 1, 15)}
-          {limite("maximoDiasTrabalho", "Dias por semana", 1, 7)}
-        </div>
+        <SeletorDeVarios
+          id="professor-disciplina"
+          rotulo="Disciplina"
+          acrescentar="Acrescentar disciplina"
+          opcoes={disciplinas.map(({ id, nome }) => ({ valor: id, rotulo: nome }))}
+          escolhidos={dados.disciplinasHabilitadas}
+          aoMudar={(disciplinasHabilitadas) => aoMudar({ ...dados, disciplinasHabilitadas })}
+        />
+        {limite("cargaSemanalMaxima", "Máximo de aulas por semana", 0, 150)}
+        <Recolhido titulo="Outros limites" resumo={descreverOutrosLimites(dados)}>
+          <div className="grid grid-cols-2 items-end gap-3 p-3">
+            {limite("maximoAulasDiarias", "Aulas por dia", 1, 15)}
+            {limite("maximoAulasConsecutivas", "Aulas seguidas", 1, 15)}
+            {limite("maximoDiasTrabalho", "Dias por semana", 1, 7)}
+            {limite("cargaSemanalMinima", "Mínimo por semana", 0, 150)}
+          </div>
+        </Recolhido>
       </div>
     </Dialogo>
   );

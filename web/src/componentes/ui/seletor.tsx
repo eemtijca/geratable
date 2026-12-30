@@ -2,11 +2,14 @@ import type { ComponentProps } from "react";
 import { BASE_ENTRADA } from "./entrada";
 import { cn } from "./utilitarios";
 
-interface OpcaoSelecao {
+export interface OpcaoSelecao {
   valor: string;
   rotulo: string;
   desabilitado?: boolean;
 }
+
+/** Uma opção solta ou várias reunidas sob um título. */
+export type ItemDoSeletor = OpcaoSelecao | { grupo: string; opcoes: readonly OpcaoSelecao[] };
 
 /** As opções de um dicionário de rótulos, na ordem dele. */
 export function opcoesDe(rotulos: Record<string, string>): OpcaoSelecao[] {
@@ -16,8 +19,7 @@ export function opcoesDe(rotulos: Record<string, string>): OpcaoSelecao[] {
 interface SeletorProps extends Omit<ComponentProps<"select">, "value" | "onChange" | "children"> {
   valor: string;
   aoMudarValor: (valor: string) => void;
-  /** Soltas, ou reunidas em grupos com título. */
-  opcoes: readonly (OpcaoSelecao | { grupo: string; opcoes: readonly OpcaoSelecao[] })[];
+  opcoes: readonly ItemDoSeletor[];
 }
 
 /** Lista suspensa do próprio sistema: no celular, abre o seletor que a pessoa já conhece. */

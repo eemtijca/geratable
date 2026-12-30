@@ -131,7 +131,7 @@ Simples é o que pede só o que a pessoa precisa decidir. O que o aplicativo sab
 | :--- | :--- | :--- |
 | Um caminho por tarefa | Cada cadastro é uma lista em que tocar na linha abre o editor do item, com a exclusão dentro; o backup sai da mesma função em qualquer tela; os destinos de uma aula vêm do mesmo mapa, arrastando ou tocando | Windows UX Guide |
 | O que é calculável não se pergunta | Os tempos de um turno nascem do início, da duração e do intervalo e se encadeiam quando um deles muda; sigla e cor são propostas; a aula nova da matriz copia a de outra turma da mesma série | Apple HIG |
-| Padrão que serve à maioria, à vista e alterável | Limites do professor, máximo por dia e formato da folha já vêm preenchidos; os menos usados ficam recolhidos | Windows UX Guide, Apple HIG |
+| Padrão que serve à maioria, à vista e alterável | Limites do professor, máximo por dia e formato da folha já vêm preenchidos; os menos usados ficam recolhidos, com o valor em uso ao lado do título. Onde o comum é uma escolha só, como o professor de uma aula, há um seletor para ela e outro, discreto, que acrescenta mais uma | Windows UX Guide, Apple HIG |
 | Opção sem efeito não ocupa a tela | Os campos do contrato que o motor não usa são preservados no arquivo, e não editados | Windows UX Guide |
 | Uma página no lugar de etapas | A planilha é lida, conferida e importada na mesma tela; só pedem atenção as colunas não reconhecidas e as linhas com erro | Windows UX Guide |
 | Desfazer no lugar de confirmar | Excluir, mover e importar valem na hora, com Desfazer no aviso; só se confirma o que não tem volta, como excluir um projeto, e o que a pessoa pode ter feito sem querer, como soltar uma aula num horário bloqueado | Windows UX Guide |
