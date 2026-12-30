@@ -241,6 +241,21 @@ describe("eventos da matriz", () => {
     esperarValido(projeto);
   });
 
+  it("o docente a definir sai do cadastro com a última vaga dele", () => {
+    const projeto = modelo();
+    const { idDisciplina, idProfessores } = projeto.matrizCurricular[0]!;
+    const eventos = projeto.matrizCurricular.filter((evento) => evento.idDisciplina === idDisciplina);
+    const aDefinir = () => projeto.entidades.professores.filter(({ nome }) => nome === "Docente a definir").length;
+    for (const evento of eventos) guardarEvento(projeto, { ...evento, idProfessores: [] });
+    expect(aDefinir()).toBe(1);
+    const restam = eventos.map((evento) => {
+      guardarEvento(projeto, { ...evento, idProfessores });
+      esperarValido(projeto);
+      return aDefinir();
+    });
+    expect(restam).toEqual([1, 0]);
+  });
+
   it("copia de uma turma para outra só as disciplinas que faltam no destino", () => {
     const projeto = modelo();
     const origem = projeto.entidades.turmas[0]!;

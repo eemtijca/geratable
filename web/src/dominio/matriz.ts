@@ -2,7 +2,7 @@
 import type { Professor, Turma } from "../contratos/entidades";
 import type { EventoMatriz } from "../contratos/matrizCurricular";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
-import { guardarNaLista } from "./cadastros";
+import { excluirDoCadastro, guardarNaLista, porQueNaoExcluir } from "./cadastros";
 import { descreverBlocos, gerarId } from "./utilidades";
 
 type Geminacao = EventoMatriz["modoGeminacao"];
@@ -57,6 +57,8 @@ function salaPara(turma: Turma | undefined, requisito: RequisitoSala): Requisito
   return requisito.modo === "sala_base" && turma && !turma.idSalaBase ? { modo: "qualquer" } : requisito;
 }
 
+const A_DEFINIR = "Docente a definir";
+
 /**
  * Evento novo já preenchido: igual ao que outra turma da mesma série tem na disciplina ou, sem um assim,
  * com duas aulas avulsas e quem é o único habilitado.
@@ -67,7 +69,9 @@ export function proporEvento(projeto: ProjetoGrade, idDisciplina: string, turma?
   const parecido = projeto.matrizCurricular.find(
     (evento) => evento.idDisciplina === idDisciplina && evento.idTurmas.some((id) => daMesmaSerie.has(id)),
   );
-  const habilitados = professores.filter((professor) => professor.disciplinasHabilitadas.includes(idDisciplina));
+  const habilitados = professores.filter(
+    ({ nome, disciplinasHabilitadas }) => nome !== A_DEFINIR && disciplinasHabilitadas.includes(idDisciplina),
+  );
   const base: Omit<EventoMatriz, "id" | "idTurmas"> = parecido ?? {
     idDisciplina,
     idProfessores: habilitados.length === 1 ? [habilitados[0]!.id] : [],
@@ -85,8 +89,6 @@ export function proporEvento(projeto: ProjetoGrade, idDisciplina: string, turma?
     requisitoSala: salaPara(turma, base.requisitoSala),
   };
 }
-
-const A_DEFINIR = "Docente a definir";
 
 /** Ocupa a vaga da disciplina até alguém ser escolhido. Com outro nome ele já é alguém, e a vaga pede um novo. */
 function docenteADefinir(professores: readonly Professor[], idDisciplina: string): Professor {
@@ -108,7 +110,7 @@ function docenteADefinir(professores: readonly Professor[], idDisciplina: string
 
 /**
  * Grava o evento e habilita na disciplina quem foi escolhido para dá-la. Sem ninguém escolhido, entra um
- * docente a definir, porque o contrato exige alguém em cada evento.
+ * docente a definir, porque o contrato exige alguém em cada evento. Ele sai quando a vaga é preenchida.
  */
 export function guardarEvento(rascunho: ProjetoGrade, evento: EventoMatriz): void {
   const { calendario, matrizCurricular, entidades } = rascunho;
@@ -120,11 +122,16 @@ export function guardarEvento(rascunho: ProjetoGrade, evento: EventoMatriz): voi
     idProfessores.push(provisorio.id);
   }
   const id = evento.id || gerarId(`ev_${idDisciplina}_${idTurmas.join("_")}`, matrizCurricular.map((item) => item.id));
+  const antes = matrizCurricular.find((item) => item.id === id)?.idProfessores ?? [];
   guardarNaLista(matrizCurricular, { ...acertarEvento(evento, calendario.diasLetivos.length), id, idProfessores });
   for (const { id: idProfessor, disciplinasHabilitadas } of entidades.professores) {
     if (idProfessores.includes(idProfessor) && !disciplinasHabilitadas.includes(idDisciplina)) {
       disciplinasHabilitadas.push(idDisciplina);
     }
+  }
+  const daVaga = entidades.professores.find((item) => item.nome === A_DEFINIR && antes.includes(item.id));
+  if (daVaga && !porQueNaoExcluir(rascunho, "professores", daVaga.id)) {
+    excluirDoCadastro(rascunho, "professores", daVaga.id);
   }
 }
 
