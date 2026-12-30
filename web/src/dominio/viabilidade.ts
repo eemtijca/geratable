@@ -1,6 +1,6 @@
-// Para onde uma aula pode ir. Cada problema e cada regra é uma contagem, feita na grade com e sem a mudança:
+// Para onde uma aula pode ir. Cada exigência e cada regra é uma medida, tirada da grade com e sem a mudança:
 // a mudança não pode criar nem aumentar um problema, e o que ela piora numa regra preferencial vira custo.
-import type { TempoTurno } from "../contratos/calendario";
+import type { Turno } from "../contratos/calendario";
 import type { Cenario, Trava } from "../contratos/cenarios";
 import type { Entidades, Professor, Sala, Turma } from "../contratos/entidades";
 import type { EventoMatriz } from "../contratos/matrizCurricular";
@@ -8,7 +8,16 @@ import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { RegraPersonalizada, RestricoesGlobais } from "../contratos/restricoes";
 import type { Alocacao } from "../contratos/resultado";
 import { diasEmOrdem } from "./calendario";
-import { chaveSlot, emSequencia, levarBloco, listarJanelas, travaCorrespondeAlocacao } from "./gradeBlocos";
+import {
+  antesDoIntervalo,
+  chaveSlot,
+  emSequencia,
+  levarBloco,
+  listarJanelas,
+  obterBlocosEvento,
+  seguidasDoEvento,
+  travaCorrespondeAlocacao,
+} from "./gradeBlocos";
 import { compararComReferencia, custoDasMudancas } from "./perturbacao";
 import { DIRETRIZES_GLOBAIS, type ChaveDiretrizGlobal } from "./regras";
 import type { SlotGrade } from "./tipos";
@@ -38,21 +47,24 @@ export function podeForcar({ estado, aulas }: ResultadoSlotViabilidade): boolean
 type Dono = `${"evento" | "turma" | "professor" | "sala" | "grupo"}:${string}`;
 type AulasDe = (dono: Dono) => Alocacao[];
 
-/** Quem tem aula na mudança: só neles uma contagem pode variar. */
+/** Quem tem aula na mudança: só neles uma medida pode variar. */
 type Envolvidos = Record<"evento" | "turma" | "professor", string[]>;
-type Contagem = (aulasDe: AulasDe, envolvidos: Envolvidos) => number;
+/** O lugar de cada problema, quando em outro lugar ele é um problema novo; se não, só quantos são. */
+type Problemas = readonly (string | number)[] | number;
+/** Os problemas de cada envolvido, sempre na mesma ordem. */
+type Medicao = (aulasDe: AulasDe, envolvidos: Envolvidos) => Problemas[];
 
 interface Medida {
   motivo: string;
-  /** Se a contagem não pode aumentar. */
+  /** Se a mudança não pode trazer um problema destes. */
   impede: boolean;
   peso: number;
-  contar: Contagem;
+  medir: Medicao;
 }
 
 interface Indices {
   dias: number[];
-  tempos: Map<string, TempoTurno[]>;
+  turnos: Turno[];
   eventos: Map<string, EventoMatriz>;
   turmas: Map<string, Turma>;
   professores: Map<string, Professor>;
@@ -112,7 +124,7 @@ function indexar({ calendario, entidades, matrizCurricular }: ProjetoGrade, aloc
   }
   return {
     dias: diasEmOrdem(calendario),
-    tempos: new Map(calendario.turnos.map(({ id, tempos }) => [id, tempos])),
+    turnos: calendario.turnos,
     eventos,
     turmas: indexarPorId(entidades.turmas),
     professores: indexarPorId(entidades.professores),
@@ -132,7 +144,8 @@ function comMudanca({ eventos, aulasDe }: Indices, mudadas: readonly Alocacao[])
   ];
 }
 
-const tempoDa = ({ tempos }: Indices, { idTurno, indiceTempo }: SlotGrade) => tempos.get(idTurno)?.[indiceTempo];
+const tempoDa = ({ turnos }: Indices, { idTurno, indiceTempo }: SlotGrade) =>
+  turnos.find(({ id }) => id === idTurno)?.tempos[indiceTempo];
 
 export function cabeNoTurno(indices: Indices, aulas: readonly SlotGrade[]): boolean {
   return aulas.every((aula) => tempoDa(indices, aula) !== undefined);
@@ -177,27 +190,37 @@ export function listarChoques(indices: Indices, aula: Alocacao): { motivo: strin
   }));
 }
 
-/** Soma a contagem de cada evento, turma ou professor da mudança, ou só dos que a regra cita. */
+/** Mede cada evento, turma ou professor da mudança, ou só os que a regra cita. */
 function em(
   tipo: keyof Envolvidos,
-  contar: (aulas: Alocacao[], id: string, aulasDe: AulasDe) => number,
+  medir: (aulas: Alocacao[], id: string, aulasDe: AulasDe) => Problemas,
   citados?: readonly string[],
-): Contagem {
+): Medicao {
   return (aulasDe, envolvidos) =>
-    somar(envolvidos[tipo], (id) =>
-      citados && !citados.includes(id) ? 0 : contar(aulasDe(`${tipo}:${id}`), id, aulasDe),
-    );
+    envolvidos[tipo]
+      .filter((id) => !citados || citados.includes(id))
+      .map((id) => medir(aulasDe(`${tipo}:${id}`), id, aulasDe));
 }
 
 const excesso = (quantidade: number, maximo: number) => Math.max(0, quantidade - maximo);
-/** Quanto cada grupo passa do máximo, somado. */
-const passaDe = (maximo: number, grupos: Iterable<{ length: number }>) =>
-  somar(grupos, ({ length }) => excesso(length, maximo));
-const porDia = (aulas: readonly SlotGrade[]) => agruparPor(aulas, ({ dia }) => dia);
-const porTurno = (aulas: readonly SlotGrade[]) => agruparPor(aulas, ({ dia, idTurno }) => `${dia}|${idTurno}`);
-/** Pares em que a primeira aula e a segunda, nesta ordem, atendem à condição. */
-const contarPares = (aulas: readonly Alocacao[], condicao: (a: Alocacao, b: Alocacao) => boolean) =>
-  somar(aulas, (a) => aulas.filter((b) => a !== b && condicao(a, b)).length);
+const diaDa = ({ dia }: SlotGrade) => dia;
+const turnoDa = ({ dia, idTurno }: SlotGrade) => `${dia}|${idTurno}`;
+const porDia = (aulas: readonly SlotGrade[]) => agruparPor(aulas, diaDa);
+const porTurno = (aulas: readonly SlotGrade[]) => agruparPor(aulas, turnoDa);
+/** O lugar de cada aula que passa do máximo no grupo dela. */
+const passaDe = (
+  maximo: number,
+  grupos: Iterable<readonly SlotGrade[]>,
+  lugarDa: (aula: SlotGrade) => string | number,
+) => [...grupos].flatMap((grupo) => grupo.slice(maximo).map(lugarDa));
+/** Os pares em que a primeira aula e a segunda, nesta ordem, atendem à condição. */
+const listarPares = (aulas: readonly Alocacao[], condicao: (a: Alocacao, b: Alocacao) => boolean) =>
+  aulas.flatMap((a) => aulas.filter((b) => a !== b && condicao(a, b)).map((b) => [a, b] as const));
+/** Os tempos seguidos, sem intervalo no meio. Duas aulas no mesmo horário contam como uma. */
+const temposSeguidos = ({ turnos }: Indices, aulas: readonly Alocacao[]) =>
+  emSequencia([...new Map(aulas.map((aula) => [chaveSlot(aula), aula])).values()], (aula) =>
+    antesDoIntervalo(turnos, aula),
+  );
 
 /** Se cada sequência se divide exatamente em blocos do padrão. Podem sobrar blocos: são aulas fora da grade. */
 function divideEmBlocos(sequencias: readonly number[], blocos: readonly number[]): boolean {
@@ -210,9 +233,16 @@ function divideEmBlocos(sequencias: readonly number[], blocos: readonly number[]
   });
 }
 
+/** Quantas aulas ficam sem bloco: as avulsas que faltam ao padrão para as sequências se dividirem nele. */
+function contarSemBloco(sequencias: readonly number[], blocos: readonly number[]): number {
+  let faltam = 0;
+  while (!divideEmBlocos(sequencias, [...blocos, ...Array<number>(faltam).fill(1)])) faltam++;
+  return faltam;
+}
+
 /** O que a grade precisa respeitar sempre. A ordem é a do motivo que aparece quando há mais de um. */
 function medidasDaGrade(indices: Indices, entidades: Entidades, travas: readonly Trava[]): Medida[] {
-  const { eventos, turmas, professores, salas } = indices;
+  const { turnos, eventos, turmas, professores, salas } = indices;
   const evento = (id: string) => eventos.get(id)!;
   const professor = (id: string) => professores.get(id)!;
   const grupos = indexarPorId(entidades.gruposRecursos);
@@ -229,41 +259,43 @@ function medidasDaGrade(indices: Indices, entidades: Entidades, travas: readonly
       salas.get(salasDoEvento(entidades, doEvento)[0] ?? "")?.idUnidade ?? turmas.get(doEvento.idTurmas[0]!)?.idUnidade,
     ]),
   );
-  const pausa = (aula: Alocacao) => (tempoDa(indices, aula)?.intervaloAposMinutos ?? 0) > 0;
-  const seguidas = (aulas: Alocacao[], id: string) =>
-    emSequencia(aulas, (aula) => !evento(id).permiteDividirNoIntervalo && pausa(aula));
+  const seguidas = (aulas: Alocacao[], id: string) => seguidasDoEvento(turnos, evento(id), aulas);
   const faltaTempo = (a: Alocacao, b: Alocacao) => {
     const [saida, chegada] = [unidades.get(a.idEvento), unidades.get(b.idEvento)];
     if (a.dia !== b.dia || saida === chegada) return false;
     const espera = (tempoDa(indices, b)?.inicioMinutos ?? 0) - (tempoDa(indices, a)?.fimMinutos ?? 0);
     return espera >= 0 && espera < (deslocamentos.get(saida ?? "")?.[chegada ?? ""] ?? 0);
   };
-  const impede = (motivo: string, contar: Contagem): Medida => ({ motivo, impede: true, peso: 0, contar });
+  const impede = (motivo: string, medir: Medicao): Medida => ({ motivo, impede: true, peso: 0, medir });
 
   return [
     impede(
       "A aula está travada",
       em("evento", (aulas, id) => {
         const doEvento = travas.filter(({ idEvento }) => idEvento === id);
-        return doEvento.filter((trava) => !aulas.some((aula) => travaCorrespondeAlocacao(trava, aula))).length;
+        return doEvento.filter((trava) => !aulas.some((aula) => travaCorrespondeAlocacao(trava, aula))).map(chaveSlot);
       }),
     ),
     impede(
       "Fora do turno da turma",
       em("evento", (aulas, id) => {
-        const turnos = evento(id).idTurmas.map((idTurma) => turmas.get(idTurma)?.idTurno);
-        return aulas.filter(({ idTurno }) => !turnos.includes(idTurno)).length;
+        const aceitos = evento(id).idTurmas.map((idTurma) => turmas.get(idTurma)?.idTurno);
+        return aulas.filter(({ idTurno }) => !aceitos.includes(idTurno)).map(chaveSlot);
       }),
     ),
     impede(
       "Professor indisponível neste horário",
-      em("professor", (aulas, id) => aulas.filter((aula) => indisponiveis.has(`${id}|${chaveSlot(aula)}`)).length),
+      em("evento", (aulas, id) =>
+        aulas
+          .map(chaveSlot)
+          .flatMap((chave) => evento(id).idProfessores.filter((dela) => indisponiveis.has(`${dela}|${chave}`)).map(() => chave)),
+      ),
     ),
     ...SEM_REPETIR.map(({ motivo, donos }) =>
       impede(
         motivo,
         em("evento", (aulas, _id, aulasDe) =>
-          somar(aulas, (aula) => aoMesmoTempo(indices, aula, donos, aulasDe).length),
+          aulas.flatMap((aula) => aoMesmoTempo(indices, aula, donos, aulasDe).map(() => chaveSlot(aula))),
         ),
       ),
     ),
@@ -273,23 +305,28 @@ function medidasDaGrade(indices: Indices, entidades: Entidades, travas: readonly
         const grupo = grupos.get(evento(id).requisitoSala.idGrupoRecursos ?? "");
         if (!grupo) return 0;
         const simultaneas = (aula: Alocacao) => aulasDe(`grupo:${grupo.id}`).filter((b) => sobrepoem(indices, aula, b));
-        return aulas.filter((aula) => simultaneas(aula).length >= grupo.idsSalas.length).length;
+        return aulas.filter((aula) => simultaneas(aula).length >= grupo.idsSalas.length).map(chaveSlot);
       }),
     ),
-    impede("Não dá tempo de o professor mudar de unidade", em("professor", (aulas) => contarPares(aulas, faltaTempo))),
+    impede(
+      "Não dá tempo de o professor mudar de unidade",
+      em("professor", (aulas) =>
+        listarPares(aulas, faltaTempo).map(([a, b]) => `${chaveSlot(a)} a ${chaveSlot(b)}`),
+      ),
+    ),
     impede(
       "A aula pede outra sala",
       em("evento", (aulas, id) => {
         const aceitas = salasDoEvento(entidades, evento(id));
         const qualquer = evento(id).requisitoSala.modo === "qualquer";
-        return aulas.filter(({ idSala }) => !qualquer && !aceitas.includes(idSala ?? "")).length;
+        return aulas.map(({ idSala = "" }) => idSala).filter((idSala) => !qualquer && !aceitas.includes(idSala));
       }),
     ),
     impede(
       "A turma não cabe na sala",
       em("evento", (aulas, id) => {
-        const cabe = (idSala = "") => (salas.get(idSala)?.capacidade ?? Infinity) >= alunosDo(id);
-        return aulas.filter(({ idSala }) => !cabe(idSala)).length;
+        const cabe = (idSala: string) => (salas.get(idSala)?.capacidade ?? Infinity) >= alunosDo(id);
+        return aulas.map(({ idSala = "" }) => idSala).filter((idSala) => !cabe(idSala));
       }),
     ),
     impede(
@@ -297,16 +334,18 @@ function medidasDaGrade(indices: Indices, entidades: Entidades, travas: readonly
       em("evento", (aulas, id) => {
         const { modoGeminacao, padraoBlocos } = evento(id);
         const tamanhos = seguidas(aulas, id).map(({ length }) => length);
-        return modoGeminacao === "rigido" && !divideEmBlocos(tamanhos, padraoBlocos) ? 1 : 0;
+        return modoGeminacao === "rigido" ? contarSemBloco(tamanhos, padraoBlocos) : 0;
       }),
     ),
     impede(
       "Juntaria aulas que não podem ser seguidas",
-      em("evento", (aulas, id) => (evento(id).modoGeminacao === "proibido" ? passaDe(1, seguidas(aulas, id)) : 0)),
+      em("evento", (aulas, id) =>
+        evento(id).modoGeminacao === "proibido" ? passaDe(1, seguidas(aulas, id), turnoDa) : 0,
+      ),
     ),
     impede(
       "Passa do máximo de aulas da disciplina no dia",
-      em("evento", (aulas, id) => passaDe(evento(id).maximoAulasPorDia, porDia(aulas).values())),
+      em("evento", (aulas, id) => passaDe(evento(id).maximoAulasPorDia, porDia(aulas).values(), diaDa)),
     ),
     impede(
       "Passa da carga semanal do professor",
@@ -318,20 +357,23 @@ function medidasDaGrade(indices: Indices, entidades: Entidades, travas: readonly
     ),
     impede(
       "Passa do máximo de aulas do professor no dia",
-      em("professor", (aulas, id) => passaDe(professor(id).maximoAulasDiarias, porDia(aulas).values())),
+      em("professor", (aulas, id) => passaDe(professor(id).maximoAulasDiarias, porDia(aulas).values(), diaDa)),
     ),
     impede(
       "Passa do máximo de aulas seguidas do professor",
-      em("professor", (aulas, id) => passaDe(professor(id).maximoAulasConsecutivas, emSequencia(aulas, pausa))),
+      em("professor", (aulas, id) =>
+        passaDe(professor(id).maximoAulasConsecutivas, temposSeguidos(indices, aulas), turnoDa),
+      ),
     ),
     {
       motivo: "Separaria aulas que é melhor serem seguidas",
       impede: false,
       peso: 1,
-      contar: em("evento", (aulas, id) => {
+      medir: em("evento", (aulas, id) => {
         const { modoGeminacao, padraoBlocos } = evento(id);
-        const paresDesejados = somar(padraoBlocos, (bloco) => bloco - 1);
-        return modoGeminacao === "preferencial" ? excesso(paresDesejados, passaDe(1, seguidas(aulas, id))) : 0;
+        if (modoGeminacao !== "preferencial") return 0;
+        const pares = somar(seguidas(aulas, id), ({ length }) => length - 1);
+        return excesso(somar(padraoBlocos, (bloco) => bloco - 1), pares);
       }),
     },
   ];
@@ -354,27 +396,26 @@ function medidasDasDiretrizes(indices: Indices, projeto: ProjetoGrade): Medida[]
       new Set(disponibilidade.filter(({ status }) => status === "preferencial").map(chaveSlot)),
     ]),
   );
-  const contagens: Record<ChaveDiretrizGlobal, Contagem> = {
-    janelasProfessores: em("professor", (aulas) => listarJanelas(aulas).length),
+  const medicoes: Record<ChaveDiretrizGlobal, Medicao> = {
+    janelasProfessores: em("professor", (aulas) => listarJanelas(aulas).map(turnoDa)),
     compactacaoDiasProfessores: em("professor", (aulas, id) => excesso(porDia(aulas).size, minimoDeDias.get(id)!)),
     evitarMesmaDisciplinaDiasConsecutivos: em("turma", (aulas) =>
-      somar(agruparPor(aulas, ({ idEvento }) => eventos.get(idEvento)!.idDisciplina).values(), (daDisciplina) => {
+      [...agruparPor(aulas, ({ idEvento }) => eventos.get(idEvento)!.idDisciplina)].flatMap(([id, daDisciplina]) => {
         const dias = porDia(daDisciplina);
-        return [...dias.keys()].filter((dia) => dias.has(dia + 1)).length;
+        return [...dias.keys()].filter((dia) => dias.has(dia + 1)).map((dia) => `${id}|${dia}`);
       }),
     ),
     priorizarCargaCognitivaAltaInicio: em("evento", (aulas, id) => {
       const { indiceMaximoTempo } = globais.priorizarCargaCognitivaAltaInicio;
       const alta = disciplinas.get(eventos.get(id)!.idDisciplina)?.cargaCognitiva === "alta";
-      return alta ? aulas.filter(({ indiceTempo }) => indiceTempo > indiceMaximoTempo).length : 0;
+      return alta ? aulas.filter(({ indiceTempo }) => indiceTempo > indiceMaximoTempo).map(chaveSlot) : 0;
     }),
-    proibirAulaIsoladaProfessor: em(
-      "professor",
-      (aulas) => [...porTurno(aulas).values()].filter(({ length }) => length === 1).length,
+    proibirAulaIsoladaProfessor: em("professor", (aulas) =>
+      [...porTurno(aulas)].filter(([, { length }]) => length === 1).map(([lugar]) => lugar),
     ),
     respeitarPreferenciasProfessores: em("professor", (aulas, id) => {
       const horarios = preferenciais.get(id)!;
-      return horarios.size > 0 ? aulas.filter((aula) => !horarios.has(chaveSlot(aula))).length : 0;
+      return horarios.size > 0 ? aulas.map(chaveSlot).filter((chave) => !horarios.has(chave)) : 0;
     }),
   };
   const { ativa, limiteJanelasPorDia: teto } = globais.janelasProfessores;
@@ -384,7 +425,7 @@ function medidasDasDiretrizes(indices: Indices, projeto: ProjetoGrade): Medida[]
       motivo: `Regra obrigatória: ${titulo}`,
       impede: globais[chave].rigor === "obrigatoria" && !(chave === "janelasProfessores" && comTeto),
       peso: globais[chave].peso,
-      contar: contagens[chave],
+      medir: medicoes[chave],
     })),
     ...(comTeto
       ? [
@@ -392,20 +433,23 @@ function medidasDasDiretrizes(indices: Indices, projeto: ProjetoGrade): Medida[]
             motivo: "Passa do máximo de janelas do professor no dia",
             impede: true,
             peso: 0,
-            contar: em("professor", (aulas) => passaDe(teto, porTurno(listarJanelas(aulas)).values())),
+            medir: em("professor", (aulas) => passaDe(teto, porTurno(listarJanelas(aulas)).values(), turnoDa)),
           },
         ]
       : []),
   ];
 }
 
-function contagemDaRegra(indices: Indices, regra: RegraPersonalizada): Contagem {
-  const { eventos } = indices;
-  const pausa = (aula: Alocacao) => (tempoDa(indices, aula)?.intervaloAposMinutos ?? 0) > 0;
+function medicaoDaRegra(indices: Indices, regra: RegraPersonalizada): Medicao {
+  const { turnos, eventos } = indices;
   const disciplinaDa = ({ idEvento }: Alocacao) => eventos.get(idEvento)!.idDisciplina;
   switch (regra.tipo) {
     case "maximo_consecutivas":
-      return em(regra.tipoAlvo, (aulas) => passaDe(regra.maximoTempos, emSequencia(aulas, pausa)), regra.idsAlvos);
+      return em(
+        regra.tipoAlvo,
+        (aulas) => passaDe(regra.maximoTempos, temposSeguidos(indices, aulas), turnoDa),
+        regra.idsAlvos,
+      );
     case "maximo_dias_trabalho":
       return em("professor", (aulas) => excesso(porDia(aulas).size, regra.maximoDias), regra.idsProfessores);
     case "evitar_apos_disciplina": {
@@ -414,8 +458,8 @@ function contagemDaRegra(indices: Indices, regra: RegraPersonalizada): Contagem 
         disciplinaDa(a) === idDisciplinaPrimeira &&
         disciplinaDa(b) === idDisciplinaSegunda &&
         chaveSlot({ ...a, indiceTempo: a.indiceTempo + 1 }) === chaveSlot(b) &&
-        !(ignorarSeSeparadasPorIntervalo && pausa(a));
-      return em("turma", (aulas) => contarPares(aulas, seguida), regra.idsTurmas);
+        !(ignorarSeSeparadasPorIntervalo && antesDoIntervalo(turnos, a));
+      return em("turma", (aulas) => listarPares(aulas, seguida).map(([a]) => chaveSlot(a)), regra.idsTurmas);
     }
     case "descanso_interjornada": {
       const { idTurnoFinal, indicesTemposFinais, idTurnoInicial, indicesTemposIniciais } = regra;
@@ -425,21 +469,19 @@ function contagemDaRegra(indices: Indices, regra: RegraPersonalizada): Contagem 
           const dias = (turno: string, indicesTempo: readonly number[]) =>
             porDia(aulas.filter((aula) => aula.idTurno === turno && indicesTempo.includes(aula.indiceTempo)));
           const cedo = dias(idTurnoInicial, indicesTemposIniciais);
-          return [...dias(idTurnoFinal, indicesTemposFinais).keys()].filter((dia) => cedo.has(dia + 1)).length;
+          return [...dias(idTurnoFinal, indicesTemposFinais).keys()].filter((dia) => cedo.has(dia + 1));
         },
         regra.idsProfessores,
       );
     }
     case "eventos_sincronizados":
       return (aulasDe, envolvidos) => {
-        if (!envolvidos.evento.some((id) => regra.idsEventos.includes(id))) return 0;
-        const [primeiro = new Set<string>(), ...outros] = regra.idsEventos.map(
-          (id) => new Set(aulasDe(`evento:${id}`).map(chaveSlot)),
-        );
-        return somar(outros, (outro) => {
-          const emComum = [...outro].filter((chave) => primeiro.has(chave)).length;
-          return primeiro.size + outro.size - 2 * emComum;
-        });
+        if (!envolvidos.evento.some((id) => regra.idsEventos.includes(id))) return [];
+        const [primeiro = [], ...outros] = regra.idsEventos.map((id) => aulasDe(`evento:${id}`).map(chaveSlot));
+        return outros.map((outro) => [
+          ...primeiro.filter((chave) => !outro.includes(chave)),
+          ...outro.filter((chave) => !primeiro.includes(chave)),
+        ]);
       };
     case "preferencia_faixa_horaria": {
       const horarios = new Set(regra.horarios.map(chaveSlot));
@@ -448,16 +490,16 @@ function contagemDaRegra(indices: Indices, regra: RegraPersonalizada): Contagem 
           (alvo) => regra.idsAlvos.includes(alvo),
         );
       const contraria = (aula: Alocacao) => horarios.has(chaveSlot(aula)) !== (regra.acao === "priorizar");
-      return em("evento", (aulas, id) => (citado(eventos.get(id)!) ? aulas.filter(contraria).length : 0));
+      return em("evento", (aulas, id) => (citado(eventos.get(id)!) ? aulas.filter(contraria).map(chaveSlot) : 0));
     }
     case "intervalo_minimo_dias":
       return em(
         "turma",
         (aulas) =>
-          contarPares(
+          listarPares(
             aulas.filter((aula) => disciplinaDa(aula) === regra.idDisciplina),
-            (a, b) => Math.abs(a.dia - b.dia) < regra.minimoDias && chaveSlot(a) !== chaveSlot(b),
-          ) / 2,
+            (a, b) => chaveSlot(a) < chaveSlot(b) && b.dia - a.dia < regra.minimoDias,
+          ).map(([a, b]) => `${a.dia} a ${b.dia}`),
         regra.idsTurmas,
       );
     case "maximo_aulas_dia_disciplina":
@@ -465,7 +507,7 @@ function contagemDaRegra(indices: Indices, regra: RegraPersonalizada): Contagem 
         "turma",
         (aulas) => {
           const daDisciplina = aulas.filter((aula) => disciplinaDa(aula) === regra.idDisciplina);
-          return passaDe(regra.maximoAulasPorDia, porDia(daDisciplina).values());
+          return passaDe(regra.maximoAulasPorDia, porDia(daDisciplina).values(), diaDa);
         },
         regra.idsTurmas,
       );
@@ -483,7 +525,7 @@ function medidasDaReferencia(projeto: ProjetoGrade, { perturbacao }: Cenario): M
       motivo: "Afasta a grade da referência",
       impede: false,
       peso: 1,
-      contar: em("evento", (aulas, id) =>
+      medir: em("evento", (aulas, id) =>
         custoDasMudancas(comparar(eventos.get(id)!, aulas).mudancas, perturbacao.pesos),
       ),
     },
@@ -505,11 +547,20 @@ export function prepararContextoViabilidade(projeto: ProjetoGrade, cenario: Cena
           motivo: `Regra obrigatória: ${regra.rotulo}`,
           impede: regra.rigor === "obrigatoria",
           peso: regra.peso,
-          contar: contagemDaRegra(indices, regra),
+          medir: medicaoDaRegra(indices, regra),
         })),
       ...medidasDaReferencia(projeto, cenario),
     ],
   };
+}
+
+const quantos = (problemas: Problemas) => (typeof problemas === "number" ? problemas : problemas.length);
+
+/** Se há um problema que não havia, ou mais dele do que havia no mesmo lugar. */
+function piorou(antes: Problemas, depois: Problemas): boolean {
+  if (typeof antes === "number" || typeof depois === "number") return quantos(depois) > quantos(antes);
+  const vezes = (lugares: typeof depois, lugar: string | number) => lugares.filter((item) => item === lugar).length;
+  return depois.some((lugar) => vezes(depois, lugar) > vezes(antes, lugar));
 }
 
 /** Devolve quem compara com a grade de hoje uma mudança nas aulas destes eventos. */
@@ -521,25 +572,33 @@ function comparador(contexto: ContextoViabilidade, idsEventos: readonly string[]
     turma: [...new Set(daMudanca.flatMap(({ idTurmas }) => idTurmas))],
     professor: [...new Set(daMudanca.flatMap(({ idProfessores }) => idProfessores))],
   };
-  const hoje: number[] = [];
+  const hoje: Problemas[][] = [];
   return (mudadas: readonly Alocacao[]): { motivo: string } | { custo: number } => {
     const depois = comMudanca(contexto, mudadas);
     let custo = 0;
-    for (const [indice, { motivo, impede, peso, contar }] of medidas.entries()) {
-      hoje[indice] ??= contar(aulasDe, envolvidos);
-      const variacao = contar(depois, envolvidos) - hoje[indice];
-      if (impede && variacao > 0) return { motivo };
-      custo += variacao * peso;
+    for (const [indice, { motivo, impede, peso, medir }] of medidas.entries()) {
+      const antes = (hoje[indice] ??= medir(aulasDe, envolvidos));
+      const agora = medir(depois, envolvidos);
+      if (impede && agora.some((problemas, envolvido) => piorou(antes[envolvido]!, problemas))) return { motivo };
+      custo += (somar(agora, quantos) - somar(antes, quantos)) * peso;
     }
     return { custo };
   };
 }
 
-/** Troca a aula de lugar com a que ocupa o destino, quando as duas cabem no lugar uma da outra. */
+/**
+ * Troca a aula de lugar com a que ocupa o destino, quando as duas cabem no lugar uma da outra. A que faz parte de
+ * uma dupla não troca sozinha.
+ */
 function avaliarTroca(contexto: ContextoViabilidade, aula: Alocacao, destino: SlotGrade) {
-  const ocupante = donosDaAula(contexto.eventos, aula)
-    .flatMap(contexto.aulasDe)
-    .find((outra) => chaveSlot(outra) === chaveSlot(destino) && outra.idEvento !== aula.idEvento);
+  const { turnos, eventos, aulasDe } = contexto;
+  const avulsa = ({ id, idEvento }: Alocacao) =>
+    obterBlocosEvento(turnos, eventos.get(idEvento)!, aulasDe(`evento:${idEvento}`)).some(
+      ([primeira, ...outras]) => primeira.id === id && outras.length === 0,
+    );
+  const ocupante = donosDaAula(eventos, aula)
+    .flatMap(aulasDe)
+    .find((outra) => chaveSlot(outra) === chaveSlot(destino) && outra.idEvento !== aula.idEvento && avulsa(outra));
   if (!ocupante) return null;
   const { dia, idTurno, indiceTempo } = aula;
   const aulas = [...levarBloco([aula], destino), ...levarBloco([ocupante], { dia, idTurno, indiceTempo })];
@@ -547,10 +606,20 @@ function avaliarTroca(contexto: ContextoViabilidade, aula: Alocacao, destino: Sl
   return "custo" in resultado ? { aulas, idAlocacaoTroca: ocupante.id, deltaPontuacao: resultado.custo } : null;
 }
 
+/** As salas a tentar: a que a aula tem, se ainda serve, e as outras do evento. Uma sala escolhida é a única. */
+export function salasPossiveis(
+  { entidades, eventos }: ContextoViabilidade,
+  { idEvento, idSala: atual }: Alocacao,
+  escolhida?: string,
+): (string | undefined)[] {
+  if (escolhida) return [escolhida];
+  const servem = salasDoEvento(entidades, eventos.get(idEvento)!);
+  return servem.length === 0 || servem.includes(atual ?? "") ? [...new Set([atual, ...servem])] : servem;
+}
+
 /**
- * Cada horário do turno das turmas, menos o que o bloco já ocupa, com o que acontece se ele for para lá. A aula
- * fica na sala que tem; se não der, passa por outra que também sirva. Uma sala escolhida (`idSala`) é a única
- * tentada.
+ * Cada horário do turno das turmas, com o que acontece se o bloco for para lá. Aquele em que ele já está só entra
+ * quando a sala precisa mudar.
  */
 export function avaliarDestinos(
   contexto: ContextoViabilidade,
@@ -561,18 +630,17 @@ export function avaliarDestinos(
   if (!primeira) return [];
   const evento = contexto.eventos.get(primeira.idEvento)!;
   const comparar = comparador(contexto, [evento.id]);
-  const salas = [...new Set(idSala ? [idSala] : [primeira.idSala, ...salasDoEvento(contexto.entidades, evento)])];
+  const salas = salasPossiveis(contexto, primeira, idSala);
+  const ficaNaSala = salas[0] === primeira.idSala;
   const idsTurnos = evento.idTurmas.map((id) => contexto.turmas.get(id)!.idTurno);
-  const mudaDeLugar = (horario: SlotGrade) =>
-    chaveSlot(horario) !== chaveSlot(primeira) || (idSala !== undefined && idSala !== primeira.idSala);
-  const doTurno = [...contexto.tempos].filter(([idTurno]) => idsTurnos.includes(idTurno));
+  const doTurno = contexto.turnos.filter(({ id }) => idsTurnos.includes(id));
   const horarios = contexto.dias
     .flatMap((dia) =>
-      doTurno.flatMap(([idTurno, tempos]) =>
+      doTurno.flatMap(({ id: idTurno, tempos }) =>
         tempos.map(({ indice }) => ({ dia, idTurno, indiceTempo: indice, idSala })),
       ),
     )
-    .filter(mudaDeLugar);
+    .filter((horario) => !ficaNaSala || chaveSlot(horario) !== chaveSlot(primeira));
   return horarios.map((horario) => {
     const chave = chaveSlot(horario);
     const aulas = levarBloco(bloco, { ...horario, idSala: salas[0] });
@@ -588,7 +656,7 @@ export function avaliarDestinos(
       }
       motivo ||= resultado.motivo;
     }
-    const podeTrocar = bloco.length === 1 && salas[0] === primeira.idSala && contexto.aulas.has(primeira.id);
+    const podeTrocar = bloco.length === 1 && ficaNaSala && contexto.aulas.has(primeira.id);
     const troca = podeTrocar ? avaliarTroca(contexto, primeira, horario) : null;
     return troca ? { ...horario, chave, estado: "troca", ...troca } : { ...bloqueado, motivo };
   });

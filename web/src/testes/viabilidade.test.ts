@@ -42,6 +42,24 @@ function diretrizesObrigatorias({ restricoes }: ProjetoGrade): void {
   delete restricoes.globais.janelasProfessores.limiteJanelasPorDia;
 }
 
+/** A grade pronta passa a ter problemas: ninguém dá aula no último dia. */
+function semOUltimoDia({ calendario, entidades }: ProjetoGrade): void {
+  const dia = Math.max(...calendario.diasLetivos);
+  const horarios = calendario.turnos.flatMap(({ id, tempos }) =>
+    tempos.map(({ indice }) => ({ dia, idTurno: id, indiceTempo: indice, status: "indisponivel" as const })),
+  );
+  for (const professor of entidades.professores) {
+    professor.disponibilidade = [...professor.disponibilidade.filter((horario) => horario.dia !== dia), ...horarios];
+  }
+}
+
+/** A grade pronta passa a ter problemas: metade das turmas muda de turno e leva as aulas para fora do dela. */
+function mudarTurmasDeTurno({ calendario, entidades }: ProjetoGrade): void {
+  entidades.turmas.forEach((turma, i) => {
+    if (i % 2 === 0) turma.idTurno = calendario.turnos.find(({ id }) => id !== turma.idTurno)!.id;
+  });
+}
+
 /** Quem hoje tem aulas seguidas passa a preferi-las; quem não tem passa a proibi-las. */
 function trocarGeminacao({ matrizCurricular, cenarios }: ProjetoGrade): void {
   for (const evento of matrizCurricular) {
@@ -65,6 +83,8 @@ describe("mapa de destinos", () => {
       ({ restricoes }) => Object.assign(restricoes.globais.janelasProfessores, { ativa: true, limiteJanelasPorDia: 1 }),
     ],
     ["aulas que é melhor juntar ou que não podem ficar juntas", 2, 0, trocarGeminacao],
+    ["professores que deixaram de vir num dia da grade pronta", 2, 0, semOUltimoDia],
+    ["turmas que mudaram de turno com a grade pronta", 5, 0, mudarTurmasDeTurno],
   ])("concorda com a auditoria: %s", (_o_que, numero, indice, preparar) => {
     const { projeto } = projetoComResultado(numero, indice);
     const { id: idCenario, resultado } = projeto.cenarios[indice]!;
