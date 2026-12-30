@@ -1518,6 +1518,56 @@ async function fluxo14EncaixarNoCelular(page) {
   await page.getByRole("navigation", { name: "Áreas do projeto" }).waitFor({ state: "detached", timeout: 5000 });
 }
 
+/** O termo e o filtro só valem enquanto há na tela um controle para desfazê-los. */
+async function fluxo15FiltrosSemControle(page) {
+  const projeto = lerResultado(8, 0);
+  const [modelo] = projeto.entidades.salas;
+  while (projeto.entidades.salas.length < 9) {
+    const numero = projeto.entidades.salas.length + 1;
+    projeto.entidades.salas.push({ ...modelo, id: `sala_reserva_${numero}`, nome: `Reserva ${numero}`, tipo: "outro" });
+  }
+  await importarProjeto(page, projeto, "filtros-sem-controle.grade.json");
+
+  // Excluir a nona sala tira o campo de busca, e a lista volta inteira.
+  await abrirRota(page, "/projeto/cadastros/espacos/");
+  const buscaSala = page.getByRole("searchbox", { name: "Buscar sala" });
+  await buscaSala.fill("Reserva 9");
+  await page.getByRole("button", { name: "Excluir sala Reserva 9", exact: true }).tap();
+  await buscaSala.waitFor({ state: "detached", timeout: 10000 });
+  await page.getByRole("button", { name: `Editar sala ${modelo.nome}`, exact: true }).waitFor({ timeout: 10000 });
+  assert.equal(await page.getByText("Nenhuma sala encontrada").count(), 0);
+
+  // Trocar o alvo da regra por uma lista curta não herda o termo digitado na lista longa.
+  await abrirRota(page, "/projeto/regras/");
+  await page.getByRole("button", { name: "Nova regra", exact: true }).tap();
+  const editor = page.getByRole("dialog");
+  await editor.getByLabel("Modelo da regra").selectOption("maximo_consecutivas");
+  await editor.getByRole("searchbox").fill("ninguém com este nome");
+  await editor.getByText("Nenhuma opção encontrada.").waitFor({ timeout: 10000 });
+  await editor.getByLabel("Aplicar a").click();
+  await page.getByRole("option", { name: "Turmas", exact: true }).click();
+  await editor.getByRole("checkbox", { name: projeto.entidades.turmas[0].nome }).first().waitFor({ timeout: 10000 });
+  assert.equal(await editor.getByRole("searchbox").count(), 0);
+  await page.keyboard.press("Escape");
+
+  // O filtro de exportação continua à vista com uma opção só, e dá para desfazê-lo.
+  await abrirRota(page, "/projeto/exportar/");
+  await page.getByText("Filtros", { exact: true }).tap();
+  const tipos = page.getByRole("group", { name: "Tipos de espaço" });
+  await tipos.getByRole("button", { name: "Desmarcar tudo" }).tap();
+  await tipos.getByRole("checkbox").first().tap();
+  await page.getByText("Filtros (1)", { exact: true }).waitFor({ timeout: 10000 });
+  await page.waitForTimeout(1200);
+  const salvo = await lerProjetoSalvo(page);
+  for (const sala of salvo.entidades.salas) sala.tipo = "regular";
+  await gravarProjetoSalvo(page, salvo);
+  await abrirRota(page, "/projeto/exportar/");
+  await page.getByText("Filtros (1)", { exact: true }).tap();
+  await tipos.getByRole("button", { name: "Marcar tudo" }).tap();
+  await page.getByText("Filtros", { exact: true }).waitFor({ timeout: 10000 });
+  await tipos.waitFor({ state: "detached", timeout: 10000 });
+}
+
 async function main() {
   fs.mkdirSync(ARTEFATOS, { recursive: true });
   const browser = await chromium.launch({
@@ -1563,6 +1613,7 @@ async function main() {
     ["fluxo13-girar-tablet", tablet, fluxo13GirarTablet],
     ["fluxo14-encaixar-toque", celular, fluxo14EncaixarNoCelular],
     ["fluxo14-encaixar-toque", celularPequeno, fluxo14EncaixarNoCelular],
+    ["fluxo15-filtros", celular, fluxo15FiltrosSemControle],
   ];
   const filtro = process.env.E2E_FILTRO ?? "";
   const resultados = [];
