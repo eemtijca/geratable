@@ -243,7 +243,10 @@ async function fluxo01EdicaoRegras(page, _contexto, monitor) {
   await page.getByRole("button", { name: "Nova regra", exact: true }).click();
   const editor = page.getByRole("dialog");
   await editor.getByLabel("Modelo da regra").selectOption("evitar_apos_disciplina");
-  await editor.getByText(/Proibir .+ logo após /).first().waitFor({ timeout: 10000 });
+  await editor.getByText("Proibir … logo após … na turma …").waitFor({ timeout: 10000 });
+  await editor.getByRole("checkbox").first().check();
+  await editor.getByLabel("Evitar", { exact: true }).selectOption({ index: 1 });
+  await editor.getByLabel("Logo após", { exact: true }).selectOption({ index: 2 });
   await editor.getByRole("button", { name: "Salvar", exact: true }).click();
   await editor.waitFor({ state: "detached", timeout: 10000 });
   await page.getByText("Regra criada.").first().waitFor({ timeout: 10000 });
@@ -1211,6 +1214,10 @@ async function fluxo09LayoutNoToque(page) {
   assert.deepEqual(await medirLayoutDeToque(page), LAYOUT_ESPERADO, "Layout de toque do editor de regra");
   const salvar = page.getByRole("button", { name: "Salvar", exact: true });
   await salvar.scrollIntoViewIfNeeded();
+  await salvar.tap();
+  // Ninguém vem escolhido: a regra só vale para quem a pessoa marcar.
+  await esperarDentroDaTela(page, page.getByText("Escolha a quem a regra se aplica."), "Aviso do que falta na regra");
+  await page.getByRole("dialog").getByRole("checkbox").first().tap();
   await salvar.tap();
   const aviso = page.locator('[role="status"]').filter({ hasText: "Regra criada." }).first();
   await esperarDentroDaTela(page, aviso, "Aviso de regra criada");

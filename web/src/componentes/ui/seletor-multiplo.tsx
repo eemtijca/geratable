@@ -17,7 +17,6 @@ export interface SeletorMultiploProps {
   aoMudarSelecionados: (selecionados: string[]) => void;
   placeholderBusca?: string;
   maxAltura?: string;
-  disabled?: boolean;
   ariaLabel?: string;
 }
 
@@ -28,7 +27,6 @@ export function SeletorMultiplo({
   aoMudarSelecionados,
   placeholderBusca = "Buscar",
   maxAltura = "max-h-48",
-  disabled,
   ariaLabel,
 }: SeletorMultiploProps) {
   const { buscavel, busca, setBusca } = useBusca(opcoes.length);
@@ -42,7 +40,6 @@ export function SeletorMultiplo({
   }, [busca, opcoes]);
 
   const alternar = (valor: string) => {
-    if (disabled) return;
     if (selecionadosSet.has(valor)) {
       aoMudarSelecionados(selecionados.filter((v) => v !== valor));
     } else {
@@ -59,7 +56,6 @@ export function SeletorMultiplo({
             className="min-w-0 flex-1"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            disabled={disabled}
           />
           {selecionados.length > 0 ? (
             <span className="text-xs tabular-nums text-tinta-secundaria">
@@ -85,7 +81,6 @@ export function SeletorMultiplo({
                   <input
                     type="checkbox"
                     checked={marcado}
-                    disabled={disabled}
                     onChange={() => alternar(opcao.valor)}
                     className="size-4 accent-[#008241]"
                   />

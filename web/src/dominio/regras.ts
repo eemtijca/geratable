@@ -67,7 +67,7 @@ function citar(nomes: readonly string[], maximo?: number): string {
 }
 
 function nomeDisciplina(projeto: ProjetoGrade, id: string): string {
-  return projeto.entidades.disciplinas.find((d) => d.id === id)?.nome ?? id;
+  return projeto.entidades.disciplinas.find((d) => d.id === id)?.nome ?? (id || "…");
 }
 
 function nomeTurma(projeto: ProjetoGrade, id: string): string {
@@ -178,9 +178,14 @@ export function faltaNaRegra(regra: RegraPersonalizada): string | null {
   if ("idsAlvos" in regra && regra.idsAlvos.length === 0) return "Escolha a quem a regra se aplica.";
   if ("idsProfessores" in regra && regra.idsProfessores.length === 0) return "Escolha ao menos um professor.";
   if ("idsTurmas" in regra && regra.idsTurmas.length === 0) return "Escolha ao menos uma turma.";
+  if ("idDisciplina" in regra && !regra.idDisciplina) return "Escolha a disciplina.";
   switch (regra.tipo) {
     case "evitar_apos_disciplina":
-      return regra.idDisciplinaPrimeira === regra.idDisciplinaSegunda ? "Escolha duas disciplinas diferentes." : null;
+      return !regra.idDisciplinaPrimeira ||
+        !regra.idDisciplinaSegunda ||
+        regra.idDisciplinaPrimeira === regra.idDisciplinaSegunda
+        ? "Escolha duas disciplinas diferentes."
+        : null;
     case "descanso_interjornada":
       return regra.indicesTemposFinais.length === 0 || regra.indicesTemposIniciais.length === 0
         ? "Escolha os tempos dos dois dias."
@@ -204,44 +209,34 @@ type SoDoTipo<T extends TipoRegraPersonalizada> = Omit<
   "id" | "tipo" | "ativa" | "rigor" | "peso" | "rotulo"
 >;
 
-/** Regra nova, já com os primeiros cadastros: quem a cria só troca o que for diferente. */
+/** Regra nova: os números e os tempos já vêm com o valor comum; a quem ela se aplica, só quem a cria sabe. */
 export function criarRegraPadrao(
   tipo: TipoRegraPersonalizada,
   projeto: ProjetoGrade,
   existentes: Iterable<string>,
 ): RegraPersonalizada {
-  const { calendario, entidades, matrizCurricular } = projeto;
-  const primeiros = (itens: readonly { id: string }[], quantos = 1) => itens.slice(0, quantos).map(({ id }) => id);
-  const idsTurmas = primeiros(entidades.turmas);
-  const idsProfessores = primeiros(entidades.professores);
-  const idDisciplina = entidades.disciplinas[0]!.id;
-  const { id: idTurno, tempos } = calendario.turnos[0]!;
-  const ultimoTempo = tempos.length - 1;
+  const { diasLetivos, turnos } = projeto.calendario;
+  const ultimoTurno = turnos.at(-1)!;
   const campos: { [T in TipoRegraPersonalizada]: SoDoTipo<T> } = {
-    maximo_consecutivas: { tipoAlvo: "professor", idsAlvos: idsProfessores, maximoTempos: 3 },
-    maximo_dias_trabalho: { idsProfessores, maximoDias: 5 },
+    maximo_consecutivas: { tipoAlvo: "professor", idsAlvos: [], maximoTempos: 3 },
+    maximo_dias_trabalho: { idsProfessores: [], maximoDias: Math.max(1, diasLetivos.length - 1) },
     evitar_apos_disciplina: {
-      idsTurmas,
-      idDisciplinaPrimeira: idDisciplina,
-      idDisciplinaSegunda: entidades.disciplinas[1]?.id ?? idDisciplina,
+      idsTurmas: [],
+      idDisciplinaPrimeira: "",
+      idDisciplinaSegunda: "",
       ignorarSeSeparadasPorIntervalo: true,
     },
     descanso_interjornada: {
-      idsProfessores,
-      idTurnoFinal: idTurno,
-      indicesTemposFinais: [ultimoTempo],
-      idTurnoInicial: idTurno,
+      idsProfessores: [],
+      idTurnoFinal: ultimoTurno.id,
+      indicesTemposFinais: [ultimoTurno.tempos.length - 1],
+      idTurnoInicial: turnos[0]!.id,
       indicesTemposIniciais: [0],
     },
-    eventos_sincronizados: { idsEventos: primeiros(matrizCurricular, 2) },
-    preferencia_faixa_horaria: {
-      tipoAlvo: "professor",
-      idsAlvos: idsProfessores,
-      acao: "proibir",
-      horarios: [{ dia: calendario.diasLetivos[0]!, idTurno, indiceTempo: ultimoTempo }],
-    },
-    intervalo_minimo_dias: { idsTurmas, idDisciplina, minimoDias: 2 },
-    maximo_aulas_dia_disciplina: { idsTurmas, idDisciplina, maximoAulasPorDia: 2 },
+    eventos_sincronizados: { idsEventos: [] },
+    preferencia_faixa_horaria: { tipoAlvo: "professor", idsAlvos: [], acao: "proibir", horarios: [] },
+    intervalo_minimo_dias: { idsTurmas: [], idDisciplina: "", minimoDias: 2 },
+    maximo_aulas_dia_disciplina: { idsTurmas: [], idDisciplina: "", maximoAulasPorDia: 2 },
   };
   const regra = {
     id: gerarId(`regra_${tipo}`, existentes),

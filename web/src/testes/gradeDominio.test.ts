@@ -28,6 +28,7 @@ import {
   nivelDaRegra,
   regraCombinaBusca,
   rotuloSugeridoRegra,
+  type TipoRegraPersonalizada,
 } from "../dominio/regras";
 import { lerConflito, relaxarRegra, soltarTravas } from "../dominio/iis";
 import {
@@ -318,19 +319,40 @@ describe("mudanças na grade", () => {
   });
 });
 
+/** A regra nova com o que só a pessoa escolhe: os primeiros cadastros. */
+function regraPreenchida<T extends TipoRegraPersonalizada>(tipo: T, projeto: ProjetoGrade, existentes: string[] = []) {
+  const { calendario, entidades, matrizCurricular } = projeto;
+  const ids = (itens: readonly { id: string }[], quantos = 1) => itens.slice(0, quantos).map(({ id }) => id);
+  const [primeira, segunda] = ids(entidades.disciplinas, 2);
+  const escolhas: Record<string, unknown> = {
+    idsAlvos: ids(entidades.professores),
+    idsProfessores: ids(entidades.professores),
+    idsTurmas: ids(entidades.turmas),
+    idsEventos: ids(matrizCurricular, 2),
+    idDisciplina: primeira,
+    idDisciplinaPrimeira: primeira,
+    idDisciplinaSegunda: segunda,
+    horarios: [{ dia: calendario.diasLetivos[0]!, idTurno: calendario.turnos[0]!.id, indiceTempo: 0 }],
+  };
+  const campos = Object.entries(criarRegraPadrao(tipo, projeto, existentes));
+  return Object.fromEntries(campos.map(([campo, valor]) => [campo, escolhas[campo] ?? valor])) as Extract<
+    RegraPersonalizada,
+    { tipo: T }
+  >;
+}
+
 describe("regras e diretrizes em frases naturais", () => {
   it("descreve e salva todos os 8 templates sem violar o schema v1", () => {
     const { projeto } = projetoComResultado(8);
     const existentes = projeto.restricoes.regrasPersonalizadas.map((r) => r.id);
     for (const meta of TIPOS_REGRA) {
-      const regra = criarRegraPadrao(meta.tipo, projeto, existentes);
+      const regra = regraPreenchida(meta.tipo, projeto, existentes);
       const frase = descreverCondicaoRegra(regra, projeto);
       expect(frase.length).toBeGreaterThan(20);
       // Quem lê a frase é a escola: nada de identificadores, colchetes de lista vazia ou plural entre parênteses.
       expect(frase).not.toMatch(/undefined|…|\(s\)|\b(?:turma|prof|disc|ev|sala)_/);
       expect(nivelDaRegra(regra).rotulo).toBe("Prioridade média");
-      expect(regra.rotulo).toBe(rotuloSugeridoRegra(regra, projeto));
-      guardarNaLista(projeto.restricoes.regrasPersonalizadas, regra);
+      guardarNaLista(projeto.restricoes.regrasPersonalizadas, { ...regra, rotulo: rotuloSugeridoRegra(regra, projeto) });
     }
     expect(projeto.restricoes.regrasPersonalizadas).toHaveLength(existentes.length + TIPOS_REGRA.length);
     expect(projetoGradeSchema.safeParse(projeto).success).toBe(true);
@@ -342,16 +364,10 @@ describe("regras e diretrizes em frases naturais", () => {
     const educacao = projeto.entidades.disciplinas.find((d) => d.nome.toLowerCase().includes("física") || d.nome.toLowerCase().includes("fisica"));
     expect(matematica).toBeDefined();
     expect(educacao).toBeDefined();
-    const base = criarRegraPadrao("evitar_apos_disciplina", projeto, []);
-    const regra: RegraPersonalizada = {
-      ...base,
-      tipo: "evitar_apos_disciplina",
-      idsTurmas: [projeto.entidades.turmas[0]!.id],
+    const regra = {
+      ...regraPreenchida("evitar_apos_disciplina", projeto),
       idDisciplinaPrimeira: educacao!.id,
       idDisciplinaSegunda: matematica!.id,
-      ignorarSeSeparadasPorIntervalo: true,
-      rigor: "preferencial",
-      peso: 100,
     };
     const turma = projeto.entidades.turmas[0]!.nome;
     expect(descreverCondicaoRegra(regra, projeto)).toBe(
@@ -364,10 +380,7 @@ describe("regras e diretrizes em frases naturais", () => {
 
   it("concorda com a quantidade, resume listas longas e só cita o turno quando há mais de um", () => {
     const { projeto } = projetoComResultado(5);
-    const limite = criarRegraPadrao("maximo_consecutivas", projeto, []) as Extract<
-      RegraPersonalizada,
-      { tipo: "maximo_consecutivas" }
-    >;
+    const limite = regraPreenchida("maximo_consecutivas", projeto);
     const nomes = projeto.entidades.professores.map((p) => p.nome);
     expect(descreverCondicaoRegra({ ...limite, maximoTempos: 1 }, projeto)).toBe(`Limitar ${nomes[0]} a 1 aula por vez`);
     expect(descreverCondicaoRegra({ ...limite, maximoTempos: 3 }, projeto)).toBe(`Limitar ${nomes[0]} a 3 aulas seguidas`);
@@ -377,10 +390,7 @@ describe("regras e diretrizes em frases naturais", () => {
     expect(descreverCondicaoRegra({ ...limite, idsAlvos }, projeto, Infinity)).toContain(`${nomes[6]} e ${nomes[7]} a`);
 
     const [turno] = projeto.calendario.turnos;
-    const horario = criarRegraPadrao("preferencia_faixa_horaria", projeto, []) as Extract<
-      RegraPersonalizada,
-      { tipo: "preferencia_faixa_horaria" }
-    >;
+    const horario = regraPreenchida("preferencia_faixa_horaria", projeto);
     expect(descreverCondicaoRegra(horario, projeto)).toMatch(new RegExp(`^Proibir .+ em .+ \\(${turno!.nome}\\)$`));
     const naSemana = [1, 2, 3].map((dia) => ({ dia, idTurno: turno!.id, indiceTempo: 0 }));
     const tempo = turno!.tempos[0]!.rotulo;
@@ -391,16 +401,37 @@ describe("regras e diretrizes em frases naturais", () => {
     expect(descreverCondicaoRegra(horario, projeto)).not.toContain(turno!.nome);
   });
 
+  it("não escolhe por ninguém a quem a regra nova se aplica, e a frase mostra as lacunas", () => {
+    const { projeto } = projetoComResultado(7, 1);
+    const nova = (tipo: TipoRegraPersonalizada) => criarRegraPadrao(tipo, projeto, []);
+    for (const { tipo } of TIPOS_REGRA) {
+      expect(faltaNaRegra(nova(tipo)), tipo).toMatch(/^(Escolha|Marque) /);
+      expect(faltaNaRegra(regraPreenchida(tipo, projeto)), tipo).toBeNull();
+    }
+    expect(descreverCondicaoRegra(nova("maximo_consecutivas"), projeto)).toBe("Limitar … a 3 aulas seguidas");
+    expect(descreverCondicaoRegra(nova("evitar_apos_disciplina"), projeto)).toBe(
+      "Proibir … logo após … na turma …, exceto com intervalo entre elas",
+    );
+    // O que tem um valor comum já vem pronto: um dia livre na semana, e da última aula da noite à primeira da manhã.
+    expect(nova("maximo_dias_trabalho")).toMatchObject({ maximoDias: projeto.calendario.diasLetivos.length - 1 });
+    const { turnos } = projeto.calendario;
+    expect(nova("descanso_interjornada")).toMatchObject({
+      idTurnoFinal: turnos.at(-1)!.id,
+      indicesTemposFinais: [turnos.at(-1)!.tempos.length - 1],
+      idTurnoInicial: turnos[0]!.id,
+      indicesTemposIniciais: [0],
+    });
+  });
+
   it("aponta o que falta na regra", () => {
     const { projeto } = projetoComResultado(2);
-    for (const { tipo } of TIPOS_REGRA) expect(faltaNaRegra(criarRegraPadrao(tipo, projeto, [])), tipo).toBeNull();
-
-    const regra = (tipo: (typeof TIPOS_REGRA)[number]["tipo"], alteracoes: Partial<RegraPersonalizada>) =>
-      faltaNaRegra({ ...criarRegraPadrao(tipo, projeto, []), ...alteracoes } as RegraPersonalizada);
+    const regra = (tipo: TipoRegraPersonalizada, alteracoes: Partial<RegraPersonalizada>) =>
+      faltaNaRegra({ ...regraPreenchida(tipo, projeto), ...alteracoes } as RegraPersonalizada);
     const repetida = projeto.entidades.disciplinas[0]!.id;
     expect(regra("maximo_consecutivas", { idsAlvos: [] })).toBe("Escolha a quem a regra se aplica.");
     expect(regra("maximo_dias_trabalho", { idsProfessores: [] })).toBe("Escolha ao menos um professor.");
     expect(regra("intervalo_minimo_dias", { idsTurmas: [] })).toBe("Escolha ao menos uma turma.");
+    expect(regra("maximo_aulas_dia_disciplina", { idDisciplina: "" })).toBe("Escolha a disciplina.");
     expect(regra("evitar_apos_disciplina", { idDisciplinaPrimeira: repetida, idDisciplinaSegunda: repetida })).toBe(
       "Escolha duas disciplinas diferentes.",
     );

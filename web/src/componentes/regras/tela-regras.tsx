@@ -325,7 +325,10 @@ function DialogoRegra({
         id={id}
         valor={valor}
         aoMudarValor={aoMudarValor}
-        opcoes={opcoes.disciplina.map(({ valor: idDisciplina, rotulo: nome }) => ({ valor: idDisciplina, rotulo: nome }))}
+        opcoes={[
+          ...(valor ? [] : [{ valor: "", rotulo: "Escolha" }]),
+          ...opcoes.disciplina.map(({ valor: idDisciplina, rotulo: nome }) => ({ valor: idDisciplina, rotulo: nome })),
+        ]}
       />
     </Campo>
   );
@@ -471,7 +474,7 @@ function DialogoRegra({
           <SeletorDeNivel id="regra-nivel" regra={regra} aoMudar={(ajustes) => mudar(regra, ajustes)} />
         </Campo>
         <p aria-live="polite" className="rounded-md bg-marca-tinta p-3 text-sm text-marca-texto sm:col-span-2">
-          {descreverCondicaoRegra(regra, projeto)}.
+          {descreverCondicaoRegra(regra, projeto)}
         </p>
       </div>
     </Dialogo>
