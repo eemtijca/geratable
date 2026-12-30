@@ -84,9 +84,11 @@ function cenarioValido(projeto: ProjetoGrade | null, idCenario: string | null): 
   return cenarios.some((c) => c.id === idCenario) ? idCenario : cenarios[0]?.id ?? null;
 }
 
-/** A primeira linha basta: nas seguintes, o banco local repete o erro com o nome técnico dele. */
+/** A causa mais comum tem nome. Das outras basta a primeira linha: nas seguintes, o banco local a repete. */
 function causaDe(erro: unknown): string {
-  return erro instanceof Error ? erro.message.split("\n")[0]!.trim() : "falha desconhecida";
+  if (!(erro instanceof Error)) return "falha desconhecida";
+  if (/quota/i.test(`${erro.name} ${erro.message}`)) return "falta espaço no aparelho";
+  return erro.message.split("\n")[0]!.trim();
 }
 
 export function criarArmazenamentoProjeto(

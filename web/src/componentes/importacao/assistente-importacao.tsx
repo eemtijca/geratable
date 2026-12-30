@@ -186,7 +186,7 @@ export function AssistenteImportacao() {
                       ))}
                       {importacao.avisos.length > 0 ? (
                         <>
-                          <dt className="text-tinta-secundaria">Com isso</dt>
+                          <dt className="text-tinta-secundaria">Na prévia</dt>
                           <dd className="text-atencao-texto">{importacao.avisos.join(" ")}</dd>
                         </>
                       ) : null}

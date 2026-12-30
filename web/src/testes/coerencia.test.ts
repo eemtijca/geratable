@@ -411,13 +411,18 @@ describe("armazenamento local", () => {
     const { store, repositorio } = await abrirArmazenamento();
     const renomear = (nome: string) => store.getState().alterarProjeto((r) => void (r.projeto.nomeEscola = nome));
     await store.getState().criarProjeto(projetoComResultado(8).projeto);
-    vi.spyOn(repositorio, "salvarProjeto").mockRejectedValueOnce(new Error("Sem espaço\nQuotaExceededError"));
+    vi.spyOn(repositorio, "salvarProjeto")
+      .mockRejectedValueOnce(new Error("The quota has been exceeded.\nQuotaExceededError"))
+      .mockRejectedValueOnce(new Error("Conexão perdida\nInvalidStateError: Conexão perdida"));
 
     renomear("Não coube");
     await store.getState().salvarAgora();
-    expect(store.getState()).toMatchObject({ salvamento: "ocioso", falhaAoSalvar: "Sem espaço" });
+    expect(store.getState()).toMatchObject({ salvamento: "ocioso", falhaAoSalvar: "falta espaço no aparelho" });
+    renomear("Ainda não");
+    expect(store.getState()).toMatchObject({ salvamento: "salvando", falhaAoSalvar: "falta espaço no aparelho" });
+    await store.getState().salvarAgora();
+    expect(store.getState()).toMatchObject({ salvamento: "ocioso", falhaAoSalvar: "Conexão perdida" });
     renomear("Coube");
-    expect(store.getState()).toMatchObject({ salvamento: "salvando", falhaAoSalvar: "Sem espaço" });
     await store.getState().salvarAgora();
     expect(store.getState()).toMatchObject({ salvamento: "salvo", falhaAoSalvar: null });
     repositorio.fechar();
