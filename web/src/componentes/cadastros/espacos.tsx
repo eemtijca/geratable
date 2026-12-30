@@ -131,7 +131,11 @@ function DialogoSala({ projeto, aoFechar, sala }: EditorProps & { sala: Sala | n
     const nome = dados.nome.trim();
     if (!nome) return setErro("Informe o nome da sala.");
     const id = dados.id || gerarId(`sala_${nome}`, salas.map((item) => item.id));
-    concluir((rascunho) => guardarNaLista(rascunho.entidades.salas, { ...dados, id, nome }));
+    concluir(
+      (rascunho) => guardarNaLista(rascunho.entidades.salas, { ...dados, id, nome }),
+      // A busca em curso pode deixar a sala nova fora da lista.
+      sala ? undefined : `${nome} entrou no cadastro.`,
+    );
   };
 
   return (
