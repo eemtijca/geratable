@@ -304,6 +304,22 @@ describe("preparação pura da exportação", () => {
     expect(prepararExportacao(projeto, cenario.id, config).auditoria.problemas.join()).toContain("ao mesmo tempo");
   });
 
+  it("um filtro salvo não sobrevive ao que ele filtrava, e o que a pessoa esvaziou continua vazio", () => {
+    const { projeto } = projetoComResultado(1, 0);
+    const { salas, turmas } = projeto.entidades;
+    const comFiltros = (filtros: Partial<ReturnType<typeof criarConfiguracaoPadrao>["filtros"]>) => {
+      const salva = criarConfiguracaoPadrao(projeto);
+      return resolverConfiguracao(projeto, { ...salva, filtros: { ...salva.filtros, ...filtros } }).filtros;
+    };
+    for (const sala of salas) sala.tipo = "laboratorio";
+    expect(comFiltros({ tiposSala: ["laboratorio"] }).tiposSala).toEqual(["laboratorio"]);
+    for (const sala of salas) sala.tipo = "regular";
+    expect(comFiltros({ tiposSala: ["laboratorio"] }).tiposSala).toBeNull();
+    expect(comFiltros({ turmas: ["turma_que_saiu", turmas[1]!.id] }).turmas).toEqual([turmas[1]!.id]);
+    expect(comFiltros({ turmas: ["turma_que_saiu"] }).turmas).toBeNull();
+    expect(comFiltros({ turmas: [] }).turmas).toEqual([]);
+  });
+
   it("lida com cenário sem resultado e com preferências locais antigas sem quebrar", () => {
     const { projeto } = projetoComResultado(1, 0);
     const semResultado = structuredClone(projeto);
@@ -316,7 +332,7 @@ describe("preparação pura da exportação", () => {
     });
     expect(config.estilo).toBe("monocromatico");
     expect(config.detalhes.ocultarProfessores).toBe(true);
-    expect(config.filtros.turmas).toEqual([]);
+    expect(config.filtros.turmas).toBeNull();
     expect(config.pdf.formatoQuadroMestre).toBe("a4");
     const preparada = prepararExportacao(semResultado, semResultado.cenarios[0]!.id, config);
     expect(preparada.temResultado).toBe(false);

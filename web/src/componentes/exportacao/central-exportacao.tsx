@@ -138,7 +138,7 @@ function Opcao({
   );
 }
 
-/** Seleção de um tipo de entidade: `null` é tudo. Com uma opção só, não há o que filtrar. */
+/** Seleção de um tipo de entidade: `null` é tudo. Com uma opção só, resta apenas desfazer um filtro que já valha. */
 function Filtro<T extends string>({
   titulo,
   opcoes,
@@ -151,7 +151,7 @@ function Filtro<T extends string>({
   aoMudar: (selecao: T[] | null) => void;
 }) {
   const id = useId();
-  if (opcoes.length < 2) return null;
+  if (opcoes.length < 2 && selecao === null) return null;
   const todas = opcoes.map(({ valor }) => valor);
   return (
     <div role="group" aria-labelledby={id}>
@@ -168,9 +168,10 @@ function Filtro<T extends string>({
         ariaLabel={titulo}
         opcoes={opcoes}
         selecionados={selecao ?? todas}
-        aoMudarSelecionados={(nova) =>
-          aoMudar(nova.length === todas.length ? null : todas.filter((valor) => nova.includes(valor)))
-        }
+        aoMudarSelecionados={(nova) => {
+          const atuais = todas.filter((valor) => nova.includes(valor));
+          aoMudar(atuais.length === todas.length ? null : atuais);
+        }}
         maxAltura="max-h-36"
       />
     </div>
