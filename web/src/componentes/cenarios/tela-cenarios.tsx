@@ -310,12 +310,17 @@ function ComparacaoCenarios({ projeto }: { projeto: ProjetoGrade }) {
         <table aria-labelledby="titulo-comparacao-cenarios" className="w-full border-collapse text-sm">
           <thead>
             <tr className="bg-papel text-left text-xs text-tinta-secundaria">
-              <td className="sticky left-0 z-10 border-b border-r border-borda bg-papel px-3 py-2">
-                <span className="inline-flex items-center gap-1 text-marca-texto">
+              <th
+                scope="col"
+                className="sticky left-0 z-10 border-b border-r border-borda bg-papel px-3 py-2 font-normal"
+              >
+                <span className="sr-only">Medida</span>
+                {/* Legenda do sinal: quem usa leitor de tela ouve “melhor valor” na própria célula. */}
+                <span aria-hidden="true" className="inline-flex items-center gap-1 text-marca-texto">
                   <Check aria-hidden="true" size={14} strokeWidth={3} />
                   melhor valor
                 </span>
-              </td>
+              </th>
               {linhas.map((linha) => (
                 <th key={linha.id} scope="col" className="min-w-36 border-b border-borda px-3 py-2 font-semibold">
                   {linha.nome}

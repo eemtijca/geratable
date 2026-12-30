@@ -109,7 +109,7 @@ export function SeletorDestino({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] font-semibold leading-snug text-tinta">
-                      <span className="sr-only">{acao} </span>
+                      <span className="sr-only">{item.estado === "troca" ? "Trocar para" : acao} </span>
                       {nome}
                     </span>
                     <span className="block text-[13px] leading-snug text-tinta-auxiliar">{detalhe}</span>
