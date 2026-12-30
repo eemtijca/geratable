@@ -5,7 +5,6 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { projetarRequisicaoOtimizacao, projetoGradeSchema, type ProjetoGrade } from "../contratos/indice";
 import { auditarGrade } from "../dominio/auditor";
-import { alterarTempo } from "../dominio/calendario";
 import { conferirProjeto, recuperarProjeto } from "../dominio/coerencia";
 import { sincronizarResultado } from "../dominio/grade";
 import { excluirRegra } from "../dominio/regras";
@@ -68,15 +67,14 @@ describe("conferência de cada edição antes de gravar", () => {
     const { projeto: novo, avisos } = aceitar(
       editar(projeto, (rascunho) => {
         rascunho.calendario.diasLetivos = rascunho.calendario.diasLetivos.filter((dia) => dia !== 3);
-        for (const professor of rascunho.entidades.professores) {
-          professor.disponibilidade = professor.disponibilidade.filter((item) => item.dia !== 3);
-        }
       }),
     );
     expect(naQuarta.length).toBeGreaterThan(1);
     expect(aulasNaGrade(novo)).toBe(aulasNaGrade(projeto) - naQuarta.length);
     expect(novo.cenarios[0]!.travas.map((trava) => trava.id)).toEqual(["trava_1"]);
     expect(avisos[0]).toBe(`${naQuarta.length} aulas voltaram para a bancada.`);
+    const naoSobrou = novo.entidades.professores.every(({ disponibilidade }) => disponibilidade.every(({ dia }) => dia !== 3));
+    expect(naoSobrou).toBe(true);
     // A auditoria gravada é a da grade nova, não a que veio do otimizador.
     const resultado = novo.cenarios[0]!.resultado!;
     const refeita = auditarGrade(projetarRequisicaoOtimizacao(novo, novo.cenarios[0]!.id), resultado);
@@ -165,7 +163,7 @@ describe("conferência de cada edição antes de gravar", () => {
     ].map(recusar);
     expect(motivos[0]).toContain(`${sala.nome} é a sala base de ${turma.nome}`);
     expect(motivos[1]).toContain(`${professor.nome} dá ${disciplina.nome} na matriz`);
-    expect(motivos[2]).toBe("O calendário aceita até 6 turnos.");
+    expect(motivos[2]).toBe("O projeto aceita até 6 turnos.");
     for (const motivo of motivos) expect(motivo).not.toMatch(/entidades\.|calendario\.|\.\d+\./);
   });
 
@@ -241,50 +239,6 @@ describe("resposta de cada edição", () => {
       .filter((nome) => /\b(?:substituirProjeto|alterarProjeto)\(/.test(fs.readFileSync(path.join(componentes, nome), "utf8")))
       .map((nome) => nome.split(path.sep).join("/"));
     expect(gravam.sort()).toEqual(["edicao.ts", "importacao/assistente-importacao.tsx"]);
-  });
-});
-
-describe("linha do tempo de um turno", () => {
-  const tempos = [
-    { indice: 0, rotulo: "1º tempo", inicioMinutos: 420, fimMinutos: 470, intervaloAposMinutos: 0 },
-    { indice: 1, rotulo: "2º tempo", inicioMinutos: 470, fimMinutos: 520, intervaloAposMinutos: 15 },
-    { indice: 2, rotulo: "3º tempo", inicioMinutos: 535, fimMinutos: 585, intervaloAposMinutos: 0 },
-  ];
-  const horarios = (resultado: ReturnType<typeof alterarTempo>) =>
-    resultado.ok ? resultado.tempos.map((tempo) => [tempo.inicioMinutos, tempo.fimMinutos]) : resultado.motivo;
-
-  it("adia os tempos seguintes quando um fim ou um intervalo cresce, sem mudar a duração deles", () => {
-    expect(horarios(alterarTempo(tempos, { ...tempos[0]!, fimMinutos: 480 }))).toEqual([
-      [420, 480],
-      [480, 530],
-      [545, 595],
-    ]);
-    const intervalo = alterarTempo(tempos, { ...tempos[1]!, intervaloAposMinutos: 30 });
-    expect(horarios(intervalo)).toEqual([
-      [420, 470],
-      [470, 520],
-      [550, 600],
-    ]);
-    expect(intervalo).toMatchObject({ aviso: "1 tempo seguinte foi adiado para não sobrepor." });
-  });
-
-  it("não mexe nos seguintes quando sobra espaço", () => {
-    expect(alterarTempo(tempos, { ...tempos[1]!, intervaloAposMinutos: 5 })).toMatchObject({ aviso: null });
-    expect(horarios(alterarTempo(tempos, { ...tempos[2]!, inicioMinutos: 540 }))).toEqual([
-      [420, 470],
-      [470, 520],
-      [540, 585],
-    ]);
-  });
-
-  it("recusa com o motivo o que não tem como ser resolvido adiando", () => {
-    expect(horarios(alterarTempo(tempos, { ...tempos[2]!, inicioMinutos: 500 }))).toBe(
-      "3º tempo não pode começar às 08:20: 2º tempo termina às 08:40 e tem 15 min de intervalo.",
-    );
-    expect(horarios(alterarTempo(tempos, { ...tempos[0]!, fimMinutos: 400 }))).toMatch(/o fim vem depois do início/);
-    expect(horarios(alterarTempo(tempos, { ...tempos[0]!, fimMinutos: 1400 }))).toMatch(/passaria de 24:00/);
-    expect(horarios(alterarTempo(tempos, { ...tempos[0]!, intervaloAposMinutos: 241 }))).toMatch(/0 a 240/);
-    expect(tempos[2]!.inicioMinutos).toBe(535);
   });
 });
 
@@ -407,7 +361,7 @@ describe("armazenamento local", () => {
       const idEvento = eventoLivre(rascunho);
       rascunho.matrizCurricular = rascunho.matrizCurricular.filter((evento) => evento.id !== idEvento);
     });
-    expect(resultado.ok && resultado.aviso).toMatch(/da grade\. Use Desfazer para voltar atrás\.$/);
+    expect(resultado.ok && resultado.aviso).toMatch(/da grade\.$/);
     expect(descreverEdicao(resultado, "Evento removido.").tipo).toBe("atencao");
     expect(aulasNaGrade(store.getState().projetoAtivo!)).toBeLessThan(total);
 

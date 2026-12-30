@@ -70,10 +70,9 @@ export function coresDisciplinaParaFundo(corHex: string): { fundo: string; texto
   return { fundo: corHex, texto: textoLegivelSobre(corHex) };
 }
 
+/** A primeira cor da paleta ainda livre ou, com todas em uso, a menos repetida. */
 export function proximaCorDisciplina(coresUsadas: readonly string[]): ParDisciplina {
-  const usadas = new Set(coresUsadas.map((cor) => cor.toLowerCase()));
-  return (
-    PALETA_DISCIPLINAS.find((item) => !usadas.has(item.corHex.toLowerCase())) ??
-    PALETA_DISCIPLINAS[0]!
-  );
+  const usadas = coresUsadas.map((cor) => cor.toLowerCase());
+  const usos = ({ corHex }: ParDisciplina) => usadas.filter((cor) => cor === corHex.toLowerCase()).length;
+  return PALETA_DISCIPLINAS.reduce((menosUsada, par) => (usos(par) < usos(menosUsada) ? par : menosUsada));
 }

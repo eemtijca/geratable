@@ -1,8 +1,34 @@
-// Linha do tempo de um turno: cada tempo começa depois do anterior e do intervalo dele.
-import type { TempoTurno } from "../contratos/calendario";
-import { contar, formatarMinutos } from "./utilidades";
+// Linha do tempo de um turno: um tempo depois do outro, e a folga entre dois é o intervalo.
+import type { TempoTurno, Turno } from "../contratos/calendario";
+import { formatarMinutos, normalizarTexto } from "./utilidades";
 
 const FIM_DO_DIA = 24 * 60;
+export const MAXIMO_TEMPOS = 15;
+
+type Tempos = readonly TempoTurno[];
+type ResultadoTempos = { ok: true; tempos: TempoTurno[] } | { ok: false; motivo: string };
+
+/** Tempos seguidos e de mesma duração. `intervalosApos` diz quantos minutos de folga há depois de cada posição. */
+export function montarTempos(
+  inicioMinutos: number,
+  quantidade: number,
+  duracaoMinutos: number,
+  intervalosApos: Record<number, number> = {},
+): TempoTurno[] {
+  let cursor = inicioMinutos;
+  return Array.from({ length: quantidade }, (_, indice) => {
+    const intervaloAposMinutos = indice < quantidade - 1 ? (intervalosApos[indice] ?? 0) : 0;
+    const tempo = {
+      indice,
+      rotulo: `${indice + 1}º tempo`,
+      inicioMinutos: cursor,
+      fimMinutos: cursor + duracaoMinutos,
+      intervaloAposMinutos,
+    };
+    cursor = tempo.fimMinutos + intervaloAposMinutos;
+    return tempo;
+  });
+}
 
 /** Adia só o necessário para acabar com sobreposições, sem mudar durações. Devolve quantos tempos adiou. */
 export function encadearTempos(tempos: TempoTurno[]): number {
@@ -19,43 +45,81 @@ export function encadearTempos(tempos: TempoTurno[]): number {
   return adiados;
 }
 
-export function terminaDepoisDaMeiaNoite(tempos: readonly TempoTurno[]): boolean {
+export function terminaDepoisDaMeiaNoite(tempos: Tempos): boolean {
   return tempos.some((tempo) => tempo.fimMinutos > FIM_DO_DIA);
 }
 
 /**
- * Troca um tempo do turno. Quando ele cresce sobre os seguintes, eles são adiados. A troca é recusada
- * quando ele terminaria antes de começar ou começaria antes de o anterior terminar, porque aí não há como
- * saber qual dos horários deve ceder.
+ * Muda o início ou o fim de um tempo e leva junto os seguintes, que guardam a duração e os intervalos.
+ * Mudar o início do primeiro move o turno todo; mudar o de outro abre ou fecha o intervalo antes dele.
+ * 00:00 no fim é a meia-noite que fecha o dia.
  */
-export function alterarTempo(
-  tempos: readonly TempoTurno[],
-  alterado: TempoTurno,
-): { ok: true; tempos: TempoTurno[]; aviso: string | null } | { ok: false; motivo: string } {
-  if (alterado.fimMinutos <= alterado.inicioMinutos) {
+export function mudarHorario(
+  tempos: Tempos,
+  indice: number,
+  campo: "inicioMinutos" | "fimMinutos",
+  minutos: number,
+): ResultadoTempos {
+  const diferenca = (campo === "fimMinutos" && minutos === 0 ? FIM_DO_DIA : minutos) - tempos[indice]![campo];
+  const novos = tempos.map((tempo, i) => ({
+    ...tempo,
+    inicioMinutos: tempo.inicioMinutos + (i > indice || (i === indice && campo === "inicioMinutos") ? diferenca : 0),
+    fimMinutos: tempo.fimMinutos + (i >= indice ? diferenca : 0),
+  }));
+  const mudado = novos[indice]!;
+  const anterior = novos[indice - 1];
+  if (mudado.fimMinutos <= mudado.inicioMinutos) {
+    return { ok: false, motivo: `${mudado.rotulo} precisa terminar depois das ${formatarMinutos(mudado.inicioMinutos)}.` };
+  }
+  if (anterior && mudado.inicioMinutos < anterior.fimMinutos) {
     return {
       ok: false,
-      motivo: `${alterado.rotulo} não pode ir das ${formatarMinutos(alterado.inicioMinutos)} às ${formatarMinutos(alterado.fimMinutos)}: o fim vem depois do início.`,
+      motivo: `${mudado.rotulo} não pode começar às ${formatarMinutos(mudado.inicioMinutos)}: ${anterior.rotulo} termina às ${formatarMinutos(anterior.fimMinutos)}.`,
     };
   }
-  const { intervaloAposMinutos } = alterado;
-  if (!Number.isInteger(intervaloAposMinutos) || intervaloAposMinutos < 0 || intervaloAposMinutos > 240) {
-    return { ok: false, motivo: "O intervalo é um número inteiro de 0 a 240 minutos." };
+  if (anterior) {
+    anterior.intervaloAposMinutos = mudado.inicioMinutos - anterior.fimMinutos;
+    if (anterior.intervaloAposMinutos > 240) return { ok: false, motivo: "O intervalo entre dois tempos vai até 4 horas." };
   }
-  const novos = tempos.map((tempo) => ({ ...(tempo.indice === alterado.indice ? alterado : tempo) }));
-  const anterior = novos[alterado.indice - 1];
-  if (anterior && alterado.inicioMinutos < anterior.fimMinutos + anterior.intervaloAposMinutos) {
-    const intervalo = anterior.intervaloAposMinutos > 0 ? ` e tem ${anterior.intervaloAposMinutos} min de intervalo` : "";
-    return {
-      ok: false,
-      motivo: `${alterado.rotulo} não pode começar às ${formatarMinutos(alterado.inicioMinutos)}: ${anterior.rotulo} termina às ${formatarMinutos(anterior.fimMinutos)}${intervalo}.`,
-    };
-  }
-  const adiados = encadearTempos(novos);
   if (terminaDepoisDaMeiaNoite(novos)) return { ok: false, motivo: "Com essa mudança o turno passaria de 24:00." };
-  const aviso =
-    adiados > 0
-      ? `${contar(adiados, "tempo seguinte foi adiado", "tempos seguintes foram adiados")} para não sobrepor.`
-      : null;
-  return { ok: true, tempos: novos, aviso };
+  return { ok: true, tempos: novos };
+}
+
+/** Mais um tempo no fim do turno, com a duração do último. */
+export function acrescentarTempo(tempos: Tempos): ResultadoTempos {
+  const ultimo = tempos.at(-1)!;
+  const [novo] = montarTempos(ultimo.fimMinutos + ultimo.intervaloAposMinutos, 1, ultimo.fimMinutos - ultimo.inicioMinutos);
+  const novos = [...tempos, { ...novo!, indice: tempos.length, rotulo: `${tempos.length + 1}º tempo` }];
+  if (terminaDepoisDaMeiaNoite(novos)) return { ok: false, motivo: "Mais um tempo passaria de 24:00." };
+  return { ok: true, tempos: novos };
+}
+
+const PERIODOS = [
+  { nome: "Manhã", inicio: 7 * 60 },
+  { nome: "Tarde", inicio: 13 * 60 },
+  { nome: "Noite", inicio: 19 * 60 },
+];
+
+/** O próximo turno mais provável: o período do dia ainda livre, com o formato do último turno. */
+export function proporTurno(turnos: readonly Turno[]) {
+  const tempos = turnos.at(-1)?.tempos ?? montarTempos(PERIODOS[0]!.inicio, 5, 50, { 1: 15 });
+  const quantidade = tempos.length;
+  const duracao = tempos[0]!.fimMinutos - tempos[0]!.inicioMinutos;
+  const antesDoIntervalo = tempos.find((tempo) => tempo.intervaloAposMinutos > 0);
+  const livre = PERIODOS.find(
+    ({ nome, inicio }) =>
+      turnos.every((turno) => {
+        const comeco = turno.tempos[0]!.inicioMinutos;
+        const fim = turno.tempos.at(-1)!.fimMinutos;
+        return normalizarTexto(turno.nome) !== normalizarTexto(nome) && (fim <= inicio || comeco > inicio);
+      }) && inicio + quantidade * duracao <= FIM_DO_DIA,
+  );
+  return {
+    nome: livre?.nome ?? "",
+    inicio: livre?.inicio ?? PERIODOS[0]!.inicio,
+    quantidade,
+    duracao,
+    intervaloDepoisDe: (antesDoIntervalo?.indice ?? 1) + 1,
+    intervalo: antesDoIntervalo?.intervaloAposMinutos ?? 0,
+  };
 }

@@ -53,6 +53,23 @@ function indexarExistentes(projeto: ProjetoGrade): Existentes {
   };
 }
 
+/** Tira da disponibilidade dos professores os horários que saíram do calendário. */
+function podarDisponibilidade(projeto: ProjetoGrade): { projeto: ProjetoGrade; avisos: string[] } {
+  const { slots } = indexarExistentes(projeto);
+  let ajustados = 0;
+  const professores = projeto.entidades.professores.map((professor) => {
+    const disponibilidade = professor.disponibilidade.filter((item) => slots.has(chaveSlot(item)));
+    if (disponibilidade.length === professor.disponibilidade.length) return professor;
+    ajustados++;
+    return { ...professor, disponibilidade };
+  });
+  if (ajustados === 0) return { projeto, avisos: [] };
+  return {
+    projeto: { ...projeto, entidades: { ...projeto.entidades, professores } },
+    avisos: [`A disponibilidade de ${contar(ajustados, "professor", "professores")} perdeu os horários retirados.`],
+  };
+}
+
 /**
  * Regra sem as citações do que não existe mais, ou `null` quando ela perde o sentido (nenhum alvo,
  * nenhum horário, disciplina excluída). Devolve a própria regra quando não há o que tirar.
@@ -236,10 +253,19 @@ function soltarDaGrade(projetoEntrada: ProjetoGrade): {
 /** Motivos que a interface alcança, ditos com os nomes da escola em vez dos caminhos do contrato. */
 function motivoDeRecusa(projeto: ProjetoGrade): string | null {
   const { calendario, entidades, matrizCurricular } = projeto;
-  if (calendario.turnos.length > 6) return "O calendário aceita até 6 turnos.";
   if (matrizCurricular.length === 0) return "A matriz curricular precisa manter ao menos um evento.";
-  if (matrizCurricular.length > 1500) return "A matriz curricular aceita até 1.500 eventos.";
-  if (entidades.professores.length > 150) return "O cadastro aceita até 150 professores.";
+  const limites: [lista: readonly unknown[], maximo: number, itens: string][] = [
+    [calendario.turnos, 6, "turnos"],
+    [entidades.disciplinas, 200, "disciplinas"],
+    [entidades.turmas, 60, "turmas"],
+    [entidades.salas, 200, "salas"],
+    [entidades.gruposRecursos, 100, "grupos de salas"],
+    [entidades.professores, 150, "professores"],
+    [matrizCurricular, 1500, "eventos na matriz"],
+    [projeto.cenarios, 50, "cenários"],
+  ];
+  const excedido = limites.find(([lista, maximo]) => lista.length > maximo);
+  if (excedido) return `O projeto aceita até ${excedido[1].toLocaleString("pt-BR")} ${excedido[2]}.`;
 
   const salas = new Map(entidades.salas.map((sala) => [sala.id, sala]));
   for (const turma of entidades.turmas) {
@@ -278,7 +304,8 @@ function motivoDeRecusa(projeto: ProjetoGrade): string | null {
  * projeto incoerente não reabre, e no celular a aba descartada em segundo plano recarrega sozinha.
  */
 export function conferirProjeto(candidato: ProjetoGrade): ResultadoConferencia {
-  const regras = podarRegras(candidato);
+  const disponibilidade = podarDisponibilidade(candidato);
+  const regras = podarRegras(disponibilidade.projeto);
   if (regras.semSentido.length > 0) {
     return {
       ok: false,
@@ -290,6 +317,7 @@ export function conferirProjeto(candidato: ProjetoGrade): ResultadoConferencia {
     };
   }
   const { projeto: solto, idsAjustados, avisos } = soltarDaGrade(regras.projeto);
+  avisos.push(...disponibilidade.avisos);
   const regraMudou = regras.ajustadas.length > 0;
   // Uma regra ajustada muda a auditoria de todos os cenários; a cópia preserva o projeto recebido.
   const projeto = regraMudou ? { ...solto, cenarios: structuredClone(solto.cenarios) } : solto;
@@ -343,13 +371,6 @@ export function recuperarProjeto(gravado: ProjetoGrade): { projeto: ProjetoGrade
       else if (renumerados > 0) ajustes.push(`Os tempos do turno ${turno.nome} foram renumerados.`);
     }
 
-    const existentes = indexarExistentes(projeto);
-    for (const professor of entidades.professores) {
-      const validos = professor.disponibilidade.filter((item) => existentes.slots.has(chaveSlot(item)));
-      if (validos.length === professor.disponibilidade.length) continue;
-      professor.disponibilidade = validos;
-      ajustes.push(`A disponibilidade de ${professor.nome} perdeu os horários que não existem mais.`);
-    }
     for (const turma of entidades.turmas) {
       if (turma.idSalaBase === undefined) continue;
       const sala = entidades.salas.find((item) => item.id === turma.idSalaBase);

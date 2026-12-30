@@ -1,8 +1,9 @@
 // Testes Local-First: auto-save no IndexedDB, restauração, undo/redo e .grade.json.
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
+import { novasTurmas } from "../dominio/cadastros";
+import { eventosCopiados } from "../dominio/matriz";
 import { criarModeloFundamental } from "../dominio/modelos";
-import { clonarEstruturaMatriz, criarTurmasEmLote } from "../dominio/operacoes";
 import { criarArmazenamentoProjeto } from "../estado/armazenamento";
 import { criarRepositorioLocal } from "../servicos/banco-local";
 import {
@@ -65,40 +66,36 @@ describe("estado Local-First com IndexedDB e Zundo", () => {
     repo.fechar();
   });
 
-  it("desfaz e refaz criação de turmas em lote e clonagem de matriz sem referências órfãs", async () => {
-    const nome = nomeBancoUnico("undo");
-    const repo = criarRepositorioLocal(nome);
+  it("desfaz e refaz, um passo por edição, as turmas criadas e a matriz copiada para elas", async () => {
+    const repo = criarRepositorioLocal(nomeBancoUnico("undo"));
     const store = criarArmazenamentoProjeto(repo, 5);
     await store.getState().carregarInicial();
     await store.getState().criarProjeto(criarModeloFundamental(dataFixa));
-    const inicial = structuredClone(store.getState().projetoAtivo!);
-    const lote = criarTurmasEmLote(inicial, {
-      serie: "7º Ano",
-      idTurno: "manha",
-      segmento: "fundamental_2",
-      letras: "A, B",
-      quantidadeAlunos: 28,
-    });
-    store.getState().substituirProjeto(lote.projeto);
-    expect(store.getState().projetoAtivo!.entidades.turmas).toHaveLength(inicial.entidades.turmas.length + 2);
-    expect(store.temporal.getState().pastStates.length).toBe(1);
-    store.getState().desfazer();
-    expect(store.getState().projetoAtivo!.entidades.turmas).toHaveLength(inicial.entidades.turmas.length);
-    expect(store.getState().projetoAtivo!.matrizCurricular).toEqual(inicial.matrizCurricular);
-    store.getState().refazer();
-    expect(store.getState().projetoAtivo!.entidades.turmas).toHaveLength(inicial.entidades.turmas.length + 2);
-    await store.getState().salvarAgora();
-    expect(projetoGradeSchema.safeParse(store.getState().projetoAtivo).success).toBe(true);
+    const projeto = () => store.getState().projetoAtivo!;
+    const inicial = structuredClone(projeto());
+    const [modelo] = inicial.entidades.turmas;
 
-    const comNova = store.getState().projetoAtivo!;
-    const clone = clonarEstruturaMatriz(comNova, "turma_6a", ["turma_7a"], true);
-    const antesClone = structuredClone(comNova);
-    store.getState().substituirProjeto(clone.projeto);
-    expect(store.temporal.getState().pastStates.length).toBe(2);
-    const idsClone = new Set(clone.idsEventosCriados);
+    store.getState().alterarProjeto((rascunho) => {
+      rascunho.entidades.turmas.push(...novasTurmas(rascunho, { ...modelo!, serie: "7º Ano" }, "A, B"));
+    });
+    expect(projeto().entidades.turmas).toHaveLength(inicial.entidades.turmas.length + 2);
+    expect(store.temporal.getState().pastStates).toHaveLength(1);
     store.getState().desfazer();
-    expect(store.getState().projetoAtivo!.matrizCurricular).toEqual(antesClone.matrizCurricular);
-    expect(store.getState().projetoAtivo!.matrizCurricular.every((e) => !idsClone.has(e.id))).toBe(true);
+    expect(projeto().entidades.turmas).toEqual(inicial.entidades.turmas);
+    store.getState().refazer();
+    expect(projeto().entidades.turmas).toHaveLength(inicial.entidades.turmas.length + 2);
+    await store.getState().salvarAgora();
+    expect(projetoGradeSchema.safeParse(projeto()).success).toBe(true);
+
+    const antesDaCopia = structuredClone(projeto());
+    const novas = antesDaCopia.entidades.turmas.slice(-2).map(({ id }) => id);
+    store.getState().alterarProjeto((rascunho) => {
+      rascunho.matrizCurricular.push(...eventosCopiados(antesDaCopia, modelo!.id, novas, true).eventos);
+    });
+    expect(projeto().matrizCurricular.length).toBeGreaterThan(antesDaCopia.matrizCurricular.length);
+    expect(store.temporal.getState().pastStates).toHaveLength(2);
+    store.getState().desfazer();
+    expect(projeto().matrizCurricular).toEqual(antesDaCopia.matrizCurricular);
     repo.fechar();
   });
 

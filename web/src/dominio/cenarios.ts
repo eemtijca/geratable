@@ -1,10 +1,11 @@
-// Operações puras de cenários A/B, configuração de opções e comparação enriquecida.
+// Operações puras de cenários A/B: criação, opções, comparação e alterações em relação à referência.
+import type { Cenario } from "../contratos/cenarios";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
-import type { Cenario, ConfiguracaoPerturbacao, OpcoesOtimizador } from "../contratos/cenarios";
-import type { Alocacao, DiferencaPerturbacao, ResultadoOtimizacao } from "../contratos/resultado";
-import { projetoGradeSchema } from "../contratos/indice";
 import { projetarRequisicaoOtimizacao } from "../contratos/requisicaoOtimizacao";
+import type { DiferencaPerturbacao, ItemAuditoria } from "../contratos/resultado";
 import { auditarGrade } from "./auditor";
+import { guardarNaLista } from "./cadastros";
+import { sincronizarResultado } from "./grade";
 import { calcularDiferencaPerturbacao } from "./perturbacao";
 import { dataHoraIsoLocal, gerarId, nomeDiaSemana } from "./utilidades";
 
@@ -15,279 +16,94 @@ export const ROTULOS_SITUACAO: Readonly<Record<Cenario["situacao"], string>> = {
   arquivado: "Arquivado",
 };
 
-export interface OpcoesDuplicacaoCenario {
-  manterAlocacoes: boolean;
-  manterTravas: boolean;
-}
+const PADRAO: Pick<Cenario, "opcoesOtimizador" | "travas" | "perturbacao"> = {
+  opcoesOtimizador: { limiteTempoSegundos: 120, limiteFolgaRelativa: 0.01, modo: "do_zero" },
+  travas: [],
+  perturbacao: {
+    ativa: false,
+    pesos: { novoDiaProfessor: 1000, mudancaDiaTurma: 100, trocaHorarioMesmoDia: 10 },
+  },
+};
 
-export function criarCenario(
-  projetoEntrada: ProjetoGrade,
-  nome: string,
-): { ok: true; projeto: ProjetoGrade; id: string } | { ok: false; motivo: string } {
-  const nomeLimpo = nome.trim();
-  if (!nomeLimpo) return { ok: false, motivo: "Informe um nome para o cenário." };
-  if (projetoEntrada.cenarios.length >= 50) return { ok: false, motivo: "O limite de 50 cenários foi atingido." };
-  const projeto = structuredClone(projetoEntrada);
-  const existentes = projeto.cenarios.map((c) => c.id);
-  const id = gerarId(`cenario_${nomeLimpo}`, existentes);
-  const agora = dataHoraIsoLocal();
-  projeto.cenarios.push({
-    id,
-    nome: nomeLimpo.slice(0, 160),
+/** Cenário em rascunho, com as opções padrão ou com a grade, as travas e as opções de `origem`. */
+export function novoCenario(existentes: readonly Cenario[], nome: string, origem?: Cenario): Cenario {
+  return {
+    ...structuredClone(origem ?? PADRAO),
+    id: gerarId(nome, existentes.map((cenario) => cenario.id)),
+    nome,
     situacao: "rascunho",
-    criadoEm: agora,
-    opcoesOtimizador: {
-      limiteTempoSegundos: 120,
-      limiteFolgaRelativa: 0.01,
-      modo: "do_zero",
-    },
-    travas: [],
-    perturbacao: {
-      ativa: false,
-      pesos: {
-        novoDiaProfessor: 1000,
-        mudancaDiaTurma: 100,
-        trocaHorarioMesmoDia: 10,
-      },
-    },
-  });
-  const validado = projetoGradeSchema.safeParse(projeto);
-  if (!validado.success) {
-    return { ok: false, motivo: validado.error.issues[0]?.message ?? "Cenário inválido." };
-  }
-  return { ok: true, projeto, id };
+    criadoEm: dataHoraIsoLocal(),
+  };
 }
 
-export function duplicarCenario(
-  projetoEntrada: ProjetoGrade,
-  idOrigem: string,
-  opcoes: OpcoesDuplicacaoCenario,
-): { ok: true; projeto: ProjetoGrade; id: string } | { ok: false; motivo: string } {
-  const origem = projetoEntrada.cenarios.find((c) => c.id === idOrigem);
-  if (!origem) return { ok: false, motivo: "Cenário de origem inexistente." };
-  if (projetoEntrada.cenarios.length >= 50) return { ok: false, motivo: "O limite de 50 cenários foi atingido." };
-  const projeto = structuredClone(projetoEntrada);
-  const existentes = projeto.cenarios.map((c) => c.id);
-  const id = gerarId(`${idOrigem}_copia`, existentes);
-  const copia: Cenario = structuredClone(origem);
-  copia.id = id;
-  copia.nome = `${origem.nome} (cópia)`.slice(0, 160);
-  copia.situacao = "rascunho";
-  copia.criadoEm = dataHoraIsoLocal();
-  if (!opcoes.manterTravas) copia.travas = [];
-  if (!opcoes.manterAlocacoes) delete copia.resultado;
-  projeto.cenarios.push(copia);
-  const validado = projetoGradeSchema.safeParse(projeto);
-  if (!validado.success) {
-    return { ok: false, motivo: validado.error.issues.map((i) => i.message).slice(0, 2).join(" ") };
-  }
-  return { ok: true, projeto, id };
+/** Com referência, otimizar muda o mínimo em relação à grade dela; sem, gera do zero. */
+export function definirReferencia(cenario: Cenario, idCenarioBase: string): Cenario {
+  const { pesos } = cenario.perturbacao;
+  return {
+    ...cenario,
+    opcoesOtimizador: { ...cenario.opcoesOtimizador, modo: idCenarioBase ? "perturbacao_minima" : "do_zero" },
+    perturbacao: idCenarioBase ? { ativa: true, idCenarioBase, pesos } : { ativa: false, pesos },
+  };
 }
 
-export function excluirCenario(
-  projetoEntrada: ProjetoGrade,
-  idCenario: string,
-): { ok: true; projeto: ProjetoGrade } | { ok: false; motivo: string } {
-  if (projetoEntrada.cenarios.length <= 1) {
-    return { ok: false, motivo: "O projeto precisa manter ao menos um cenário." };
-  }
-  const projeto = structuredClone(projetoEntrada);
-  projeto.cenarios = projeto.cenarios.filter((c) => c.id !== idCenario);
-  const validado = projetoGradeSchema.safeParse(projeto);
-  if (!validado.success) {
-    return {
-      ok: false,
-      motivo:
-        "Este cenário é base de perturbação ou possui vínculos. Ajuste os cenários dependentes antes de excluir. " +
-        (validado.error.issues[0]?.message ?? ""),
-    };
-  }
-  return { ok: true, projeto };
+/** Guarda o cenário e refaz a medida da grade dele em relação à referência que passou a valer. */
+export function guardarCenario(projeto: ProjetoGrade, cenario: Cenario): ProjetoGrade {
+  const guardado = structuredClone(cenario);
+  const novo = { ...projeto, cenarios: [...projeto.cenarios] };
+  guardarNaLista(novo.cenarios, guardado);
+  if (guardado.resultado && guardado.resultado.status !== "inviavel") sincronizarResultado(novo, guardado);
+  return novo;
 }
 
-export interface AlteracoesCenario {
-  nome?: string;
-  situacao?: Cenario["situacao"];
-  opcoesOtimizador?: OpcoesOtimizador;
-  perturbacao?: ConfiguracaoPerturbacao;
-}
-
-export function atualizarCenario(
-  projetoEntrada: ProjetoGrade,
-  idCenario: string,
-  alteracoes: AlteracoesCenario,
-): { ok: true; projeto: ProjetoGrade } | { ok: false; motivos: string[] } {
-  const projeto = structuredClone(projetoEntrada);
-  const cenario = projeto.cenarios.find((c) => c.id === idCenario);
-  if (!cenario) return { ok: false, motivos: ["Cenário inexistente."] };
-  if (alteracoes.nome !== undefined) cenario.nome = alteracoes.nome.trim().slice(0, 160);
-  if (alteracoes.situacao !== undefined) cenario.situacao = alteracoes.situacao;
-  if (alteracoes.opcoesOtimizador !== undefined) {
-    cenario.opcoesOtimizador = { ...alteracoes.opcoesOtimizador };
-    if (alteracoes.opcoesOtimizador.modo === "perturbacao_minima" && !cenario.perturbacao.ativa) {
-      const base =
-        projeto.cenarios.find((c) => c.id !== cenario.id && c.resultado && c.situacao === "publicado") ??
-        projeto.cenarios.find((c) => c.id !== cenario.id && c.resultado);
-      if (base) {
-        cenario.perturbacao = {
-          ...cenario.perturbacao,
-          ativa: true,
-          idCenarioBase: base.id,
-        };
-      }
-    } else if (alteracoes.opcoesOtimizador.modo !== "perturbacao_minima" && cenario.perturbacao.ativa) {
-      cenario.perturbacao = { ativa: false, pesos: cenario.perturbacao.pesos };
-    }
-  }
-  if (alteracoes.perturbacao !== undefined) {
-    cenario.perturbacao = {
-      ...alteracoes.perturbacao,
-      pesos: { ...alteracoes.perturbacao.pesos },
-    };
-    if (cenario.perturbacao.ativa && cenario.opcoesOtimizador.modo !== "perturbacao_minima") {
-      cenario.opcoesOtimizador = { ...cenario.opcoesOtimizador, modo: "perturbacao_minima" };
-    } else if (!cenario.perturbacao.ativa && cenario.opcoesOtimizador.modo === "perturbacao_minima") {
-      cenario.opcoesOtimizador = { ...cenario.opcoesOtimizador, modo: "do_zero" };
-    }
-  }
-  const validado = projetoGradeSchema.safeParse(projeto);
-  if (!validado.success) {
-    return {
-      ok: false,
-      motivos: validado.error.issues.slice(0, 4).map((i) => `${i.path.join(".")}: ${i.message}`),
-    };
-  }
-  return { ok: true, projeto };
-}
-
-export function aplicarResultadoAoCenario(
-  projetoEntrada: ProjetoGrade,
-  idCenario: string,
-  resultado: ResultadoOtimizacao,
-): { ok: true; projeto: ProjetoGrade } | { ok: false; motivo: string } {
-  const projeto = structuredClone(projetoEntrada);
-  const cenario = projeto.cenarios.find((c) => c.id === idCenario);
-  if (!cenario) return { ok: false, motivo: "O cenário da otimização não existe mais neste projeto." };
-  cenario.resultado = structuredClone(resultado);
-  const validado = projetoGradeSchema.safeParse(projeto);
-  if (!validado.success) {
-    return {
-      ok: false,
-      motivo: validado.error.issues[0]?.message ?? "O resultado recebido não se encaixa no cenário atual.",
-    };
-  }
-  return { ok: true, projeto };
-}
-
-export interface LinhaComparacaoCenario {
+export interface ComparacaoCenario {
   id: string;
   nome: string;
-  situacao: Cenario["situacao"];
-  idCenarioBase?: string;
-  possuiResultado: boolean;
-  statusResultado: string | null;
-  violacoesObrigatorias: number | null;
-  violacoesPreferenciais: number | null;
-  penalidadeObrigatoria: number | null;
-  penalidadePreferencial: number | null;
-  totalJanelas: number | null;
-  diasTrabalhoDocente: number | null;
-  aulasAlocadas: number | null;
-  aulasNaoAlocadas: number | null;
-  totalTravas: number;
-  custoTotal: number | null;
+  violacoesObrigatorias: number;
+  violacoesPreferenciais: number;
+  aulasNaoAlocadas: number;
+  totalJanelas: number;
+  diasTrabalhoDocente: number;
+  /** Só existe no cenário que muda o mínimo em relação a outro. */
   percentualPreservado: number | null;
-  erro?: string;
+  custoTotal: number;
 }
 
-function contarDiasTrabalhoDocente(
-  projeto: ProjetoGrade,
-  alocacoes: readonly Alocacao[],
-): number {
-  const eventos = new Map(projeto.matrizCurricular.map((e) => [e.id, e]));
-  const diasPorProfessor = new Map<string, Set<number>>();
-  for (const aloc of alocacoes) {
-    const evento = eventos.get(aloc.idEvento);
-    if (!evento) continue;
-    for (const idProf of evento.idProfessores) {
-      let dias = diasPorProfessor.get(idProf);
-      if (!dias) {
-        dias = new Set<number>();
-        diasPorProfessor.set(idProf, dias);
-      }
-      dias.add(aloc.dia);
-    }
-  }
-  let total = 0;
-  for (const dias of diasPorProfessor.values()) total += dias.size;
-  return total;
-}
-
-export function compararCenarios(projeto: ProjetoGrade): LinhaComparacaoCenario[] {
-  const totalPrevisto = projeto.matrizCurricular.reduce((soma, e) => soma + e.aulasSemanais, 0);
-  return projeto.cenarios.map((cenario) => {
-    const base: LinhaComparacaoCenario = {
-      id: cenario.id,
-      nome: cenario.nome,
-      situacao: cenario.situacao,
-      ...(cenario.perturbacao.idCenarioBase ? { idCenarioBase: cenario.perturbacao.idCenarioBase } : {}),
-      possuiResultado: Boolean(cenario.resultado),
-      statusResultado: cenario.resultado?.status ?? null,
-      violacoesObrigatorias: null,
-      violacoesPreferenciais: null,
-      penalidadeObrigatoria: null,
-      penalidadePreferencial: null,
-      totalJanelas: null,
-      diasTrabalhoDocente: null,
-      aulasAlocadas: cenario.resultado ? cenario.resultado.alocacoes.length : null,
-      aulasNaoAlocadas: cenario.resultado
-        ? Math.max(0, totalPrevisto - cenario.resultado.alocacoes.length)
-        : null,
-      totalTravas: cenario.travas.length,
-      custoTotal: null,
-      percentualPreservado: cenario.resultado?.diferencaPerturbacao?.percentualPreservado ?? null,
-    };
-    if (!cenario.resultado) return base;
-    try {
-      const requisicao = projetarRequisicaoOtimizacao(projeto, cenario.id);
-      const relatorio = auditarGrade(requisicao, cenario.resultado);
-      const obrigatorias = relatorio.itens
-        .filter((item) => item.rigor === "obrigatoria")
-        .reduce((soma, item) => soma + item.violacoes, 0);
-      const preferenciais = relatorio.itens
-        .filter((item) => item.rigor === "preferencial")
-        .reduce((soma, item) => soma + item.violacoes, 0);
-      let percentual = base.percentualPreservado;
-      if (cenario.perturbacao.ativa && cenario.perturbacao.idCenarioBase) {
-        const baseCen = projeto.cenarios.find((c) => c.id === cenario.perturbacao.idCenarioBase);
-        if (baseCen?.resultado) {
-          percentual = calcularDiferencaPerturbacao({
-            idCenarioBase: baseCen.id,
-            pesos: cenario.perturbacao.pesos,
-            eventos: projeto.matrizCurricular,
-            alocacoesBase: baseCen.resultado.alocacoes,
-            alocacoesFinais: cenario.resultado.alocacoes,
-          }).diferenca.percentualPreservado;
-        }
-      }
-      return {
-        ...base,
-        statusResultado: cenario.resultado.status,
-        violacoesObrigatorias: obrigatorias,
-        violacoesPreferenciais: preferenciais,
-        penalidadeObrigatoria: relatorio.penalidadeObrigatoria,
-        penalidadePreferencial: relatorio.penalidadePreferencial,
-        totalJanelas: relatorio.contagens.janelasTotais ?? 0,
-        diasTrabalhoDocente: contarDiasTrabalhoDocente(projeto, cenario.resultado.alocacoes),
-        custoTotal: relatorio.custoTotal,
-        percentualPreservado: percentual,
-      };
-    } catch (erro) {
-      return {
-        ...base,
-        erro: erro instanceof Error ? erro.message : "Falha ao auditar o cenário.",
-      };
-    }
+/** O que o auditor mede hoje em cada cenário com grade. */
+export function compararCenarios(projeto: ProjetoGrade): ComparacaoCenario[] {
+  const { matrizCurricular: eventos } = projeto;
+  const aulasPrevistas = eventos.reduce((soma, evento) => soma + evento.aulasSemanais, 0);
+  const professores = new Map(eventos.map((evento) => [evento.id, evento.idProfessores]));
+  return projeto.cenarios.flatMap(({ id, nome, perturbacao, resultado }) => {
+    if (!resultado?.alocacoes.length) return [];
+    const { alocacoes } = resultado;
+    const requisicao = projetarRequisicaoOtimizacao(projeto, id);
+    const { itens, contagens, custoTotal } = auditarGrade(requisicao, resultado);
+    const violacoes = (rigor: ItemAuditoria["rigor"]) =>
+      itens.reduce((soma, item) => soma + (item.rigor === rigor ? item.violacoes : 0), 0);
+    const diasDeTrabalho = new Set(
+      alocacoes.flatMap(({ idEvento, dia }) => (professores.get(idEvento) ?? []).map((docente) => `${dia}:${docente}`)),
+    );
+    return [
+      {
+        id,
+        nome,
+        violacoesObrigatorias: violacoes("obrigatoria"),
+        violacoesPreferenciais: violacoes("preferencial"),
+        aulasNaoAlocadas: Math.max(0, aulasPrevistas - alocacoes.length),
+        totalJanelas: contagens.janelasTotais ?? 0,
+        diasTrabalhoDocente: diasDeTrabalho.size,
+        percentualPreservado: requisicao.alocacoesBase
+          ? calcularDiferencaPerturbacao({
+              idCenarioBase: perturbacao.idCenarioBase!,
+              pesos: perturbacao.pesos,
+              eventos,
+              alocacoesBase: requisicao.alocacoesBase,
+              alocacoesFinais: alocacoes,
+            }).diferenca.percentualPreservado
+          : null,
+        custoTotal,
+      },
+    ];
   });
 }
 

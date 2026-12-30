@@ -367,9 +367,8 @@ export function PaginaInicial() {
 
       <Dialogo
         aberto={dialogoModelos}
-        aoMudarAberto={setDialogoModelos}
+        aoFechar={() => setDialogoModelos(false)}
         titulo="Modelo pronto da rede pública"
-        largura="md"
       >
         <div className="flex flex-col gap-2">
           {MODELOS.map((modelo) => (
@@ -389,21 +388,13 @@ export function PaginaInicial() {
 
       <Dialogo
         aberto={excluir !== null}
-        aoMudarAberto={(aberto) => {
-          if (!aberto) setExcluir(null);
-        }}
+        aoFechar={() => setExcluir(null)}
         titulo={`Excluir ${excluir?.nome ?? "projeto"}?`}
         largura="sm"
-        rodape={
-          <>
-            <Botao variante="secundario" onClick={() => setExcluir(null)} disabled={ocupado}>
-              Cancelar
-            </Botao>
-            <Botao variante="perigo" onClick={() => void confirmarExclusao()} disabled={ocupado}>
-              Excluir projeto
-            </Botao>
-          </>
-        }
+        aoConfirmar={() => void confirmarExclusao()}
+        confirmar="Excluir projeto"
+        bloqueado={ocupado}
+        perigo
       >
         <p className="text-sm text-tinta">Não dá para desfazer. Exporte o backup antes, se quiser guardar uma cópia.</p>
       </Dialogo>

@@ -2,19 +2,11 @@ import { cloneElement, isValidElement, useState, type ComponentProps, type React
 import { Search } from "lucide-react";
 import { cn } from "./utilitarios";
 
-const BASE_ENTRADA =
+export const BASE_ENTRADA =
   "w-full rounded-md border border-borda-controle bg-painel px-2.5 py-1.5 text-sm text-tinta placeholder:text-tinta-auxiliar hover:border-tinta-secundaria focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco disabled:cursor-not-allowed disabled:bg-secundaria disabled:text-tinta-auxiliar aria-invalid:border-erro-texto aria-invalid:bg-erro-fundo/40";
 
 export function Entrada({ className, ...props }: ComponentProps<"input">) {
   return <input className={cn(BASE_ENTRADA, "h-9 toque:h-11", className)} {...props} />;
-}
-
-export function AreaTexto({ className, ...props }: ComponentProps<"textarea">) {
-  return <textarea className={cn(BASE_ENTRADA, "min-h-20", className)} {...props} />;
-}
-
-export function SelecaoNativa({ className, ...props }: ComponentProps<"select">) {
-  return <select className={cn(BASE_ENTRADA, "h-9 pr-8 toque:h-11", className)} {...props} />;
 }
 
 /** A partir de quantos itens uma lista ganha campo de busca. */
@@ -92,9 +84,4 @@ export function Campo({
       ) : null}
     </div>
   );
-}
-
-export function descricaoCampo(id: string, erro?: string, dica?: string): string | undefined {
-  const ids = [erro ? `${id}-erro` : null, dica ? `${id}-dica` : null].filter(Boolean);
-  return ids.length > 0 ? ids.join(" ") : undefined;
 }

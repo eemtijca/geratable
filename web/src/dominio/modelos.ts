@@ -4,31 +4,10 @@ import type { TempoTurno, Turno } from "../contratos/calendario";
 import type { Disciplina, Professor, Sala, Turma, Unidade } from "../contratos/entidades";
 import type { EventoMatriz } from "../contratos/matrizCurricular";
 import type { RestricoesGlobais } from "../contratos/restricoes";
-import type { Cenario } from "../contratos/cenarios";
+import { montarTempos } from "./calendario";
+import { novoCenario } from "./cenarios";
 import { PALETA_DISCIPLINAS, type ParDisciplina } from "./identidade";
 import { dataHoraIsoLocal } from "./utilidades";
-
-function criarTempos(
-  inicioMinutos: number,
-  quantidade: number,
-  duracaoMinutos: number,
-  intervalosApos: Record<number, number> = {},
-): TempoTurno[] {
-  const tempos: TempoTurno[] = [];
-  let cursor = inicioMinutos;
-  for (let i = 0; i < quantidade; i++) {
-    const intervalo = intervalosApos[i] ?? 0;
-    tempos.push({
-      indice: i,
-      rotulo: `${i + 1}º tempo`,
-      inicioMinutos: cursor,
-      fimMinutos: cursor + duracaoMinutos,
-      intervaloAposMinutos: intervalo,
-    });
-    cursor += duracaoMinutos + intervalo;
-  }
-  return tempos;
-}
 
 function turno(id: string, nome: string, tempos: TempoTurno[]): Turno {
   return { id, nome, tempos };
@@ -63,29 +42,6 @@ function globaisPadrao(): RestricoesGlobais {
     },
     proibirAulaIsoladaProfessor: { ativa: true, rigor: "preferencial", peso: 20 },
     respeitarPreferenciasProfessores: { ativa: true, rigor: "preferencial", peso: 20 },
-  };
-}
-
-function cenarioPadrao(criadoEm: string): Cenario {
-  return {
-    id: "cenario_base",
-    nome: "Cenário base",
-    situacao: "rascunho",
-    criadoEm,
-    opcoesOtimizador: {
-      limiteTempoSegundos: 120,
-      limiteFolgaRelativa: 0.01,
-      modo: "do_zero",
-    },
-    travas: [],
-    perturbacao: {
-      ativa: false,
-      pesos: {
-        novoDiaProfessor: 1000,
-        mudancaDiaTurma: 100,
-        trocaHorarioMesmoDia: 10,
-      },
-    },
   };
 }
 
@@ -149,7 +105,7 @@ function criarProjetoEstruturado(entrada: {
       globais: globaisPadrao(),
       regrasPersonalizadas: [],
     },
-    cenarios: [cenarioPadrao(entrada.criadoEm)],
+    cenarios: [{ ...novoCenario([], "Cenário base"), criadoEm: entrada.criadoEm }],
   };
 }
 
@@ -184,8 +140,8 @@ function eventoMatriz(entrada: {
 export function criarModeloFundamental(agora = new Date()): ProjetoGrade {
   const criadoEm = dataHoraIsoLocal(agora);
   const turnos = [
-    turno("manha", "Manhã", criarTempos(420, 5, 50, { 1: 15 })),
-    turno("tarde", "Tarde", criarTempos(780, 5, 50, { 1: 15 })),
+    turno("manha", "Manhã", montarTempos(420, 5, 50, { 1: 15 })),
+    turno("tarde", "Tarde", montarTempos(780, 5, 50, { 1: 15 })),
   ];
   const disciplinas = [
     disciplinaDoPar(PALETA_DISCIPLINAS[0]!, "lingua_portuguesa", "Língua Portuguesa", "LP", "alta"),
@@ -255,8 +211,8 @@ export function criarModeloFundamental(agora = new Date()): ProjetoGrade {
 export function criarModeloMedioRegular(agora = new Date()): ProjetoGrade {
   const criadoEm = dataHoraIsoLocal(agora);
   const turnos = [
-    turno("manha", "Manhã", criarTempos(420, 5, 50, { 1: 15 })),
-    turno("noite", "Noite", criarTempos(1140, 5, 45, { 1: 15 })),
+    turno("manha", "Manhã", montarTempos(420, 5, 50, { 1: 15 })),
+    turno("noite", "Noite", montarTempos(1140, 5, 45, { 1: 15 })),
   ];
   const disciplinas = [
     disciplinaDoPar(PALETA_DISCIPLINAS[0]!, "lingua_portuguesa", "Língua Portuguesa", "LP", "alta"),
@@ -334,7 +290,7 @@ export function criarModeloMedioRegular(agora = new Date()): ProjetoGrade {
 export function criarModeloTempoIntegralEeep(agora = new Date()): ProjetoGrade {
   const criadoEm = dataHoraIsoLocal(agora);
   const turnos = [
-    turno("integral", "Tempo Integral", criarTempos(420, 9, 50, { 1: 15, 4: 60, 5: 15 })),
+    turno("integral", "Tempo Integral", montarTempos(420, 9, 50, { 1: 15, 4: 60, 5: 15 })),
   ];
   const disciplinas = [
     disciplinaDoPar(PALETA_DISCIPLINAS[0]!, "lingua_portuguesa", "Língua Portuguesa", "LP", "alta"),
@@ -497,7 +453,7 @@ export function criarProjetoMinimo(
     anoLetivo,
     criadoEm,
     diasLetivos: [1, 2, 3, 4, 5],
-    turnos: [turno("manha", "Manhã", criarTempos(420, 5, 50, { 1: 15 }))],
+    turnos: [turno("manha", "Manhã", montarTempos(420, 5, 50, { 1: 15 }))],
     disciplinas: [disciplinaDoPar(PALETA_DISCIPLINAS[0]!, "disciplina_geral", "Disciplina inicial", "GER", "media")],
     salas: [{ id: "sala_geral", nome: "Sala geral", idUnidade: "unidade_principal", capacidade: 30, tipo: "regular", disciplinasExclusivas: [] }],
     turmas: [{ id: "turma_geral", nome: "Turma inicial", serie: "Série inicial", segmento: "fundamental_2", idTurno: "manha", idUnidade: "unidade_principal", quantidadeAlunos: 25, idSalaBase: "sala_geral" }],

@@ -32,7 +32,8 @@ interface EstadoInterfaceGrade {
   painelOtimizadorAberto: boolean;
   painelAuditoriaAberto: boolean;
   bancadaAberta: boolean;
-  professorDestaqueDisponibilidade: string | null;
+  /** Professor aberto na tela de professores. */
+  idProfessorAberto: string | null;
   /** `vez` muda a cada aviso, mesmo quando o texto se repete. */
   notificacao: (NotificacaoInterface & { vez: number }) | null;
   definirVisao: (visao: VisaoGrade) => void;
@@ -53,7 +54,7 @@ interface EstadoInterfaceGrade {
   abrirPainelOtimizador: (aberto: boolean) => void;
   abrirPainelAuditoria: (aberto: boolean) => void;
   abrirBancada: (aberto: boolean) => void;
-  definirProfessorDestaqueDisponibilidade: (id: string | null) => void;
+  abrirProfessor: (id: string | null) => void;
   notificar: (notificacao: NotificacaoInterface | null) => void;
   limparSelecoes: () => void;
 }
@@ -72,7 +73,7 @@ export const useInterfaceGrade = create<EstadoInterfaceGrade>((set) => ({
   painelOtimizadorAberto: false,
   painelAuditoriaAberto: false,
   bancadaAberta: false,
-  professorDestaqueDisponibilidade: null,
+  idProfessorAberto: null,
   notificacao: null,
   definirVisao: (visao) => set({ visao }),
   definirEscalaCelular: (escalaCelular) => set({ escalaCelular }),
@@ -95,8 +96,7 @@ export const useInterfaceGrade = create<EstadoInterfaceGrade>((set) => ({
   abrirPainelOtimizador: (painelOtimizadorAberto) => set({ painelOtimizadorAberto }),
   abrirPainelAuditoria: (painelAuditoriaAberto) => set({ painelAuditoriaAberto }),
   abrirBancada: (bancadaAberta) => set({ bancadaAberta }),
-  definirProfessorDestaqueDisponibilidade: (professorDestaqueDisponibilidade) =>
-    set({ professorDestaqueDisponibilidade }),
+  abrirProfessor: (idProfessorAberto) => set({ idProfessorAberto }),
   notificar: (notificacao) =>
     set({ notificacao: notificacao && { ...notificacao, vez: ++avisosEmitidos } }),
   limparSelecoes: () =>

@@ -1,6 +1,5 @@
 // Coordenador global da otimização em andamento: SSE, snapshot mobile, parada graciosa e aplicação do resultado.
 import { create } from "zustand";
-import { aplicarResultadoAoCenario } from "../dominio/cenarios";
 import {
   ErroOtimizacao,
   acompanharOtimizacao,
@@ -184,9 +183,12 @@ function aplicarResultadoSePossivel(
       mensagem: "O resultado chegou, mas o projeto de origem não está ativo neste dispositivo.",
     };
   }
-  const aplicado = aplicarResultadoAoCenario(ativo, referencia.idCenario, resultado);
-  if (!aplicado.ok) return { aplicado: false, mensagem: aplicado.motivo };
-  const gravado = armazenamento.substituirProjeto(aplicado.projeto);
+  if (!ativo.cenarios.some(({ id }) => id === referencia.idCenario)) {
+    return { aplicado: false, mensagem: "O cenário da otimização não existe mais neste projeto." };
+  }
+  const gravado = armazenamento.alterarProjeto((rascunho) => {
+    rascunho.cenarios.find(({ id }) => id === referencia.idCenario)!.resultado = resultado;
+  });
   if (!gravado.ok) return { aplicado: false, mensagem: gravado.motivo };
   armazenamento.definirCenarioAtivo(referencia.idCenario);
   return {

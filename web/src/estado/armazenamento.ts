@@ -391,7 +391,7 @@ export function criarArmazenamentoProjeto(
     });
     registrarEdicaoBackup();
     agendarSalvamento();
-    return { ok: true, aviso: avisos.length > 0 ? [...avisos, "Use Desfazer para voltar atrás."].join(" ") : null };
+    return { ok: true, aviso: avisos.join(" ") || null };
   }
 
   function registrarPassoNoHistorico(): void {

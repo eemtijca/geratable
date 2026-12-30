@@ -70,17 +70,25 @@ export function Aviso({ tipo, children, aoFechar, aoDesfazer, className }: Aviso
   );
 }
 
+type Conteudo = Pick<AvisoProps, "tipo" | "aoDesfazer"> & { conteudo: ReactNode };
+
 /** Retorno único de uma tela: a mensagem nova substitui a anterior, seja ela sucesso ou erro. */
 export function useAviso(className?: string) {
-  const [atual, setAtual] = useState<{ tipo: AvisoProps["tipo"]; conteudo: ReactNode; vez: number } | null>(null);
+  const [atual, setAtual] = useState<(Conteudo & { vez: number }) | null>(null);
   const vez = useRef(0);
-  const avisar = useCallback((tipo: AvisoProps["tipo"], conteudo: ReactNode) => {
+  const avisar = useCallback((tipo: AvisoProps["tipo"], conteudo: ReactNode, aoDesfazer?: () => void) => {
     vez.current += 1;
-    setAtual({ tipo, conteudo, vez: vez.current });
+    setAtual({ tipo, conteudo, aoDesfazer, vez: vez.current });
   }, []);
   const limparAviso = useCallback(() => setAtual(null), []);
   const aviso = atual ? (
-    <Aviso key={atual.vez} tipo={atual.tipo} aoFechar={limparAviso} className={className}>
+    <Aviso
+      key={atual.vez}
+      tipo={atual.tipo}
+      aoFechar={limparAviso}
+      aoDesfazer={atual.aoDesfazer}
+      className={className}
+    >
       {atual.conteudo}
     </Aviso>
   ) : null;

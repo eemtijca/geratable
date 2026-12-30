@@ -2,7 +2,7 @@
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { PALETA_DISCIPLINAS } from "./identidade";
 import type { EtapaProntidao, EstadoProntidao, PreenchimentoTurma, RelatorioProntidao, SaldoProfessor } from "./tipos";
-import { contar } from "./utilidades";
+import { contar, enumerar } from "./utilidades";
 
 /** Um problema por item; `false` quando ele não existe. */
 type Faltas = (string | false)[];
@@ -16,7 +16,7 @@ function montarEtapa(
   const impedem = bloqueios.filter((falta) => falta !== false);
   const faltas = [...impedem, ...pendencias.filter((falta) => falta !== false)];
   const estado: EstadoProntidao = impedem.length > 0 ? "vermelho" : faltas.length > 0 ? "ambar" : "verde";
-  const resumo = new Intl.ListFormat("pt-BR").format(faltas);
+  const resumo = enumerar(faltas);
   return { chave, titulo, estado, resumo: resumo.charAt(0).toLocaleUpperCase("pt-BR") + resumo.slice(1) };
 }
 

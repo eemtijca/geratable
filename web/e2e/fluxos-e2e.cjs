@@ -253,7 +253,7 @@ async function fluxo01EdicaoRegras(page, _contexto, monitor) {
   const editor = page.getByRole("dialog");
   await editor.getByLabel("Modelo da regra").selectOption("evitar_apos_disciplina");
   await editor.getByText(/Proibir .+ logo após /).first().waitFor({ timeout: 10000 });
-  await editor.getByRole("button", { name: "Salvar regra", exact: true }).click();
+  await editor.getByRole("button", { name: "Salvar", exact: true }).click();
   await editor.waitFor({ state: "detached", timeout: 10000 });
   await page.getByText("Regra criada.").first().waitFor({ timeout: 10000 });
   await page.locator("li").filter({ hasText: /Proibir .+ logo após / }).first().waitFor({ timeout: 10000 });
@@ -477,10 +477,7 @@ async function fluxo04Perturbacao(page, _contexto, _monitor) {
   await importarProjeto(page, projeto, "escola-perturbacao.grade.json");
   await page.goto(`${BASE}/projeto/cenarios`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { level: 1, name: "Cenários", exact: true }).waitFor({ timeout: 15000 });
-  const cartaoPerturbacao = page.locator("li").filter({ hasText: "Perturbação mínima — abril" }).first();
-  await cartaoPerturbacao.getByRole("button", { name: "Usar cenário", exact: true }).click();
-  await page.getByText(/agora está ativo/).first().waitFor({ timeout: 10000 });
-  await page.getByRole("link", { name: "Abrir na grade", exact: true }).click();
+  await page.getByRole("link", { name: "Abrir na grade: Perturbação mínima — abril", exact: true }).click();
   await esperarCardsDaGrade(page);
   if (await page.getByRole("button", { name: "Alterações", exact: true }).isVisible().catch(() => false)) {
     await page.getByRole("button", { name: "Alterações", exact: true }).click();
@@ -695,8 +692,7 @@ async function aguardarPreviaLayout(page, layout) {
 }
 
 async function selecionarLayoutPdf(page, rotulo, layout) {
-  await page.locator("#exportacao-layout-pdf").click();
-  await page.getByRole("option", { name: rotulo, exact: true }).click();
+  await page.locator("#exportacao-layout-pdf").selectOption({ label: rotulo });
   await aguardarPreviaLayout(page, layout);
 }
 
@@ -1239,7 +1235,7 @@ async function fluxo09LayoutNoToque(page) {
   await page.getByRole("button", { name: "Nova regra", exact: true }).tap();
   await esperarDentroDaTela(page, page.getByRole("dialog"), "Diálogo de nova regra");
   assert.deepEqual(await medirLayoutDeToque(page), LAYOUT_ESPERADO, "Layout de toque do editor de regra");
-  const salvar = page.getByRole("button", { name: "Salvar regra", exact: true });
+  const salvar = page.getByRole("button", { name: "Salvar", exact: true });
   await salvar.scrollIntoViewIfNeeded();
   await salvar.tap();
   const aviso = page.locator('[role="status"]').filter({ hasText: "Regra criada." }).first();
@@ -1372,6 +1368,10 @@ async function fluxo11ArrastarAulaNoToque(page, contexto) {
   await page.getByText(/Aula movida: .+-feira, \dº tempo\./).first().waitFor({ timeout: 10000 });
 }
 
+function formatarHora(minutos) {
+  return [Math.floor(minutos / 60), minutos % 60].map((parte) => String(parte).padStart(2, "0")).join(":");
+}
+
 async function esperarAviso(page, texto) {
   const aviso = page.locator('[role="status"], [role="alert"]').filter({ hasText: texto }).first();
   await esperarDentroDaTela(page, aviso, `Aviso ${texto}`);
@@ -1392,14 +1392,15 @@ async function fluxo12EdicaoERecarga(page) {
 
   // Edições que mexem no que a grade usa: o que perde o lugar volta para a bancada, e o projeto reabre.
   await abrirRota(page, "/projeto/cadastros/");
-  const intervalo = page.locator('input[id^="tempo-"][id$="-0-intervalo"]').first();
-  await intervalo.fill("40");
-  await intervalo.blur();
-  await esperarAviso(page, /adiados? para não sobrepor/);
+  const [primeiro, segundo] = projeto.calendario.turnos[0].tempos;
+  const inicioDoSegundo = page.getByLabel(`Início do ${segundo.rotulo}`, { exact: true }).first();
+  await page.getByLabel(`Fim do ${primeiro.rotulo}`, { exact: true }).first().fill(formatarHora(primeiro.fimMinutos + 10));
+  await inicioDoSegundo.focus();
+  assert.equal(await inicioDoSegundo.inputValue(), formatarHora(segundo.inicioMinutos + 10), "O tempo seguinte acompanha");
   await recarregarComProjeto(page);
-  assert.equal(await intervalo.inputValue(), "40");
+  assert.equal(await inicioDoSegundo.inputValue(), formatarHora(segundo.inicioMinutos + 10));
   await page.getByRole("checkbox", { name: "Qua" }).tap();
-  await esperarAviso(page, /\d+ aulas voltaram para a bancada\..* Use Desfazer/);
+  await esperarAviso(page, /\d+ aulas voltaram para a bancada\./);
   await recarregarComProjeto(page);
   const naQuarta = (salvo) => salvo.cenarios[0].resultado.alocacoes.filter((aula) => aula.dia === 3).length;
   assert.ok(naQuarta(projeto) > 0, "O cenário do teste precisa ter aulas na quarta-feira");
@@ -1409,7 +1410,7 @@ async function fluxo12EdicaoERecarga(page) {
   const turma = projeto.entidades.turmas.find((item) => item.idSalaBase);
   const sala = projeto.entidades.salas.find((item) => item.id === turma.idSalaBase);
   await abrirRota(page, "/projeto/cadastros/espacos/");
-  await page.getByRole("button", { name: `Editar sala ${sala.nome}`, exact: true }).tap();
+  await page.getByRole("button", { name: `Editar sala ${sala.nome}` }).first().tap();
   const dialogo = page.getByRole("dialog");
   await dialogo.locator("#sala-capacidade").fill("5");
   await dialogo.getByRole("button", { name: /^Salvar/ }).tap();
@@ -1420,6 +1421,12 @@ async function fluxo12EdicaoERecarga(page) {
   // Campo numérico: apagar antes de digitar funciona, e o valor fora da faixa vira o limite.
   await abrirRota(page, "/projeto/cenarios/");
   const limite = page.locator("#cenario-limite-tempo");
+  const abrirLimites = async () => {
+    await page.getByRole("button", { name: /^Editar cenário/ }).first().tap();
+    await page.getByText("Tempo e precisão", { exact: true }).tap();
+    await limite.waitFor({ state: "visible", timeout: 5000 });
+  };
+  await abrirLimites();
   await limite.tap();
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Backspace");
@@ -1430,9 +1437,10 @@ async function fluxo12EdicaoERecarga(page) {
   await page.keyboard.type("300");
   await limite.blur();
   assert.equal(await limite.inputValue(), "180", "Fora da faixa vale o limite mais próximo");
-  await page.getByRole("button", { name: "Salvar configurações" }).tap();
-  await esperarAviso(page, "Configurações salvas.");
+  await dialogo.getByRole("button", { name: "Salvar", exact: true }).tap();
+  await dialogo.waitFor({ state: "detached", timeout: 5000 });
   await recarregarComProjeto(page);
+  await abrirLimites();
   assert.equal(await limite.inputValue(), "180");
 
   // Projeto que já estava gravado com inconsistência: abre ajustado, conta o que mudou e só então regrava.
@@ -1458,13 +1466,14 @@ async function fluxo13GirarTablet(page, contexto) {
   await abrirRota(page, "/projeto/cadastros/professores/");
   await page.locator("ul li button").first().tap();
   await page.getByRole("button", { name: "Fechar painel" }).waitFor({ state: "visible", timeout: 10000 });
-  const nome = page.locator("#prof-nome");
+  await page.getByRole("button", { name: /^Editar professor/ }).tap();
+  const nome = page.locator("#professor-nome");
   await nome.fill("Docente em edição");
   await page.setViewportSize(deitado);
   await page.getByRole("button", { name: "Fechar painel" }).waitFor({ state: "detached", timeout: 10000 });
   assert.equal(await nome.inputValue(), "Docente em edição", "Girar o tablet não pode descartar o que foi digitado");
-  await page.getByRole("button", { name: "Salvar parâmetros" }).tap();
-  await esperarAviso(page, /Parâmetros do professor atualizados/);
+  await page.getByRole("dialog").getByRole("button", { name: "Salvar", exact: true }).tap();
+  await page.getByRole("button", { name: "Editar professor Docente em edição" }).waitFor({ timeout: 10000 });
   const preferenciais = () =>
     page.locator('[data-celula-disponibilidade][aria-label*=": Preferencial. Pincel"]').count();
   await page.getByRole("button", { name: /^Preferencial/ }).first().tap();
@@ -1493,7 +1502,7 @@ async function fluxo14EncaixarNoCelular(page) {
     .filter((aula) => aula.idEvento === daTurma[0].id)
     .sort((a, b) => a.dia - b.dia || a.indiceTempo - b.indiceTempo);
   const minutos = tempos[origem.indiceTempo].inicioMinutos;
-  const hora = `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
+  const hora = formatarHora(minutos);
   resultado.alocacoes = resultado.alocacoes.filter((aula) => !daTurma.some((evento) => evento.id === aula.idEvento));
   const faltam = total - resultado.alocacoes.length;
   await importarProjeto(page, projeto, "escola-pequena-bancada.grade.json");
@@ -1532,9 +1541,10 @@ async function fluxo15FiltrosSemControle(page) {
   await abrirRota(page, "/projeto/cadastros/espacos/");
   const buscaSala = page.getByRole("searchbox", { name: "Buscar sala" });
   await buscaSala.fill("Reserva 9");
-  await page.getByRole("button", { name: "Excluir sala Reserva 9", exact: true }).tap();
+  await page.getByRole("button", { name: "Editar sala Reserva 9" }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Excluir", exact: true }).tap();
   await buscaSala.waitFor({ state: "detached", timeout: 10000 });
-  await page.getByRole("button", { name: `Editar sala ${modelo.nome}`, exact: true }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: `Editar sala ${modelo.nome}` }).first().waitFor({ timeout: 10000 });
   assert.equal(await page.getByText("Nenhuma sala encontrada").count(), 0);
 
   // Trocar o alvo da regra por uma lista curta não herda o termo digitado na lista longa.
@@ -1544,8 +1554,7 @@ async function fluxo15FiltrosSemControle(page) {
   await editor.getByLabel("Modelo da regra").selectOption("maximo_consecutivas");
   await editor.getByRole("searchbox").fill("ninguém com este nome");
   await editor.getByText("Nenhuma opção encontrada.").waitFor({ timeout: 10000 });
-  await editor.getByLabel("Aplicar a").click();
-  await page.getByRole("option", { name: "Turmas", exact: true }).click();
+  await editor.getByLabel("Aplicar a").selectOption({ label: "Turmas" });
   await editor.getByRole("checkbox", { name: projeto.entidades.turmas[0].nome }).first().waitFor({ timeout: 10000 });
   assert.equal(await editor.getByRole("searchbox").count(), 0);
   await page.keyboard.press("Escape");

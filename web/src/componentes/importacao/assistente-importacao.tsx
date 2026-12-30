@@ -44,7 +44,7 @@ import {
   executarDryRun,
 } from "../../dominio/importacao/analise";
 import { agruparPorAba, valoresDaLinha, type LinhasDaAba } from "../../dominio/importacao/conferencia";
-import { contar, normalizarTexto } from "../../dominio/utilidades";
+import { contar, enumerar, normalizarTexto } from "../../dominio/utilidades";
 import type {
   ArquivoImportacao,
   LinhaAnalisada,
@@ -91,9 +91,7 @@ const CADASTROS = [
 
 function listarCadastros(linhas: readonly LinhaAnalisada[]): string {
   const importadas = new Set(linhas.filter(({ status }) => status !== "erro").map(({ categoria }) => categoria));
-  return new Intl.ListFormat("pt-BR").format(
-    CADASTROS.filter(([categoria]) => importadas.has(categoria)).map(([, nome]) => nome),
-  );
+  return enumerar(CADASTROS.filter(([categoria]) => importadas.has(categoria)).map(([, nome]) => nome));
 }
 
 const SITUACOES = [
@@ -802,7 +800,6 @@ export function AssistenteImportacao() {
                               ),
                             );
                           }}
-                          placeholder="Ignorar coluna"
                           opcoes={[{ valor: "", rotulo: "Ignorar coluna" }, ...opcoes]}
                         />
                       </Campo>

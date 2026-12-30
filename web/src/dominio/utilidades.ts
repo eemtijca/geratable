@@ -99,11 +99,23 @@ export function descreverHorario(
   return partes.filter(Boolean).join(", ");
 }
 
-/** “2 duplas e 1 tripla”, ou nada quando todas as aulas são avulsas. */
-export function descreverBlocos(blocos: readonly number[]): string {
-  const quantos = (tamanho: number) => blocos.filter((bloco) => bloco === tamanho).length;
-  return new Intl.ListFormat("pt-BR").format([
-    ...(quantos(2) > 0 ? [contar(quantos(2), "dupla", "duplas")] : []),
-    ...(quantos(3) > 0 ? [contar(quantos(3), "tripla", "triplas")] : []),
+const LISTA = new Intl.ListFormat("pt-BR");
+
+/** “um, dois e três” ou, com mais que `maximo` itens, “um, dois e mais 4”. */
+export function enumerar(itens: readonly string[], maximo = Infinity): string {
+  if (itens.length <= maximo) return LISTA.format(itens);
+  return `${itens.slice(0, maximo).join(", ")} e mais ${itens.length - maximo}`;
+}
+
+/** “2 duplas e 1 tripla”, ou nada quando todas as aulas são avulsas. Estas só entram na conta se pedido. */
+export function descreverBlocos(blocos: readonly number[], comAvulsas = false): string {
+  const quantos = (tamanho: number, singular: string, plural: string) => {
+    const quantidade = blocos.filter((bloco) => bloco === tamanho).length;
+    return quantidade > 0 ? [contar(quantidade, singular, plural)] : [];
+  };
+  return enumerar([
+    ...quantos(2, "dupla", "duplas"),
+    ...quantos(3, "tripla", "triplas"),
+    ...(comAvulsas ? quantos(1, "avulsa", "avulsas") : []),
   ]);
 }

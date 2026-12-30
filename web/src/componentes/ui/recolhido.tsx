@@ -9,7 +9,7 @@ export function Recolhido({
   className,
   children,
 }: {
-  titulo: string;
+  titulo: ReactNode;
   aberto?: boolean;
   className?: string;
   children: ReactNode;

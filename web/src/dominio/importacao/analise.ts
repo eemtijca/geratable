@@ -3,7 +3,8 @@ import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import { projetoGradeSchema } from "../../contratos/projetoGrade";
 import type { Disciplina, Professor, Sala, Turma } from "../../contratos/entidades";
 import type { EventoMatriz } from "../../contratos/matrizCurricular";
-import { PALETA_DISCIPLINAS } from "../identidade";
+import { sugerirSigla } from "../cadastros";
+import { proximaCorDisciplina } from "../identidade";
 import { contar, gerarId, normalizarTexto } from "../utilidades";
 import { camposDisponiveis, mapearAba } from "./sinonimos";
 import type {
@@ -242,7 +243,7 @@ export function executarDryRun(
         if (!nome) erros.push("Nome da disciplina é obrigatório");
         let sigla = texto("sigla");
         if (!sigla && nome) {
-          sigla = normalizarTexto(nome).split(" ").map((p) => p[0] ?? "").join("").slice(0, 4).toUpperCase();
+          sigla = sugerirSigla(nome);
           preencher(ajustes, entrada, "sigla", sigla);
         }
         if (sigla.length > 12) erros.push("Sigla deve ter até 12 caracteres");
@@ -252,11 +253,7 @@ export function executarDryRun(
         else if (!cargaTexto) preencher(ajustes, entrada, "cargaCognitiva", "media", "média");
         let corHex = texto("corHex");
         if (!corHex) {
-          const usadas = new Set([
-            ...projeto.entidades.disciplinas.map((d) => d.corHex.toLowerCase()),
-            ...disciplinasProjetadas.map((d) => d.corHex.toLowerCase()),
-          ]);
-          corHex = (PALETA_DISCIPLINAS.find((p) => !usadas.has(p.corHex.toLowerCase())) ?? PALETA_DISCIPLINAS[0]!).corHex;
+          corHex = proximaCorDisciplina(disciplinasProjetadas.map((d) => d.corHex)).corHex;
           preencher(ajustes, entrada, "corHex", corHex);
         } else if (!/^#[0-9A-Fa-f]{6}$/.test(corHex)) {
           erros.push("Cor hexadecimal inválida (use #RRGGBB)");

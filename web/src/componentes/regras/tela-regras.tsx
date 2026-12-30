@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { Check, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
-import { useEdicao } from "../edicao";
+import { useEdicao, useEdicaoNoDialogo, type EditorProps } from "../edicao";
 import { Botao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
-import { Campo, CampoBusca, SelecaoNativa, useBusca } from "../ui/entrada";
+import { Campo, CampoBusca, useBusca } from "../ui/entrada";
 import { EntradaNumerica } from "../ui/entrada-numerica";
+import { LinhaQueAbre, Lista } from "../ui/lista";
 import { Seletor } from "../ui/seletor";
 import { SeletorMultiplo, type SeletorMultiploProps } from "../ui/seletor-multiplo";
 import { EstadoVazio } from "../ui/tabela";
@@ -48,7 +49,7 @@ export function TelaRegras() {
 
 function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
   const { aviso, gravar, tentarGravar } = useEdicao();
-  const [editor, setEditor] = useState<{ regra: RegraPersonalizada; nova: boolean } | null>(null);
+  const [emEdicao, setEmEdicao] = useState<RegraPersonalizada | null>(null);
 
   const regras = projeto.restricoes.regrasPersonalizadas;
   const { buscavel, busca, setBusca } = useBusca(regras.length);
@@ -92,10 +93,7 @@ function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
               variante="primario"
               tamanho="sm"
               onClick={() =>
-                setEditor({
-                  regra: criarRegraPadrao("maximo_consecutivas", projeto, regras.map((r) => r.id)),
-                  nova: true,
-                })
+                setEmEdicao(criarRegraPadrao("maximo_consecutivas", projeto, regras.map(({ id }) => id)))
               }
             >
               <Plus aria-hidden="true" size={15} />
@@ -128,42 +126,36 @@ function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
             descricao="Ex.: limitar aulas seguidas, sincronizar eventos ou reservar um horário."
           />
         ) : (
-          <ul className="divide-y divide-borda rounded-lg border border-borda bg-painel">
+          <Lista rotulo="Regras personalizadas">
             {regrasVisiveis.map((regra) => {
               const frase = descreverCondicaoRegra(regra, projeto);
               return (
-                <li key={regra.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
-                  <button
-                    type="button"
-                    aria-label={`Editar regra: ${frase}`}
-                    onClick={() => setEditor({ regra, nova: false })}
-                    className={cn(
-                      "flex min-w-44 flex-1 items-center gap-2 break-words rounded-sm py-1.5 text-left text-sm hover:underline focus-visible:outline-2 focus-visible:outline-foco toque:min-h-11",
-                      regra.ativa ? "text-tinta" : "text-tinta-auxiliar",
-                    )}
-                  >
-                    <span className="min-w-0 flex-1">{frase}</span>
-                    <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-tinta-auxiliar" />
-                  </button>
-                  <SeletorDeNivel
-                    alvo={frase}
-                    regra={regra}
-                    aoMudar={(ajustes) => gravar((rascunho) => guardarRegra(rascunho, { ...regra, ...ajustes }))}
-                  />
-                </li>
+                <LinhaQueAbre
+                  key={regra.id}
+                  acao="Editar regra:"
+                  aoAbrir={() => setEmEdicao(regra)}
+                  extra={
+                    <SeletorDeNivel
+                      alvo={frase}
+                      regra={regra}
+                      aoMudar={(ajustes) => gravar((rascunho) => guardarRegra(rascunho, { ...regra, ...ajustes }))}
+                    />
+                  }
+                >
+                  <span className={cn("min-w-0 break-words", !regra.ativa && "text-tinta-auxiliar")}>{frase}</span>
+                </LinhaQueAbre>
               );
             })}
-          </ul>
+          </Lista>
         )}
       </section>
 
-      {editor ? (
+      {emEdicao ? (
         <DialogoRegra
           projeto={projeto}
-          regraInicial={editor.regra}
-          nova={editor.nova}
-          aoFechar={() => setEditor(null)}
-          aoGravar={tentarGravar}
+          tentarGravar={tentarGravar}
+          aoFechar={() => setEmEdicao(null)}
+          regraInicial={emEdicao}
         />
       ) : null}
     </div>
@@ -279,19 +271,13 @@ function opcoesDeAlvo(projeto: ProjetoGrade): Record<TipoAlvo, SeletorMultiploPr
 
 function DialogoRegra({
   projeto,
-  regraInicial,
-  nova,
+  tentarGravar,
   aoFechar,
-  aoGravar,
-}: {
-  projeto: ProjetoGrade;
-  regraInicial: RegraPersonalizada;
-  nova: boolean;
-  aoFechar: () => void;
-  aoGravar: (edicao: (rascunho: ProjetoGrade) => void, mensagem: string) => string | null;
-}) {
+  regraInicial,
+}: EditorProps & { regraInicial: RegraPersonalizada }) {
   const [regra, setRegra] = useState(regraInicial);
-  const [erro, setErro] = useState<string | null>(null);
+  const { erro, setErro, concluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  const nova = !projeto.restricoes.regrasPersonalizadas.some(({ id }) => id === regra.id);
   const opcoes = useMemo(() => opcoesDeAlvo(projeto), [projeto]);
   const turnos = projeto.calendario.turnos.map(({ id, nome }) => ({ valor: id, rotulo: nome }));
 
@@ -306,11 +292,6 @@ function DialogoRegra({
     mudar(criarRegraPadrao(tipo, projeto, []), { id, ativa, rigor, peso });
   };
 
-  const concluir = (edicao: (rascunho: ProjetoGrade) => void, mensagem: string) => {
-    const motivo = aoGravar(edicao, mensagem);
-    if (motivo) setErro(motivo);
-    else aoFechar();
-  };
   const salvar = () => {
     const falta = faltaNaRegra(regra);
     if (falta) return setErro(falta);
@@ -350,50 +331,23 @@ function DialogoRegra({
 
   return (
     <Dialogo
-      aberto
-      aoMudarAberto={(aberto) => (aberto ? undefined : aoFechar())}
       titulo={nova ? "Nova regra" : "Editar regra"}
       largura="lg"
-      erro={erro}
-      rodape={
-        <>
-          {nova ? null : (
-            <Botao
-              variante="discreto"
-              className="mr-auto"
-              onClick={() =>
-                concluir(
-                  (rascunho) => excluirRegra(rascunho, regra.id),
-                  "Regra excluída. Use Desfazer para recuperar.",
-                )
-              }
-            >
-              <Trash2 aria-hidden="true" size={15} />
-              Excluir
-            </Botao>
-          )}
-          <Botao variante="secundario" onClick={aoFechar}>
-            Cancelar
-          </Botao>
-          <Botao variante="primario" onClick={salvar}>
-            Salvar regra
-          </Botao>
-        </>
+      aoFechar={aoFechar}
+      aoConfirmar={salvar}
+      aoExcluir={
+        nova ? undefined : () => concluir((rascunho) => excluirRegra(rascunho, regra.id), "Regra excluída.")
       }
+      erro={erro}
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <Campo id="regra-tipo" rotulo="Modelo da regra" className="sm:col-span-2">
-          <SelecaoNativa
+          <Seletor
             id="regra-tipo"
-            value={regra.tipo}
-            onChange={(evento) => trocarTipo(evento.target.value as TipoRegraPersonalizada)}
-          >
-            {TIPOS_REGRA.map(({ tipo, rotulo }) => (
-              <option key={tipo} value={tipo}>
-                {rotulo}
-              </option>
-            ))}
-          </SelecaoNativa>
+            valor={regra.tipo}
+            aoMudarValor={(tipo) => trocarTipo(tipo as TipoRegraPersonalizada)}
+            opcoes={TIPOS_REGRA.map(({ tipo, rotulo }) => ({ valor: tipo, rotulo }))}
+          />
         </Campo>
 
         {regra.tipo === "maximo_consecutivas" || regra.tipo === "preferencia_faixa_horaria" ? (

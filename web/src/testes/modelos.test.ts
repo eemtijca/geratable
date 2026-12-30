@@ -1,4 +1,4 @@
-// Modelos prontos, prontidão e operações puras de cadastro.
+// Modelos prontos, prontidão e custo de perturbação.
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -11,17 +11,6 @@ import {
 } from "../dominio/modelos";
 import { projetoGradeSchema } from "../contratos/indice";
 import { calcularProntidao, descreverCarga } from "../dominio/prontidao";
-import {
-  adicionarDisciplinasPadrao,
-  bloquearDiaProfessor,
-  clonarEstruturaMatriz,
-  criarSubgrupos,
-  criarTurmasEmLote,
-  definirDisponibilidade,
-  gerarSalasBaseParaTurmasSemSala,
-  inverterDisponibilidadeProfessor,
-  liberarTurnoProfessor,
-} from "../dominio/operacoes";
 import { calcularDiferencaPerturbacao } from "../dominio/perturbacao";
 import { RAIZ_REPOSITORIO } from "./auxiliares";
 
@@ -110,108 +99,7 @@ describe("modelos prontos e escola de exemplo", () => {
   });
 });
 
-describe("operações puras de cadastro", () => {
-  it("cria turmas em lote atomicamente e sem duplicar nomes", () => {
-    const base = criarModeloFundamental(dataFixa);
-    const { projeto, idsCriados } = criarTurmasEmLote(base, {
-      serie: "7º Ano",
-      idTurno: "tarde",
-      segmento: "fundamental_2",
-      letras: "A, B, C",
-      quantidadeAlunos: 29,
-    });
-    expect(idsCriados).toHaveLength(3);
-    expect(projetoGradeSchema.safeParse(projeto).success).toBe(true);
-    const repetido = criarTurmasEmLote(projeto, {
-      serie: "7º Ano",
-      idTurno: "tarde",
-      segmento: "fundamental_2",
-      letras: ["A", "D"],
-    });
-    expect(repetido.idsCriados).toHaveLength(1);
-  });
-
-  it("gera salas base para turmas sem sala e mantém integridade", () => {
-    const base = criarModeloFundamental(dataFixa);
-    const semSalas = structuredClone(base);
-    semSalas.entidades.turmas = semSalas.entidades.turmas.map((t) => {
-      const copia = { ...t };
-      delete copia.idSalaBase;
-      return copia;
-    });
-    semSalas.entidades.salas = [];
-    semSalas.matrizCurricular = semSalas.matrizCurricular.map((e) => ({
-      ...e,
-      requisitoSala: { modo: "qualquer" as const },
-    }));
-    const { projeto, idsSalasCriadas } = gerarSalasBaseParaTurmasSemSala(semSalas);
-    expect(idsSalasCriadas).toHaveLength(semSalas.entidades.turmas.length);
-    expect(projeto.entidades.turmas.every((t) => t.idSalaBase)).toBe(true);
-    expect(projetoGradeSchema.safeParse(projeto).success).toBe(true);
-  });
-
-  it("adiciona disciplinas padrão sem repetir cores ou siglas", () => {
-    const base = criarModeloFundamental(dataFixa);
-    const { projeto, idsCriados } = adicionarDisciplinasPadrao(base, "medio");
-    expect(idsCriados.length).toBeGreaterThan(0);
-    expect(projetoGradeSchema.safeParse(projeto).success).toBe(true);
-    const novas = projeto.entidades.disciplinas.filter((d) => idsCriados.includes(d.id));
-    expect(new Set(novas.map((d) => d.corHex)).size).toBe(novas.length);
-  });
-
-  it("divide turma em subgrupos vinculados e bloqueia subgrupo de subgrupo", () => {
-    const base = criarModeloFundamental(dataFixa);
-    const { projeto, idsCriados } = criarSubgrupos(base, "turma_6a", ["Eletiva A", "Eletiva B"]);
-    expect(idsCriados).toHaveLength(2);
-    const filho = projeto.entidades.turmas.find((t) => t.id === idsCriados[0]);
-    expect(filho?.idTurmaPai).toBe("turma_6a");
-    expect(projetoGradeSchema.safeParse(projeto).success).toBe(true);
-    expect(() => criarSubgrupos(projeto, idsCriados[0]!, ["Neto"])).toThrow();
-  });
-
-  it("clona estrutura da matriz mantendo ou limpando professores", () => {
-    const base = criarModeloFundamental(dataFixa);
-    const semSalas = structuredClone(base);
-    semSalas.entidades.turmas.push({
-      id: "turma_7a",
-      nome: "7º Ano A",
-      serie: "7º ano",
-      segmento: "fundamental_2",
-      idTurno: "manha",
-      idUnidade: "unidade_principal",
-      quantidadeAlunos: 30,
-      idSalaBase: "sala_6a",
-    });
-    const comProf = clonarEstruturaMatriz(semSalas, "turma_6a", ["turma_7a"], true);
-    expect(comProf.idsEventosCriados.length).toBeGreaterThan(0);
-    expect(comProf.projeto.matrizCurricular.filter((e) => e.idTurmas[0] === "turma_7a").every((e) => e.idProfessores.length > 0)).toBe(true);
-    expect(projetoGradeSchema.safeParse(comProf.projeto).success).toBe(true);
-    const semProf = clonarEstruturaMatriz(semSalas, "turma_6a", ["turma_7a"], false);
-    expect(semProf.projeto.matrizCurricular.filter((e) => e.idTurmas[0] === "turma_7a").every((e) => e.idProfessores.length > 0)).toBe(true);
-    const originais = new Set(base.entidades.professores.map((p) => p.id));
-    expect(semProf.projeto.matrizCurricular.filter((e) => e.idTurmas[0] === "turma_7a").every((e) => e.idProfessores.every((id) => !originais.has(id)))).toBe(true);
-    expect(projetoGradeSchema.safeParse(semProf.projeto).success).toBe(true);
-  });
-
-  it("pinta disponibilidade esparsa, bloqueia dia, libera turno e inverte", () => {
-    const base = criarModeloFundamental(dataFixa);
-    const pintado = definirDisponibilidade(base, "prof_edf", [
-      { dia: 1, idTurno: "manha", indiceTempo: 0, status: "indisponivel" },
-      { dia: 1, idTurno: "manha", indiceTempo: 1, status: "preferencial" },
-      { dia: 1, idTurno: "manha", indiceTempo: 1, status: "disponivel" },
-    ]);
-    const prof = pintado.entidades.professores.find((p) => p.id === "prof_edf")!;
-    expect(prof.disponibilidade).toHaveLength(1);
-    expect(prof.disponibilidade[0]?.status).toBe("indisponivel");
-    const bloqueado = bloquearDiaProfessor(base, "prof_edf", 1);
-    expect(bloqueado.entidades.professores.find((p) => p.id === "prof_edf")!.disponibilidade.length).toBe(10);
-    const liberado = liberarTurnoProfessor(bloqueado, "prof_edf", "manha");
-    expect(liberado.entidades.professores.find((p) => p.id === "prof_edf")!.disponibilidade.length).toBe(5);
-    const invertido = inverterDisponibilidadeProfessor(base, "prof_edf");
-    expect(invertido.entidades.professores.find((p) => p.id === "prof_edf")!.disponibilidade.length).toBe(50);
-    expect(projetoGradeSchema.safeParse(invertido).success).toBe(true);
-  });
-
+describe("custo de perturbação", () => {
   it("calcula diff de perturbação com severidades hierárquicas", () => {
     const base = criarModeloFundamental(dataFixa);
     const eventos = base.matrizCurricular.slice(0, 1);

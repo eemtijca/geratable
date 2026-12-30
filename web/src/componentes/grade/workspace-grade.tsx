@@ -588,7 +588,7 @@ export function WorkspaceGrade() {
             key={notificacao.vez}
             tipo={notificacao.tipo}
             aoFechar={() => notificar(null)}
-            {...(notificacao.aoDesfazer ? { aoDesfazer: notificacao.aoDesfazer } : {})}
+            aoDesfazer={notificacao.aoDesfazer}
           >
             {notificacao.texto}
           </Aviso>
@@ -699,34 +699,18 @@ export function WorkspaceGrade() {
 
         <Dialogo
           aberto={confirmacaoForca !== null}
-          aoMudarAberto={(aberto) => {
-            if (!aberto) setConfirmacaoForca(null);
-          }}
+          aoFechar={() => setConfirmacaoForca(null)}
           titulo="Forçar alocação"
           largura="sm"
+          aoConfirmar={() => {
+            if (!confirmacaoForca) return;
+            const { idAlocacao, destino } = confirmacaoForca;
+            const res = forcarAlocacaoBloco(projeto, idCenario, idAlocacao, destino);
+            if (aplicarResultado(res, true)) setConfirmacaoForca(null);
+          }}
+          confirmar="Forçar"
+          perigo
           erro={erroDaOperacao}
-          rodape={
-            <>
-              <Botao variante="secundario" onClick={() => setConfirmacaoForca(null)}>
-                Cancelar
-              </Botao>
-              <Botao
-                variante="perigo"
-                onClick={() => {
-                  if (!confirmacaoForca) return;
-                  const res = forcarAlocacaoBloco(
-                    projeto,
-                    idCenario,
-                    confirmacaoForca.idAlocacao,
-                    confirmacaoForca.destino,
-                  );
-                  if (aplicarResultado(res, true)) setConfirmacaoForca(null);
-                }}
-              >
-                Forçar
-              </Botao>
-            </>
-          }
         >
           <p className="text-sm font-semibold text-erro-texto">{confirmacaoForca?.motivo}</p>
           <p className="mt-1.5 text-sm text-tinta">
@@ -736,11 +720,9 @@ export function WorkspaceGrade() {
 
         <Dialogo
           aberto={pendenteSelecionado !== null}
-          aoMudarAberto={(aberto) => {
-            if (!aberto) setPendenteSelecionado(null);
-          }}
+          aoFechar={() => setPendenteSelecionado(null)}
           titulo={`Encaixar ${aulaPendente?.nome ?? "aula"}`}
-          {...(aulaPendente ? { descricao: aulaPendente.detalhe } : {})}
+          descricao={aulaPendente?.detalhe}
           largura="lg"
           erro={erroDaOperacao}
         >
@@ -766,9 +748,7 @@ export function WorkspaceGrade() {
 
         <Dialogo
           aberto={vaga !== null}
-          aoMudarAberto={(aberto) => {
-            if (!aberto) setVaga(null);
-          }}
+          aoFechar={() => setVaga(null)}
           titulo={vaga ? rotuloDaVaga(projeto, vaga) : "Horário livre"}
           largura="lg"
           erro={erroDaOperacao}

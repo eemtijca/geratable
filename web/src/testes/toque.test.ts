@@ -92,18 +92,13 @@ describe("campos no toque", () => {
     expect(envoltorios.some((bloco) => bloco.startsWith("@layer"))).toBe(false);
   });
 
-  it("guardam o texto digitado em vez de converter a cada tecla", () => {
+  it("todo campo numérico guarda o texto digitado em vez de converter a cada tecla", () => {
     // Converter na hora recusa o campo vazio e impede apagar o número antes de digitar o novo.
-    // `EntradaNumerica` é o único lugar que converte, porque mantém o texto intermediário à parte.
-    const camposNumericos = listarTsx(path.join(FONTES, "componentes"))
-      .filter((arquivo) => path.basename(arquivo) !== "entrada-numerica.tsx")
-      .flatMap((arquivo) =>
-        [...fs.readFileSync(arquivo, "utf8").matchAll(/<(?:Entrada|input)\b[\s\S]*?\/>/g)]
-          .filter(([elemento]) => elemento.includes('type="number"'))
-          .map(([elemento]) => ({ arquivo: path.basename(arquivo), elemento })),
-      );
-    expect(camposNumericos.length).toBeGreaterThan(10);
-    expect(camposNumericos.filter(({ elemento }) => /\b(?:Number|parseInt|parseFloat)\(/.test(elemento))).toEqual([]);
+    // `EntradaNumerica` mantém o texto intermediário à parte, e por isso é o único campo numérico.
+    const comCampoNumerico = listarTsx(path.join(FONTES, "componentes"))
+      .filter((arquivo) => fs.readFileSync(arquivo, "utf8").includes('type="number"'))
+      .map((arquivo) => path.basename(arquivo));
+    expect(comCampoNumerico).toEqual(["entrada-numerica.tsx"]);
   });
 });
 
@@ -118,7 +113,7 @@ describe("gestos na grade e na disponibilidade", () => {
 
   it("o ícone da célula de disponibilidade não recebe o toque", () => {
     // Pintar troca o ícone; se ele for o alvo, sai do documento e o restante do gesto se perde.
-    expect(ler("componentes", "cadastros", "professores.tsx")).toMatch(
+    expect(ler("componentes", "cadastros", "disponibilidade.tsx")).toMatch(
       /function IconeStatus[\s\S]{0,300}pointer-events-none/,
     );
   });

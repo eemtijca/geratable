@@ -31,12 +31,13 @@ import {
 } from "../dominio/regras";
 import { aplicarAcaoCorretiva, derivarAcoesCorretivas, lerImpedimentos } from "../dominio/iis";
 import {
-  atualizarCenario,
   compararCenarios,
-  criarCenario,
-  duplicarCenario,
+  definirReferencia,
   enriquecerDiferencaPerturbacao,
+  guardarCenario,
+  novoCenario,
 } from "../dominio/cenarios";
+import type { Cenario } from "../contratos/cenarios";
 import { criarArmazenamentoProjeto } from "../estado/armazenamento";
 import { criarRepositorioLocal } from "../servicos/banco-local";
 import { projetoComResultado, projetoComResultadoSemValidar } from "./auxiliaresGrade";
@@ -646,16 +647,17 @@ describe("cenários A/B, perturbação mínima e diff enriquecido", () => {
     const projeto = carregar07();
     const linhas = compararCenarios(projeto);
     expect(linhas).toHaveLength(2);
-    const base = linhas[0]!;
     const perturbado = linhas[1]!;
-    expect(base.possuiResultado).toBe(true);
-    expect(perturbado.possuiResultado).toBe(true);
+    expect(linhas[0]!.percentualPreservado).toBeNull();
     expect(perturbado.violacoesObrigatorias).toBe(0);
     expect(perturbado.violacoesPreferenciais).toBeGreaterThan(0);
     expect(perturbado.totalJanelas).toBeGreaterThan(0);
     expect(perturbado.percentualPreservado).toBeCloseTo(97.93, 1);
-    expect(perturbado.aulasAlocadas).toBeGreaterThan(0);
     expect(perturbado.aulasNaoAlocadas).toBe(0);
+
+    // Sem grade não há o que comparar.
+    delete projeto.cenarios[1]!.resultado;
+    expect(compararCenarios(projeto).map(({ id }) => id)).toEqual([projeto.cenarios[0]!.id]);
   });
 
   it("enriquece as alterações de perturbação com nomes, disciplinas e ids para salto", () => {
@@ -699,50 +701,50 @@ describe("cenários A/B, perturbação mínima e diff enriquecido", () => {
     expect(ler().destinoResumo.endsWith(`, ${nova!.nome}`)).toBe(true);
   });
 
-  it("cria, duplica com limpeza de alocações/travas e valida hierarquia de pesos", () => {
-    const projeto = carregar07();
-    const criado = criarCenario(projeto, "Cenário de revisão");
-    expect(criado.ok).toBe(true);
-    if (!criado.ok) return;
-    expect(projetoGradeSchema.safeParse(criado.projeto).success).toBe(true);
-    const duplicado = duplicarCenario(projeto, projeto.cenarios[0]!.id, {
-      manterAlocacoes: false,
-      manterTravas: false,
-    });
-    expect(duplicado.ok).toBe(true);
-    if (duplicado.ok) {
-      const nova = duplicado.projeto.cenarios.find((c) => c.id === duplicado.id)!;
-      expect(nova.resultado).toBeUndefined();
-      expect(nova.travas).toHaveLength(0);
-      expect(projetoGradeSchema.safeParse(duplicado.projeto).success).toBe(true);
-    }
-    const semAlocacoes = duplicarCenario(projeto, projeto.cenarios[0]!.id, {
-      manterAlocacoes: true,
-      manterTravas: true,
-    });
-    expect(semAlocacoes.ok && semAlocacoes.projeto.cenarios.at(-1)!.resultado !== undefined).toBe(true);
+  it("o cenário novo nasce com as opções padrão ou como cópia independente de outro", () => {
+    const { cenarios } = carregar07();
+    const [origem] = cenarios;
+    const vazio = novoCenario(cenarios, "Revisão de abril");
+    expect(vazio).toMatchObject({ nome: "Revisão de abril", situacao: "rascunho", travas: [] });
+    expect(vazio.opcoesOtimizador).toEqual({ limiteTempoSegundos: 120, limiteFolgaRelativa: 0.01, modo: "do_zero" });
+    expect(vazio.resultado).toBeUndefined();
 
-    const perturbado = projeto.cenarios[1]!;
-    const invalido = atualizarCenario(projeto, perturbado.id, {
-      perturbacao: {
-        ativa: true,
-        idCenarioBase: projeto.cenarios[0]!.id,
-        pesos: { novoDiaProfessor: 10, mudancaDiaTurma: 100, trocaHorarioMesmoDia: 50 },
-      },
+    const copia = novoCenario(cenarios, "Cópia", origem);
+    expect(copia.resultado).toEqual(origem!.resultado);
+    expect(copia.resultado).not.toBe(origem!.resultado);
+    expect(copia.situacao).toBe("rascunho");
+    expect(cenarios.map(({ id }) => id)).not.toContain(copia.id);
+    // As opções padrão não podem ser compartilhadas entre cenários.
+    vazio.perturbacao.pesos.novoDiaProfessor = 1;
+    expect(novoCenario(cenarios, "Outro").perturbacao.pesos.novoDiaProfessor).toBe(1000);
+  });
+
+  it("trocar a referência refaz a medida da grade que o cenário já tem", () => {
+    const projeto = carregar07();
+    const [base, perturbado] = projeto.cenarios;
+    const guardar = (cenario: Cenario) => {
+      const novo = guardarCenario(projeto, cenario);
+      expect(projetoGradeSchema.safeParse(novo).success).toBe(true);
+      return novo.cenarios.at(-1)!;
+    };
+
+    const doZero = guardar(definirReferencia(perturbado!, ""));
+    expect(doZero.opcoesOtimizador.modo).toBe("do_zero");
+    expect(doZero.perturbacao).toEqual({ ativa: false, pesos: perturbado!.perturbacao.pesos });
+    expect(doZero.resultado!.diferencaPerturbacao).toBeUndefined();
+    expect(doZero.resultado!.alocacoes).toEqual(perturbado!.resultado!.alocacoes);
+
+    const comBase = guardar(definirReferencia(novoCenario(projeto.cenarios, "Cópia", base), base!.id));
+    expect(comBase.resultado!.diferencaPerturbacao).toMatchObject({ idCenarioBase: base!.id, percentualPreservado: 100 });
+
+    // Peso novo, custo novo: a auditoria e as métricas acompanham.
+    const { pesos } = perturbado!.perturbacao;
+    const pesado = guardar({
+      ...perturbado!,
+      perturbacao: { ...perturbado!.perturbacao, pesos: { ...pesos, novoDiaProfessor: pesos.novoDiaProfessor * 10 } },
     });
-    expect(invalido.ok).toBe(false);
-    const valido = atualizarCenario(projeto, perturbado.id, {
-      perturbacao: {
-        ativa: true,
-        idCenarioBase: projeto.cenarios[0]!.id,
-        pesos: { novoDiaProfessor: 1200, mudancaDiaTurma: 120, trocaHorarioMesmoDia: 12 },
-      },
-    });
-    expect(valido.ok).toBe(true);
-    if (valido.ok) {
-      expect(projetoGradeSchema.safeParse(valido.projeto).success).toBe(true);
-      expect(valido.projeto.cenarios[1]!.opcoesOtimizador.modo).toBe("perturbacao_minima");
-    }
+    expect(pesado.resultado!.metricas.custoTotal).toBeGreaterThan(doZero.resultado!.metricas.custoTotal);
+    expect(projeto.cenarios).toEqual(carregar07().cenarios);
   });
 
   it("mantém a fixture sintética sem alterar o contrato e permite carregar o resultado do cenário 07", () => {

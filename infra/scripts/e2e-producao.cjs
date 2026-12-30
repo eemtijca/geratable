@@ -142,12 +142,11 @@ async function principal() {
     const respTurmas = await page.goto(`${BASE}/projeto/cadastros/turmas/`, { waitUntil: "domcontentloaded" });
     assert.equal(respTurmas.status(), 200);
     await page.waitForTimeout(400);
-    // Lista suspensa aberta: a biblioteca de componentes não pode injetar <style> inline, que a CSP bloqueia.
-    await page.getByRole("button", { name: "Criar turmas em lote", exact: true }).click();
-    await page.getByRole("dialog").getByRole("combobox").first().click();
-    await page.getByRole("listbox").waitFor({ timeout: 10000 });
+    // Diálogo aberto: a biblioteca de componentes não pode injetar <style> inline, que a CSP bloqueia.
+    await page.getByRole("button", { name: "Novas turmas", exact: true }).click();
+    await page.getByRole("dialog").waitFor({ timeout: 10000 });
     await page.keyboard.press("Escape");
-    await page.getByRole("listbox").waitFor({ state: "hidden", timeout: 10000 });
+    await page.getByRole("dialog").waitFor({ state: "hidden", timeout: 10000 });
     await abrirGrade();
     await page.getByRole("button", { name: "Otimizar agora", exact: true }).waitFor({ timeout: 20000 });
     const criacao01 = page.waitForResponse(

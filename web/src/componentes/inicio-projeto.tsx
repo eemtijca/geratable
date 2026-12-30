@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight, GitCompareArrows, Pencil } from "lucide-react";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { calcularProntidao } from "../dominio/prontidao";
 import { resumirSituacaoGrade, type EstadoSituacao, type SituacaoGrade } from "../dominio/situacao";
-import { contar } from "../dominio/utilidades";
+import { contar, enumerar } from "../dominio/utilidades";
 import { LIMITE_EDICOES_BACKUP, useArmazenamentoProjeto } from "../estado/armazenamento";
 import { useInterfaceGrade } from "../estado/interface-grade";
 import { salvarBackupProjetoAtivo } from "../servicos/backup-projeto";
@@ -109,8 +109,7 @@ function descreverPendentes(projeto: ProjetoGrade, situacao: SituacaoGrade): str
     return turma ? `${disciplina} no ${turma}` : disciplina;
   });
   const descricoes = [...new Set(todas)];
-  if (descricoes.length <= 3) return new Intl.ListFormat("pt-BR").format(descricoes);
-  return `${descricoes.slice(0, 2).join(", ")} e mais ${descricoes.length - 2}`;
+  return enumerar(descricoes, descricoes.length > 3 ? 2 : 3);
 }
 
 interface Proximo {
@@ -201,8 +200,7 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
     pendencias.push({ chave: etapa.chave, nome: etapa.titulo, detalhe: etapa.resumo, href: rotaDaEtapa(etapa.chave) });
   }
 
-  const confirmarNome = (evento: FormEvent) => {
-    evento.preventDefault();
+  const confirmarNome = () => {
     const limpo = nomeEditado?.trim();
     if (!limpo) return;
     if (limpo !== projeto.projeto.nomeEscola) useArmazenamentoProjeto.getState().renomearProjeto(limpo);
@@ -395,32 +393,20 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
 
       <Dialogo
         aberto={nomeEditado !== null}
-        aoMudarAberto={(aberto) => {
-          if (!aberto) setNomeEditado(null);
-        }}
+        aoFechar={() => setNomeEditado(null)}
         titulo="Renomear projeto"
         largura="sm"
-        rodape={
-          <>
-            <Botao variante="secundario" onClick={() => setNomeEditado(null)}>
-              Cancelar
-            </Botao>
-            <Botao variante="primario" type="submit" form="form-nome-projeto" disabled={!nomeEditado?.trim()}>
-              Salvar
-            </Botao>
-          </>
-        }
+        aoConfirmar={confirmarNome}
+        bloqueado={!nomeEditado?.trim()}
       >
-        <form id="form-nome-projeto" onSubmit={confirmarNome}>
-          <Campo id="nome-projeto-ativo" rotulo="Nome da escola ou do projeto">
-            <Entrada
-              id="nome-projeto-ativo"
-              value={nomeEditado ?? ""}
-              maxLength={160}
-              onChange={(evento) => setNomeEditado(evento.target.value)}
-            />
-          </Campo>
-        </form>
+        <Campo id="nome-projeto-ativo" rotulo="Nome da escola ou do projeto">
+          <Entrada
+            id="nome-projeto-ativo"
+            value={nomeEditado ?? ""}
+            maxLength={160}
+            onChange={(evento) => setNomeEditado(evento.target.value)}
+          />
+        </Campo>
       </Dialogo>
     </div>
   );
