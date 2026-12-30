@@ -1,20 +1,18 @@
-// Coordenador global da otimização em andamento: SSE, snapshot mobile, parada graciosa e aplicação do resultado.
+// A otimização: pedido, acompanhamento e aplicação da grade que o servidor devolve.
 import { create } from "zustand";
 import { guardarCenario } from "../dominio/cenarios";
 import {
   ErroOtimizacao,
-  acompanharOtimizacao,
+  VALIDADE_MS,
+  abrirEventos,
+  consultarOtimizacao,
   criarOtimizacao,
-  criarReferenciaOtimizacao,
-  eventoEhTerminal,
-  lerReferenciaOtimizacao,
-  limparReferenciaOtimizacao,
-  pararOtimizacao,
-  salvarReferenciaOtimizacao,
-  verificarRetomada,
-  type ProgressoOtimizacao,
-  type ReferenciaOtimizacaoAtiva,
-  type ResultadoRetomada,
+  esquecerReferencia,
+  guardarReferencia,
+  lerReferencia,
+  pedirParada,
+  type EventoOtimizacao,
+  type ReferenciaOtimizacao,
 } from "../servicos/cliente-otimizacao";
 import { useArmazenamentoProjeto } from "./armazenamento";
 import { avisar } from "./aviso";
@@ -30,495 +28,200 @@ export type EstadoExecucaoOtimizacao =
   | "cancelada"
   | "erro";
 
+const ESTADO_POR_EVENTO: Readonly<Partial<Record<string, EstadoExecucaoOtimizacao>>> = {
+  na_fila: "enfileirada",
+  posicao_fila: "enfileirada",
+  executando: "executando",
+  progresso: "executando",
+  concluido: "concluida",
+  cancelado: "cancelada",
+  tempo_esgotado: "erro",
+  erro: "erro",
+};
+
 export function otimizacaoEmAndamento(estado: EstadoExecucaoOtimizacao): boolean {
   return ["criando", "enfileirada", "executando", "cancelando"].includes(estado);
 }
 
-export interface PontoConvergencia {
-  tempoMs: number;
-  numeroSolucao: number;
-  objetivo: number;
-  melhorLimite: number;
-  folgaRelativa: number;
-  estagioPerturbacao?: number;
-}
-
-export interface ErroApresentado {
-  tipo: string;
-  mensagem: string;
-  problemas: string[];
-  retryAfterSegundos?: number;
-  codigo?: string;
-}
-
-export interface AcompanhamentoAtivo {
-  idOtimizacao: string;
-  idProjeto: string;
-  idCenario: string;
-  nomeCenario: string;
-  iniciadoEm: number;
-}
-
 interface EstadoOtimizacao {
   estado: EstadoExecucaoOtimizacao;
-  acompanhamento: AcompanhamentoAtivo | null;
-  situacaoApi: string | null;
-  posicaoFila: number | null;
-  tempoEstimadoEsperaSegundos: number | null;
-  eventos: ProgressoOtimizacao[];
-  pontos: PontoConvergencia[];
-  conexao: "conectado" | "reconectando" | "offline" | null;
-  erro: ErroApresentado | null;
-  terminal: string | null;
-  iniciar: () => Promise<void>;
-  parar: () => Promise<void>;
-  retomarSeNecessario: (forcar?: boolean) => Promise<void>;
-  registrarEvento: (evento: ProgressoOtimizacao) => void;
-  definirConexao: (conexao: EstadoOtimizacao["conexao"]) => void;
-  limparPainel: () => void;
+  /** De onde é a otimização do painel. Ausente quando nenhuma chegou a começar. */
+  origem: { idProjeto: string; nomeCenario: string; iniciadaEm: number } | null;
+  /** O que o servidor contou até agora, em ordem. */
+  eventos: readonly EventoOtimizacao[];
+  semContato: boolean;
+  erro: ErroOtimizacao | null;
 }
 
-interface StreamAtivo {
-  idOtimizacao: string;
-  controller: AbortController;
-}
-let streamAtivo: StreamAtivo | null = null;
-let retomando = false;
+const OCIOSA: EstadoOtimizacao = { estado: "ocioso", origem: null, eventos: [], semContato: false, erro: null };
 
-function obterStorage(): Storage | undefined {
-  if (typeof window === "undefined") return undefined;
-  try {
-    return window.sessionStorage;
-  } catch {
-    return undefined;
-  }
+export const useOtimizacao = create<EstadoOtimizacao>(() => OCIOSA);
+
+interface OtimizacaoAcompanhada extends ReferenciaOtimizacao {
+  /** O último evento que chegou, de onde a próxima conexão continua. */
+  ultimoId?: string;
 }
 
-function apresentarErro(erro: unknown): ErroApresentado {
-  if (erro instanceof ErroOtimizacao) {
-    return {
-      tipo: erro.tipo,
-      mensagem: erro.message,
-      problemas: erro.problemas,
-      ...(erro.retryAfterSegundos !== undefined ? { retryAfterSegundos: erro.retryAfterSegundos } : {}),
-      ...(erro.codigo ? { codigo: erro.codigo } : {}),
-    };
-  }
-  return {
-    tipo: "desconhecido",
-    mensagem: erro instanceof Error ? erro.message : "Falha inesperada ao acompanhar a otimização.",
-    problemas: [],
-  };
+/** A otimização que esta página acompanha. */
+let emCurso: OtimizacaoAcompanhada | null = null;
+/** Uma conexão por vez: abrir outra encerra a anterior. */
+let conexao = new AbortController();
+
+function comoErro(erro: unknown): ErroOtimizacao {
+  if (erro instanceof ErroOtimizacao) return erro;
+  return new ErroOtimizacao("O servidor respondeu de um jeito inesperado. Recarregue a página e tente de novo.");
 }
 
-/** O painel aberto já mostra a falha; o aviso na página é para quem o fechou. */
-function avisarFalha(mensagem: string): void {
-  if (!useInterfaceGrade.getState().painelOtimizadorAberto) avisar({ tipo: "erro", texto: mensagem });
+function falhar(erro: ErroOtimizacao): void {
+  useOtimizacao.setState({ estado: "erro", erro });
+  // O painel aberto já mostra a falha: o aviso é para quem o fechou.
+  if (!useInterfaceGrade.getState().painelOtimizadorAberto) avisar({ tipo: "erro", texto: erro.message });
 }
 
-function fecharStreamAtivo(): void {
-  if (streamAtivo) {
-    streamAtivo.controller.abort();
-    streamAtivo = null;
-  }
-}
+export async function iniciarOtimizacao(): Promise<void> {
+  const { projetoAtivo: projeto, idCenarioAtivo } = useArmazenamentoProjeto.getState();
+  const cenario = projeto?.cenarios.find(({ id }) => id === idCenarioAtivo);
+  if (!projeto || !cenario) return;
+  useInterfaceGrade.setState({ painelOtimizadorAberto: true });
+  if (otimizacaoEmAndamento(useOtimizacao.getState().estado)) return;
 
-function criarPonto(evento: ProgressoOtimizacao): PontoConvergencia | null {
-  if (
-    typeof evento.tempoMs !== "number" ||
-    typeof evento.numeroSolucao !== "number" ||
-    typeof evento.objetivo !== "number" ||
-    typeof evento.melhorLimite !== "number" ||
-    typeof evento.folgaRelativa !== "number"
-  ) {
-    return null;
-  }
-  return {
-    tempoMs: evento.tempoMs,
-    numeroSolucao: evento.numeroSolucao,
-    objetivo: evento.objetivo,
-    melhorLimite: evento.melhorLimite,
-    folgaRelativa: evento.folgaRelativa,
-    ...(typeof evento.estagioPerturbacao === "number"
-      ? { estagioPerturbacao: evento.estagioPerturbacao }
-      : {}),
-  };
-}
-
-function estadoPorEvento(evento: ProgressoOtimizacao): EstadoExecucaoOtimizacao {
-  switch (evento.evento) {
-    case "na_fila":
-    case "posicao_fila":
-      return "enfileirada";
-    case "executando":
-    case "progresso":
-      return "executando";
-    case "concluido":
-      return "concluida";
-    case "cancelado":
-      return "cancelada";
-    case "tempo_esgotado":
-    case "erro":
-      return "erro";
-    default:
-      return "executando";
-  }
-}
-
-function aplicarResultadoSePossivel(
-  referencia: ReferenciaOtimizacaoAtiva,
-  evento: ProgressoOtimizacao,
-): { aplicado: boolean; mensagem: string } {
-  if (!evento.resultado) return { aplicado: false, mensagem: "" };
-  const resultado = evento.resultado;
-  const aplicar =
-    evento.evento === "concluido" ||
-    resultado.status === "inviavel" ||
-    resultado.alocacoes.length > 0;
-  if (!aplicar) return { aplicado: false, mensagem: "" };
-  const armazenamento = useArmazenamentoProjeto.getState();
-  const ativo = armazenamento.projetoAtivo;
-  if (!ativo || ativo.projeto.id !== referencia.idProjeto) {
-    return {
-      aplicado: false,
-      mensagem: "O resultado chegou, mas o projeto de origem não está ativo neste dispositivo.",
-    };
-  }
-  const cenario = ativo.cenarios.find(({ id }) => id === referencia.idCenario);
-  if (!cenario) return { aplicado: false, mensagem: "O cenário da otimização não existe mais neste projeto." };
-  const gravado = armazenamento.substituirProjeto(guardarCenario(ativo, { ...cenario, resultado }));
-  if (!gravado.ok) return { aplicado: false, mensagem: gravado.motivo };
-  armazenamento.definirCenarioAtivo(referencia.idCenario);
-  return {
-    aplicado: true,
-    mensagem:
-      resultado.status === "cancelado"
-        ? "Otimização parada. A melhor grade encontrada foi aplicada."
-        : "Otimização concluída e aplicada.",
-  };
-}
-
-function finalizarComEvento(
-  referencia: ReferenciaOtimizacaoAtiva,
-  evento: ProgressoOtimizacao,
-): void {
-  fecharStreamAtivo();
-  registrarTerminal(referencia, evento);
-}
-
-function registrarTerminal(
-  referencia: ReferenciaOtimizacaoAtiva,
-  evento: ProgressoOtimizacao,
-): void {
-  limparReferenciaOtimizacao(obterStorage());
-  const aplicacao = aplicarResultadoSePossivel(referencia, evento);
-  const estadoFinal = estadoPorEvento(evento);
-  const erroTerminal =
-    evento.evento === "erro" || evento.evento === "tempo_esgotado"
-      ? {
-          tipo: "servidor",
-          mensagem:
-            evento.evento === "tempo_esgotado"
-              ? "O tempo limite foi esgotado antes de uma solução completa."
-              : "O servidor falhou durante a otimização. Tente novamente.",
-          problemas: [],
-          ...(evento.codigoErro ? { codigo: evento.codigoErro } : {}),
-        }
-      : null;
+  const idProjeto = projeto.projeto.id;
+  const criadoEm = Date.now();
   useOtimizacao.setState({
-    estado: estadoFinal,
-    terminal: evento.evento,
-    situacaoApi: evento.situacao ?? evento.evento,
-    conexao: "conectado",
-    erro: erroTerminal,
+    ...OCIOSA,
+    estado: "criando",
+    origem: { idProjeto, nomeCenario: cenario.nome, iniciadaEm: criadoEm },
   });
-  if (evento.evento === "concluido" || evento.evento === "cancelado" || evento.evento === "tempo_esgotado") {
-    if (aplicacao.aplicado && evento.resultado?.status === "inviavel") {
-      // A própria tela da grade passa a mostrar as regras em conflito.
-      useInterfaceGrade.setState({ painelOtimizadorAberto: false });
-    } else if (aplicacao.aplicado) {
-      avisar({ tipo: "sucesso", texto: aplicacao.mensagem });
-    } else if (aplicacao.mensagem) {
-      avisar({ tipo: "erro", texto: aplicacao.mensagem });
-    } else if (evento.evento === "cancelado") {
-      avisar({ tipo: "atencao", texto: "Otimização cancelada sem novo resultado." });
-    }
-  } else if (erroTerminal) {
-    avisarFalha(erroTerminal.mensagem);
+  try {
+    const criada = await criarOtimizacao(projeto, cenario.id);
+    const referencia = { ...criada, idProjeto, idCenario: cenario.id, criadoEm };
+    guardarReferencia(referencia);
+    void acompanhar(referencia);
+  } catch (erro) {
+    useOtimizacao.setState({ origem: null });
+    falhar(comoErro(erro));
   }
 }
 
-async function iniciarStream(referencia: ReferenciaOtimizacaoAtiva): Promise<void> {
-  fecharStreamAtivo();
-  const controller = new AbortController();
-  streamAtivo = { idOtimizacao: referencia.idOtimizacao, controller };
-  let referenciaAtual = { ...referencia };
-  let terminalRecebido: ProgressoOtimizacao | null = null;
-  const retorno = await acompanharOtimizacao({
-    referencia: {
-      idOtimizacao: referencia.idOtimizacao,
-      tokenAcesso: referencia.tokenAcesso,
-      ...(referencia.ultimoEventoId ? { ultimoEventoId: referencia.ultimoEventoId } : {}),
-    },
-    signal: controller.signal,
-    aoEvento: (evento) => {
-      useOtimizacao.getState().registrarEvento(evento);
-      if (eventoEhTerminal(evento.evento)) terminalRecebido = evento;
-    },
-    aoAtualizarUltimoEvento: (ultimoEventoId) => {
-      referenciaAtual = { ...referenciaAtual, ultimoEventoId };
-      salvarReferenciaOtimizacao(obterStorage(), referenciaAtual);
-    },
-    aoMudarConexao: (conexao) => useOtimizacao.getState().definirConexao(conexao),
-  });
-  if (streamAtivo?.controller === controller) {
-    streamAtivo = null;
+export async function pararOtimizacao(): Promise<void> {
+  if (!emCurso) return;
+  const { estado } = useOtimizacao.getState();
+  useOtimizacao.setState({ estado: "cancelando", erro: null });
+  try {
+    await pedirParada(emCurso);
+  } catch (erro) {
+    // Ela continua no servidor: o painel volta a oferecer a parada.
+    if (emCurso) useOtimizacao.setState({ estado, erro: comoErro(erro) });
   }
-  if (controller.signal.aborted) return;
-  const terminal = terminalRecebido ?? retorno.eventoTerminal;
-  if (terminal) {
-    finalizarComEvento(referenciaAtual, terminal);
+}
+
+/** Volta à otimização que a página perdeu de vista ao recarregar ou ao ficar em segundo plano. */
+export async function retomarOtimizacao(): Promise<void> {
+  const projeto = useArmazenamentoProjeto.getState().projetoAtivo;
+  const referencia = emCurso ?? (projeto && lerReferencia(projeto.projeto.id));
+  if (!referencia) return;
+  if (!emCurso) {
+    const nomeCenario = projeto?.cenarios.find(({ id }) => id === referencia.idCenario)?.nome ?? "";
+    useOtimizacao.setState({
+      ...OCIOSA,
+      estado: "criando",
+      origem: { idProjeto: referencia.idProjeto, nomeCenario, iniciadaEm: referencia.criadoEm },
+    });
+  }
+  await acompanhar(referencia);
+}
+
+/**
+ * Acompanha até o fim. Cada conexão começa pela situação atual, que já pode trazer o resultado, e segue pelos eventos.
+ * Se cair, volta a partir do último que chegou.
+ */
+async function acompanhar(referencia: OtimizacaoAcompanhada): Promise<void> {
+  conexao.abort();
+  const { signal } = (conexao = new AbortController());
+  emCurso = referencia;
+  let esperaMs = 3000;
+  let prazo = Date.now() + VALIDADE_MS;
+  while (!signal.aborted) {
+    try {
+      if (registrar(referencia, await consultarOtimizacao(referencia, signal))) return;
+      for await (const { id, retry, evento } of abrirEventos(referencia, referencia.ultimoId, signal)) {
+        prazo = Date.now() + VALIDADE_MS;
+        if (retry) esperaMs = Number(retry);
+        if (id) referencia.ultimoId = id;
+        if (evento && registrar(referencia, evento)) return;
+      }
+    } catch (erro) {
+      if (signal.aborted) return;
+      const falha = comoErro(erro);
+      if (!falha.passageiro || Date.now() > prazo) {
+        emCurso = null;
+        esquecerReferencia();
+        return falhar(falha);
+      }
+      useOtimizacao.setState({ semContato: true });
+    }
+    await new Promise((pronto) => setTimeout(pronto, esperaMs));
+  }
+}
+
+/** Leva ao painel o que o servidor contou. Devolve se a otimização terminou. */
+function registrar(referencia: ReferenciaOtimizacao, evento: EventoOtimizacao): boolean {
+  const novo = ESTADO_POR_EVENTO[evento.evento];
+  if (novo && !otimizacaoEmAndamento(novo)) {
+    emCurso = null;
+    encerrar(referencia, evento, novo);
+    return true;
+  }
+  useOtimizacao.setState(({ estado, eventos }) => ({
+    estado: estado === "cancelando" ? estado : (novo ?? estado),
+    eventos: [...eventos, evento],
+    semContato: false,
+  }));
+  return false;
+}
+
+/** Aplica a grade, se houver, e conta como terminou. */
+function encerrar(
+  { idProjeto, idCenario }: ReferenciaOtimizacao,
+  { evento, resultado }: EventoOtimizacao,
+  estado: EstadoExecucaoOtimizacao,
+): void {
+  const { projetoAtivo, substituirProjeto, definirCenarioAtivo } = useArmazenamentoProjeto.getState();
+  if (projetoAtivo?.projeto.id !== idProjeto) {
+    // A referência continua guardada: o resultado entra quando o projeto voltar a ser aberto.
+    useOtimizacao.setState(OCIOSA);
+    avisar({
+      tipo: "atencao",
+      texto: "A otimização terminou. Volte ao projeto dela em até 15 minutos para receber o resultado.",
+    });
     return;
   }
-  if (retorno.erro) {
-    limparReferenciaOtimizacao(obterStorage());
-    useOtimizacao.setState({
-      estado: retorno.erro.tipo === "cancelado" ? "cancelada" : "erro",
-      erro: retorno.erro.tipo === "cancelado" ? null : apresentarErro(retorno.erro),
-      terminal: retorno.erro.tipo === "cancelado" ? "cancelado" : "erro",
-    });
+  esquecerReferencia();
+  if (evento === "erro") {
+    return falhar(new ErroOtimizacao("O servidor falhou durante a otimização. Tente novamente."));
   }
+  if (evento === "tempo_esgotado") {
+    return falhar(new ErroOtimizacao("O tempo limite foi esgotado antes de uma solução completa."));
+  }
+  const cenario = projetoAtivo.cenarios.find(({ id }) => id === idCenario);
+  if (!cenario) return falhar(new ErroOtimizacao("O cenário da otimização não existe mais neste projeto."));
+  const inviavel = resultado?.status === "inviavel";
+  const temGrade = resultado !== undefined && resultado.alocacoes.length > 0;
+  if (inviavel || temGrade) {
+    const gravado = substituirProjeto(guardarCenario(projetoAtivo, { ...cenario, resultado }));
+    if (!gravado.ok) return falhar(new ErroOtimizacao(gravado.motivo));
+    definirCenarioAtivo(idCenario);
+  }
+  // O painel sai da frente do que a pessoa esperava: a grade ou, sem ela, as regras em conflito.
+  useOtimizacao.setState({ estado });
+  useInterfaceGrade.setState({ painelOtimizadorAberto: false });
+  if (inviavel) return;
+  if (!temGrade) return avisar({ tipo: "atencao", texto: "A otimização parou antes de encontrar uma grade." });
+  avisar({
+    tipo: "sucesso",
+    texto:
+      estado === "concluida"
+        ? "Otimização concluída e aplicada."
+        : "Otimização parada. A melhor grade encontrada foi aplicada.",
+  });
 }
-
-function estadoSnapshotParaPainel(snapshot: Awaited<ReturnType<typeof verificarRetomada>>): void {
-  if (snapshot.estado !== "ativo") return;
-  const snap = snapshot.snapshot;
-  const progresso = snap.ultimoProgresso;
-  const ponto = progresso ? criarPonto(progresso) : null;
-  useOtimizacao.setState((estado) => ({
-    estado: snap.situacao === "na_fila" ? "enfileirada" : "executando",
-    situacaoApi: snap.situacao,
-    posicaoFila: snap.posicaoFila ?? estado.posicaoFila,
-    tempoEstimadoEsperaSegundos:
-      snap.tempoEstimadoEsperaSegundos ?? estado.tempoEstimadoEsperaSegundos,
-    pontos: ponto ? [...estado.pontos, ponto].slice(-400) : estado.pontos,
-    eventos: progresso ? [...estado.eventos, progresso].slice(-80) : estado.eventos,
-  }));
-}
-
-export const useOtimizacao = create<EstadoOtimizacao>((set, get) => ({
-  estado: "ocioso",
-  acompanhamento: null,
-  situacaoApi: null,
-  posicaoFila: null,
-  tempoEstimadoEsperaSegundos: null,
-  eventos: [],
-  pontos: [],
-  conexao: null,
-  erro: null,
-  terminal: null,
-
-  iniciar: async () => {
-    const estadoAtual = get();
-    if (otimizacaoEmAndamento(estadoAtual.estado)) {
-      useInterfaceGrade.setState({ painelOtimizadorAberto: true });
-      return;
-    }
-    const armazenamento = useArmazenamentoProjeto.getState();
-    const projeto = armazenamento.projetoAtivo;
-    const idCenario = armazenamento.idCenarioAtivo;
-    if (!projeto || !idCenario) {
-      avisar({ tipo: "erro", texto: "Abra um projeto e selecione um cenário antes de otimizar." });
-      return;
-    }
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      const erroOffline = {
-        tipo: "offline",
-        mensagem:
-          "A otimização automática precisa de conexão com o servidor. Sem internet, você pode continuar editando manualmente, desfazendo alterações e exportando PDF, Excel e backup localmente.",
-        problemas: [],
-      };
-      set({
-        estado: "erro",
-        erro: erroOffline,
-        terminal: "offline",
-        conexao: "offline",
-      });
-      useInterfaceGrade.setState({ painelOtimizadorAberto: true });
-      return;
-    }
-    const cenario = projeto.cenarios.find((c) => c.id === idCenario);
-    set({
-      estado: "criando",
-      acompanhamento: {
-        idOtimizacao: "",
-        idProjeto: projeto.projeto.id,
-        idCenario,
-        nomeCenario: cenario?.nome ?? idCenario,
-        iniciadoEm: Date.now(),
-      },
-      situacaoApi: "criando",
-      posicaoFila: null,
-      tempoEstimadoEsperaSegundos: null,
-      eventos: [],
-      pontos: [],
-      conexao: null,
-      erro: null,
-      terminal: null,
-    });
-    useInterfaceGrade.setState({ painelOtimizadorAberto: true });
-    try {
-      const controller = new AbortController();
-      const resposta = await criarOtimizacao(
-        { projeto, idCenario },
-        { signal: controller.signal },
-      );
-      const referencia = criarReferenciaOtimizacao(
-        resposta.criacao,
-        projeto.projeto.id,
-        idCenario,
-      );
-      salvarReferenciaOtimizacao(obterStorage(), referencia);
-      set({
-        estado: resposta.criacao.situacao === "na_fila" ? "enfileirada" : "executando",
-        acompanhamento: {
-          idOtimizacao: referencia.idOtimizacao,
-          idProjeto: projeto.projeto.id,
-          idCenario,
-          nomeCenario: cenario?.nome ?? idCenario,
-          iniciadoEm: Date.now(),
-        },
-        situacaoApi: resposta.criacao.situacao,
-        posicaoFila: resposta.criacao.posicaoFila ?? null,
-        tempoEstimadoEsperaSegundos: resposta.criacao.tempoEstimadoEsperaSegundos ?? null,
-      });
-      void iniciarStream(referencia);
-    } catch (erro) {
-      const apresentado = apresentarErro(erro);
-      // A otimização não chegou a começar, então não há o que reabrir depois como “Última otimização”.
-      set({ estado: "erro", erro: apresentado, terminal: "erro", acompanhamento: null });
-      if (apresentado.tipo !== "rede" && apresentado.tipo !== "limite") {
-        useInterfaceGrade.setState({ painelOtimizadorAberto: true });
-      }
-      avisarFalha(apresentado.mensagem);
-    }
-  },
-
-  parar: async () => {
-    const storage = obterStorage();
-    const referencia = lerReferenciaOtimizacao(storage);
-    if (!referencia) {
-      avisar({ tipo: "erro", texto: "Não há otimização ativa para interromper." });
-      return;
-    }
-    set({ estado: "cancelando" });
-    try {
-      await pararOtimizacao(referencia);
-    } catch (erro) {
-      const apresentado = apresentarErro(erro);
-      set({ estado: "erro", erro: apresentado, terminal: "erro" });
-      if (apresentado.tipo === "sessao") {
-        limparReferenciaOtimizacao(storage);
-        fecharStreamAtivo();
-      }
-      avisarFalha(apresentado.mensagem);
-    }
-  },
-
-  retomarSeNecessario: async (forcar = false) => {
-    if (retomando) return;
-    const storage = obterStorage();
-    const referencia = lerReferenciaOtimizacao(storage);
-    if (!referencia) return;
-    if (!forcar && streamAtivo?.idOtimizacao === referencia.idOtimizacao && !streamAtivo.controller.signal.aborted) {
-      return;
-    }
-    retomando = true;
-    try {
-      if (streamAtivo?.idOtimizacao === referencia.idOtimizacao) {
-        fecharStreamAtivo();
-      }
-      const retomada: ResultadoRetomada = await verificarRetomada(referencia);
-      if (retomada.estado === "terminal") {
-        useOtimizacao.getState().registrarEvento(retomada.evento);
-        finalizarComEvento(referencia, retomada.evento);
-        return;
-      }
-      const armazenamento = useArmazenamentoProjeto.getState();
-      const cenario = armazenamento.projetoAtivo?.cenarios.find((c) => c.id === referencia.idCenario);
-      set({
-        estado: retomada.snapshot.situacao === "na_fila" ? "enfileirada" : "executando",
-        acompanhamento:
-          armazenamento.projetoAtivo?.projeto.id === referencia.idProjeto
-            ? {
-                idOtimizacao: referencia.idOtimizacao,
-                idProjeto: referencia.idProjeto,
-                idCenario: referencia.idCenario,
-                nomeCenario: cenario?.nome ?? referencia.idCenario,
-                iniciadoEm: referencia.criadoEm,
-              }
-            : get().acompanhamento,
-        situacaoApi: retomada.snapshot.situacao,
-        posicaoFila: retomada.snapshot.posicaoFila ?? null,
-        tempoEstimadoEsperaSegundos: retomada.snapshot.tempoEstimadoEsperaSegundos ?? null,
-        conexao: "reconectando",
-        erro: null,
-        terminal: null,
-      });
-      estadoSnapshotParaPainel(retomada);
-      salvarReferenciaOtimizacao(storage, referencia);
-      void iniciarStream(referencia);
-    } catch (erro) {
-      const apresentado = apresentarErro(erro);
-      if (apresentado.tipo === "sessao") {
-        limparReferenciaOtimizacao(storage);
-        set({ estado: "erro", erro: apresentado, terminal: "erro" });
-      } else if (apresentado.tipo === "rede") {
-        set({ conexao: "offline", erro: apresentado });
-      } else {
-        set({ estado: "erro", erro: apresentado, terminal: "erro" });
-      }
-    } finally {
-      retomando = false;
-    }
-  },
-
-  registrarEvento: (evento) => {
-    set((estado) => {
-      const novosEventos = [...estado.eventos, evento].slice(-80);
-      const ponto = criarPonto(evento);
-      const novosPontos = ponto ? [...estado.pontos, ponto].slice(-400) : estado.pontos;
-      const proximoEstado =
-        estado.estado === "cancelando" && !eventoEhTerminal(evento.evento)
-          ? "cancelando"
-          : estadoPorEvento(evento);
-      return {
-        estado: proximoEstado,
-        eventos: novosEventos,
-        pontos: novosPontos,
-        situacaoApi: evento.situacao ?? estado.situacaoApi,
-        posicaoFila: typeof evento.posicaoFila === "number" ? evento.posicaoFila : estado.posicaoFila,
-        tempoEstimadoEsperaSegundos:
-          typeof evento.tempoEstimadoEsperaSegundos === "number"
-            ? evento.tempoEstimadoEsperaSegundos
-            : estado.tempoEstimadoEsperaSegundos,
-      };
-    });
-  },
-
-  definirConexao: (conexao) => set({ conexao }),
-
-  limparPainel: () =>
-    set({
-      estado: "ocioso",
-      acompanhamento: null,
-      situacaoApi: null,
-      posicaoFila: null,
-      tempoEstimadoEsperaSegundos: null,
-      eventos: [],
-      pontos: [],
-      conexao: null,
-      erro: null,
-      terminal: null,
-    }),
-}));

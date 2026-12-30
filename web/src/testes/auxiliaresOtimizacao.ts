@@ -1,0 +1,36 @@
+// Um servidor de mentira para os testes da otimização.
+import type { ReferenciaOtimizacao } from "../servicos/cliente-otimizacao";
+
+export const REFERENCIA: ReferenciaOtimizacao = {
+  idOtimizacao: "0123456789abcdef0123456789abcdef",
+  tokenAcesso: "token-secreto-128-bits",
+  idProjeto: "projeto_1",
+  idCenario: "cenario_1",
+  criadoEm: 0,
+};
+
+export function json(corpo: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(corpo), { status, headers });
+}
+
+/** Resposta com os eventos, entregue em pedaços. */
+export function sse(texto: string, tamanhoDoPedaco = 64): Response {
+  const bytes = new TextEncoder().encode(texto);
+  return new Response(
+    new ReadableStream({
+      start(controle) {
+        for (let i = 0; i < bytes.length; i += tamanhoDoPedaco) controle.enqueue(bytes.slice(i, i + tamanhoDoPedaco));
+        controle.close();
+      },
+    }),
+  );
+}
+
+export function armazenamentoFalso(): Pick<Storage, "getItem" | "setItem" | "removeItem"> {
+  const dados = new Map<string, string>();
+  return {
+    getItem: (chave) => dados.get(chave) ?? null,
+    setItem: (chave, valor) => void dados.set(chave, valor),
+    removeItem: (chave) => void dados.delete(chave),
+  };
+}

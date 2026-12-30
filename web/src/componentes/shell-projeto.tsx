@@ -17,7 +17,6 @@ import { salvarBackup } from "../servicos/backup-projeto";
 import { useAcao } from "./acao";
 import { MarcaGeraTable } from "./marca";
 import { MenuGaveta, MenuLateral, tituloDaArea } from "./menu-projeto";
-import { ControladorOtimizacao } from "./otimizador/controlador-otimizacao";
 import { PainelOtimizacao } from "./otimizador/painel-otimizacao";
 import { IndicadorRede } from "./pwa";
 import { Botao, classeBotao } from "./ui/botao";
@@ -206,7 +205,6 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
           }
         />
       ) : null}
-      <ControladorOtimizacao />
       <PainelOtimizacao />
     </div>
   );

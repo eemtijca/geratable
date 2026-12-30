@@ -15,7 +15,7 @@ import {
   type PainelGrade,
   type VisaoGrade,
 } from "../../estado/interface-grade";
-import { otimizacaoEmAndamento, useOtimizacao } from "../../estado/otimizacao";
+import { iniciarOtimizacao, otimizacaoEmAndamento, useOtimizacao } from "../../estado/otimizacao";
 import { PainelConflitoIis } from "../otimizador/painel-conflito-iis";
 import { Botao, classeBotao } from "../ui/botao";
 import { useMidia, useTelaPequena } from "../ui/midia";
@@ -114,7 +114,7 @@ function BotaoOtimizar({ rotulo = "Otimizar", className }: { rotulo?: string; cl
   const emAndamento = useOtimizacao((s) => otimizacaoEmAndamento(s.estado));
   const Icone = emAndamento ? Activity : Play;
   return (
-    <Botao variante="primario" className={className} onClick={() => void useOtimizacao.getState().iniciar()}>
+    <Botao variante="primario" className={className} onClick={() => void iniciarOtimizacao()}>
       <Icone aria-hidden="true" size={15} />
       {emAndamento ? "Acompanhar" : rotulo}
     </Botao>
@@ -269,7 +269,7 @@ function GradeInterativa({ projeto, cenario }: PropsDoCenario) {
             </BotaoPainel>
           </>
         )}
-        <BotaoUltimaOtimizacao />
+        <BotaoUltimaOtimizacao projeto={projeto} />
         <Link href="/projeto/exportar" prefetch={false} className={classeBotao("secundario", "sm", "lg:hidden")}>
           <FileText aria-hidden="true" size={14} />
           Exportar
@@ -327,8 +327,10 @@ function BotaoPainel({ painel, Icone, children }: { painel: PainelGrade; Icone: 
   );
 }
 
-function BotaoUltimaOtimizacao() {
-  const terminou = useOtimizacao((s) => s.acompanhamento !== null && !otimizacaoEmAndamento(s.estado));
+function BotaoUltimaOtimizacao({ projeto }: { projeto: ProjetoGrade }) {
+  const terminou = useOtimizacao(
+    ({ estado, origem }) => origem?.idProjeto === projeto.projeto.id && !otimizacaoEmAndamento(estado),
+  );
   if (!terminou) return null;
   return (
     <Botao tamanho="sm" onClick={() => useInterfaceGrade.setState({ painelOtimizadorAberto: true })}>

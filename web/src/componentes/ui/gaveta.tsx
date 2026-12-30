@@ -37,7 +37,7 @@ export function Gaveta({ aberto = true, aoFechar, titulo, descricao, folha = fal
               {deBaixo ? (
                 <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-borda" aria-hidden="true" />
               ) : null}
-              <div className="flex items-start justify-between gap-3 border-b border-borda px-4 py-3">
+              <div className="flex items-center justify-between gap-3 border-b border-borda px-4 py-3">
                 <div className="min-w-0">
                   <Drawer.Title className="text-lg font-semibold tracking-tight text-tinta">{titulo}</Drawer.Title>
                   {descricao ? (

@@ -101,29 +101,11 @@ async function principal() {
     await page.locator('button[aria-label*="ações da aula"]:visible').first().waitFor({ state: "visible", timeout });
   }
 
-  async function fecharPainelSeAberto() {
-    const botao = page.getByRole("button", { name: "Fechar painel" }).first();
-    for (let i = 0; i < 3; i += 1) {
-      if (!(await botao.isVisible().catch(() => false))) return;
-      await botao.click({ timeout: 5000 }).catch(() => {});
-      await page.waitForTimeout(250);
-    }
-  }
-
-  async function estadoOtimizacao() {
-    return page.locator("[data-estado-otimizacao]").first().getAttribute("data-estado-otimizacao");
-  }
-
-  async function esperarEstado(estados, timeout = 90000) {
-    const lista = Array.isArray(estados) ? estados : [estados];
-    await page.waitForFunction(
-      (aceitos) => {
-        const el = document.querySelector("[data-estado-otimizacao]");
-        return el && aceitos.includes(el.getAttribute("data-estado-otimizacao"));
-      },
-      lista,
-      { timeout },
-    );
+  /** No fim, o aviso diz como a otimização terminou e o painel sai da frente da grade. */
+  async function esperarGradeOtimizada(texto) {
+    await page.getByText(texto).first().waitFor({ timeout: 90000 });
+    await page.locator("[data-estado-otimizacao]").waitFor({ state: "hidden", timeout: 5000 });
+    await esperarCards(30000);
   }
 
   try {
@@ -156,9 +138,7 @@ async function principal() {
     );
     await page.getByRole("button", { name: "Otimizar agora", exact: true }).click();
     assert.equal((await criacao01).status(), 202);
-    await esperarEstado(["concluida"], 90000);
-    await esperarCards(30000);
-    await fecharPainelSeAberto();
+    await esperarGradeOtimizada("Otimização concluída e aplicada.");
     assert.ok(headersSse.length >= 1, "SSE real deveria ter sido aberto");
     assert.ok(
       headersSse.some((h) => (h["x-token-otimizacao"] ?? "").length > 10),
@@ -195,11 +175,7 @@ async function principal() {
     );
     await page.getByRole("button", { name: "Parar e Usar Melhor Grade", exact: true }).click();
     await parada;
-    await esperarEstado(["cancelada", "concluida", "erro"], 90000);
-    const estadoFinal = await estadoOtimizacao();
-    assert.ok(["cancelada", "concluida"].includes(estadoFinal), `Estado final: ${estadoFinal}`);
-    await fecharPainelSeAberto();
-    await esperarCards(30000);
+    await esperarGradeOtimizada(/Otimização concluída e aplicada|Otimização parada/);
 
     // 4. Exportação local: PDF com brasão local e Excel.
     const linkExportar = page.locator('a[href^="/projeto/exportar"]:visible').first();

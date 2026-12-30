@@ -134,25 +134,16 @@ async function fecharPainelSeAberto(page) {
   }
 }
 
-async function estadoOtimizacao(page) {
-  return page.locator("[data-estado-otimizacao]").first().getAttribute("data-estado-otimizacao");
-}
-
-async function esperarEstadoOtimizacao(page, estados, timeout = 60000) {
-  const lista = Array.isArray(estados) ? estados : [estados];
-  await page.waitForFunction(
-    (aceitos) => {
-      const el = document.querySelector("[data-estado-otimizacao]");
-      return el && aceitos.includes(el.getAttribute("data-estado-otimizacao"));
-    },
-    lista,
-    { timeout },
-  );
-}
-
 async function iniciarOtimizacao(page) {
   await page.getByRole("button", { name: /^Otimizar( agora)?$/ }).click();
   await page.locator("[data-estado-otimizacao]").first().waitFor({ state: "visible", timeout: 15000 });
+}
+
+/** No fim, o aviso diz como a otimização terminou e o painel sai da frente da grade. */
+async function esperarGradeOtimizada(page, timeout) {
+  await page.getByText(/Otimização concluída e aplicada|Otimização parada/).first().waitFor({ timeout });
+  await page.locator("[data-estado-otimizacao]").waitFor({ state: "hidden", timeout: 5000 });
+  await esperarCardsDaGrade(page, 30000);
 }
 
 function prepararMonitoramento(contexto, page, nomeFluxo) {
@@ -423,7 +414,6 @@ async function fluxo02SseParada(page, _contexto, monitor) {
   // Sem resultado, o workspace mostra o estado vazio com botão Otimizar.
   await page.getByRole("button", { name: "Otimizar agora", exact: true }).waitFor({ timeout: 15000 });
   await iniciarOtimizacao(page);
-  await esperarEstadoOtimizacao(page, ["enfileirada", "executando", "concluida"], 30000);
   await page.waitForFunction(
     () => Number(document.querySelector("[data-estado-otimizacao]")?.getAttribute("data-pontos") ?? "0") > 0,
     null,
@@ -441,11 +431,7 @@ async function fluxo02SseParada(page, _contexto, monitor) {
   const botaoParar = page.getByRole("button", { name: "Parar e Usar Melhor Grade", exact: true });
   await botaoParar.click();
   await parada;
-  await esperarEstadoOtimizacao(page, ["cancelada", "concluida", "erro"], 60000);
-  const estadoFinal = await estadoOtimizacao(page);
-  assert.ok(["cancelada", "concluida"].includes(estadoFinal), `Estado final inesperado: ${estadoFinal}`);
-  await fecharPainelSeAberto(page);
-  await esperarCardsDaGrade(page, 30000);
+  await esperarGradeOtimizada(page, 60000);
 }
 
 async function fluxo03IisCorrecao(page, _contexto, _monitor) {
@@ -462,13 +448,8 @@ async function fluxo03IisCorrecao(page, _contexto, _monitor) {
   const relaxar = page.getByRole("button", { name: "Passar para prioridade média", exact: true });
   assert.ok((await relaxar.count()) >= 3);
   await relaxar.first().click();
-  const otimizar = page.getByRole("button", { name: "Otimizar agora", exact: true });
-  await otimizar.waitFor({ timeout: 15000 });
-  await otimizar.click();
-  await page.locator("[data-estado-otimizacao]").first().waitFor({ state: "visible", timeout: 15000 });
-  await esperarEstadoOtimizacao(page, ["concluida", "cancelada", "erro"], 90000);
-  await fecharPainelSeAberto(page);
-  await esperarCardsDaGrade(page, 30000);
+  await iniciarOtimizacao(page);
+  await esperarGradeOtimizada(page, 90000);
   assert.equal(await conflito.count(), 0);
 }
 
@@ -579,8 +560,7 @@ async function fluxo06RetomadaMobile(page, _contexto, _monitor) {
   });
   const respostaSnapshot = await snapshot;
   assert.equal(respostaSnapshot.status(), 200);
-  await esperarCardsDaGrade(page, 30000);
-  await page.getByText(/Otimização concluída e aplicada|Otimização parada/).first().waitFor({ timeout: 15000 });
+  await esperarGradeOtimizada(page, 30000);
   const referencia = await page.evaluate(() => window.sessionStorage.getItem("geratable:otimizacao-ativa"));
   assert.equal(referencia, null, "Referência efêmera deve ser removida após aplicar resultado");
   const tentativasSse = await page.evaluate(() => window.__tentativasSse ?? 0);
@@ -1083,13 +1063,9 @@ async function fluxo08ModoAviaoOffline(page, contexto, monitor) {
   await esperarCardsDaGrade(page, 30000);
   await page.getByRole("button", { name: "Otimizar", exact: true }).click();
   await page
-    .getByText("A otimização automática precisa de conexão com o servidor.", { exact: false })
+    .getByText(/precisa de conexão com o servidor\. Sem ela, a grade ainda pode ser editada à mão e exportada\./)
     .first()
     .waitFor({ state: "visible", timeout: 15000 });
-  await page
-    .getByText(/continuar editando manualmente, desfazendo alterações e exportando PDF, Excel e backup localmente/)
-    .first()
-    .waitFor({ state: "visible", timeout: 10000 });
   assert.equal(
     monitor.requisicoes.some((req) => new URL(req.url).pathname.startsWith("/api")),
     false,
