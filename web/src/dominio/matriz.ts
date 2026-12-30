@@ -50,6 +50,13 @@ export function acertarEvento(evento: EventoMatriz, diasLetivos: number): Evento
   return { ...evento, padraoBlocos, maximoAulasPorDia };
 }
 
+type RequisitoSala = EventoMatriz["requisitoSala"];
+
+/** A aula que outra turma tem na sala base dela fica em qualquer uma quando esta turma não tem a sua. */
+function salaPara(turma: Turma | undefined, requisito: RequisitoSala): RequisitoSala {
+  return requisito.modo === "sala_base" && turma && !turma.idSalaBase ? { modo: "qualquer" } : requisito;
+}
+
 /**
  * Evento novo já preenchido: igual ao que outra turma da mesma série tem na disciplina ou, sem um assim,
  * com duas aulas avulsas e quem é o único habilitado.
@@ -71,17 +78,24 @@ export function proporEvento(projeto: ProjetoGrade, idDisciplina: string, turma?
     maximoAulasPorDia: 2,
     requisitoSala: { modo: "sala_base" },
   };
-  const evento: EventoMatriz = { ...structuredClone(base), id: "", idTurmas: turma ? [turma.id] : [] };
-  if (evento.requisitoSala.modo === "sala_base" && turma && !turma.idSalaBase) {
-    evento.requisitoSala = { modo: "qualquer" };
-  }
-  return evento;
+  return {
+    ...structuredClone(base),
+    id: "",
+    idTurmas: turma ? [turma.id] : [],
+    requisitoSala: salaPara(turma, base.requisitoSala),
+  };
 }
 
-function docenteADefinir(idDisciplina: string): Professor {
-  return {
-    id: gerarId(`a_definir_${idDisciplina}`, []),
-    nome: "Docente a definir",
+const A_DEFINIR = "Docente a definir";
+
+/** Ocupa a vaga da disciplina até alguém ser escolhido. Com outro nome ele já é alguém, e a vaga pede um novo. */
+function docenteADefinir(professores: readonly Professor[], idDisciplina: string): Professor {
+  const cadastrado = professores.find(
+    ({ nome, disciplinasHabilitadas }) => nome === A_DEFINIR && disciplinasHabilitadas.includes(idDisciplina),
+  );
+  return cadastrado ?? {
+    id: gerarId(`a_definir_${idDisciplina}`, professores.map(({ id }) => id)),
+    nome: A_DEFINIR,
     disciplinasHabilitadas: [idDisciplina],
     cargaSemanalMinima: 0,
     cargaSemanalMaxima: 150,
@@ -101,7 +115,7 @@ export function guardarEvento(rascunho: ProjetoGrade, evento: EventoMatriz): voi
   const { idDisciplina, idTurmas } = evento;
   const idProfessores = [...evento.idProfessores];
   if (idProfessores.length === 0) {
-    const provisorio = docenteADefinir(idDisciplina);
+    const provisorio = docenteADefinir(entidades.professores, idDisciplina);
     if (!entidades.professores.some(({ id }) => id === provisorio.id)) entidades.professores.push(provisorio);
     idProfessores.push(provisorio.id);
   }
@@ -136,23 +150,29 @@ export function eventosCopiados(
   const ids = new Set(matrizCurricular.map((evento) => evento.id));
   const jaTem = (idTurma: string, idDisciplina: string) =>
     matrizCurricular.some((evento) => evento.idDisciplina === idDisciplina && evento.idTurmas.includes(idTurma));
-  const eventos = idsDestinos.flatMap((idTurma) =>
-    matrizCurricular
+  const professores = [...entidades.professores];
+  const aDefinir = (idDisciplina: string): string => {
+    const provisorio = docenteADefinir(professores, idDisciplina);
+    if (!professores.includes(provisorio)) professores.push(provisorio);
+    return provisorio.id;
+  };
+  const eventos = idsDestinos.flatMap((idTurma) => {
+    const turma = entidades.turmas.find(({ id }) => id === idTurma);
+    return matrizCurricular
       .filter((evento) => evento.idTurmas.includes(idOrigem) && !jaTem(idTurma, evento.idDisciplina))
       .map((evento) => {
         const id = gerarId(`ev_${evento.idDisciplina}_${idTurma}`, ids);
         ids.add(id);
-        const provisorio = manterProfessores ? {} : { idProfessores: [docenteADefinir(evento.idDisciplina).id] };
-        return { ...structuredClone(evento), id, idTurmas: [idTurma], ...provisorio };
-      }),
-  );
-  const cadastrados = new Set(entidades.professores.map((professor) => professor.id));
-  const professores = manterProfessores
-    ? []
-    : [...new Set(eventos.map((evento) => evento.idDisciplina))]
-        .map(docenteADefinir)
-        .filter((professor) => !cadastrados.has(professor.id));
-  return { eventos, professores };
+        return {
+          ...structuredClone(evento),
+          id,
+          idTurmas: [idTurma],
+          requisitoSala: salaPara(turma, evento.requisitoSala),
+          ...(manterProfessores ? {} : { idProfessores: [aDefinir(evento.idDisciplina)] }),
+        };
+      });
+  });
+  return { eventos, professores: professores.slice(entidades.professores.length) };
 }
 
 /** O que foge do comum na distribuição das aulas: o comum são aulas avulsas, duas ou três por dia. */

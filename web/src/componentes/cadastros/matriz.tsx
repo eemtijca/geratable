@@ -186,7 +186,11 @@ function MatrizPorTurma({ projeto, cargas, aoAbrir }: VistaProps) {
       {agruparPorTurmas(projeto).map(({ chave, turmas, eventos }) => {
         const [turma, ...outras] = turmas;
         const carga = outras.length === 0 && turma ? cargas.get(turma.id) : undefined;
-        const semEvento = disciplinas.find(({ id }) => !eventos.some((evento) => evento.idDisciplina === id));
+        // A que ela tem junto com outra turma está em outro grupo, mas já é dela.
+        const semEvento = disciplinas.find(
+          ({ id }) =>
+            !projeto.matrizCurricular.some((evento) => evento.idDisciplina === id && evento.idTurmas.includes(turma!.id)),
+        );
         return (
           <Recolhido
             key={chave}

@@ -252,6 +252,40 @@ describe("eventos da matriz", () => {
     expect(eventosCopiados(projeto, origem.id, ["turma_7a"], true).eventos).toEqual([]);
   });
 
+  it("a aula em sala base fica em qualquer sala na turma que não tem a sua", () => {
+    const projeto = modelo();
+    const origem = projeto.entidades.turmas[0]!;
+    const semSala = { ...origem, id: "turma_7a", nome: "7º Ano A" };
+    delete semSala.idSalaBase;
+    projeto.entidades.turmas.push(semSala);
+    const { eventos } = eventosCopiados(projeto, origem.id, ["turma_7a"], true);
+    projeto.matrizCurricular.push(...eventos);
+    esperarValido(projeto);
+    const modos = (idTurma: string) =>
+      projeto.matrizCurricular.filter(({ idTurmas }) => idTurmas.includes(idTurma)).map(({ requisitoSala }) => requisitoSala.modo);
+    expect(modos(origem.id)).toContain("sala_base");
+    expect(modos("turma_7a")).toEqual(modos(origem.id).map((modo) => (modo === "sala_base" ? "qualquer" : modo)));
+  });
+
+  it("quem ganhou nome deixa de ser o docente a definir das outras turmas", () => {
+    const projeto = modelo();
+    const origem = projeto.entidades.turmas[0]!;
+    projeto.entidades.turmas.push({ ...origem, id: "turma_7a", nome: "7º Ano A" }, { ...origem, id: "turma_7b", nome: "7º Ano B" });
+    const copiar = (idTurma: string) => {
+      const { eventos, professores } = eventosCopiados(projeto, origem.id, [idTurma], false);
+      projeto.entidades.professores.push(...professores);
+      projeto.matrizCurricular.push(...eventos);
+      esperarValido(projeto);
+      return { eventos, professores };
+    };
+    const [primeiro] = copiar("turma_7a").professores;
+    primeiro!.nome = "Ana";
+    const [idDisciplina] = primeiro!.disciplinasHabilitadas;
+    const { eventos, professores } = copiar("turma_7b");
+    expect(professores).toMatchObject([{ nome: "Docente a definir", disciplinasHabilitadas: [idDisciplina] }]);
+    expect(eventos.flatMap(({ idProfessores }) => idProfessores)).not.toContain(primeiro!.id);
+  });
+
   it("copia sem os professores deixando um docente a definir em cada disciplina", () => {
     const projeto = modelo();
     const origem = projeto.entidades.turmas[0]!;
