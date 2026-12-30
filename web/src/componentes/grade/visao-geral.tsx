@@ -2,207 +2,160 @@
 
 import { useMemo, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import type { ProjetoGrade } from "../../contratos/projetoGrade";
+import { diasEmOrdem } from "../../dominio/calendario";
+import type { AulaNaGrade } from "../../dominio/gradeAnalise";
+import { chaveSlot } from "../../dominio/gradeBlocos";
 import { nomeDiaSemanaCompleto } from "../../dominio/utilidades";
 import { useTelaPequena } from "../ui/midia";
-import { CartaoAulaEstatico } from "./cartao-aula";
-import { chavePosicao, ehDestaque, type PropsVisaoBase } from "./grade-utils";
+import { cn } from "../ui/utilitarios";
+import { CartaoAula } from "./cartao-aula";
 
 const LARGURA_TURMA = 172;
 const LARGURA_TURMA_CELULAR = 92;
 const LARGURA_COLUNA = 108;
 const ALTURA_LINHA = 70;
+const CLASSE_CELULA = "border-b border-r border-borda";
+const CLASSE_TITULO = "sticky z-20 bg-papel text-xs font-semibold text-tinta-secundaria";
 
+/** Todas as turmas de um turno, uma por linha. Só as linhas à vista vão para a página. */
 export function VisaoGeral({
+  projeto,
+  grade,
   idTurno,
-  aoAbrirAlocacao,
-  ...base
-}: PropsVisaoBase & { idTurno: string | null; aoAbrirAlocacao: (idAlocacao: string) => void }) {
-  const {
-    projeto,
-    alocacoes,
-    detalhes,
-    travadas,
-    movidaDePorAlocacao,
-    destacarAlteracoes,
-    destaqueSlot,
-  } = base;
-  const containerRef = useRef<HTMLDivElement>(null);
+  aoAbrirAula,
+}: {
+  projeto: ProjetoGrade;
+  grade: readonly AulaNaGrade[];
+  idTurno: string;
+  aoAbrirAula: (idAlocacao: string) => void;
+}) {
+  const rolagem = useRef<HTMLDivElement>(null);
   const larguraTurma = useTelaPequena() ? LARGURA_TURMA_CELULAR : LARGURA_TURMA;
-  const turno = projeto.calendario.turnos.find((t) => t.id === idTurno) ?? projeto.calendario.turnos[0];
-  const turmas = useMemo(
-    () => (turno ? projeto.entidades.turmas.filter((t) => t.idTurno === turno.id) : []),
-    [projeto.entidades.turmas, turno],
+  const dias = diasEmOrdem(projeto.calendario);
+  const { nome, tempos } = projeto.calendario.turnos.find(({ id }) => id === idTurno)!;
+  const colunas = dias.flatMap((dia) =>
+    tempos.map(({ indice, rotulo }) => ({ dia, idTurno, indiceTempo: indice, rotulo })),
   );
-  const dias = useMemo(
-    () => [...projeto.calendario.diasLetivos].sort((a, b) => a - b),
-    [projeto.calendario.diasLetivos],
-  );
-  const tempos = useMemo(
-    () => (turno ? [...turno.tempos].sort((a, b) => a.indice - b.indice) : []),
-    [turno],
-  );
-  const colunas = useMemo(
-    () =>
-      dias.flatMap((dia) =>
-        tempos.map((tempo) => ({
-          dia,
-          idTurno: turno?.id ?? "",
-          indiceTempo: tempo.indice,
-          rotulo: tempo.rotulo,
-        })),
-      ),
-    [dias, tempos, turno],
-  );
-  const alocacoesPorTurmaSlot = useMemo(() => {
-    const eventos = new Map(projeto.matrizCurricular.map((e) => [e.id, e]));
-    const mapa = new Map<string, typeof alocacoes>();
-    for (const aloc of alocacoes) {
-      const evento = eventos.get(aloc.idEvento);
-      if (!evento) continue;
-      for (const idTurma of evento.idTurmas) {
-        const chave = `${idTurma}|${chavePosicao(aloc)}`;
-        const lista = mapa.get(chave);
-        if (lista) lista.push(aloc);
-        else mapa.set(chave, [aloc]);
+  // Por turma e horário. Entra também a turma que mudou de turno e ainda tem aula neste.
+  const { turmas, aulas } = useMemo(() => {
+    const aulas = new Map<string, AulaNaGrade[]>();
+    const comAula = new Set<string>();
+    for (const aula of grade) {
+      if (aula.idTurno !== idTurno) continue;
+      for (const { id } of aula.turmas) {
+        const chave = `${id}|${chaveSlot(aula)}`;
+        aulas.set(chave, [...(aulas.get(chave) ?? []), aula]);
+        comAula.add(id);
       }
     }
-    return mapa;
-  }, [projeto.matrizCurricular, alocacoes]);
+    const turmas = projeto.entidades.turmas.filter((turma) => turma.idTurno === idTurno || comAula.has(turma.id));
+    return { turmas, aulas };
+  }, [grade, projeto.entidades.turmas, idTurno]);
 
   // TanStack Virtual expõe funções não memoizáveis; o React Compiler apenas ignora este componente.
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizador = useVirtualizer({
     count: turmas.length,
-    getScrollElement: () => containerRef.current,
+    getScrollElement: () => rolagem.current,
     estimateSize: () => ALTURA_LINHA,
     overscan: 4,
   });
+  const linhas = virtualizador.getVirtualItems();
+  const acima = linhas[0]?.start ?? 0;
+  const abaixo = virtualizador.getTotalSize() - (linhas.at(-1)?.end ?? 0);
 
-  if (!turno || colunas.length === 0) {
-    return (
-      <div className="rounded-lg border border-dashed border-borda bg-painel p-6 text-center text-sm text-tinta-secundaria">
-        Nenhum turno cadastrado.
-      </div>
-    );
-  }
-  const larguraTotal = larguraTurma + colunas.length * LARGURA_COLUNA;
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
-      {turmas.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-borda bg-painel p-4 text-sm text-tinta-secundaria">
-          Nenhuma turma neste turno.
-        </p>
-      ) : (
-        <div
-          ref={containerRef}
-          className="rolagem-fina relative min-h-0 w-full max-w-full flex-1 overflow-auto rounded-lg border border-borda bg-painel focus-visible:outline-2 focus-visible:outline-foco"
-          tabIndex={0}
-          role="region"
-          aria-label={`Visão geral virtualizada das turmas do turno ${turno.nome}`}
-        >
-          <div style={{ width: larguraTotal, minWidth: larguraTotal }}>
-            <div className="sticky top-0 z-30 bg-papel">
-              <div className="flex border-b border-borda" role="row">
-                <div
-                  className="sticky left-0 z-40 flex items-center border-r border-borda bg-papel px-2 text-xs font-semibold text-tinta-secundaria"
-                  style={{ width: larguraTurma, minWidth: larguraTurma, height: 28 }}
+    <div
+      ref={rolagem}
+      className="rolagem-fina h-full overflow-auto rounded-lg border border-borda bg-painel focus-visible:outline-2 focus-visible:outline-foco"
+      tabIndex={0}
+      role="region"
+      aria-label={`Visão geral do turno ${nome}`}
+    >
+      <table
+        className="table-fixed border-separate border-spacing-0"
+        style={{ width: larguraTurma + colunas.length * LARGURA_COLUNA }}
+        aria-rowcount={turmas.length + 2}
+      >
+        <thead>
+          <tr>
+            <th
+              rowSpan={2}
+              scope="col"
+              className={cn(CLASSE_CELULA, CLASSE_TITULO, "left-0 top-0 z-30 px-2 text-left")}
+              style={{ width: larguraTurma }}
+            >
+              Turma
+            </th>
+            {dias.map((dia) => (
+              <th
+                key={dia}
+                scope="colgroup"
+                colSpan={tempos.length}
+                className={cn(CLASSE_CELULA, CLASSE_TITULO, "top-0 h-7 px-2 text-left")}
+              >
+                {/* O bloco de um dia é mais largo que a tela do celular: o nome acompanha a rolagem. */}
+                <span className="sticky" style={{ left: larguraTurma + 8 }}>
+                  {nomeDiaSemanaCompleto(dia)}
+                </span>
+              </th>
+            ))}
+          </tr>
+          <tr>
+            {colunas.map((coluna) => (
+              <th
+                key={chaveSlot(coluna)}
+                scope="col"
+                title={coluna.rotulo}
+                className={cn(
+                  CLASSE_CELULA,
+                  CLASSE_TITULO,
+                  "top-7 h-[26px] truncate px-1 text-center text-[10px] font-medium tabular-nums",
+                )}
+              >
+                {coluna.rotulo}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {acima > 0 ? <tr aria-hidden="true" style={{ height: acima }} /> : null}
+          {linhas.map(({ index }) => {
+            const turma = turmas[index]!;
+            return (
+              <tr key={turma.id} aria-rowindex={index + 3} style={{ height: ALTURA_LINHA }}>
+                <th
+                  scope="row"
+                  className={cn(
+                    CLASSE_CELULA,
+                    "sticky left-0 z-10 truncate bg-painel px-2 text-left text-xs font-semibold text-tinta",
+                  )}
                 >
-                  Turma
-                </div>
-                {dias.map((dia) => (
-                  <div
-                    key={dia}
-                    className="flex items-center justify-center border-r border-borda px-2 text-xs font-semibold text-tinta-secundaria max-md:justify-start"
-                    style={{ width: tempos.length * LARGURA_COLUNA, minWidth: tempos.length * LARGURA_COLUNA, height: 28 }}
-                  >
-                    {/* O bloco de um dia é mais largo que a tela do celular: o nome acompanha a rolagem. */}
-                    <span className="sticky" style={{ left: larguraTurma + 8 }}>
-                      {nomeDiaSemanaCompleto(dia)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <div className="flex border-b border-borda" role="row">
-                <div
-                  className="sticky left-0 z-40 border-r border-borda bg-papel"
-                  style={{ width: larguraTurma, minWidth: larguraTurma, height: 26 }}
-                />
+                  {turma.nome}
+                </th>
                 {colunas.map((coluna) => (
-                  <div
-                    key={`${coluna.dia}|${coluna.indiceTempo}`}
-                    className="flex items-center justify-center border-r border-borda bg-papel px-1 text-[10px] font-medium tabular-nums text-tinta-secundaria"
-                    style={{ width: LARGURA_COLUNA, minWidth: LARGURA_COLUNA, height: 26 }}
-                  >
-                    <span className="truncate" title={coluna.rotulo}>
-                      {coluna.rotulo}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div style={{ height: virtualizador.getTotalSize(), position: "relative", width: larguraTotal }}>
-              {virtualizador.getVirtualItems().map((item) => {
-                const turma = turmas[item.index]!;
-                return (
-                  <div
-                    key={turma.id}
-                    role="row"
-                    className="absolute left-0 top-0 flex border-b border-borda bg-painel"
-                    style={{
-                      width: larguraTotal,
-                      height: item.size,
-                      transform: `translateY(${item.start}px)`,
-                    }}
-                  >
-                    <div
-                      role="rowheader"
-                      className="sticky left-0 z-20 flex flex-col justify-center border-r border-borda bg-painel px-2"
-                      style={{ width: larguraTurma, minWidth: larguraTurma }}
-                    >
-                      <span className="truncate text-xs font-semibold text-tinta">{turma.nome}</span>
+                  <td key={chaveSlot(coluna)} className={cn(CLASSE_CELULA, "p-0")}>
+                    <div className="flex h-[69px] items-center p-1">
+                      {aulas.get(`${turma.id}|${chaveSlot(coluna)}`)?.map((aula) => (
+                        <CartaoAula
+                          key={aula.id}
+                          aula={aula}
+                          visao="geral"
+                          compacto
+                          className="min-h-[52px]"
+                          onClick={() => aoAbrirAula(aula.id)}
+                        />
+                      ))}
                     </div>
-                    {colunas.map((coluna) => {
-                      const chave = `${turma.id}|${coluna.dia}|${coluna.idTurno}|${coluna.indiceTempo}`;
-                      const lista = alocacoesPorTurmaSlot.get(chave) ?? [];
-                      return (
-                        <div
-                          key={`${turma.id}|${coluna.dia}|${coluna.indiceTempo}`}
-                          role="gridcell"
-                          className="flex min-w-0 items-center border-r border-borda/60 p-1"
-                          style={{ width: LARGURA_COLUNA, minWidth: LARGURA_COLUNA }}
-                        >
-                          {lista.map((aloc) => {
-                            const detalhe = detalhes.get(aloc.id);
-                            if (!detalhe) return null;
-                            const destacado = ehDestaque(destaqueSlot, aloc);
-                            const movidaDe =
-                              destacarAlteracoes ? movidaDePorAlocacao.get(aloc.id) : undefined;
-                            return (
-                              <CartaoAulaEstatico
-                                key={aloc.id}
-                                projeto={projeto}
-                                alocacao={aloc}
-                                detalhe={detalhe}
-                                contexto="geral"
-                                compacto
-                                travada={travadas.has(aloc.id)}
-                                {...(movidaDe ? { movidaDe } : {})}
-                                destacado={destacado}
-                                aoAbrir={() => aoAbrirAlocacao(aloc.id)}
-                                className="min-h-[52px]"
-                              />
-                            );
-                          })}
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+          {abaixo > 0 ? <tr aria-hidden="true" style={{ height: abaixo }} /> : null}
+        </tbody>
+      </table>
     </div>
   );
 }

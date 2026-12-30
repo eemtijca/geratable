@@ -10,7 +10,7 @@ import {
 } from "../dominio/modelos";
 import { projetoGradeSchema } from "../contratos/indice";
 import { calcularProntidao, descreverCarga } from "../dominio/prontidao";
-import { calcularDiferencaPerturbacao } from "../dominio/perturbacao";
+import { calcularDiferencaPerturbacao, custoDasMudancas } from "../dominio/perturbacao";
 import { RAIZ_REPOSITORIO } from "./auxiliares";
 
 const dataFixa = new Date("2026-02-02T10:00:00-03:00");
@@ -103,16 +103,16 @@ describe("custo de perturbação", () => {
     const eventos = base.matrizCurricular.slice(0, 1);
     const alocBase = [{ id: "a1", idEvento: eventos[0]!.id, dia: 1, idTurno: "manha", indiceTempo: 0 }];
     const alocFinal = [{ ...alocBase[0]!, id: "a1f", dia: 1, idTurno: "manha", indiceTempo: 1 }];
-    const { diferenca, custo } = calcularDiferencaPerturbacao({
+    const diferenca = calcularDiferencaPerturbacao({
       idCenarioBase: "base",
-      pesos: { novoDiaProfessor: 1000, mudancaDiaTurma: 100, trocaHorarioMesmoDia: 10 },
       eventos,
       alocacoesBase: alocBase,
       alocacoesFinais: alocFinal,
     });
     expect(diferenca.totaisAlterados).toBe(1);
     expect(diferenca.contagemPorSeveridade.trocaHorarioMesmoDia).toBe(1);
-    expect(custo).toBe(10);
+    const pesos = { novoDiaProfessor: 1000, mudancaDiaTurma: 100, trocaHorarioMesmoDia: 10 };
+    expect(custoDasMudancas(diferenca.alteracoes, pesos)).toBe(10);
     expect(diferenca.percentualPreservado).toBe(0);
   });
 });

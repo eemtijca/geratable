@@ -500,16 +500,16 @@ async function fluxo05VisaoGeralVirtualizada(page) {
   await abrirGrade(page);
   await esperarCardsDaGrade(page);
   await page.getByRole("button", { name: "Visão geral", exact: true }).click();
-  const regiao = page.getByRole("region", { name: /Visão geral virtualizada/ });
-  await regiao.locator('[role="gridcell"]').first().waitFor({ timeout: 20000 });
+  const turno = projeto.calendario.turnos.find(({ id }) => projeto.entidades.turmas.some((t) => t.idTurno === id));
+  const ultimaTurma = projeto.entidades.turmas.filter((t) => t.idTurno === turno.id).at(-1);
+  const regiao = page.getByRole("region", { name: `Visão geral do turno ${turno.nome}`, exact: true });
+  await regiao.getByRole("cell").first().waitFor({ timeout: 20000 });
   const metricas = await regiao.evaluate((el) => {
-    const celulas = el.querySelectorAll('[role="gridcell"]').length;
-    const linhas = el.querySelectorAll('[role="row"]').length;
+    const celulas = el.querySelectorAll("tbody td").length;
     el.scrollTop = el.scrollHeight;
     el.scrollLeft = el.scrollWidth;
     return {
       celulas,
-      linhas,
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
       scrollWidth: el.scrollWidth,
@@ -521,13 +521,9 @@ async function fluxo05VisaoGeralVirtualizada(page) {
   assert.ok(metricas.scrollWidth > metricas.clientWidth, "Visão geral deve ter rolagem horizontal interna");
   assert.ok(metricas.celulas < 36 * 45, `Virtualização deve limitar células renderizadas (recebido ${metricas.celulas})`);
   assert.ok(metricas.bodyOverflow <= 2, `Página não deve estourar horizontalmente (overflow ${metricas.bodyOverflow})`);
-  await page.waitForTimeout(300);
-  const depois = await regiao.evaluate((el) => ({
-    scrollTop: el.scrollTop,
-    bodyOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  }));
-  assert.ok(depois.scrollTop > 0, "Rolagem virtualizada deve avançar");
-  assert.ok(depois.bodyOverflow <= 2, "Rolagem não pode causar overflow horizontal da página");
+  await regiao.getByRole("rowheader", { name: ultimaTurma.nome, exact: true }).waitFor({ timeout: 5000 });
+  const estouro = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(estouro <= 2, "Rolagem não pode causar overflow horizontal da página");
 }
 
 async function fluxo06RetomadaMobile(page, _contexto, _monitor) {

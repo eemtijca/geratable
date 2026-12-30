@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { projetarRequisicaoOtimizacao, projetoGradeSchema, type ProjetoGrade } from "../contratos/indice";
 import { auditarGrade } from "../dominio/auditor";
 import { conferirProjeto, recuperarProjeto } from "../dominio/coerencia";
-import { sincronizarResultado } from "../dominio/grade";
+import { sincronizarResultado } from "../dominio/gradeAuditoria";
 import { excluirRegra } from "../dominio/regras";
 import { dataHoraIsoLocal } from "../dominio/utilidades";
 import { criarArmazenamentoProjeto, descreverEdicao } from "../estado/armazenamento";
@@ -196,7 +196,7 @@ describe("conferência de cada edição antes de gravar", () => {
       ];
       const cenario = r.cenarios[0]!;
       cenario.resultado!.auditoria = cenario.resultado!.auditoria.filter((item) => item.origem !== "personalizada");
-      sincronizarResultado(r, cenario);
+      sincronizarResultado(r, cenario.id);
       r.cenarios.push({ ...structuredClone(cenario), id: "copia", nome: "Cópia" });
     });
     const semEvento = editar(projeto, (r) => {

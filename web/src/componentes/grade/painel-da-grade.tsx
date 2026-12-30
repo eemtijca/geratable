@@ -1,24 +1,27 @@
 "use client";
 
 import { useId, type ComponentProps, type ReactNode } from "react";
+import { Gaveta } from "../ui/gaveta";
 import { cn } from "../ui/utilitarios";
 
-/** Painel ao lado da grade. Na gaveta, que já tem título e moldura, fica só o conteúdo. */
+/** Painel ao lado da grade ou, com `aoFechar`, na gaveta que se abre por cima dela. */
 export function PainelDaGrade({
   titulo,
   resumo,
-  emGaveta = false,
+  aoFechar,
   className,
   children,
   ...props
-}: ComponentProps<"section"> & { titulo: string; resumo?: ReactNode; emGaveta?: boolean }) {
+}: ComponentProps<"section"> & { titulo: string; resumo?: ReactNode; aoFechar?: () => void }) {
   const idTitulo = useId();
-  if (emGaveta) {
+  if (aoFechar) {
     return (
-      <div className="flex flex-col gap-3">
-        {resumo}
-        {children}
-      </div>
+      <Gaveta folha aoFechar={aoFechar} titulo={titulo}>
+        <div className="flex flex-col gap-3">
+          {resumo}
+          {children}
+        </div>
+      </Gaveta>
     );
   }
   return (

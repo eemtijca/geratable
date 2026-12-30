@@ -4,7 +4,7 @@ import { projetoGradeSchema, type ProjetoGrade } from "../contratos/projetoGrade
 import type { PosicaoAlocacao, ResultadoOtimizacao } from "../contratos/resultado";
 import type { RegraPersonalizada } from "../contratos/restricoes";
 import { encadearTempos, terminaDepoisDaMeiaNoite } from "./calendario";
-import { sincronizarResultado } from "./grade";
+import { sincronizarResultado } from "./gradeAuditoria";
 import { chaveSlot } from "./gradeBlocos";
 import { guardarEventoProvisorio } from "./matriz";
 import { contar } from "./utilidades";
@@ -330,10 +330,8 @@ export function conferirProjeto(candidato: ProjetoGrade): ResultadoConferencia {
     const detalhe = problema ? [problema.path.join("."), problema.message].filter(Boolean).join(": ") : "contrato v1";
     return { ok: false, motivo: `A alteração não foi aplicada porque deixaria o projeto inválido (${detalhe}).` };
   }
-  for (const cenario of projeto.cenarios) {
-    if ((regraMudou || idsAjustados.includes(cenario.id)) && cenario.resultado?.status !== "inviavel") {
-      sincronizarResultado(projeto, cenario);
-    }
+  for (const { id } of projeto.cenarios) {
+    if (regraMudou || idsAjustados.includes(id)) sincronizarResultado(projeto, id);
   }
   if (regraMudou) {
     avisos.push(sobreRegras(regras.ajustadas, "foi ajustada.", "foram ajustadas."));

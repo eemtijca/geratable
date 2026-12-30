@@ -48,7 +48,6 @@ function ContagemRegressiva({ segundos }: { segundos: number }) {
 
 export function PainelOtimizacao() {
   const aberto = useInterfaceGrade((s) => s.painelOtimizadorAberto);
-  const abrirPainel = useInterfaceGrade((s) => s.abrirPainelOtimizador);
   const estado = useOtimizacao((s) => s.estado);
   const terminal = useOtimizacao((s) => s.terminal);
   const acompanhamento = useOtimizacao((s) => s.acompanhamento);
@@ -103,7 +102,7 @@ export function PainelOtimizacao() {
   return (
     <Gaveta
       aberto={aberto}
-      aoMudarAberto={abrirPainel}
+      aoFechar={() => useInterfaceGrade.setState({ painelOtimizadorAberto: false })}
       titulo="Otimização"
       {...(variosCenarios && acompanhamento ? { descricao: acompanhamento.nomeCenario } : {})}
     >

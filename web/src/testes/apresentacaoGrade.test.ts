@@ -1,77 +1,100 @@
-// Situação da grade no Início e recortes da linha do tempo e da semana.
+// Situação da grade no Início e o que cada visão da grade mostra.
 import { describe, expect, it } from "vitest";
 import { projetoComResultado } from "./auxiliaresGrade";
-import {
-  agruparPorSlot,
-  janelasDoDia,
-  primeiroNome,
-  recortarEntidade,
-  trechosDoDia,
-} from "../componentes/grade/grade-utils";
+import { primeiroNome } from "../componentes/grade/grade-utils";
 import { atendeContraste } from "../dominio/contraste";
+import { detalharBancada, detalharGrade, juntarSeguidas, marcarHorarios, recortarGrade } from "../dominio/gradeAnalise";
+import { chaveSlot, listarJanelas } from "../dominio/gradeBlocos";
 import { coresDisciplinaParaFundo } from "../dominio/identidade";
 import { resumirSituacaoGrade } from "../dominio/situacao";
 
 describe("situação da grade", () => {
   it("conta o que tem horário, no total e por turma, e muda de estado conforme falta aula", () => {
     const { projeto } = projetoComResultado(1);
-    const idCenario = projeto.cenarios[0]!.id;
-    const completa = resumirSituacaoGrade(projeto, idCenario);
-    expect(completa).toMatchObject({ estado: "completa", faltam: 0, percentual: 100, pendentes: [] });
+    const cenario = projeto.cenarios[0]!;
+    const completa = resumirSituacaoGrade(projeto, cenario);
+    expect(completa).toMatchObject({ estado: "completa", faltam: 0, percentual: 100 });
+    expect(detalharBancada(projeto, cenario)).toEqual([]);
 
-    const alocacoes = projeto.cenarios[0]!.resultado!.alocacoes;
-    const evento = projeto.matrizCurricular.find((e) => e.id === alocacoes[0]!.idEvento)!;
-    const removida = alocacoes.shift()!;
-    const parcial = resumirSituacaoGrade(projeto, idCenario);
+    const removida = cenario.resultado!.alocacoes.shift()!;
+    const evento = projeto.matrizCurricular.find((e) => e.id === removida.idEvento)!;
+    const parcial = resumirSituacaoGrade(projeto, cenario);
     expect(parcial).toMatchObject({ estado: "em_montagem", faltam: 1, percentual: 99 });
     expect(parcial.aulasPrevistas).toBe(completa.aulasPrevistas);
-    expect(parcial.pendentes.map((p) => p.idEvento)).toEqual([removida.idEvento]);
     expect(parcial.turmas.filter((t) => t.faltam > 0).map((t) => t.idTurma)).toEqual(evento.idTurmas);
+    expect(detalharBancada(projeto, cenario)).toMatchObject([
+      { idEvento: evento.id, tamanho: 1, disciplina: { id: evento.idDisciplina }, turmas: evento.idTurmas.map((id) => ({ id })) },
+    ]);
 
-    projeto.cenarios[0]!.resultado!.status = "inviavel";
-    expect(resumirSituacaoGrade(projeto, idCenario)).toMatchObject({ estado: "inviavel", aulasNaGrade: 0 });
-    delete projeto.cenarios[0]!.resultado;
-    expect(resumirSituacaoGrade(projeto, idCenario).estado).toBe("sem_grade");
-    projeto.matrizCurricular = [];
-    expect(resumirSituacaoGrade(projeto, idCenario)).toMatchObject({ estado: "sem_matriz", percentual: 0 });
+    cenario.resultado!.status = "inviavel";
+    expect(resumirSituacaoGrade(projeto, cenario)).toMatchObject({ estado: "inviavel", aulasNaGrade: 0 });
+    delete cenario.resultado;
+    expect(resumirSituacaoGrade(projeto, cenario)).toMatchObject({ estado: "sem_grade", percentual: 0 });
   });
 });
 
-describe("recortes do dia", () => {
-  it("todos os trechos juntos cobrem cada tempo uma vez e nenhuma aula some", () => {
-    const { projeto } = projetoComResultado(1);
-    const alocacoes = projeto.cenarios[0]!.resultado!.alocacoes;
+describe("recortes da grade", () => {
+  function abrir(numero: number) {
+    const { projeto } = projetoComResultado(numero);
+    return { projeto, grade: detalharGrade(projeto, projeto.cenarios[0]!) };
+  }
+
+  it("cada aula da turma aparece uma vez, e só se emenda a que segue a mesma, sem intervalo no meio", () => {
+    const { projeto, grade } = abrir(1);
     let geminadas = 0;
-    for (const turma of projeto.entidades.turmas) {
-      const recorte = recortarEntidade(projeto, alocacoes, "turma", turma.id);
-      const turno = recorte.turnos[0]!;
-      const porSlot = agruparPorSlot(recorte.alocacoes);
-      let aulas = 0;
-      for (const dia of projeto.calendario.diasLetivos) {
-        const trechos = trechosDoDia(turno.tempos, porSlot, dia, turno.id);
-        expect(trechos.reduce((soma, t) => soma + t.extensao, 0)).toBe(turno.tempos.length);
-        for (const trecho of trechos) {
-          aulas += trecho.alocacoes.length * trecho.extensao;
-          if (trecho.extensao === 1) continue;
-          geminadas += 1;
-          const doTrecho = turno.tempos.filter(
-            (t) => t.indice >= trecho.tempo.indice && t.indice < trecho.fim.indice,
-          );
-          expect(doTrecho.every((t) => t.intervaloAposMinutos === 0), "o intervalo separa o bloco").toBe(true);
-        }
+    for (const { id } of projeto.entidades.turmas) {
+      const { aulas, turnos } = recortarGrade(projeto, grade, "turma", id);
+      const blocos = juntarSeguidas(turnos, aulas);
+      expect(blocos.flat().map((aula) => aula.id).sort()).toEqual(aulas.map((aula) => aula.id).sort());
+      for (const bloco of blocos) {
+        geminadas += bloco.length - 1;
+        const { tempos } = turnos.find((turno) => turno.id === bloco[0].idTurno)!;
+        bloco.forEach((aula, posicao) => {
+          const { idEvento, dia, idTurno, idSala, indiceTempo } = bloco[0];
+          expect(aula).toMatchObject({ idEvento, dia, idTurno, idSala, indiceTempo: indiceTempo + posicao });
+          if (posicao > 0) expect(tempos[aula.indiceTempo - 1]!.intervaloAposMinutos, "o intervalo separa").toBe(0);
+        });
       }
-      expect(aulas).toBe(recorte.alocacoes.length);
     }
     expect(geminadas).toBeGreaterThan(0);
   });
 
+  it("a turma que mudou de turno continua mostrando as aulas que já tinha no outro", () => {
+    const { projeto, grade } = abrir(5);
+    const turma = projeto.entidades.turmas[0]!;
+    const anterior = turma.idTurno;
+    turma.idTurno = projeto.calendario.turnos.find(({ id }) => id !== anterior)!.id;
+    const { aulas, turnos } = recortarGrade(projeto, grade, "turma", turma.id);
+    expect(aulas.length).toBeGreaterThan(0);
+    expect(turnos.map(({ id }) => id).sort()).toEqual([anterior, turma.idTurno].sort());
+  });
+
   it("janela é o tempo vazio entre a primeira e a última aula do dia", () => {
-    const { projeto } = projetoComResultado(1);
-    const modelo = projeto.cenarios[0]!.resultado!.alocacoes[0]!;
-    const em = (indiceTempo: number) => ({ ...modelo, dia: 1, indiceTempo });
-    expect([...janelasDoDia([em(1), em(4)], 1, modelo.idTurno)]).toEqual([2, 3]);
-    expect(janelasDoDia([em(1)], 1, modelo.idTurno).size).toBe(0);
-    expect(janelasDoDia([em(1), em(4)], 2, modelo.idTurno).size).toBe(0);
+    const aula = (dia: number, indiceTempo: number) => ({ dia, idTurno: "manha", indiceTempo });
+    expect(listarJanelas([aula(1, 1), aula(1, 4)])).toEqual([aula(1, 2), aula(1, 3)]);
+    expect(listarJanelas([aula(1, 1), aula(2, 4)])).toEqual([]);
+  });
+
+  it("no horário do professor, o indisponível vence a janela, e a janela vence o preferencial", () => {
+    const horario = (indiceTempo: number) => ({ dia: 1, idTurno: "manha", indiceTempo });
+    const professor = {
+      ...projetoComResultado(1).projeto.entidades.professores[0]!,
+      disponibilidade: [
+        { ...horario(1), status: "indisponivel" as const },
+        { ...horario(2), status: "preferencial" as const },
+        { ...horario(4), status: "preferencial" as const },
+        { ...horario(5), status: "disponivel" as const },
+      ],
+    };
+    const marcas = marcarHorarios(professor, [horario(0), horario(3)]);
+    expect([0, 1, 2, 3, 4, 5].map((indice) => marcas.get(chaveSlot(horario(indice))))).toEqual([
+      undefined,
+      "indisponivel",
+      "janela",
+      undefined,
+      "preferencial",
+      undefined,
+    ]);
   });
 });
 

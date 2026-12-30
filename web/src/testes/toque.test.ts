@@ -54,15 +54,12 @@ describe("largura do documento no celular", () => {
     expect(semRecorte).toEqual([]);
   });
 
-  it("as três visões semanais dividem a largura por igual em vez de crescer com o texto", () => {
+  it("a semana divide a largura por igual em vez de crescer com o texto", () => {
     expect(larguraMinimaSemana(5)).toBe(721);
     expect(larguraMinimaSemana(6)).toBe(846);
     const tabela = ler("componentes", "grade", "tabela-semana.tsx");
     expect(tabela).toMatch(/<table[^>]*table-fixed/);
     expect(tabela).toContain("larguraMinimaSemana(dias.length)");
-    for (const visao of ["visao-turma.tsx", "visao-professor.tsx", "visao-sala.tsx"]) {
-      expect(ler("componentes", "grade", visao), visao).toContain("<TabelaSemana");
-    }
   });
 
   it("nome no limite do contrato quebra a linha em vez de alargar a página ou espremer o ícone", () => {
@@ -104,7 +101,7 @@ describe("campos no toque", () => {
 
 describe("gestos na grade e na disponibilidade", () => {
   it("o arraste por toque espera o dedo parar, e o do mouse começa pela distância", () => {
-    const fonte = ler("componentes", "grade", "workspace-grade.tsx");
+    const fonte = ler("componentes", "grade", "arraste.tsx");
     expect(fonte).toMatch(/useSensor\(MouseSensor,\s*\{\s*activationConstraint:\s*\{\s*distance:/);
     expect(fonte).toMatch(/useSensor\(TouchSensor,\s*\{\s*activationConstraint:\s*\{\s*delay:/);
     // O PointerSensor é cancelado assim que o navegador decide rolar a página.

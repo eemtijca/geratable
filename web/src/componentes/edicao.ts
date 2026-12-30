@@ -86,16 +86,11 @@ export function useEdicaoNoDialogo(tentarGravar: TentarGravar, aoFechar: () => v
   return { erro, setErro, concluir, excluir };
 }
 
-/** Grava uma operação e devolve como contá-la. */
-export function gravarOperacao(operacao: Operacao) {
-  return operacao.ok
-    ? descreverEdicao(aplicarEdicao(operacao.projeto), operacao.descricao)
-    : descreverEdicao(operacao);
-}
-
 /** Grava uma operação e a conta no aviso do projeto. Devolve o motivo quando ela é recusada. */
 export function aplicarOperacao(operacao: Operacao): string | null {
-  const retorno = gravarOperacao(operacao);
+  const retorno = operacao.ok
+    ? descreverEdicao(aplicarEdicao(operacao.projeto), operacao.descricao)
+    : descreverEdicao(operacao);
   const { notificar } = useInterfaceGrade.getState();
   if (retorno.tipo === "erro") {
     notificar(retorno);
@@ -103,4 +98,18 @@ export function aplicarOperacao(operacao: Operacao): string | null {
   }
   notificar({ ...retorno, aoDesfazer: desfazerEstaEdicao((tipo, texto) => notificar({ tipo, texto })) });
   return null;
+}
+
+/** Operação pedida por um painel ou diálogo. `concluir` também o fecha, quando ela é aceita. */
+export function useOperacao(aoFechar: () => void) {
+  const [erro, setErro] = useState<string | null>(null);
+  const aplicar = (operacao: Operacao): boolean => {
+    const motivo = aplicarOperacao(operacao);
+    setErro(motivo);
+    return motivo === null;
+  };
+  const concluir = (operacao: Operacao) => {
+    if (aplicar(operacao)) aoFechar();
+  };
+  return { erro, aplicar, concluir };
 }

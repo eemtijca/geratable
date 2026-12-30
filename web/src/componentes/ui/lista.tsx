@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "./utilitarios";
 
@@ -13,24 +13,32 @@ export function Lista({ rotulo, className, children }: { rotulo?: string; classN
   );
 }
 
-/** Linha que abre o editor do item ao toque, com a seta que avisa disso. `extra` é o que age sem abrir. */
+/** Linha que abre o item, ou leva a ele, ao toque, com a seta que avisa disso. `extra` é o que age sem abrir. */
 export function LinhaQueAbre({
   acao,
   aoAbrir,
   atual,
   extra,
+  className,
   children,
-}: {
+  ...props
+}: Omit<ComponentProps<"li">, "onClick"> & {
   /** O que o toque faz, para leitores de tela: “Editar sala”. O nome do item vem do conteúdo da linha. */
   acao: string;
   aoAbrir: () => void;
   /** O item em uso, ou já aberto ao lado da lista. */
   atual?: boolean;
   extra?: ReactNode;
-  children: ReactNode;
 }) {
   return (
-    <li className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", atual ? "bg-marca-tinta" : "hover:bg-papel")}>
+    <li
+      className={cn(
+        "flex flex-wrap items-center gap-x-3 gap-y-1",
+        atual ? "bg-marca-tinta" : "hover:bg-papel",
+        className,
+      )}
+      {...props}
+    >
       <button
         type="button"
         aria-current={atual || undefined}

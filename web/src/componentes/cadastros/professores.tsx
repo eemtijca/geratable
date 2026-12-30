@@ -22,10 +22,11 @@ import { calcularProntidao, descreverCarga } from "../../dominio/prontidao";
 import { enumerar, gerarId, normalizarTexto } from "../../dominio/utilidades";
 import { Disponibilidade } from "./disponibilidade";
 
+const abrir = (idProfessorAberto: string | null) => useInterfaceGrade.setState({ idProfessorAberto });
+
 export function TelaProfessores() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
   const idAberto = useInterfaceGrade((s) => s.idProfessorAberto);
-  const abrir = useInterfaceGrade((s) => s.abrirProfessor);
   const { buscavel, busca, setBusca } = useBusca(projeto?.entidades.professores.length ?? 0);
   const { aviso, gravar, tentarGravar } = useEdicao();
   /** O que o diálogo está editando. Fica aqui para não se perder quando girar o tablet troca a gaveta pelo painel. */
@@ -121,7 +122,7 @@ export function TelaProfessores() {
         </div>
 
         {naGaveta ? (
-          <Gaveta aberto aoMudarAberto={() => abrir(null)} titulo={selecionado.nome}>
+          <Gaveta aoFechar={() => abrir(null)} titulo={selecionado.nome}>
             {detalhe}
             {aviso}
             {dialogo}
@@ -168,7 +169,7 @@ function DialogoProfessor({
     const gravou = concluir((rascunho) =>
       guardarNaLista(rascunho.entidades.professores, { ...dados, id, nome, maximoAulasConsecutivas }),
     );
-    if (gravou) useInterfaceGrade.getState().abrirProfessor(id);
+    if (gravou) abrir(id);
   };
   const limite = (campo: LimiteDoProfessor, rotulo: string, minimo: number, maximo: number) => (
     <Campo id={`professor-${campo}`} rotulo={rotulo}>

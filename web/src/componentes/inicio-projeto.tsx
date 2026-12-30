@@ -3,9 +3,11 @@
 import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight, GitCompareArrows, Pencil } from "lucide-react";
+import type { Cenario } from "../contratos/cenarios";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
+import { detalharBancada } from "../dominio/gradeAnalise";
 import { calcularProntidao } from "../dominio/prontidao";
-import { resumirSituacaoGrade, type EstadoSituacao, type SituacaoGrade } from "../dominio/situacao";
+import { resumirSituacaoGrade, type EstadoSituacao } from "../dominio/situacao";
 import { contar, enumerar } from "../dominio/utilidades";
 import { LIMITE_EDICOES_BACKUP, useArmazenamentoProjeto, useCenarioAtivo } from "../estado/armazenamento";
 import { useInterfaceGrade } from "../estado/interface-grade";
@@ -17,13 +19,11 @@ import { Dialogo } from "./ui/dialogo";
 import { Campo, Entrada } from "./ui/entrada";
 import { EntradaNumerica } from "./ui/entrada-numerica";
 import { Etiqueta } from "./ui/etiqueta";
-import { useMidia } from "./ui/midia";
 import { cn } from "./ui/utilitarios";
 
 const CHAVE_ADIADAS = "geratable:pendencias-adiadas";
 
 const ROTULO_ESTADO: Record<EstadoSituacao, string> = {
-  sem_matriz: "Cadastros em preparo",
   sem_grade: "Pronta para otimizar",
   inviavel: "Cenário inviável",
   em_montagem: "Em montagem",
@@ -102,14 +102,9 @@ function Anel({ percentual }: { percentual: number }) {
   );
 }
 
-function descreverPendentes(projeto: ProjetoGrade, situacao: SituacaoGrade): string {
-  const todas = situacao.pendentes.map((pendente) => {
-    const evento = projeto.matrizCurricular.find((e) => e.id === pendente.idEvento);
-    const disciplina = projeto.entidades.disciplinas.find((d) => d.id === evento?.idDisciplina)?.nome ?? "Aula";
-    const turma = projeto.entidades.turmas.find((t) => t.id === evento?.idTurmas[0])?.nome;
-    return turma ? `${disciplina} no ${turma}` : disciplina;
-  });
-  const descricoes = [...new Set(todas)];
+function descreverPendentes(projeto: ProjetoGrade, cenario: Cenario): string {
+  const nomes = detalharBancada(projeto, cenario).map(({ disciplina, turmas }) => `${disciplina.nome} no ${turmas[0]!.nome}`);
+  const descricoes = [...new Set(nomes)];
   return enumerar(descricoes, descricoes.length > 3 ? 2 : 3);
 }
 
@@ -123,32 +118,31 @@ interface Proximo {
 
 export function InicioProjeto() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
-  if (!projeto) return null;
-  return <Conteudo key={projeto.projeto.id} projeto={projeto} />;
+  const cenario = useCenarioAtivo();
+  if (!projeto || !cenario) return null;
+  return <Conteudo key={projeto.projeto.id} projeto={projeto} cenario={cenario} />;
 }
 
-function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
-  const cenario = useCenarioAtivo();
+function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenario }) {
   const edicoesSemBackup = useArmazenamentoProjeto((s) => s.edicoesSemBackup);
-  const bancadaVisivelNaGrade = useMidia("(width >= 80rem)");
   const [adiadas, setAdiadas] = useState(() => lerAdiadas(projeto.projeto.id));
   const [editando, setEditando] = useState(false);
   const { aviso, avisar, tentarGravar } = useEdicao();
 
-  const situacao = useMemo(() => resumirSituacaoGrade(projeto, cenario?.id ?? null), [projeto, cenario]);
+  const situacao = useMemo(() => resumirSituacaoGrade(projeto, cenario), [projeto, cenario]);
   const etapas = useMemo(
     () => calcularProntidao(projeto).etapas.filter((etapa) => etapa.estado !== "verde"),
     [projeto],
   );
   const bloqueio = etapas.find((etapa) => etapa.estado === "vermelho");
+  const emPreparo = situacao.estado === "sem_grade" && bloqueio !== undefined;
 
   const proximo: Proximo = (() => {
-    if (situacao.estado === "sem_matriz" || (situacao.estado === "sem_grade" && bloqueio)) {
-      const etapa = bloqueio ?? etapas[0];
+    if (emPreparo) {
       return {
-        nome: etapa ? `Completar ${etapa.titulo.toLocaleLowerCase("pt-BR")}` : "Montar a matriz curricular",
-        detalhe: etapa?.resumo ?? "Defina quantas aulas cada turma tem por semana",
-        href: etapa ? rotaDaEtapa(etapa.chave) : rotaDaEtapa("matriz"),
+        nome: `Completar ${bloqueio.titulo.toLocaleLowerCase("pt-BR")}`,
+        detalhe: bloqueio.resumo,
+        href: rotaDaEtapa(bloqueio.chave),
       };
     }
     if (situacao.estado === "sem_grade") {
@@ -168,11 +162,9 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
       return {
         nome: `Encaixar ${contar(situacao.faltam, "aula", "aulas")}`,
         etiqueta: "na bancada",
-        detalhe: descreverPendentes(projeto, situacao),
+        detalhe: descreverPendentes(projeto, cenario),
         href: "/projeto/grade",
-        aoAbrir: () => {
-          if (!bancadaVisivelNaGrade) useInterfaceGrade.getState().abrirBancada(true);
-        },
+        aoAbrir: () => useInterfaceGrade.setState({ painelAberto: "bancada" }),
       };
     }
     return {
@@ -242,18 +234,16 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
                       situacao.estado === "inviavel" ? "bg-erro-texto ring-erro-fundo" : "bg-marca ring-marca-tinta",
                     )}
                   />
-                  {ROTULO_ESTADO[situacao.estado]}
+                  {emPreparo ? "Cadastros em preparo" : ROTULO_ESTADO[situacao.estado]}
                 </span>
                 <span className="text-[1.45rem] font-bold leading-tight tracking-tight tabular-nums text-tinta">
                   {situacao.estado === "completa" ? null : `${situacao.aulasNaGrade} de `}
                   {contar(situacao.aulasPrevistas, "aula", "aulas")}
                 </span>
-                {cenario ? (
-                  <span className="flex max-w-full items-center gap-1.5 text-sm text-tinta-secundaria">
-                    <GitCompareArrows aria-hidden="true" size={16} />
-                    <span className="min-w-0 truncate">{cenario.nome}</span>
-                  </span>
-                ) : null}
+                <span className="flex max-w-full items-center gap-1.5 text-sm text-tinta-secundaria">
+                  <GitCompareArrows aria-hidden="true" size={16} />
+                  <span className="min-w-0 truncate">{cenario.nome}</span>
+                </span>
               </div>
               <Anel percentual={situacao.percentual} />
             </div>
@@ -340,44 +330,35 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
               <ChevronRight aria-hidden="true" size={16} />
             </Link>
           </TopoCartao>
-          {situacao.turmas.length === 0 ? (
-            <p className="p-4 text-sm text-tinta-secundaria">
-              Nenhuma turma cadastrada.{" "}
-              <Link href={rotaDaEtapa("turmas")} prefetch={false} className="font-semibold text-marca-texto underline">
-                Cadastrar turmas
-              </Link>
-            </p>
-          ) : (
-            <ul className="grid grid-cols-2 gap-px bg-borda">
-              {situacao.turmas.map((turma, indice) => (
-                <li
-                  key={turma.idTurma}
-                  className={cn(
-                    "flex bg-painel",
-                    indice === situacao.turmas.length - 1 && situacao.turmas.length % 2 === 1 && "col-span-2",
-                  )}
+          <ul className="grid grid-cols-2 gap-px bg-borda">
+            {situacao.turmas.map((turma, indice) => (
+              <li
+                key={turma.idTurma}
+                className={cn(
+                  "flex bg-painel",
+                  indice === situacao.turmas.length - 1 && situacao.turmas.length % 2 === 1 && "col-span-2",
+                )}
+              >
+                <Link
+                  href="/projeto/grade"
+                  prefetch={false}
+                  onClick={() => useInterfaceGrade.getState().irPara("turma", turma.idTurma)}
+                  className={cn(CLASSE_LINHA, "min-h-12 flex-wrap justify-between gap-x-2 gap-y-1 py-2 pr-3")}
                 >
-                  <Link
-                    href="/projeto/grade"
-                    prefetch={false}
-                    onClick={() => useInterfaceGrade.getState().irPara({ visao: "turma", idTurma: turma.idTurma })}
-                    className={cn(CLASSE_LINHA, "min-h-12 flex-wrap justify-between gap-x-2 gap-y-1 py-2 pr-3")}
-                  >
-                    <span className="min-w-0 break-words text-[15px] font-semibold leading-snug text-tinta">
-                      {turma.nome}
-                    </span>
-                    {turma.aulasPrevistas === 0 && situacao.estado !== "sem_matriz" ? (
-                      <Etiqueta variante="atencao">sem aulas</Etiqueta>
-                    ) : situacao.estado === "em_montagem" && turma.faltam > 0 ? (
-                      <Etiqueta variante="atencao" className="shrink-0 tabular-nums">
-                        {turma.faltam === 1 ? "falta 1" : `faltam ${turma.faltam}`}
-                      </Etiqueta>
-                    ) : null}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+                  <span className="min-w-0 break-words text-[15px] font-semibold leading-snug text-tinta">
+                    {turma.nome}
+                  </span>
+                  {turma.aulasPrevistas === 0 ? (
+                    <Etiqueta variante="atencao">sem aulas</Etiqueta>
+                  ) : situacao.estado === "em_montagem" && turma.faltam > 0 ? (
+                    <Etiqueta variante="atencao" className="shrink-0 tabular-nums">
+                      {turma.faltam === 1 ? "falta 1" : `faltam ${turma.faltam}`}
+                    </Etiqueta>
+                  ) : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </section>
       </div>
 

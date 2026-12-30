@@ -1,5 +1,6 @@
 // Coordenador global da otimização em andamento: SSE, snapshot mobile, parada graciosa e aplicação do resultado.
 import { create } from "zustand";
+import { guardarCenario } from "../dominio/cenarios";
 import {
   ErroOtimizacao,
   acompanharOtimizacao,
@@ -183,12 +184,9 @@ function aplicarResultadoSePossivel(
       mensagem: "O resultado chegou, mas o projeto de origem não está ativo neste dispositivo.",
     };
   }
-  if (!ativo.cenarios.some(({ id }) => id === referencia.idCenario)) {
-    return { aplicado: false, mensagem: "O cenário da otimização não existe mais neste projeto." };
-  }
-  const gravado = armazenamento.alterarProjeto((rascunho) => {
-    rascunho.cenarios.find(({ id }) => id === referencia.idCenario)!.resultado = resultado;
-  });
+  const cenario = ativo.cenarios.find(({ id }) => id === referencia.idCenario);
+  if (!cenario) return { aplicado: false, mensagem: "O cenário da otimização não existe mais neste projeto." };
+  const gravado = armazenamento.substituirProjeto(guardarCenario(ativo, { ...cenario, resultado }));
   if (!gravado.ok) return { aplicado: false, mensagem: gravado.motivo };
   armazenamento.definirCenarioAtivo(referencia.idCenario);
   return {
@@ -238,7 +236,7 @@ function registrarTerminal(
   if (evento.evento === "concluido" || evento.evento === "cancelado" || evento.evento === "tempo_esgotado") {
     if (aplicacao.aplicado && evento.resultado?.status === "inviavel") {
       // A própria tela da grade passa a mostrar as regras em conflito.
-      interfaceGrade.abrirPainelOtimizador(false);
+      useInterfaceGrade.setState({ painelOtimizadorAberto: false });
     } else if (aplicacao.aplicado) {
       interfaceGrade.notificar({ tipo: "sucesso", texto: aplicacao.mensagem });
     } else if (aplicacao.mensagem) {
@@ -324,7 +322,7 @@ export const useOtimizacao = create<EstadoOtimizacao>((set, get) => ({
   iniciar: async () => {
     const estadoAtual = get();
     if (otimizacaoEmAndamento(estadoAtual.estado)) {
-      useInterfaceGrade.getState().abrirPainelOtimizador(true);
+      useInterfaceGrade.setState({ painelOtimizadorAberto: true });
       return;
     }
     const armazenamento = useArmazenamentoProjeto.getState();
@@ -350,7 +348,7 @@ export const useOtimizacao = create<EstadoOtimizacao>((set, get) => ({
         terminal: "offline",
         conexao: "offline",
       });
-      useInterfaceGrade.getState().abrirPainelOtimizador(true);
+      useInterfaceGrade.setState({ painelOtimizadorAberto: true });
       return;
     }
     const cenario = projeto.cenarios.find((c) => c.id === idCenario);
@@ -372,7 +370,7 @@ export const useOtimizacao = create<EstadoOtimizacao>((set, get) => ({
       erro: null,
       terminal: null,
     });
-    useInterfaceGrade.getState().abrirPainelOtimizador(true);
+    useInterfaceGrade.setState({ painelOtimizadorAberto: true });
     try {
       const controller = new AbortController();
       const resposta = await criarOtimizacao(
@@ -404,7 +402,7 @@ export const useOtimizacao = create<EstadoOtimizacao>((set, get) => ({
       // A otimização não chegou a começar, então não há o que reabrir depois como “Última otimização”.
       set({ estado: "erro", erro: apresentado, terminal: "erro", acompanhamento: null });
       if (apresentado.tipo !== "rede" && apresentado.tipo !== "limite") {
-        useInterfaceGrade.getState().abrirPainelOtimizador(true);
+        useInterfaceGrade.setState({ painelOtimizadorAberto: true });
       }
       avisarFalha(apresentado.mensagem);
     }

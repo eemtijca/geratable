@@ -1,36 +1,19 @@
-// Agrupamento determinístico de alocações em blocos geminados e blocos pendentes.
+// Como as aulas se arrumam na semana: sequências, blocos, janelas, travas e o que falta alocar.
 import type { Trava } from "../contratos/cenarios";
-import type { Alocacao } from "../contratos/resultado";
 import type { EventoMatriz } from "../contratos/matrizCurricular";
+import type { Alocacao } from "../contratos/resultado";
 import type { SlotGrade } from "./tipos";
+import { agruparPor } from "./utilidades";
 
-export interface BlocoAlocacao {
-  id: string;
-  idEvento: string;
-  idsAlocacoes: string[];
-  slots: SlotGrade[];
-  idSala?: string;
-  tamanho: number;
+/** Aulas seguidas que andam juntas, na ordem do dia. */
+export type Bloco<A extends Alocacao = Alocacao> = [A, ...A[]];
+
+export function chaveSlot({ dia, idTurno, indiceTempo }: SlotGrade): string {
+  return `${dia}|${idTurno}|${indiceTempo}`;
 }
 
-export function chaveSlot(slot: SlotGrade): string {
-  return `${slot.dia}|${slot.idTurno}|${slot.indiceTempo}`;
-}
-
-/** Uma trava sem sala prende só o horário. */
-export function travaCorrespondeAlocacao(trava: Trava, aloc: Alocacao): boolean {
-  return (
-    trava.idEvento === aloc.idEvento &&
-    chaveSlot(trava) === chaveSlot(aloc) &&
-    (trava.idSala === undefined || trava.idSala === aloc.idSala)
-  );
-}
-
-export function alocacaoTravada(travas: readonly Trava[], aloc: Alocacao): boolean {
-  return travas.some((trava) => travaCorrespondeAlocacao(trava, aloc));
-}
-
-function compararAlocacoes(a: Alocacao, b: Alocacao): number {
+/** A ordem da semana: dia, turno e tempo. */
+export function compararAlocacoes(a: Alocacao, b: Alocacao): number {
   return (
     a.dia - b.dia ||
     a.idTurno.localeCompare(b.idTurno) ||
@@ -39,100 +22,87 @@ function compararAlocacoes(a: Alocacao, b: Alocacao): number {
   );
 }
 
-export function obterBlocosEvento(
-  evento: EventoMatriz,
-  todasAlocacoes: readonly Alocacao[],
-): BlocoAlocacao[] {
-  const restantes = todasAlocacoes
-    .filter((aloc) => aloc.idEvento === evento.id)
-    .sort(compararAlocacoes);
-  const blocos: BlocoAlocacao[] = [];
-  const padrao = evento.padraoBlocos.length > 0 ? evento.padraoBlocos : [1];
-
-  for (const tamanhoBruto of padrao) {
-    if (restantes.length === 0) break;
-    const tamanho = Math.max(1, Math.min(tamanhoBruto, restantes.length));
-    const primeiro = restantes.shift()!;
-    const grupo: Alocacao[] = [primeiro];
-    for (let k = 1; k < tamanho; k++) {
-      const indiceBuscado = primeiro.indiceTempo + k;
-      const posicao = restantes.findIndex(
-        (aloc) =>
-          aloc.dia === primeiro.dia &&
-          aloc.idTurno === primeiro.idTurno &&
-          aloc.indiceTempo === indiceBuscado,
-      );
-      if (posicao < 0) break;
-      grupo.push(...restantes.splice(posicao, 1));
-    }
-    blocos.push(montarBloco(evento.id, grupo));
+/** Aulas em tempos seguidos do mesmo dia. `separa` interrompe a sequência entre uma aula e a seguinte. */
+export function emSequencia<A extends Alocacao>(
+  aulas: readonly A[],
+  separa: (aula: A, seguinte: A) => boolean = () => false,
+): Bloco<A>[] {
+  const sequencias: Bloco<A>[] = [];
+  for (const aula of [...aulas].sort(compararAlocacoes)) {
+    const atual = sequencias.at(-1);
+    const anterior = atual?.at(-1);
+    const seguinte = anterior && chaveSlot({ ...anterior, indiceTempo: anterior.indiceTempo + 1 });
+    if (atual && anterior && seguinte === chaveSlot(aula) && !separa(anterior, aula)) atual.push(aula);
+    else sequencias.push([aula]);
   }
+  return sequencias;
+}
 
-  for (const restante of restantes) {
-    blocos.push(montarBloco(evento.id, [restante]));
+/**
+ * As aulas do evento nos blocos da matriz, do maior para o menor: cada bloco fica com a menor sequência que o
+ * comporta, e as aulas que sobram são avulsas.
+ */
+export function obterBlocosEvento<A extends Alocacao>(evento: EventoMatriz, alocacoes: readonly A[]): Bloco<A>[] {
+  const blocos: Bloco<A>[] = [];
+  let soltas = alocacoes.filter(({ idEvento }) => idEvento === evento.id);
+  for (const tamanho of evento.padraoBlocos.filter((bloco) => bloco > 1).sort((a, b) => b - a)) {
+    const [sequencia] = emSequencia(soltas)
+      .filter(({ length }) => length >= tamanho)
+      .sort((a, b) => a.length - b.length);
+    if (!sequencia) continue;
+    const bloco = sequencia.slice(0, tamanho) as Bloco<A>;
+    blocos.push(bloco);
+    soltas = soltas.filter((aula) => !bloco.includes(aula));
   }
+  return [...blocos, ...soltas.map((aula): Bloco<A> => [aula])].sort(([a], [b]) => compararAlocacoes(a, b));
+}
 
-  return blocos.sort((a, b) => {
-    const sa = a.slots[0]!;
-    const sb = b.slots[0]!;
-    return (
-      sa.dia - sb.dia ||
-      sa.idTurno.localeCompare(sb.idTurno) ||
-      sa.indiceTempo - sb.indiceTempo ||
-      a.idEvento.localeCompare(b.idEvento) ||
-      a.id.localeCompare(b.id)
-    );
+export function obterBlocoDaAlocacao<A extends Alocacao>(
+  eventos: readonly EventoMatriz[],
+  alocacoes: readonly A[],
+  idAlocacao: string,
+): Bloco<A> | null {
+  const aula = alocacoes.find(({ id }) => id === idAlocacao);
+  const evento = eventos.find(({ id }) => id === aula?.idEvento);
+  if (!aula || !evento) return null;
+  return obterBlocosEvento(evento, alocacoes).find((bloco) => bloco.includes(aula)) ?? null;
+}
+
+/** As aulas do bloco a partir do destino, na sala que ele diz ou na que já tinham. */
+export function levarBloco(bloco: readonly Alocacao[], destino: SlotGrade): Alocacao[] {
+  const { dia, idTurno, indiceTempo, idSala } = destino;
+  return bloco.map((aula) => ({
+    ...aula,
+    dia,
+    idTurno,
+    indiceTempo: indiceTempo + aula.indiceTempo - bloco[0]!.indiceTempo,
+    ...(idSala === undefined ? {} : { idSala }),
+  }));
+}
+
+/** Tempos vagos entre a primeira e a última aula de cada dia, turno a turno. */
+export function listarJanelas(aulas: readonly SlotGrade[]): SlotGrade[] {
+  return [...agruparPor(aulas, ({ dia, idTurno }) => `${dia}|${idTurno}`).values()].flatMap((doTurno) => {
+    const { dia, idTurno } = doTurno[0]!;
+    const ocupados = doTurno.map(({ indiceTempo }) => indiceTempo);
+    const primeiro = Math.min(...ocupados);
+    return Array.from({ length: Math.max(...ocupados) - primeiro }, (_, passo) => primeiro + passo)
+      .filter((indiceTempo) => !ocupados.includes(indiceTempo))
+      .map((indiceTempo) => ({ dia, idTurno, indiceTempo }));
   });
 }
 
-function montarBloco(idEvento: string, alocacoes: Alocacao[]): BlocoAlocacao {
-  const ordenadas = [...alocacoes].sort(compararAlocacoes);
-  const slots: SlotGrade[] = ordenadas.map((aloc) => ({
-    dia: aloc.dia,
-    idTurno: aloc.idTurno,
-    indiceTempo: aloc.indiceTempo,
-    ...(aloc.idSala !== undefined ? { idSala: aloc.idSala } : {}),
-  }));
-  const primeiro = ordenadas[0]!;
-  return {
-    id: `bloco:${primeiro.id}`,
-    idEvento,
-    idsAlocacoes: ordenadas.map((a) => a.id),
-    slots,
-    ...(primeiro.idSala !== undefined ? { idSala: primeiro.idSala } : {}),
-    tamanho: ordenadas.length,
-  };
+/** Uma trava sem sala prende só o horário. */
+export function travaCorrespondeAlocacao(trava: Trava, aula: Alocacao): boolean {
+  return (
+    trava.idEvento === aula.idEvento &&
+    chaveSlot(trava) === chaveSlot(aula) &&
+    (trava.idSala === undefined || trava.idSala === aula.idSala)
+  );
 }
 
-export function obterBlocosDaGrade(
-  eventos: readonly EventoMatriz[],
-  alocacoes: readonly Alocacao[],
-): BlocoAlocacao[] {
-  const porEvento = new Map<string, Alocacao[]>();
-  for (const aloc of alocacoes) {
-    const lista = porEvento.get(aloc.idEvento);
-    if (lista) lista.push(aloc);
-    else porEvento.set(aloc.idEvento, [aloc]);
-  }
-  const resultado: BlocoAlocacao[] = [];
-  for (const evento of eventos) {
-    const doEvento = porEvento.get(evento.id);
-    if (doEvento) resultado.push(...obterBlocosEvento(evento, doEvento));
-  }
-  return resultado;
-}
-
-export function obterBlocoDaAlocacao(
-  eventos: readonly EventoMatriz[],
-  alocacoes: readonly Alocacao[],
-  idAlocacao: string,
-): BlocoAlocacao | null {
-  const aloc = alocacoes.find((a) => a.id === idAlocacao);
-  if (!aloc) return null;
-  const evento = eventos.find((e) => e.id === aloc.idEvento);
-  if (!evento) return null;
-  const blocos = obterBlocosEvento(evento, alocacoes);
-  return blocos.find((b) => b.idsAlocacoes.includes(idAlocacao)) ?? null;
+export function alocacaoTravada(travas: readonly Trava[], aula: Alocacao): boolean {
+  return travas.some((trava) => travaCorrespondeAlocacao(trava, aula));
 }
 
 export interface BlocoPendente {
@@ -141,55 +111,30 @@ export interface BlocoPendente {
   tamanho: number;
 }
 
-/** Lista os blocos que faltam para completar a carga semanal de cada evento. */
+/** Os blocos que faltam para completar as aulas semanais de cada evento, os maiores primeiro. */
 export function listarBlocosPendentes(
   eventos: readonly EventoMatriz[],
   alocacoes: readonly Alocacao[],
 ): BlocoPendente[] {
-  const pendentes: BlocoPendente[] = [];
-  for (const evento of eventos) {
-    const atuais = alocacoes.filter((a) => a.idEvento === evento.id);
-    const faltamAulas = Math.max(0, evento.aulasSemanais - atuais.length);
-    if (faltamAulas === 0) continue;
-    const tamanhosAtuais = new Map<number, number>();
-    for (const bloco of obterBlocosEvento(evento, atuais)) {
-      tamanhosAtuais.set(bloco.tamanho, (tamanhosAtuais.get(bloco.tamanho) ?? 0) + 1);
-    }
-    const tamanhosPendentes: number[] = [];
-    for (const tamanho of evento.padraoBlocos) {
-      const quantidade = tamanhosAtuais.get(tamanho) ?? 0;
-      if (quantidade > 0) {
-        tamanhosAtuais.set(tamanho, quantidade - 1);
-      } else {
-        tamanhosPendentes.push(Math.max(1, tamanho));
+  const porEvento = agruparPor(alocacoes, ({ idEvento }) => idEvento);
+  return eventos.flatMap((evento) => {
+    const naGrade = porEvento.get(evento.id) ?? [];
+    let faltam = evento.aulasSemanais - naGrade.length;
+    if (faltam <= 0) return [];
+    const prontos = obterBlocosEvento(evento, naGrade).map(({ length }) => length);
+    const tamanhos: number[] = [];
+    for (const tamanho of [...evento.padraoBlocos].sort((a, b) => a - b)) {
+      const pronto = prontos.indexOf(tamanho);
+      if (pronto >= 0) prontos.splice(pronto, 1);
+      else if (tamanho <= faltam) {
+        tamanhos.push(tamanho);
+        faltam -= tamanho;
       }
     }
-    let soma = tamanhosPendentes.reduce((total, n) => total + n, 0);
-    while (soma > faltamAulas && tamanhosPendentes.length > 0) {
-      const maior = Math.max(...tamanhosPendentes);
-      const indice = tamanhosPendentes.lastIndexOf(maior);
-      tamanhosPendentes.splice(indice, 1);
-      soma -= maior;
-    }
-    while (soma < faltamAulas) {
-      tamanhosPendentes.push(1);
-      soma += 1;
-    }
-    tamanhosPendentes.forEach((tamanho, indice) => {
-      pendentes.push({
-        id: `pendente:${evento.id}:${indice}:${tamanho}`,
-        idEvento: evento.id,
-        tamanho,
-      });
-    });
-  }
-  return pendentes;
-}
-
-export function tamanhoBlocoDaAlocacao(
-  eventos: readonly EventoMatriz[],
-  alocacoes: readonly Alocacao[],
-  idAlocacao: string,
-): number {
-  return obterBlocoDaAlocacao(eventos, alocacoes, idAlocacao)?.tamanho ?? 1;
+    // Um bloco do padrão pode estar partido na grade: o que falta dele entra como aula avulsa.
+    while (faltam-- > 0) tamanhos.push(1);
+    return tamanhos
+      .sort((a, b) => b - a)
+      .map((tamanho, indice) => ({ id: `pendente:${evento.id}:${indice}:${tamanho}`, idEvento: evento.id, tamanho }));
+  });
 }

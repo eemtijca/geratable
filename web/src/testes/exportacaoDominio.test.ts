@@ -8,7 +8,6 @@ import {
 } from "../dominio/exportacao/configuracao";
 import { prepararExportacao } from "../dominio/exportacao/preparacao";
 import { criarModeloFundamental } from "../dominio/modelos";
-import { resumirDocente } from "../dominio/gradeAnalise";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { CelulaBloco } from "../dominio/exportacao/tipos";
 
@@ -159,10 +158,17 @@ describe("preparação pura da exportação", () => {
     );
     expect(preparada.problemas).toEqual([]);
     for (const docente of preparada.professores.slice(0, 8)) {
-      const resumo = resumirDocente(projeto, cenario.id, docente.idProfessor);
-      expect(docente.aulasAlocadas).toBe(resumo.aulas);
-      expect(docente.diasTrabalhados).toBe(resumo.diasTrabalhados);
-      expect(docente.totalJanelas).toBe(resumo.totalJanelas);
+      const eventos = projeto.matrizCurricular.filter((evento) => evento.idProfessores.includes(docente.idProfessor));
+      const aulas = cenario.resultado!.alocacoes.filter((aula) => eventos.some(({ id }) => id === aula.idEvento));
+      const temposPorDia = new Map<string, number[]>();
+      for (const { dia, idTurno, indiceTempo } of aulas) {
+        const chave = `${dia}|${idTurno}`;
+        temposPorDia.set(chave, [...(temposPorDia.get(chave) ?? []), indiceTempo]);
+      }
+      const janelas = [...temposPorDia.values()].map((tempos) => Math.max(...tempos) - Math.min(...tempos) + 1 - tempos.length);
+      expect(docente.aulasAlocadas).toBe(aulas.length);
+      expect(docente.diasTrabalhados).toBe(new Set(aulas.map(({ dia }) => dia)).size);
+      expect(docente.totalJanelas).toBe(janelas.reduce((soma, quantas) => soma + quantas, 0));
       expect(["abaixo", "adequada", "acima", "sem_carga"]).toContain(docente.situacaoCarga);
     }
     for (const sala of preparada.salas) {

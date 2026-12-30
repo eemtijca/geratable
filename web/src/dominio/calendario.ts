@@ -1,5 +1,5 @@
 // Linha do tempo de um turno: um tempo depois do outro, e a folga entre dois é o intervalo.
-import type { TempoTurno, Turno } from "../contratos/calendario";
+import type { Calendario, TempoTurno, Turno } from "../contratos/calendario";
 import { formatarMinutos, normalizarTexto } from "./utilidades";
 
 const FIM_DO_DIA = 24 * 60;
@@ -7,6 +7,11 @@ export const MAXIMO_TEMPOS = 15;
 
 type Tempos = readonly TempoTurno[];
 type ResultadoTempos = { ok: true; tempos: TempoTurno[] } | { ok: false; motivo: string };
+
+/** Os dias letivos do mais cedo para o mais tarde na semana: o arquivo pode trazê-los em outra ordem. */
+export function diasEmOrdem({ diasLetivos }: Pick<Calendario, "diasLetivos">): number[] {
+  return [...diasLetivos].sort((a, b) => a - b);
+}
 
 /** Tempos seguidos e de mesma duração. `intervalosApos` diz quantos minutos de folga há depois de cada posição. */
 export function montarTempos(

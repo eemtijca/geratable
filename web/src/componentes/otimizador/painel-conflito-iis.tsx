@@ -41,7 +41,7 @@ export function PainelConflitoIis({ projeto, idCenario }: { projeto: ProjetoGrad
       useInterfaceGrade.getState().notificar({ tipo: "erro", texto: resultado.motivo });
     } else if (resultado.navegacao) {
       if (resultado.navegacao.idProfessor) {
-        useInterfaceGrade.getState().abrirProfessor(resultado.navegacao.idProfessor);
+        useInterfaceGrade.setState({ idProfessorAberto: resultado.navegacao.idProfessor });
       }
       router.push(resultado.navegacao.rota);
     } else if (resultado.projeto) {

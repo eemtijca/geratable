@@ -125,16 +125,15 @@ describe("auditoria anti-AI slop das telas", () => {
     const inspecao = fs.readFileSync(path.join(base, "grade", "painel-inspecao.tsx"), "utf8");
     expect(inspecao).toContain("Mover ou trocar de horário");
     expect(inspecao).toContain("Travas em lote");
-    const workspace = fs.readFileSync(path.join(base, "grade", "workspace-grade.tsx"), "utf8");
-    expect(workspace).not.toContain("onPointerMove");
-    expect(workspace).not.toContain("onDragMove");
+    const arraste = fs.readFileSync(path.join(base, "grade", "arraste.tsx"), "utf8");
+    expect(arraste).not.toContain("onPointerMove");
+    expect(arraste).not.toContain("onDragMove");
     const identificadores = fs.readFileSync(path.join(base, "grade", "seletor-destino.tsx"), "utf8");
     expect(identificadores).toContain("Forçar alocação");
     expect(identificadores).toContain("data-destino-estado");
     expect(fs.readFileSync(path.join(base, "otimizador", "controlador-otimizacao.tsx"), "utf8")).toContain("visibilitychange");
-    const sala = fs.readFileSync(path.join(base, "grade", "visao-sala.tsx"), "utf8");
-    expect(sala).toContain("alunos");
-    expect(fs.readFileSync(path.join(base, "grade", "visao-professor.tsx"), "utf8")).toContain("Janela");
+    expect(fs.readFileSync(path.join(base, "grade", "grade-utils.ts"), "utf8")).toContain("acima da lotação");
+    expect(fs.readFileSync(path.join(base, "grade", "marca-horario.tsx"), "utf8")).toContain("Janela");
     expect(fs.readFileSync(path.join(base, "grade", "painel-bancada.tsx"), "utf8")).toContain("Bancada de não alocadas");
   });
 

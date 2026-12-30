@@ -32,6 +32,28 @@ export function gerarId(preferido: string, existentes: Iterable<string>): string
   return `${base}_${indice}`;
 }
 
+export function indexarPorId<T extends { id: string }>(itens: Iterable<T>): Map<string, T> {
+  return new Map(Array.from(itens, (item) => [item.id, item]));
+}
+
+/** Os itens separados pela chave, cada grupo na ordem em que eles chegam. */
+export function agruparPor<T, K>(itens: Iterable<T>, chaveDe: (item: T) => K): Map<K, T[]> {
+  const grupos = new Map<K, T[]>();
+  for (const item of itens) {
+    const chave = chaveDe(item);
+    const grupo = grupos.get(chave);
+    if (grupo) grupo.push(item);
+    else grupos.set(chave, [item]);
+  }
+  return grupos;
+}
+
+export function somar<T>(itens: Iterable<T>, valorDe: (item: T) => number): number {
+  let total = 0;
+  for (const item of itens) total += valorDe(item);
+  return total;
+}
+
 export function formatarMinutos(minutos: number): string {
   const h = Math.floor(minutos / 60);
   const m = minutos % 60;
