@@ -89,7 +89,7 @@ Para ensaiar a stack de produção localmente, crie um `.env` a partir de `.env.
 
 ## Fluxo de branches e commits
 
-1. Atualize a `main` e crie uma branch `tipo/descricao-curta` (minúsculas, hífens, sem acento): `feat/`, `fix/`, `hotfix/`, `docs/`, `test/`, `refactor/`, `perf/`, `chore/`, `ci/` ou `release/`.
+1. Atualize a `main` e crie uma branch `tipo/descricao-curta` (minúsculas, hífens, sem acento): `feat/`, `fix/`, `hotfix/`, `docs/`, `test/`, `refactor/`, `perf/`, `chore/`, `ci/` ou `release/`. O check `validar` recusa nomes fora do padrão, inclusive os gerados por ferramentas de IA.
 2. Faça commits atômicos em Conventional Commits em português: `tipo(escopo): descrição`.
 3. Use `Assisted-by: ferramenta:modelo` quando houver geração relevante por IA.
 4. Antes de publicar, limpe o histórico com `git rebase -i --autosquash` se necessário e revise o diff (`git diff --check`).
