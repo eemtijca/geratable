@@ -43,6 +43,7 @@ const GRUPOS: { nome: string; itens: ItemMenu[] }[] = [
     itens: [
       { href: "/projeto", rotulo: "Início", Icone: House },
       { href: "/projeto/grade", rotulo: "Grade", Icone: CalendarRange },
+      { href: "/projeto/regras", rotulo: "Regras", Icone: SlidersHorizontal },
       { href: "/projeto/cenarios", rotulo: "Cenários", Icone: GitCompareArrows },
       { href: "/projeto/exportar", rotulo: "Exportar", Icone: FileText },
     ],
@@ -57,10 +58,6 @@ const GRUPOS: { nome: string; itens: ItemMenu[] }[] = [
       { href: "/projeto/cadastros", rotulo: "Calendário e turnos", Icone: CalendarDays, etapa: "calendario" },
       { href: "/projeto/cadastros/matriz", rotulo: "Matriz curricular", Icone: LayoutGrid, etapa: "matriz" },
     ],
-  },
-  {
-    nome: "Otimizador",
-    itens: [{ href: "/projeto/regras", rotulo: "Regras", Icone: SlidersHorizontal }],
   },
 ];
 

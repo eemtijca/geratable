@@ -13,61 +13,46 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react";
-import { MarcaGeraTable } from "./marca";
-import { useAviso } from "./ui/aviso";
-import { Botao } from "./ui/botao";
-import { Dialogo } from "./ui/dialogo";
-import { EstadoVazio } from "./ui/tabela";
-import {
-  criarModeloFundamental,
-  criarModeloMedioRegular,
-  criarModeloTempoIntegralEeep,
-} from "../dominio/modelos";
+import type { ProjetoGrade } from "../contratos/projetoGrade";
+import { criarModeloFundamental, criarModeloMedioRegular, criarModeloTempoIntegralEeep } from "../dominio/modelos";
 import { contar } from "../dominio/utilidades";
 import { useArmazenamentoProjeto } from "../estado/armazenamento";
 import {
+  ErroArquivoGrade,
   abrirProjetoGradeComSeletor,
-  abrirProjetoGradeTexto,
-  baixarProjetoGrade,
+  lerProjetoGrade,
   registrarHandleSessao,
+  salvarProjetoGrade,
   suportaFileSystemAccess,
   type HandleArquivoSessao,
 } from "../servicos/arquivo-grade";
+import { MarcaGeraTable } from "./marca";
 import { IndicadorRede } from "./pwa";
+import { useAviso } from "./ui/aviso";
+import { Botao } from "./ui/botao";
+import { Dialogo } from "./ui/dialogo";
+import { LinhaQueAbre, Lista } from "./ui/lista";
+import { EstadoVazio } from "./ui/tabela";
 
-function formatarDataHora(iso: string): string {
-  try {
-    return new Intl.DateTimeFormat("pt-BR", {
-      dateStyle: "short",
-      timeStyle: "short",
-    }).format(new Date(iso));
-  } catch {
-    return iso;
-  }
-}
+const DATA_E_HORA = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
-type TipoModelo = "fundamental" | "medio" | "integral";
-
-const MODELOS: { tipo: TipoModelo; titulo: string; descricao: string }[] = [
+const MODELOS = [
+  { titulo: "Modelo de Ensino Fundamental", detalhe: "Manhã e tarde, 5 tempos por turno", criar: criarModeloFundamental },
+  { titulo: "Modelo de Ensino Médio", detalhe: "Manhã e noite, 5 tempos por turno", criar: criarModeloMedioRegular },
   {
-    tipo: "fundamental",
-    titulo: "Ensino Fundamental",
-    descricao: "Manhã e tarde, 5 tempos por turno",
-  },
-  {
-    tipo: "medio",
-    titulo: "Ensino Médio",
-    descricao: "Manhã e noite, 5 tempos por turno",
-  },
-  {
-    tipo: "integral",
-    titulo: "Tempo Integral / EEEP",
-    descricao: "9 tempos com almoço e base técnica",
+    titulo: "Modelo de Tempo Integral / EEEP",
+    detalhe: "9 tempos com almoço e base técnica",
+    criar: criarModeloTempoIntegralEeep,
   },
 ];
 
 /** De onde vêm os dados do novo projeto. */
-function Origem({ Icone, children, ...props }: { Icone: LucideIcon } & ComponentProps<"button">) {
+function Origem({
+  Icone,
+  titulo,
+  detalhe,
+  ...props
+}: { Icone: LucideIcon; titulo: string; detalhe?: string } & ComponentProps<"button">) {
   return (
     <li>
       <button
@@ -76,21 +61,45 @@ function Origem({ Icone, children, ...props }: { Icone: LucideIcon } & Component
         {...props}
       >
         <Icone aria-hidden="true" size={18} className="shrink-0 text-marca-texto" />
-        <span className="min-w-0 flex-1 text-sm font-semibold text-tinta">{children}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-tinta">{titulo}</span>
+          {detalhe ? <span className="block text-xs text-tinta-secundaria">{detalhe}</span> : null}
+        </span>
         <ArrowRight aria-hidden="true" size={16} className="shrink-0 text-tinta-auxiliar" />
       </button>
     </li>
   );
 }
 
+function MensagemDeErro({ erro }: { erro: unknown }) {
+  const detalhes = erro instanceof ErroArquivoGrade ? erro.detalhes : [];
+  return (
+    <>
+      <p className="font-semibold">{erro instanceof Error ? erro.message : "Não foi possível concluir a ação."}</p>
+      {detalhes.length > 0 ? (
+        <ul className="mt-1 list-inside list-disc text-xs">
+          {detalhes.map((detalhe) => (
+            <li key={detalhe}>{detalhe}</li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
+}
+
+/** O que a ação devolve é lido do banco local, que pode não ter mais o projeto ou não conseguir lê-lo. */
+function exigirLeitura<T>(lido: T | null | false): T {
+  if (!lido) throw new Error("O projeto não pôde ser lido do armazenamento local.");
+  return lido;
+}
+
 export function PaginaInicial() {
   const router = useRouter();
   const carregado = useArmazenamentoProjeto((s) => s.carregado);
   const projetos = useArmazenamentoProjeto((s) => s.projetos);
-  const [dialogoModelos, setDialogoModelos] = useState(false);
   const [excluir, setExcluir] = useState<{ id: string; nome: string } | null>(null);
-  const { aviso, avisar, limparAviso } = useAviso("mb-4 toque:mb-0");
   const [ocupado, setOcupado] = useState(false);
+  const { aviso, avisar, limparAviso } = useAviso({ className: "mb-4 toque:mb-0" });
   const inputArquivo = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -99,145 +108,67 @@ export function PaginaInicial() {
     }
   }, []);
 
-  const irParaProjeto = () => router.push("/projeto");
-
-  function avisarErro(mensagem: string, detalhes: string[] = []) {
-    avisar(
-      "erro",
-      <>
-        <p className="font-semibold">{mensagem}</p>
-        {detalhes.length > 0 ? (
-          <ul className="mt-1 list-inside list-disc text-xs">
-            {detalhes.map((detalhe) => (
-              <li key={detalhe}>{detalhe}</li>
-            ))}
-          </ul>
-        ) : null}
-      </>,
-    );
-  }
-
-  async function criarDoModelo(tipo: TipoModelo) {
-    setOcupado(true);
-    try {
-      const projeto =
-        tipo === "fundamental"
-          ? criarModeloFundamental()
-          : tipo === "medio"
-            ? criarModeloMedioRegular()
-            : criarModeloTempoIntegralEeep();
-      await useArmazenamentoProjeto.getState().criarProjeto(projeto);
-      setDialogoModelos(false);
-      irParaProjeto();
-    } catch (erro) {
-      setDialogoModelos(false);
-      avisarErro(erro instanceof Error ? erro.message : "Não foi possível criar o projeto.");
-    } finally {
-      setOcupado(false);
-    }
-  }
-
-  async function abrirArquivoSelecionado(arquivo: File, handle?: HandleArquivoSessao) {
+  /** Uma ação por vez, com o que der errado contado no alto da página. */
+  const executar = async (acao: () => Promise<void>) => {
     setOcupado(true);
     limparAviso();
     try {
-      const texto = await arquivo.text();
-      const lido = abrirProjetoGradeTexto(texto);
-      if (!lido.sucesso || !lido.projeto) {
-        avisarErro(lido.mensagem ?? "Não foi possível abrir o arquivo.", lido.detalhes);
-        return;
-      }
-      const id = await useArmazenamentoProjeto.getState().criarProjeto(lido.projeto);
-      if (handle) {
-        registrarHandleSessao(id, handle);
-        await useArmazenamentoProjeto.getState().marcarBackupRealizado(handle.name || arquivo.name);
-      }
-      irParaProjeto();
+      await acao();
     } catch (erro) {
-      avisarErro(erro instanceof Error ? erro.message : "Falha ao ler o arquivo.");
+      avisar("erro", <MensagemDeErro erro={erro} />);
     } finally {
       setOcupado(false);
-      if (inputArquivo.current) inputArquivo.current.value = "";
     }
-  }
+  };
 
-  async function solicitarAberturaArquivo() {
+  const comecar = async (projeto: ProjetoGrade): Promise<string> => {
+    const id = await useArmazenamentoProjeto.getState().criarProjeto(projeto);
+    router.push("/projeto");
+    return id;
+  };
+
+  const abrirArquivo = async (arquivo: File, handle?: HandleArquivoSessao) => {
+    const id = await comecar(lerProjetoGrade(await arquivo.text()));
+    if (!handle) return;
+    registrarHandleSessao(id, handle);
+    await useArmazenamentoProjeto.getState().marcarBackupRealizado(handle.name || arquivo.name);
+  };
+
+  const pedirArquivo = async () => {
     if (!suportaFileSystemAccess()) {
       inputArquivo.current?.click();
       return;
     }
-    setOcupado(true);
-    limparAviso();
-    try {
-      const selecionado = await abrirProjetoGradeComSeletor();
-      if (!selecionado) return;
-      await abrirArquivoSelecionado(selecionado.arquivo, selecionado.handle);
-    } catch (erro) {
-      avisarErro(erro instanceof Error ? erro.message : "Falha ao abrir o seletor de arquivos.");
-    } finally {
-      setOcupado(false);
-    }
-  }
+    const escolhido = await abrirProjetoGradeComSeletor();
+    if (escolhido) await abrirArquivo(escolhido.arquivo, escolhido.handle);
+  };
 
-  async function explorarExemplo() {
-    setOcupado(true);
-    limparAviso();
-    try {
-      const resposta = await fetch("/escola-exemplo.grade.json", { cache: "no-store" });
-      if (!resposta.ok) throw new Error("Não foi possível carregar a escola de exemplo.");
-      const lido = abrirProjetoGradeTexto(await resposta.text());
-      if (!lido.sucesso || !lido.projeto) {
-        avisarErro(lido.mensagem ?? "Escola de exemplo inválida.", lido.detalhes);
-        return;
-      }
-      await useArmazenamentoProjeto.getState().criarProjeto(lido.projeto);
-      irParaProjeto();
-    } catch (erro) {
-      avisarErro(erro instanceof Error ? erro.message : "Falha ao carregar exemplo.");
-    } finally {
-      setOcupado(false);
-    }
-  }
+  const abrirExemplo = async () => {
+    const resposta = await fetch("/escola-exemplo.grade.json", { cache: "no-store" });
+    if (!resposta.ok) throw new Error("Não foi possível carregar a escola de exemplo.");
+    await comecar(lerProjetoGrade(await resposta.text()));
+  };
 
-  async function abrirProjeto(id: string) {
-    setOcupado(true);
-    try {
-      const aberto = await useArmazenamentoProjeto.getState().abrirProjeto(id);
-      if (aberto) irParaProjeto();
-      else avisarErro("O projeto não pôde ser lido do armazenamento local.");
-    } finally {
-      setOcupado(false);
-    }
-  }
+  const abrirProjeto = async (id: string) => {
+    exigirLeitura(await useArmazenamentoProjeto.getState().abrirProjeto(id));
+    router.push("/projeto");
+  };
 
-  async function duplicarProjeto(id: string) {
-    setOcupado(true);
-    try {
-      const novo = await useArmazenamentoProjeto.getState().duplicarProjeto(id);
-      if (novo) avisar("sucesso", "Projeto duplicado neste dispositivo.");
-      else avisarErro("O projeto não pôde ser lido do armazenamento local.");
-    } finally {
-      setOcupado(false);
-    }
-  }
+  const duplicar = async (id: string) => {
+    exigirLeitura(await useArmazenamentoProjeto.getState().duplicarProjeto(id));
+    avisar("sucesso", "Projeto duplicado neste dispositivo.");
+  };
 
-  async function exportarProjeto(id: string) {
-    const projeto = await useArmazenamentoProjeto.getState().obterProjetoLocal(id);
-    if (projeto) baixarProjetoGrade(projeto);
-    else avisarErro("O projeto não pôde ser lido do armazenamento local.");
-  }
+  const baixarCopia = async (id: string) => {
+    const projeto = exigirLeitura(await useArmazenamentoProjeto.getState().obterProjetoLocal(id));
+    await salvarProjetoGrade(projeto, { copia: true });
+  };
 
-  async function confirmarExclusao() {
-    if (!excluir) return;
-    setOcupado(true);
-    try {
-      await useArmazenamentoProjeto.getState().excluirProjeto(excluir.id);
-      avisar("sucesso", "Projeto excluído deste dispositivo.");
-      setExcluir(null);
-    } finally {
-      setOcupado(false);
-    }
-  }
+  const confirmarExclusao = async (id: string) => {
+    setExcluir(null);
+    await useArmazenamentoProjeto.getState().excluirProjeto(id);
+    avisar("sucesso", "Projeto excluído deste dispositivo.");
+  };
 
   return (
     <div className="min-h-dvh bg-papel">
@@ -250,106 +181,98 @@ export function PaginaInicial() {
 
       <main id="conteudo-principal" className="mx-auto max-w-[1320px] px-4 py-6">
         <div className="mb-5">
-          <h1 id="titulo-projetos" className="text-xl font-semibold tracking-tight text-tinta sm:text-2xl">
-            Projetos
-          </h1>
+          <h1 className="text-xl font-semibold tracking-tight text-tinta sm:text-2xl">Projetos</h1>
           <p className="mt-1 max-w-3xl text-sm text-tinta-secundaria">
-            Ficam só neste navegador. Para levar um projeto a outro computador, exporte o backup.
+            Ficam só neste navegador. Para levar um projeto a outro computador, salve o backup dele.
           </p>
         </div>
 
         {aviso}
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <section aria-labelledby="titulo-projetos" className="min-w-0">
-            {!carregado ? (
-              <div role="status" aria-live="polite" className="rounded-lg border border-borda bg-painel p-4">
-                <div className="h-4 w-48 rounded-sm bg-secundaria" />
-                <div className="mt-2 h-4 w-72 max-w-full rounded-sm bg-secundaria" />
-                <span className="sr-only">Carregando projetos…</span>
-              </div>
-            ) : projetos.length === 0 ? (
-              <EstadoVazio titulo="Nenhum projeto ainda" />
-            ) : (
-              <ul className="divide-y divide-borda rounded-lg border border-borda bg-painel">
-                {projetos.map((projeto) => (
-                  <li key={projeto.id} className="p-3 sm:p-4">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0">
-                        <h2 className="truncate text-sm font-semibold text-tinta">
-                          {projeto.nomeEscola}
-                        </h2>
-                        <p className="mt-1 text-xs tabular-nums text-tinta-secundaria">
-                          {projeto.anoLetivo}, {contar(projeto.turmas, "turma", "turmas")} e{" "}
-                          {contar(projeto.professores, "professor", "professores")}. Editado em{" "}
-                          {formatarDataHora(projeto.atualizadoEm)}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        <Botao
-                          variante="primario"
-                          tamanho="sm"
-                          onClick={() => void abrirProjeto(projeto.id)}
-                          disabled={ocupado}
-                        >
-                          Abrir
-                        </Botao>
-                        <Botao
-                          tamanho="sm"
-                          variante="secundario"
-                          aria-label={`Duplicar projeto ${projeto.nomeEscola}`}
-                          onClick={() => void duplicarProjeto(projeto.id)}
-                          disabled={ocupado}
-                        >
-                          <Copy aria-hidden="true" size={14} />
-                          Duplicar
-                        </Botao>
-                        <Botao
-                          tamanho="sm"
-                          variante="secundario"
-                          aria-label={`Exportar .grade.json de ${projeto.nomeEscola}`}
-                          onClick={() => void exportarProjeto(projeto.id)}
-                        >
-                          <Download aria-hidden="true" size={14} />
-                          Exportar
-                        </Botao>
-                        <Botao
-                          tamanho="sm"
-                          variante="discreto"
-                          aria-label={`Excluir projeto ${projeto.nomeEscola}`}
-                          onClick={() => setExcluir({ id: projeto.id, nome: projeto.nomeEscola })}
-                        >
-                          <Trash2 aria-hidden="true" size={14} />
-                          Excluir
-                        </Botao>
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section aria-labelledby="titulo-comecar" className="min-w-0">
-            <div className="overflow-hidden rounded-lg border border-borda bg-painel">
-              <h2 id="titulo-comecar" className="border-b border-borda px-4 py-3 text-sm font-semibold text-tinta">
-                Começar um projeto
-              </h2>
-              <ul className="divide-y divide-borda">
-                <Origem Icone={GraduationCap} disabled={ocupado} onClick={() => setDialogoModelos(true)}>
-                  Modelo pronto da rede pública
-                </Origem>
-                <Origem Icone={FileSpreadsheet} disabled={ocupado} onClick={() => router.push("/importar")}>
-                  Importar planilha CSV ou Excel
-                </Origem>
-                <Origem Icone={FileJson} disabled={ocupado} onClick={() => void solicitarAberturaArquivo()}>
-                  Abrir backup .grade.json
-                </Origem>
-                <Origem Icone={Library} disabled={ocupado} onClick={() => void explorarExemplo()}>
-                  Explorar escola de exemplo
-                </Origem>
-              </ul>
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          {!carregado ? (
+            <div role="status" className="rounded-lg border border-borda bg-painel p-4">
+              <div className="h-4 w-48 rounded-sm bg-secundaria" />
+              <div className="mt-2 h-4 w-72 max-w-full rounded-sm bg-secundaria" />
+              <span className="sr-only">Carregando projetos…</span>
             </div>
+          ) : projetos.length === 0 ? (
+            <EstadoVazio titulo="Nenhum projeto ainda" />
+          ) : (
+            <Lista rotulo="Projetos">
+              {projetos.map(({ id, nomeEscola, anoLetivo, turmas, professores, atualizadoEm }) => (
+                <LinhaQueAbre
+                  key={id}
+                  acao="Abrir"
+                  aoAbrir={() => void executar(() => abrirProjeto(id))}
+                  extra={
+                    <>
+                      <Botao
+                        tamanho="sm"
+                        aria-label={`Duplicar ${nomeEscola}`}
+                        onClick={() => void executar(() => duplicar(id))}
+                        disabled={ocupado}
+                      >
+                        <Copy aria-hidden="true" size={14} />
+                        Duplicar
+                      </Botao>
+                      <Botao
+                        tamanho="sm"
+                        variante="discreto"
+                        aria-label={`Excluir ${nomeEscola}`}
+                        onClick={() => setExcluir({ id, nome: nomeEscola })}
+                      >
+                        <Trash2 aria-hidden="true" size={14} />
+                        Excluir
+                      </Botao>
+                    </>
+                  }
+                >
+                  <span className="min-w-0 basis-full break-words font-semibold">{nomeEscola}</span>
+                  <span className="min-w-0 text-xs tabular-nums text-tinta-secundaria">
+                    {anoLetivo}, {contar(turmas, "turma", "turmas")} e{" "}
+                    {contar(professores, "professor", "professores")}. Editado em{" "}
+                    {DATA_E_HORA.format(new Date(atualizadoEm))}
+                  </span>
+                </LinhaQueAbre>
+              ))}
+            </Lista>
+          )}
+
+          <section aria-labelledby="titulo-comecar" className="overflow-hidden rounded-lg border border-borda bg-painel">
+            <h2 id="titulo-comecar" className="border-b border-borda px-4 py-3 text-sm font-semibold text-tinta">
+              Começar um projeto
+            </h2>
+            <ul className="divide-y divide-borda">
+              {MODELOS.map(({ titulo, detalhe, criar }) => (
+                <Origem
+                  key={titulo}
+                  Icone={GraduationCap}
+                  titulo={titulo}
+                  detalhe={detalhe}
+                  disabled={ocupado}
+                  onClick={() => void executar(async () => void (await comecar(criar())))}
+                />
+              ))}
+              <Origem
+                Icone={FileSpreadsheet}
+                titulo="Importar planilha CSV ou Excel"
+                disabled={ocupado}
+                onClick={() => router.push("/importar")}
+              />
+              <Origem
+                Icone={FileJson}
+                titulo="Abrir backup .grade.json"
+                disabled={ocupado}
+                onClick={() => void executar(pedirArquivo)}
+              />
+              <Origem
+                Icone={Library}
+                titulo="Explorar escola de exemplo"
+                disabled={ocupado}
+                onClick={() => void executar(abrirExemplo)}
+              />
+            </ul>
             <input
               ref={inputArquivo}
               type="file"
@@ -358,46 +281,31 @@ export function PaginaInicial() {
               aria-label="Selecionar arquivo .grade.json"
               onChange={(evento) => {
                 const arquivo = evento.target.files?.[0];
-                if (arquivo) void abrirArquivoSelecionado(arquivo);
+                evento.target.value = "";
+                if (arquivo) void executar(() => abrirArquivo(arquivo));
               }}
             />
           </section>
         </div>
       </main>
 
-      <Dialogo
-        aberto={dialogoModelos}
-        aoFechar={() => setDialogoModelos(false)}
-        titulo="Modelo pronto da rede pública"
-      >
-        <div className="flex flex-col gap-2">
-          {MODELOS.map((modelo) => (
-            <button
-              key={modelo.tipo}
-              type="button"
-              disabled={ocupado}
-              onClick={() => void criarDoModelo(modelo.tipo)}
-              className="rounded-lg border border-borda bg-painel px-3 py-2.5 text-left hover:border-marca hover:bg-marca-tinta/40 focus-visible:outline-2 focus-visible:outline-foco disabled:opacity-60"
-            >
-              <span className="block text-sm font-semibold text-tinta">{modelo.titulo}</span>
-              <span className="mt-0.5 block text-xs text-tinta-secundaria">{modelo.descricao}</span>
-            </button>
-          ))}
-        </div>
-      </Dialogo>
-
-      <Dialogo
-        aberto={excluir !== null}
-        aoFechar={() => setExcluir(null)}
-        titulo={`Excluir ${excluir?.nome ?? "projeto"}?`}
-        largura="sm"
-        aoConfirmar={() => void confirmarExclusao()}
-        confirmar="Excluir projeto"
-        bloqueado={ocupado}
-        perigo
-      >
-        <p className="text-sm text-tinta">Não dá para desfazer. Exporte o backup antes, se quiser guardar uma cópia.</p>
-      </Dialogo>
+      {excluir ? (
+        <Dialogo
+          aoFechar={() => setExcluir(null)}
+          titulo={`Excluir ${excluir.nome}?`}
+          largura="sm"
+          aoConfirmar={() => void executar(() => confirmarExclusao(excluir.id))}
+          confirmar="Excluir projeto"
+          bloqueado={ocupado}
+          perigo
+        >
+          <p className="mb-3 text-sm text-tinta">Não dá para desfazer.</p>
+          <Botao onClick={() => void executar(() => baixarCopia(excluir.id))} disabled={ocupado}>
+            <Download aria-hidden="true" size={15} />
+            Baixar backup antes
+          </Botao>
+        </Dialogo>
+      ) : null}
     </div>
   );
 }

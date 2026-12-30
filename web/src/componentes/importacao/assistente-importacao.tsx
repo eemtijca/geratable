@@ -53,7 +53,7 @@ import type {
   ResultadoDryRun,
   ResumoMesclagem,
 } from "../../dominio/importacao/tipos";
-import { baixarPlanilhaXlsx } from "../../servicos/arquivo-grade";
+import { baixarArquivoParaDispositivo } from "../../servicos/compartilhamento";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 
 // O seletor de arquivos do Android filtra pelo tipo MIME e registra .csv como
@@ -267,7 +267,7 @@ export function AssistenteImportacao() {
   const [ignorarErros, setIgnorarErros] = useState(false);
   const [abaResumo, setAbaResumo] = useState<Situacao>("prontas");
   const [modo, setModo] = useState<ModoMesclagem>("substituir");
-  const { aviso, avisar, limparAviso } = useAviso("mb-4 toque:mb-0");
+  const { aviso, avisar, limparAviso } = useAviso({ className: "mb-4 toque:mb-0" });
   const [ocupado, setOcupado] = useState(false);
   const [arrastando, setArrastando] = useState(false);
   const [resumoAplicado, setResumoAplicado] = useState<{
@@ -369,7 +369,11 @@ export function AssistenteImportacao() {
     try {
       const moduloPlanilha = await import("../../dominio/importacao/planilha");
       const bytes = await moduloPlanilha.gerarPlanilhaModeloXlsx();
-      baixarPlanilhaXlsx(bytes);
+      baixarArquivoParaDispositivo(
+        new File([bytes as BlobPart], "planilha-modelo-geratable.xlsx", {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }),
+      );
       avisar("sucesso", "Planilha modelo baixada.");
     } catch (e) {
       avisar("erro", e instanceof Error ? e.message : "Falha ao gerar a planilha modelo.");
@@ -448,7 +452,7 @@ export function AssistenteImportacao() {
     setOcupado(true);
     limparAviso();
     let projetoCriadoId: string | null = null;
-    const anteriorId = useArmazenamentoProjeto.getState().idProjetoAtivo;
+    const anteriorId = useArmazenamentoProjeto.getState().projetoAtivo?.projeto.id;
     try {
       if (dryRun.linhas.some((l) => l.status === "erro") && !ignorarErros) {
         throw new Error("Corrija ou ignore as linhas com erro.");

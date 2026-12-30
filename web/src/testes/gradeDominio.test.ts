@@ -399,7 +399,6 @@ describe("operações puras da grade", () => {
       movido.projeto.cenarios[0]!.resultado!.alocacoes,
     );
     await store.getState().salvarAgora();
-    store.getState().descartarTimer();
   });
 });
 

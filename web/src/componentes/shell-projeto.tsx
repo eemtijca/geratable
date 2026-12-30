@@ -1,101 +1,112 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Loader2, Menu, Redo2, Save, Undo2 } from "lucide-react";
-import { MarcaGeraTable } from "./marca";
-import { MenuGaveta, MenuLateral, tituloDaArea } from "./menu-projeto";
-import { BotaoDica } from "./ui/dica";
-import { Botao } from "./ui/botao";
-import { cn } from "./ui/utilitarios";
+import { contar } from "../dominio/utilidades";
 import {
   LIMITE_EDICOES_BACKUP,
   useArmazenamentoProjeto,
+  useCenarioAtivo,
   usePodeDesfazer,
   usePodeRefazer,
+  type EstadoSincronizacao,
 } from "../estado/armazenamento";
-import { salvarBackupProjetoAtivo, type ResultadoBackupProjeto } from "../servicos/backup-projeto";
+import { salvarBackup } from "../servicos/backup-projeto";
+import { MarcaGeraTable } from "./marca";
+import { MenuGaveta, MenuLateral, tituloDaArea } from "./menu-projeto";
 import { ControladorOtimizacao } from "./otimizador/controlador-otimizacao";
 import { PainelOtimizacao } from "./otimizador/painel-otimizacao";
-import { useMidia, useTelaPequena } from "./ui/midia";
-import { IndicadorRede, useRedeDisponivel } from "./pwa";
+import { IndicadorRede } from "./pwa";
+import { useAviso } from "./ui/aviso";
+import { Botao, classeBotao } from "./ui/botao";
+import { BotaoDica } from "./ui/dica";
+import { cn } from "./ui/utilitarios";
 
 const BOTAO_DA_BARRA =
   "h-10 w-10 border-borda bg-painel hover:border-borda-controle toque:h-11 toque:w-11 disabled:bg-transparent disabled:hover:border-borda";
+
+const SALVAMENTO: Record<EstadoSincronizacao, { texto: string; ponto: string }> = {
+  ocioso: { texto: "", ponto: "" },
+  salvando: { texto: "Salvando…", ponto: "bg-atencao-texto" },
+  salvo: { texto: "Salvo localmente", ponto: "bg-valido-texto" },
+  erro: { texto: "Erro ao salvar", ponto: "bg-erro-texto" },
+};
+
+function EstadoDoSalvamento({ className }: { className?: string }) {
+  const salvamento = useArmazenamentoProjeto((s) => s.salvamento);
+  const { texto, ponto } = SALVAMENTO[salvamento];
+  return (
+    <p
+      role="status"
+      className={cn(
+        "items-center gap-1.5 text-xs font-medium",
+        salvamento === "erro" ? "text-erro-texto" : "text-tinta-secundaria",
+        className,
+      )}
+    >
+      {texto ? <span aria-hidden="true" className={cn("inline-block size-2 rounded-full", ponto)} /> : null}
+      {texto}
+    </p>
+  );
+}
+
+/** Backup pela barra, pelo menu ou por Ctrl+S, e o aviso do que se salvou ou deixou de salvar. */
+function useBackup() {
+  const { aviso, avisar, limparAviso } = useAviso({ flutuante: true });
+  const [salvando, setSalvando] = useState(false);
+  const erroPersistencia = useArmazenamentoProjeto((s) => s.erroPersistencia);
+
+  useEffect(() => {
+    if (erroPersistencia) {
+      avisar("erro", `O navegador não salvou as alterações (${erroPersistencia}). Salve o backup para não perdê-las.`);
+    } else limparAviso();
+  }, [erroPersistencia, avisar, limparAviso]);
+
+  const salvar = async () => {
+    if (salvando) return;
+    setSalvando(true);
+    const retorno = await salvarBackup();
+    setSalvando(false);
+    if (retorno) avisar(retorno.tipo, retorno.texto);
+  };
+  return { aviso, salvando, salvar };
+}
+
+function useAtalhos(salvar: () => Promise<void>) {
+  const aoTeclar = useEffectEvent((evento: KeyboardEvent) => {
+    if (!evento.ctrlKey && !evento.metaKey) return;
+    const { projetoAtivo, desfazer, refazer } = useArmazenamentoProjeto.getState();
+    const tecla = evento.key.toLowerCase();
+    if (!projetoAtivo || !["s", "z", "y"].includes(tecla)) return;
+    // Num campo de texto, Ctrl+Z e Ctrl+Y são do que se digita nele.
+    const editavel = evento.target instanceof Element && evento.target.matches("input, textarea, select");
+    if (tecla !== "s" && editavel) return;
+    evento.preventDefault();
+    if (tecla === "s") {
+      if (!evento.repeat) void salvar();
+    } else if (tecla === "y" || evento.shiftKey) refazer();
+    else desfazer();
+  });
+  useEffect(() => {
+    const ouvir = (evento: KeyboardEvent) => aoTeclar(evento);
+    window.addEventListener("keydown", ouvir);
+    return () => window.removeEventListener("keydown", ouvir);
+  }, []);
+}
 
 export function ShellProjeto({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
   const carregado = useArmazenamentoProjeto((s) => s.carregado);
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
-  const salvamento = useArmazenamentoProjeto((s) => s.salvamento);
-  const erroPersistencia = useArmazenamentoProjeto((s) => s.erroPersistencia);
-  const idCenarioAtivo = useArmazenamentoProjeto((s) => s.idCenarioAtivo);
+  const edicoesSemBackup = useArmazenamentoProjeto((s) => s.edicoesSemBackup);
+  const nomeCenario = useCenarioAtivo()?.nome ?? null;
   const podeDesfazer = usePodeDesfazer();
   const podeRefazer = usePodeRefazer();
-  const edicoesSemBackup = useArmazenamentoProjeto((s) => s.edicoesSemBackup);
-  const [feedbackBackup, setFeedbackBackup] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(
-    null,
-  );
-  const [salvandoBackup, setSalvandoBackup] = useState(false);
   const [menuAberto, setMenuAberto] = useState(false);
-  const timerFeedback = useRef<number | null>(null);
-  const cabecalhoRef = useRef<HTMLElement>(null);
-  const backupPendente = edicoesSemBackup >= LIMITE_EDICOES_BACKUP;
-  const telaPequena = useTelaPequena();
-  const telaBaixa = useMidia("(height < 30rem)");
-  const online = useRedeDisponivel();
-  const temFaixaDeEstado = telaPequena && (Boolean(feedbackBackup) || salvamento === "erro" || !online);
-
-  // Avisos e navegação fixos ficam logo abaixo do cabeçalho, cuja altura varia com a faixa de estado. Em
-  // tela baixa ele deixa de ser fixo sem mudar de tamanho, e só a troca de consulta avisa disso.
-  useEffect(() => {
-    const cabecalho = cabecalhoRef.current;
-    if (!cabecalho) return;
-    const observador = new ResizeObserver(() => {
-      const fixo = getComputedStyle(cabecalho).position === "sticky";
-      cabecalho.parentElement?.style.setProperty(
-        "--altura-cabecalho",
-        `${fixo ? cabecalho.offsetHeight : 0}px`,
-      );
-    });
-    observador.observe(cabecalho);
-    return () => observador.disconnect();
-  }, [telaBaixa]);
-
-  const tratarResultadoBackup = useCallback((resultado: ResultadoBackupProjeto) => {
-    if (resultado.tipo === "cancelado") return;
-    if (resultado.tipo === "erro") {
-      setFeedbackBackup({ tipo: "erro", texto: resultado.mensagem });
-    } else {
-      setFeedbackBackup({
-        tipo: "ok",
-        texto:
-          resultado.modo === "handle"
-            ? `Salvo em ${resultado.nomeArquivo}`
-            : `Backup baixado: ${resultado.nomeArquivo}`,
-      });
-    }
-    if (timerFeedback.current) window.clearTimeout(timerFeedback.current);
-    timerFeedback.current = window.setTimeout(() => setFeedbackBackup(null), 5000);
-  }, []);
-
-  const salvarBackupAtual = useCallback(async () => {
-    if (salvandoBackup) return;
-    setSalvandoBackup(true);
-    try {
-      const resultado = await salvarBackupProjetoAtivo();
-      tratarResultadoBackup(resultado);
-    } finally {
-      setSalvandoBackup(false);
-    }
-  }, [salvandoBackup, tratarResultadoBackup]);
-
-  useEffect(() => {
-    return () => {
-      if (timerFeedback.current) window.clearTimeout(timerFeedback.current);
-    };
-  }, []);
+  const { aviso, salvando, salvar } = useBackup();
+  useAtalhos(salvar);
 
   useEffect(() => {
     if (!useArmazenamentoProjeto.getState().carregado) {
@@ -103,85 +114,34 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  useEffect(() => {
-    const tratador = (evento: KeyboardEvent) => {
-      const tecla = evento.key.toLowerCase();
-      const comando = evento.ctrlKey || evento.metaKey;
-      const alvo = evento.target as HTMLElement | null;
-      const editavel =
-        alvo !== null &&
-        (["INPUT", "TEXTAREA", "SELECT"].includes(alvo.tagName) || alvo.isContentEditable);
-      if (comando && tecla === "s") {
-        const estado = useArmazenamentoProjeto.getState();
-        if (!estado.projetoAtivo) return;
-        evento.preventDefault();
-        if (evento.repeat || salvandoBackup) return;
-        setSalvandoBackup(true);
-        void salvarBackupProjetoAtivo()
-          .then(tratarResultadoBackup)
-          .finally(() => setSalvandoBackup(false));
-        return;
+  const botaoBackup = (className: string) => (
+    <Botao
+      className={cn(
+        edicoesSemBackup >= LIMITE_EDICOES_BACKUP && "border-atencao-texto/50 bg-atencao-fundo text-atencao-texto",
+        className,
+      )}
+      title={
+        edicoesSemBackup > 0
+          ? `${contar(edicoesSemBackup, "alteração", "alterações")} desde o último backup (Ctrl+S)`
+          : "Ctrl+S"
       }
-      if (editavel) return;
-      if (comando && tecla === "z") {
-        evento.preventDefault();
-        const estado = useArmazenamentoProjeto.getState();
-        if (evento.shiftKey) estado.refazer();
-        else estado.desfazer();
-      } else if (comando && tecla === "y") {
-        evento.preventDefault();
-        useArmazenamentoProjeto.getState().refazer();
-      }
-    };
-    window.addEventListener("keydown", tratador);
-    return () => window.removeEventListener("keydown", tratador);
-  }, [salvandoBackup, tratarResultadoBackup]);
-
-  const textoSalvamento =
-    salvamento === "salvando"
-      ? "Salvando…"
-      : salvamento === "salvo"
-        ? "Salvo localmente"
-        : salvamento === "erro"
-          ? "Erro ao salvar"
-          : null;
-
-  const nomeCenario =
-    projeto?.cenarios.find((c) => c.id === idCenarioAtivo)?.nome ?? projeto?.cenarios[0]?.nome ?? null;
-  const rotuloBackup = backupPendente
-    ? "Salvar backup pendente (Ctrl+S)"
-    : "Salvar backup (Ctrl+S)";
-  const iconeBackup = salvandoBackup ? (
-    <Loader2 aria-hidden="true" size={16} className="animate-spin" />
-  ) : (
-    <Save aria-hidden="true" size={16} />
-  );
-  // Na gaveta, o que a barra larga já mostra: o estado do salvamento e o botão de backup.
-  const rodapeMenu = (
-    <>
-      {textoSalvamento ? (
-        <p className={cn("text-xs", salvamento === "erro" ? "text-erro-texto" : "text-tinta-secundaria")}>
-          {textoSalvamento}
-        </p>
-      ) : null}
-      <Botao
-        variante="secundario"
-        tamanho="sm"
-        className="mt-2 w-full md:hidden"
-        onClick={() => void salvarBackupAtual()}
-        disabled={salvandoBackup}
-      >
-        {iconeBackup}
-        Salvar backup
-      </Botao>
-    </>
+      onClick={() => void salvar()}
+      disabled={salvando}
+    >
+      {salvando ? (
+        <Loader2 aria-hidden="true" size={16} className="animate-spin" />
+      ) : (
+        <Save aria-hidden="true" size={16} />
+      )}
+      Salvar backup
+    </Botao>
   );
 
   return (
-    <div className="flex min-h-dvh bg-papel [--altura-cabecalho:3.5rem]">
+    <div className="flex min-h-dvh bg-papel [--altura-cabecalho:3.5rem] tela-baixa:[--altura-cabecalho:0px]">
       {projeto ? <MenuLateral projeto={projeto} nomeCenario={nomeCenario} /> : null}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header ref={cabecalhoRef} className="sticky top-0 z-30 bg-papel tela-baixa:static">
+        <header className="sticky top-0 z-30 bg-papel tela-baixa:static">
           <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-2 px-3 sm:gap-3 sm:px-4">
             {projeto ? (
               <>
@@ -203,48 +163,10 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
               <MarcaGeraTable href="/" compacta />
             )}
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
-              {!telaPequena ? <IndicadorRede /> : null}
-              {feedbackBackup && !telaPequena ? (
-                <span
-                  role={feedbackBackup.tipo === "erro" ? "alert" : "status"}
-                  aria-live={feedbackBackup.tipo === "erro" ? "assertive" : "polite"}
-                  title={feedbackBackup.texto}
-                  className={cn(
-                    "sr-only max-w-[15rem] truncate text-xs font-medium xl:not-sr-only xl:inline",
-                    feedbackBackup.tipo === "erro" ? "text-erro-texto" : "text-valido-texto",
-                  )}
-                >
-                  {feedbackBackup.texto}
-                </span>
-              ) : null}
-              <span
-                role="status"
-                aria-live="polite"
-                title={erroPersistencia ?? undefined}
-                className={cn(
-                  "hidden items-center gap-1.5 px-2 py-1 text-xs font-medium lg:inline-flex",
-                  salvamento === "erro" ? "text-erro-texto" : "text-tinta-secundaria",
-                )}
-              >
-                {textoSalvamento ? (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "inline-block size-2 rounded-full",
-                        salvamento === "erro"
-                          ? "bg-erro-texto"
-                          : salvamento === "salvo"
-                            ? "bg-valido-texto"
-                            : "bg-atencao-texto",
-                      )}
-                    />
-                    {textoSalvamento}
-                  </>
-                ) : null}
-              </span>
+              <IndicadorRede />
               {projeto ? (
                 <>
+                  <EstadoDoSalvamento className="hidden px-2 md:flex" />
                   <BotaoDica
                     rotulo="Desfazer (Ctrl+Z)"
                     className={BOTAO_DA_BARRA}
@@ -261,90 +183,32 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
                   >
                     <Redo2 aria-hidden="true" size={18} />
                   </BotaoDica>
-                  <Botao
-                    variante="secundario"
-                    className={cn(
-                      "hidden md:inline-flex",
-                      backupPendente && "border-atencao-texto/50 bg-atencao-fundo text-atencao-texto",
-                    )}
-                    onClick={() => void salvarBackupAtual()}
-                    disabled={salvandoBackup}
-                    aria-label={rotuloBackup}
-                    title={
-                      backupPendente ? `${edicoesSemBackup} alterações desde o último backup.` : undefined
-                    }
-                  >
-                    {iconeBackup}
-                    Salvar backup
-                  </Botao>
-                  {backupPendente ? (
-                    <BotaoDica
-                      rotulo={rotuloBackup}
-                      className={cn(
-                        BOTAO_DA_BARRA,
-                        "border-atencao-texto/50 bg-atencao-fundo text-atencao-texto md:hidden",
-                      )}
-                      onClick={() => void salvarBackupAtual()}
-                      disabled={salvandoBackup}
-                    >
-                      {iconeBackup}
-                    </BotaoDica>
-                  ) : null}
+                  {botaoBackup("max-md:hidden")}
                 </>
               ) : null}
             </div>
           </div>
-          {temFaixaDeEstado ? (
-            <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-1.5 text-xs font-medium md:hidden">
-              {feedbackBackup ? (
-                <span
-                  role={feedbackBackup.tipo === "erro" ? "alert" : "status"}
-                  className={cn(
-                    "min-w-0 break-words",
-                    feedbackBackup.tipo === "erro" ? "text-erro-texto" : "text-valido-texto",
-                  )}
-                >
-                  {feedbackBackup.texto}
-                </span>
-              ) : null}
-              {salvamento === "erro" ? (
-                <span role="alert" className="min-w-0 break-words text-erro-texto">
-                  {textoSalvamento}
-                  {erroPersistencia ? `: ${erroPersistencia}` : null}
-                </span>
-              ) : null}
-              <IndicadorRede />
-            </div>
-          ) : null}
         </header>
 
         <main id="conteudo-principal" className="flex-1 pb-20 md:pb-6">
           {!carregado ? (
-            <div className="mx-auto max-w-[1440px] px-4 py-8" role="status" aria-live="polite">
+            <div className="mx-auto max-w-[1440px] px-4 py-8" role="status">
               <div className="h-5 w-48 rounded-sm bg-secundaria" />
               <div className="mt-4 h-24 max-w-2xl rounded-lg border border-borda bg-painel" />
               <span className="sr-only">Carregando projeto local…</span>
             </div>
-          ) : !projeto ? (
-            <div className="mx-auto max-w-xl px-4 py-12">
-              <section className="rounded-lg border border-borda bg-painel p-5">
-                <h1 className="text-lg font-semibold text-tinta">Nenhum projeto ativo</h1>
-                <div className="mt-4">
-                  <Link
-                    href="/"
-                    prefetch={false}
-                    className="inline-flex h-11 items-center rounded-full border border-marca bg-marca px-4.5 text-sm font-semibold text-white hover:bg-marca-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
-                  >
-                    Abrir ou criar um projeto
-                  </Link>
-                </div>
-              </section>
-            </div>
-          ) : (
+          ) : projeto ? (
             <>
               <AjustesAoAbrir />
               {children}
             </>
+          ) : (
+            <section className="mx-auto mt-12 max-w-xl rounded-lg border border-borda bg-painel p-5">
+              <h1 className="mb-4 text-lg font-semibold text-tinta">Nenhum projeto ativo</h1>
+              <Link href="/" prefetch={false} className={classeBotao("primario")}>
+                Abrir ou criar um projeto
+              </Link>
+            </section>
           )}
         </main>
       </div>
@@ -355,9 +219,15 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
           aoMudarAberto={setMenuAberto}
           projeto={projeto}
           nomeCenario={nomeCenario}
-          rodape={rodapeMenu}
+          rodape={
+            <div className="flex flex-col gap-2 pb-1 pt-2 md:hidden">
+              <EstadoDoSalvamento className="flex" />
+              {botaoBackup("w-full")}
+            </div>
+          }
         />
       ) : null}
+      {aviso}
       <ControladorOtimizacao />
       <PainelOtimizacao />
     </div>
@@ -383,7 +253,6 @@ function AjustesAoAbrir() {
           ))}
         </ul>
         <Botao
-          variante="secundario"
           tamanho="sm"
           className="mt-3"
           onClick={() => useArmazenamentoProjeto.getState().dispensarAjustes()}

@@ -1,33 +1,20 @@
-// Salva o backup .grade.json do projeto ativo e atualiza o indicador local de backup pendente.
-import { ErroSalvamentoArquivo, salvarProjetoGradeInteligente } from "./arquivo-grade";
+// Backup .grade.json do projeto aberto, com o texto que conta o resultado em qualquer tela.
 import { useArmazenamentoProjeto } from "../estado/armazenamento";
+import { salvarProjetoGrade } from "./arquivo-grade";
 
-export type ResultadoBackupProjeto =
-  | { tipo: "salvo"; modo: "handle" | "download"; nomeArquivo: string }
-  | { tipo: "cancelado" }
-  | { tipo: "erro"; mensagem: string };
-
-export async function salvarBackupProjetoAtivo(
-  projetoId?: string,
-): Promise<ResultadoBackupProjeto> {
-  const estado = useArmazenamentoProjeto.getState();
-  const projeto = estado.projetoAtivo;
-  if (!projeto) return { tipo: "erro", mensagem: "Nenhum projeto ativo para salvar." };
-  if (projetoId && projeto.projeto.id !== projetoId) {
-    return { tipo: "erro", mensagem: "O projeto ativo mudou durante o salvamento." };
-  }
+/** Salva o backup e zera a contagem de alterações pendentes. Devolve `null` se a pessoa desiste de escolher o arquivo. */
+export async function salvarBackup(
+  opcoes?: { copia?: boolean },
+): Promise<{ tipo: "sucesso" | "erro"; texto: string } | null> {
+  const { projetoAtivo, marcarBackupRealizado } = useArmazenamentoProjeto.getState();
+  if (!projetoAtivo) return null;
   try {
-    const resultado = await salvarProjetoGradeInteligente(projeto);
-    if (resultado.modo === "cancelado") return { tipo: "cancelado" };
-    await estado.marcarBackupRealizado(resultado.nomeArquivo);
-    return { tipo: "salvo", modo: resultado.modo, nomeArquivo: resultado.nomeArquivo };
+    const resultado = await salvarProjetoGrade(projetoAtivo, opcoes);
+    if (resultado.modo === "cancelado") return null;
+    await marcarBackupRealizado(resultado.nomeArquivo);
+    const { modo, nomeArquivo } = resultado;
+    return { tipo: "sucesso", texto: modo === "handle" ? `Salvo em ${nomeArquivo}` : `Backup baixado: ${nomeArquivo}` };
   } catch (erro) {
-    return {
-      tipo: "erro",
-      mensagem:
-        erro instanceof ErroSalvamentoArquivo || erro instanceof Error
-          ? erro.message
-          : "Não foi possível salvar o backup .grade.json.",
-    };
+    return { tipo: "erro", texto: erro instanceof Error ? erro.message : "Não foi possível salvar o backup." };
   }
 }

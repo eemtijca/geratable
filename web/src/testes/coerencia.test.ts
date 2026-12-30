@@ -401,7 +401,9 @@ describe("armazenamento local", () => {
     const projeto = projetoComResultado(8).projeto;
     projeto.projeto.criadoEm = projeto.projeto.atualizadoEm = "2099-01-01T08:00:00-03:00";
     await store.getState().criarProjeto(projeto);
-    store.getState().renomearProjeto("Escola do futuro");
+    store.getState().alterarProjeto((rascunho) => {
+      rascunho.projeto.nomeEscola = "Escola do futuro";
+    });
     const { criadoEm, atualizadoEm } = store.getState().projetoAtivo!.projeto;
     expect(Date.parse(atualizadoEm)).toBeGreaterThanOrEqual(Date.parse(criadoEm));
     repositorio.fechar();

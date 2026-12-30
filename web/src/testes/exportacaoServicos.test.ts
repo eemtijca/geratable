@@ -15,11 +15,8 @@ import {
 } from "../estado/armazenamento";
 import {
   abrirProjetoGradeComSeletor,
-  limparHandlesSessao,
-  obterHandleSessao,
   registrarHandleSessao,
-  salvarProjetoComHandle,
-  salvarProjetoGradeInteligente,
+  salvarProjetoGrade,
   suportaFileSystemAccess,
   type HandleArquivoSessao,
 } from "../servicos/arquivo-grade";
@@ -43,6 +40,14 @@ function bancoUnico(sufixo: string): string {
 
 function arquivoPdf(): File {
   return new File(["%PDF-1.7"], "horario.pdf", { type: "application/pdf" });
+}
+
+/** Cada teste com o seu projeto: o arquivo escolhido para um backup vale até a página fechar. */
+let projetosCriados = 0;
+function outroProjeto() {
+  const projeto = criarModeloFundamental();
+  projeto.projeto.id = `projeto_${(projetosCriados += 1)}`;
+  return projeto;
 }
 
 function mockHandle(nome = "escola.grade.json") {
@@ -75,7 +80,6 @@ function mockHandle(nome = "escola.grade.json") {
 }
 
 afterEach(() => {
-  limparHandlesSessao();
   vi.restoreAllMocks();
   delete (globalThis as { window?: unknown }).window;
 });
@@ -116,7 +120,6 @@ describe("persistência local de exportação e privacidade do brasão", () => {
     await repo.salvarEstadoBackup({
       idProjeto: id,
       edicoesDesdeBackup: 2,
-      ultimoBackupEm: "2026-02-02T11:00:00-03:00",
       nomeArquivo: "escola.grade.json",
     });
     expect((await repo.obterEstadoBackup(id))?.edicoesDesdeBackup).toBe(2);
@@ -143,7 +146,9 @@ describe("persistência local de exportação e privacidade do brasão", () => {
     await store.getState().carregarInicial();
     const id = await store.getState().criarProjeto(criarModeloFundamental());
     for (let i = 0; i < LIMITE_EDICOES_BACKUP; i++) {
-      store.getState().renomearProjeto(`Escola editada ${i}`);
+      store.getState().alterarProjeto((rascunho) => {
+        rascunho.projeto.nomeEscola = `Escola editada ${i}`;
+      });
     }
     expect(store.getState().edicoesSemBackup).toBe(LIMITE_EDICOES_BACKUP);
     await store.getState().salvarAgora();
@@ -186,35 +191,51 @@ describe("brasão local", () => {
 });
 
 describe("File System Access API e fallback de backup", () => {
-  it("escreve no handle autorizado, reutiliza o handle da sessão e não abre o seletor de novo", async () => {
-    const projeto = criarModeloFundamental();
+  it("pergunta onde salvar só na primeira vez e depois grava no mesmo arquivo", async () => {
+    const projeto = outroProjeto();
     const mock = mockHandle();
-    const salvo = await salvarProjetoComHandle(projeto, mock.handle);
-    expect(salvo).toBeUndefined();
-    expect(mock.escritas[0]).toContain('"versaoEsquema": 1');
-    expect(mock.estaFechado()).toBe(true);
-
-    const seletor = vi.fn(async () => mockHandle("outro-nome.grade.json").handle);
+    const seletor = vi.fn(async () => mock.handle);
     (globalThis as { window?: unknown }).window = {
       showOpenFilePicker: vi.fn(),
       showSaveFilePicker: seletor,
     };
     expect(suportaFileSystemAccess()).toBe(true);
-    registrarHandleSessao(projeto.projeto.id, mock.handle);
-    expect(obterHandleSessao(projeto.projeto.id)).toBe(mock.handle);
-    const resultado = await salvarProjetoGradeInteligente(projeto);
-    expect(resultado).toEqual({ modo: "handle", nomeArquivo: "escola.grade.json" });
-    expect(seletor).not.toHaveBeenCalled();
-    expect(mock.chamadasCriar()).toBe(2);
-
-    limparHandlesSessao();
-    const resultadoNovo = await salvarProjetoGradeInteligente(projeto);
+    const salvo = { modo: "handle", nomeArquivo: "escola.grade.json" };
+    expect(await salvarProjetoGrade(projeto)).toEqual(salvo);
+    expect(mock.escritas[0]).toContain('"versaoEsquema": 1');
+    expect(mock.estaFechado()).toBe(true);
+    expect(await salvarProjetoGrade(projeto)).toEqual(salvo);
     expect(seletor).toHaveBeenCalledTimes(1);
-    expect(resultadoNovo.modo).toBe("handle");
+    expect(mock.chamadasCriar()).toBe(2);
+  });
+
+  it("grava no arquivo de onde o projeto foi aberto", async () => {
+    const projeto = outroProjeto();
+    const mock = mockHandle("aberto.grade.json");
+    const seletor = vi.fn();
+    (globalThis as { window?: unknown }).window = { showOpenFilePicker: vi.fn(), showSaveFilePicker: seletor };
+    registrarHandleSessao(projeto.projeto.id, mock.handle);
+    expect(await salvarProjetoGrade(projeto)).toEqual({ modo: "handle", nomeArquivo: "aberto.grade.json" });
+    expect(seletor).not.toHaveBeenCalled();
+  });
+
+  it("volta a perguntar onde salvar quando o arquivo escolhido deixa de aceitar a gravação", async () => {
+    const projeto = outroProjeto();
+    const apagado: HandleArquivoSessao = {
+      name: "apagado.grade.json",
+      createWritable: () => Promise.reject(new DOMException("Sumiu", "NotFoundError")),
+    };
+    const novo = mockHandle("novo.grade.json");
+    const seletor = vi.fn(async () => novo.handle);
+    (globalThis as { window?: unknown }).window = { showOpenFilePicker: vi.fn(), showSaveFilePicker: seletor };
+    registrarHandleSessao(projeto.projeto.id, apagado);
+    await expect(salvarProjetoGrade(projeto)).rejects.toThrow("Não foi possível gravar");
+    expect(await salvarProjetoGrade(projeto)).toEqual({ modo: "handle", nomeArquivo: "novo.grade.json" });
+    expect(seletor).toHaveBeenCalledTimes(1);
   });
 
   it("retorna cancelado silenciosamente quando o usuário fecha o seletor", async () => {
-    const projeto = criarModeloFundamental();
+    const projeto = outroProjeto();
     const abortar = () => {
       const erro = new Error("cancelado");
       erro.name = "AbortError";
@@ -224,7 +245,7 @@ describe("File System Access API e fallback de backup", () => {
       showOpenFilePicker: vi.fn(),
       showSaveFilePicker: vi.fn(abortar),
     };
-    const resultado = await salvarProjetoGradeInteligente(projeto);
+    const resultado = await salvarProjetoGrade(projeto);
     expect(resultado).toEqual({ modo: "cancelado" });
     const janelaMock = (globalThis as unknown as {
       window: { showOpenFilePicker: ReturnType<typeof vi.fn> };
@@ -257,7 +278,7 @@ describe("File System Access API e fallback de backup", () => {
     Object.defineProperty(globalThis.URL, "createObjectURL", { value: createObjectURL, configurable: true });
     Object.defineProperty(globalThis.URL, "revokeObjectURL", { value: revokeObjectURL, configurable: true });
     try {
-      const resultado = await salvarProjetoGradeInteligente(projeto);
+      const resultado = await salvarProjetoGrade(projeto);
       expect(resultado.modo).toBe("download");
       expect(resultado).toMatchObject({ nomeArquivo: expect.stringMatching(/\.grade\.json$/) });
       expect(downloads).toHaveLength(1);
@@ -268,9 +289,10 @@ describe("File System Access API e fallback de backup", () => {
     }
   });
 
-  it("respeita permissão negada e fluxo de solicitação de escrita", async () => {
-    const projeto = criarModeloFundamental();
+  it("pede permissão de escrita e conta quando ela é negada", async () => {
+    const projeto = outroProjeto();
     const escritas: string[] = [];
+    let permissao: PermissionState = "denied";
     const handle: HandleArquivoSessao = {
       name: "negado.grade.json",
       async createWritable() {
@@ -285,10 +307,17 @@ describe("File System Access API e fallback de backup", () => {
         return "prompt";
       },
       async requestPermission() {
-        return "granted";
+        return permissao;
       },
     };
-    await salvarProjetoComHandle(projeto, handle);
+    (globalThis as { window?: unknown }).window = {
+      showOpenFilePicker: vi.fn(),
+      showSaveFilePicker: vi.fn(async () => handle),
+    };
+    await expect(salvarProjetoGrade(projeto)).rejects.toThrow("Permissão de escrita negada");
+    expect(escritas).toHaveLength(0);
+    permissao = "granted";
+    await salvarProjetoGrade(projeto);
     expect(escritas).toHaveLength(1);
   });
 });

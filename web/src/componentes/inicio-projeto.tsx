@@ -7,14 +7,15 @@ import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { calcularProntidao } from "../dominio/prontidao";
 import { resumirSituacaoGrade, type EstadoSituacao, type SituacaoGrade } from "../dominio/situacao";
 import { contar, enumerar } from "../dominio/utilidades";
-import { LIMITE_EDICOES_BACKUP, useArmazenamentoProjeto } from "../estado/armazenamento";
+import { LIMITE_EDICOES_BACKUP, useArmazenamentoProjeto, useCenarioAtivo } from "../estado/armazenamento";
 import { useInterfaceGrade } from "../estado/interface-grade";
-import { salvarBackupProjetoAtivo } from "../servicos/backup-projeto";
+import { salvarBackup } from "../servicos/backup-projeto";
+import { useEdicao, useEdicaoNoDialogo, type EditorProps } from "./edicao";
 import { rotaDaEtapa } from "./menu-projeto";
-import { useAviso } from "./ui/aviso";
 import { Botao } from "./ui/botao";
 import { Dialogo } from "./ui/dialogo";
 import { Campo, Entrada } from "./ui/entrada";
+import { EntradaNumerica } from "./ui/entrada-numerica";
 import { Etiqueta } from "./ui/etiqueta";
 import { useMidia } from "./ui/midia";
 import { cn } from "./ui/utilitarios";
@@ -127,14 +128,13 @@ export function InicioProjeto() {
 }
 
 function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
-  const idCenarioAtivo = useArmazenamentoProjeto((s) => s.idCenarioAtivo);
+  const cenario = useCenarioAtivo();
   const edicoesSemBackup = useArmazenamentoProjeto((s) => s.edicoesSemBackup);
   const bancadaVisivelNaGrade = useMidia("(width >= 80rem)");
   const [adiadas, setAdiadas] = useState(() => lerAdiadas(projeto.projeto.id));
-  const [nomeEditado, setNomeEditado] = useState<string | null>(null);
-  const { aviso, avisar } = useAviso();
+  const [editando, setEditando] = useState(false);
+  const { aviso, avisar, tentarGravar } = useEdicao();
 
-  const cenario = projeto.cenarios.find((c) => c.id === idCenarioAtivo) ?? projeto.cenarios[0];
   const situacao = useMemo(() => resumirSituacaoGrade(projeto, cenario?.id ?? null), [projeto, cenario]);
   const etapas = useMemo(
     () => calcularProntidao(projeto).etapas.filter((etapa) => etapa.estado !== "verde"),
@@ -181,31 +181,21 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
     };
   })();
 
-  const salvarBackup = async () => {
-    const resultado = await salvarBackupProjetoAtivo();
-    if (resultado.tipo === "erro") avisar("erro", resultado.mensagem);
-    else if (resultado.tipo === "salvo") avisar("sucesso", `Backup salvo: ${resultado.nomeArquivo}`);
-  };
-
   const pendencias: { chave: string; nome: string; detalhe: string; href?: string; aoTocar?: () => void }[] = [];
   if (edicoesSemBackup >= LIMITE_EDICOES_BACKUP) {
     pendencias.push({
       chave: "backup",
       nome: "Salvar o backup",
       detalhe: `${contar(edicoesSemBackup, "alteração existe", "alterações existem")} só neste aparelho`,
-      aoTocar: () => void salvarBackup(),
+      aoTocar: () =>
+        void salvarBackup().then((retorno) => {
+          if (retorno) avisar(retorno.tipo, retorno.texto);
+        }),
     });
   }
   for (const etapa of etapas) {
     pendencias.push({ chave: etapa.chave, nome: etapa.titulo, detalhe: etapa.resumo, href: rotaDaEtapa(etapa.chave) });
   }
-
-  const confirmarNome = () => {
-    const limpo = nomeEditado?.trim();
-    if (!limpo) return;
-    if (limpo !== projeto.projeto.nomeEscola) useArmazenamentoProjeto.getState().renomearProjeto(limpo);
-    setNomeEditado(null);
-  };
 
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-3 px-3 pt-1 sm:px-4">
@@ -221,9 +211,9 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
         </div>
         <Botao
           tamanho="icone"
-          aria-label="Renomear projeto"
-          title="Renomear projeto"
-          onClick={() => setNomeEditado(projeto.projeto.nomeEscola)}
+          aria-label="Editar projeto"
+          title="Editar projeto"
+          onClick={() => setEditando(true)}
         >
           <Pencil aria-hidden="true" size={16} />
         </Botao>
@@ -391,24 +381,40 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
         </section>
       </div>
 
-      <Dialogo
-        aberto={nomeEditado !== null}
-        aoFechar={() => setNomeEditado(null)}
-        titulo="Renomear projeto"
-        largura="sm"
-        aoConfirmar={confirmarNome}
-        bloqueado={!nomeEditado?.trim()}
-      >
-        <Campo id="nome-projeto-ativo" rotulo="Nome da escola ou do projeto">
-          <Entrada
-            id="nome-projeto-ativo"
-            value={nomeEditado ?? ""}
-            maxLength={160}
-            onChange={(evento) => setNomeEditado(evento.target.value)}
-          />
-        </Campo>
-      </Dialogo>
+      {editando ? (
+        <DialogoProjeto projeto={projeto} tentarGravar={tentarGravar} aoFechar={() => setEditando(false)} />
+      ) : null}
     </div>
+  );
+}
+
+function DialogoProjeto({ projeto, tentarGravar, aoFechar }: EditorProps) {
+  const [nome, setNome] = useState(projeto.projeto.nomeEscola);
+  const [ano, setAno] = useState(projeto.projeto.anoLetivo);
+  const { erro, concluir } = useEdicaoNoDialogo(tentarGravar, aoFechar);
+  return (
+    <Dialogo
+      aoFechar={aoFechar}
+      titulo="Editar projeto"
+      largura="sm"
+      erro={erro}
+      bloqueado={!nome.trim()}
+      aoConfirmar={() =>
+        concluir((rascunho) => {
+          rascunho.projeto.nomeEscola = nome.trim();
+          rascunho.projeto.anoLetivo = ano;
+        })
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <Campo id="projeto-nome" rotulo="Nome da escola">
+          <Entrada id="projeto-nome" value={nome} maxLength={160} onChange={(evento) => setNome(evento.target.value)} />
+        </Campo>
+        <Campo id="projeto-ano" rotulo="Ano letivo">
+          <EntradaNumerica id="projeto-ano" minimo={2000} maximo={2100} valor={ano} aoMudarValor={setAno} />
+        </Campo>
+      </div>
+    </Dialogo>
   );
 }
 

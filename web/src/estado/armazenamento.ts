@@ -1,18 +1,12 @@
-// Store Zustand + Immer + Zundo com auto-save em IndexedDB via Dexie.
-import { useSyncExternalStore } from "react";
+// Projeto aberto, com histórico de edições e salvamento automático em IndexedDB.
 import { produce } from "immer";
-import { create } from "zustand";
-import { immer } from "zustand/middleware/immer";
+import { create, useStore } from "zustand";
 import { temporal } from "zundo";
+import type { Cenario } from "../contratos/cenarios";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { conferirProjeto } from "../dominio/coerencia";
 import { dataHoraIsoLocal, gerarId } from "../dominio/utilidades";
-import {
-  criarRepositorioLocal,
-  type EstadoBackupLocal,
-  type RepositorioLocal,
-  type ResumoProjetoLocal,
-} from "../servicos/banco-local";
+import { criarRepositorioLocal, type RepositorioLocal, type ResumoProjetoLocal } from "../servicos/banco-local";
 
 export type EstadoSincronizacao = "ocioso" | "salvando" | "salvo" | "erro";
 export const LIMITE_EDICOES_BACKUP = 5;
@@ -35,17 +29,15 @@ export function descreverEdicao(
 export interface EstadoArmazenamento {
   projetos: ResumoProjetoLocal[];
   projetoAtivo: ProjetoGrade | null;
-  idProjetoAtivo: string | null;
+  /** Sempre um cenário do projeto aberto, mesmo depois de desfazer a criação do que estava em uso. */
   idCenarioAtivo: string | null;
   carregado: boolean;
   salvamento: EstadoSincronizacao;
-  salvoEm: string | null;
   erroPersistencia: string | null;
   /** O que precisou mudar para o projeto salvo voltar a abrir. Ao dispensar, a versão ajustada é salva. */
   ajustesAoAbrir: string[];
   edicoesSemBackup: number;
   ultimoBackupNome: string | null;
-  ultimoBackupEm: string | null;
   dispensarAjustes: () => void;
   marcarBackupRealizado: (nomeArquivo: string) => Promise<void>;
   carregarInicial: () => Promise<void>;
@@ -54,15 +46,24 @@ export interface EstadoArmazenamento {
   duplicarProjeto: (id: string) => Promise<string | null>;
   obterProjetoLocal: (id: string) => Promise<ProjetoGrade | null>;
   excluirProjeto: (id: string) => Promise<void>;
-  renomearProjeto: (nome: string) => void;
   substituirProjeto: (projeto: ProjetoGrade) => ResultadoEdicao;
   alterarProjeto: (mutador: (rascunho: ProjetoGrade) => void) => ResultadoEdicao;
-  definirCenarioAtivo: (idCenario: string | null) => void;
+  definirCenarioAtivo: (idCenario: string) => void;
   desfazer: () => void;
   refazer: () => void;
+  /** Grava já o que esperava o intervalo entre edições. */
   salvarAgora: () => Promise<void>;
-  descartarTimer: () => void;
 }
+
+const SEM_PROJETO = {
+  projetoAtivo: null,
+  idCenarioAtivo: null,
+  salvamento: "ocioso",
+  erroPersistencia: null,
+  ajustesAoAbrir: [],
+  edicoesSemBackup: 0,
+  ultimoBackupNome: null,
+} satisfies Partial<EstadoArmazenamento>;
 
 /** Carimba a edição sem ficar antes da criação: o relógio deste aparelho pode estar atrás do que criou o arquivo. */
 function carimbarEdicao(projeto: ProjetoGrade): ProjetoGrade {
@@ -79,53 +80,24 @@ function cenarioValido(projeto: ProjetoGrade | null, idCenario: string | null): 
   return cenarios.some((c) => c.id === idCenario) ? idCenario : cenarios[0]?.id ?? null;
 }
 
+/** A primeira linha basta: nas seguintes, o banco local repete o erro com o nome técnico dele. */
 function mensagemDeErro(erro: unknown): string {
-  return erro instanceof Error ? erro.message : "Falha desconhecida ao salvar localmente";
+  return erro instanceof Error ? erro.message.split("\n")[0]!.trim() : "falha desconhecida";
 }
 
 export function criarArmazenamentoProjeto(
   repositorio: RepositorioLocal = criarRepositorioLocal(),
   atrasoMs = 180,
 ) {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let promessaSalvamento: Promise<void> | null = null;
-  let timerBackup: ReturnType<typeof setTimeout> | null = null;
-  const backupPendente = new Map<string, EstadoBackupLocal>();
-
-  async function persistirBackupsPendentes(): Promise<void> {
-    if (timerBackup) {
-      clearTimeout(timerBackup);
-      timerBackup = null;
-    }
-    const itens = [...backupPendente.values()];
-    backupPendente.clear();
-    await Promise.all(itens.map((item) => repositorio.salvarEstadoBackup(item).catch(() => undefined)));
-  }
-
-  function agendarBackupPendente(estado: EstadoBackupLocal): void {
-    backupPendente.set(estado.idProjeto, estado);
-    if (timerBackup) clearTimeout(timerBackup);
-    timerBackup = setTimeout(() => {
-      timerBackup = null;
-      void persistirBackupsPendentes();
-    }, 350);
-  }
+  let espera: ReturnType<typeof setTimeout> | null = null;
+  let salvamentoEmCurso: Promise<void> = Promise.resolve();
 
   const store = create<EstadoArmazenamento>()(
     temporal(
-      immer((set, get) => ({
+      (set, get) => ({
+        ...SEM_PROJETO,
         projetos: [],
-        projetoAtivo: null,
-        idProjetoAtivo: null,
-        idCenarioAtivo: null,
         carregado: false,
-        salvamento: "ocioso",
-        salvoEm: null,
-        erroPersistencia: null,
-        ajustesAoAbrir: [],
-        edicoesSemBackup: 0,
-        ultimoBackupNome: null,
-        ultimoBackupEm: null,
 
         dispensarAjustes: () => {
           set({ ajustesAoAbrir: [] });
@@ -133,177 +105,70 @@ export function criarArmazenamentoProjeto(
         },
 
         marcarBackupRealizado: async (nomeArquivo) => {
-          const estado = get();
-          const idProjeto = estado.idProjetoAtivo ?? estado.projetoAtivo?.projeto.id;
-          if (!idProjeto) return;
-          const agora = dataHoraIsoLocal();
-          set({
-            edicoesSemBackup: 0,
-            ultimoBackupNome: nomeArquivo,
-            ultimoBackupEm: agora,
-          });
-          const registro: EstadoBackupLocal = {
-            idProjeto,
-            edicoesDesdeBackup: 0,
-            ultimoBackupEm: agora,
-            nomeArquivo,
-          };
-          backupPendente.delete(idProjeto);
-          await repositorio.salvarEstadoBackup(registro).catch(() => undefined);
+          set({ edicoesSemBackup: 0, ultimoBackupNome: nomeArquivo });
+          // O arquivo já está salvo: deixar de anotar isso não é uma falha do backup.
+          await salvarEstadoBackup().catch(() => undefined);
         },
 
         carregarInicial: async () => {
-          const temporalApi = store.temporal.getState();
-          temporalApi.pause();
           try {
             const projetos = await repositorio.listarResumos();
-            let idAtivo = await repositorio.obterProjetoAtivoId();
-            if (idAtivo && !projetos.some((p) => p.id === idAtivo)) idAtivo = null;
-            if (!idAtivo && projetos.length > 0) idAtivo = projetos[0]!.id;
-            const lido = idAtivo ? await repositorio.obterProjeto(idAtivo) : null;
-            const projeto = lido?.projeto ?? null;
-            const idCenario = cenarioValido(
-              projeto,
-              projeto ? await repositorio.obterCenarioAtivoId(projeto.projeto.id) : null,
-            );
-            const backup = projeto ? await repositorio.obterEstadoBackup(projeto.projeto.id) : null;
+            const ultimo = await repositorio.obterProjetoAtivoId();
+            const id = projetos.find((p) => p.id === ultimo)?.id ?? projetos[0]?.id;
+            const aberto = id ? await lerProjeto(id) : null;
             // Um projeto aberto durante a leitura é a escolha mais recente: a carga não o substitui.
-            if (get().projetoAtivo) {
-              set({ carregado: true });
-              return;
-            }
-            set({
-              projetos,
-              projetoAtivo: projeto,
-              idProjetoAtivo: projeto ? projeto.projeto.id : null,
-              idCenarioAtivo: idCenario,
-              carregado: true,
-              salvamento: projeto ? "salvo" : "ocioso",
-              salvoEm: projeto ? projeto.projeto.atualizadoEm : null,
-              erroPersistencia: null,
-              ajustesAoAbrir: lido?.ajustes ?? [],
-              edicoesSemBackup: backup?.edicoesDesdeBackup ?? 0,
-              ultimoBackupNome: backup?.nomeArquivo ?? null,
-              ultimoBackupEm: backup?.ultimoBackupEm ?? null,
-            });
+            if (!get().projetoAtivo) trocarProjeto({ projetos, ...(aberto ?? SEM_PROJETO) });
+            set({ carregado: true });
           } catch (erro) {
-            set({
-              carregado: true,
-              salvamento: "erro",
-              erroPersistencia: mensagemDeErro(erro),
-            });
-          } finally {
-            temporalApi.resume();
-            store.temporal.getState().clear();
+            set({ carregado: true, salvamento: "erro", erroPersistencia: mensagemDeErro(erro) });
           }
         },
 
-        criarProjeto: async (projetoEntrada) => {
-          const atuais = get().projetos.map((p) => p.id);
-          const baseId = gerarId(projetoEntrada.projeto.id || "projeto", atuais);
-          const projeto = carimbarEdicao(structuredClone(projetoEntrada));
-          projeto.projeto.id = baseId;
-          const temporalApi = store.temporal.getState();
-          temporalApi.pause();
-          const idCenarioInicial = projeto.cenarios[0]?.id ?? null;
-          set((estado) => {
-            estado.projetoAtivo = projeto;
-            estado.idProjetoAtivo = projeto.projeto.id;
-            estado.idCenarioAtivo = idCenarioInicial;
-          });
-          temporalApi.resume();
-          store.temporal.getState().clear();
-          await repositorio.salvarProjeto(projeto);
-          await repositorio.definirProjetoAtivoId(projeto.projeto.id);
-          await repositorio.definirCenarioAtivoId(projeto.projeto.id, idCenarioInicial);
-          const projetos = await repositorio.listarResumos();
-          set({
-            projetos,
-            salvamento: "salvo",
-            salvoEm: projeto.projeto.atualizadoEm,
-            erroPersistencia: null,
-            ajustesAoAbrir: [],
-            edicoesSemBackup: 0,
-            ultimoBackupNome: null,
-            ultimoBackupEm: null,
-          });
+        criarProjeto: async (entrada) => {
+          await concluirSalvamento();
+          const existentes = (await repositorio.listarResumos()).map((p) => p.id);
+          const projeto = carimbarEdicao(structuredClone(entrada));
+          projeto.projeto.id = gerarId(entrada.projeto.id || "projeto", existentes);
+          trocarProjeto({ ...SEM_PROJETO, projetoAtivo: projeto, idCenarioAtivo: cenarioValido(projeto, null) });
+          await gravar();
           return projeto.projeto.id;
         },
 
         abrirProjeto: async (id) => {
-          const lido = await repositorio.obterProjeto(id);
-          if (!lido) return false;
-          const { projeto, ajustes } = lido;
-          const temporalApi = store.temporal.getState();
-          temporalApi.pause();
-          const idCenario = cenarioValido(projeto, await repositorio.obterCenarioAtivoId(id));
-          const backup = await repositorio.obterEstadoBackup(id);
-          set({
-            projetoAtivo: projeto,
-            idProjetoAtivo: projeto.projeto.id,
-            idCenarioAtivo: idCenario,
-            salvamento: "salvo",
-            salvoEm: projeto.projeto.atualizadoEm,
-            erroPersistencia: null,
-            ajustesAoAbrir: ajustes,
-            edicoesSemBackup: backup?.edicoesDesdeBackup ?? 0,
-            ultimoBackupNome: backup?.nomeArquivo ?? null,
-            ultimoBackupEm: backup?.ultimoBackupEm ?? null,
-          });
-          temporalApi.resume();
-          store.temporal.getState().clear();
+          await concluirSalvamento();
+          const aberto = await lerProjeto(id);
+          if (!aberto) return false;
+          trocarProjeto(aberto);
           await repositorio.definirProjetoAtivoId(id);
-          await repositorio.definirCenarioAtivoId(id, idCenario);
+          await repositorio.definirCenarioAtivoId(id, aberto.idCenarioAtivo);
           return true;
         },
 
         duplicarProjeto: async (id) => {
           const original = (await repositorio.obterProjeto(id))?.projeto;
           if (!original) return null;
-          const projetos = await repositorio.listarResumos();
-          const novoId = gerarId(`${original.projeto.id}_copia`, projetos.map((p) => p.id));
+          const existentes = (await repositorio.listarResumos()).map((p) => p.id);
           const agora = dataHoraIsoLocal();
           const copia: ProjetoGrade = structuredClone(original);
-          copia.projeto.id = novoId;
-          copia.projeto.nomeEscola = `${original.projeto.nomeEscola} (cópia)`.slice(0, 160);
-          copia.projeto.criadoEm = agora;
-          copia.projeto.atualizadoEm = agora;
+          copia.projeto = {
+            ...copia.projeto,
+            id: gerarId(`${original.projeto.id}_copia`, existentes),
+            nomeEscola: `${original.projeto.nomeEscola} (cópia)`.slice(0, 160),
+            criadoEm: agora,
+            atualizadoEm: agora,
+          };
           await repositorio.salvarProjeto(copia);
           set({ projetos: await repositorio.listarResumos() });
-          return novoId;
+          return copia.projeto.id;
         },
 
         obterProjetoLocal: async (id) => (await repositorio.obterProjeto(id))?.projeto ?? null,
 
         excluirProjeto: async (id) => {
+          await concluirSalvamento();
           await repositorio.excluirProjeto(id);
-          const eraAtivo = get().idProjetoAtivo === id;
-          if (eraAtivo) {
-            const temporalApi = store.temporal.getState();
-            temporalApi.pause();
-            set({
-              projetoAtivo: null,
-              idProjetoAtivo: null,
-              idCenarioAtivo: null,
-              salvamento: "ocioso",
-              salvoEm: null,
-              ajustesAoAbrir: [],
-              edicoesSemBackup: 0,
-              ultimoBackupNome: null,
-              ultimoBackupEm: null,
-            });
-            temporalApi.resume();
-            store.temporal.getState().clear();
-          }
+          if (get().projetoAtivo?.projeto.id === id) trocarProjeto(SEM_PROJETO);
           set({ projetos: await repositorio.listarResumos() });
-        },
-
-        renomearProjeto: (nome) => {
-          const limpo = nome.trim().slice(0, 160);
-          if (!limpo) return;
-          get().alterarProjeto((rascunho) => {
-            rascunho.projeto.nomeEscola = limpo;
-          });
         },
 
         substituirProjeto: (projeto) => gravarEdicao(structuredClone(projeto)),
@@ -319,58 +184,17 @@ export function criarArmazenamentoProjeto(
         },
 
         definirCenarioAtivo: (idCenario) => {
-          const estado = get();
-          if (!estado.projetoAtivo) return;
-          const valido =
-            idCenario === null || estado.projetoAtivo.cenarios.some((c) => c.id === idCenario);
-          if (!valido) return;
-          set({
-            idCenarioAtivo: idCenario ?? estado.projetoAtivo.cenarios[0]?.id ?? null,
-          });
-          if (estado.idProjetoAtivo) {
-            void repositorio.definirCenarioAtivoId(
-              estado.idProjetoAtivo,
-              idCenario ?? estado.projetoAtivo.cenarios[0]?.id ?? null,
-            );
-          }
+          const { projetoAtivo } = get();
+          if (!projetoAtivo?.cenarios.some((c) => c.id === idCenario)) return;
+          set({ idCenarioAtivo: idCenario });
+          void repositorio.definirCenarioAtivoId(projetoAtivo.projeto.id, idCenario);
         },
 
-        desfazer: () => {
-          store.temporal.getState().undo();
-          registrarPassoNoHistorico();
-        },
+        desfazer: () => andarNoHistorico("undo"),
+        refazer: () => andarNoHistorico("redo"),
 
-        refazer: () => {
-          store.temporal.getState().redo();
-          registrarPassoNoHistorico();
-        },
-
-        salvarAgora: async () => {
-          if (timer) {
-            clearTimeout(timer);
-            timer = null;
-          }
-          if (promessaSalvamento) {
-            try {
-              await promessaSalvamento;
-            } catch {
-              // O erro já foi refletido no estado.
-            }
-            promessaSalvamento = null;
-          }
-          promessaSalvamento = executarSalvamento();
-          await promessaSalvamento;
-          promessaSalvamento = null;
-          await persistirBackupsPendentes();
-        },
-
-        descartarTimer: () => {
-          if (timer) {
-            clearTimeout(timer);
-            timer = null;
-          }
-        },
-      })),
+        salvarAgora: concluirSalvamento,
+      }),
       {
         limit: 60,
         partialize: (estado) => ({ projetoAtivo: estado.projetoAtivo }),
@@ -379,98 +203,110 @@ export function criarArmazenamentoProjeto(
     ),
   );
 
+  /** Troca o projeto aberto sem deixar o anterior ao alcance do Desfazer. */
+  function trocarProjeto(estado: Partial<EstadoArmazenamento>): void {
+    store.temporal.getState().pause();
+    store.setState(estado);
+    store.temporal.getState().resume();
+    store.temporal.getState().clear();
+  }
+
+  /** O estado da tela para um projeto guardado, ou `null` se ele não existe ou não pode ser lido. */
+  async function lerProjeto(id: string) {
+    const lido = await repositorio.obterProjeto(id);
+    if (!lido) return null;
+    const backup = await repositorio.obterEstadoBackup(id);
+    return {
+      ...SEM_PROJETO,
+      projetoAtivo: lido.projeto,
+      idCenarioAtivo: cenarioValido(lido.projeto, await repositorio.obterCenarioAtivoId(id)),
+      salvamento: "salvo" as const,
+      ajustesAoAbrir: lido.ajustes,
+      edicoesSemBackup: backup?.edicoesDesdeBackup ?? 0,
+      ultimoBackupNome: backup?.nomeArquivo ?? null,
+    };
+  }
+
   /** Só o que pode ser lido de volta é gravado: a edição que quebraria o projeto é recusada com o motivo. */
   function gravarEdicao(candidato: ProjetoGrade): ResultadoEdicao {
     const conferido = conferirProjeto(carimbarEdicao(candidato));
     if (!conferido.ok) return conferido;
-    const { projeto, avisos } = conferido;
-    store.setState({
-      projetoAtivo: projeto,
-      idProjetoAtivo: projeto.projeto.id,
-      idCenarioAtivo: cenarioValido(projeto, store.getState().idCenarioAtivo),
-    });
-    registrarEdicaoBackup();
-    agendarSalvamento();
-    return { ok: true, aviso: avisos.join(" ") || null };
+    aplicarEdicao(conferido.projeto);
+    return { ok: true, aviso: conferido.avisos.join(" ") || null };
   }
 
-  function registrarPassoNoHistorico(): void {
+  function aplicarEdicao(projetoAtivo: ProjetoGrade | null): void {
+    store.setState(({ idCenarioAtivo, edicoesSemBackup }) => ({
+      projetoAtivo,
+      idCenarioAtivo: cenarioValido(projetoAtivo, idCenarioAtivo),
+      edicoesSemBackup: edicoesSemBackup + 1,
+    }));
+    agendarSalvamento();
+  }
+
+  /** Um passo no histórico também é uma edição: precisa ser salvo e conta para o próximo backup. */
+  function andarNoHistorico(passo: "undo" | "redo"): void {
+    const { projetoAtivo } = store.getState();
+    store.temporal.getState()[passo]();
+    const atual = store.getState().projetoAtivo;
+    if (atual !== projetoAtivo) aplicarEdicao(atual);
+  }
+
+  async function salvarEstadoBackup(): Promise<void> {
+    const { projetoAtivo, edicoesSemBackup, ultimoBackupNome } = store.getState();
+    if (!projetoAtivo) return;
+    await repositorio.salvarEstadoBackup({
+      idProjeto: projetoAtivo.projeto.id,
+      edicoesDesdeBackup: edicoesSemBackup,
+      nomeArquivo: ultimoBackupNome,
+    });
+  }
+
+  async function gravar(): Promise<void> {
     const { projetoAtivo, idCenarioAtivo } = store.getState();
-    store.setState({ idCenarioAtivo: cenarioValido(projetoAtivo, idCenarioAtivo) });
-    registrarEdicaoBackup();
-    agendarSalvamento();
-  }
-
-  function registrarEdicaoBackup(): void {
-    const estado = store.getState();
-    const idProjeto = estado.idProjetoAtivo ?? estado.projetoAtivo?.projeto.id;
-    if (!idProjeto) return;
-    const proximo = estado.edicoesSemBackup + 1;
-    store.setState({ edicoesSemBackup: proximo });
-    agendarBackupPendente({
-      idProjeto,
-      edicoesDesdeBackup: proximo,
-      ultimoBackupEm: estado.ultimoBackupEm,
-      nomeArquivo: estado.ultimoBackupNome,
-    });
-  }
-
-  async function executarSalvamento(): Promise<void> {
-    const estado = store.getState();
-    const projeto = estado.projetoAtivo;
-    if (!projeto) {
-      store.setState({ salvamento: "ocioso" });
-      return;
-    }
-    store.setState({ salvamento: "salvando", erroPersistencia: null });
-    try {
-      await repositorio.salvarProjeto(projeto);
-      await repositorio.definirProjetoAtivoId(projeto.projeto.id);
-      const cenarioAtual = store.getState().idCenarioAtivo;
-      if (cenarioAtual) await repositorio.definirCenarioAtivoId(projeto.projeto.id, cenarioAtual);
-      const projetos = await repositorio.listarResumos();
-      const atual = store.getState();
-      const aindaAtivo = atual.idProjetoAtivo === projeto.projeto.id;
-      store.setState({
-        projetos,
-        ...(aindaAtivo ? { salvamento: "salvo" as const, salvoEm: dataHoraIsoLocal() } : {}),
-        erroPersistencia: null,
-      });
-    } catch (erro) {
-      store.setState({ salvamento: "erro", erroPersistencia: mensagemDeErro(erro) });
-    }
+    if (!projetoAtivo) return;
+    const { id } = projetoAtivo.projeto;
+    await Promise.all([
+      repositorio.salvarProjeto(projetoAtivo),
+      repositorio.definirProjetoAtivoId(id),
+      repositorio.definirCenarioAtivoId(id, idCenarioAtivo),
+      salvarEstadoBackup(),
+    ]);
+    // Uma edição feita enquanto esta era gravada ainda espera a sua vez.
+    store.setState({ projetos: await repositorio.listarResumos(), salvamento: espera ? "salvando" : "salvo" });
   }
 
   function agendarSalvamento(): void {
-    if (timer) clearTimeout(timer);
+    if (espera) clearTimeout(espera);
     store.setState({ salvamento: "salvando", erroPersistencia: null });
-    timer = setTimeout(() => {
-      timer = null;
-      promessaSalvamento = executarSalvamento().finally(() => {
-        promessaSalvamento = null;
-      });
-    }, atrasoMs);
+    espera = setTimeout(() => void concluirSalvamento(), atrasoMs);
+  }
+
+  /** Grava o que estava à espera e o que já ia a caminho, para nada ficar para trás numa troca de projeto. */
+  function concluirSalvamento(): Promise<void> {
+    if (espera) {
+      clearTimeout(espera);
+      espera = null;
+      salvamentoEmCurso = salvamentoEmCurso
+        .then(gravar)
+        .catch((erro: unknown) => store.setState({ salvamento: "erro", erroPersistencia: mensagemDeErro(erro) }));
+    }
+    return salvamentoEmCurso;
   }
 
   return store;
 }
 
-export type ArmazenamentoProjeto = ReturnType<typeof criarArmazenamentoProjeto>;
-
 export const useArmazenamentoProjeto = criarArmazenamentoProjeto();
 
-export function usePodeDesfazer(store: ArmazenamentoProjeto = useArmazenamentoProjeto): boolean {
-  return useSyncExternalStore(
-    store.temporal.subscribe,
-    () => store.temporal.getState().pastStates.length > 0,
-    () => false,
-  );
+export function useCenarioAtivo(): Cenario | undefined {
+  return useArmazenamentoProjeto((s) => s.projetoAtivo?.cenarios.find((c) => c.id === s.idCenarioAtivo));
 }
 
-export function usePodeRefazer(store: ArmazenamentoProjeto = useArmazenamentoProjeto): boolean {
-  return useSyncExternalStore(
-    store.temporal.subscribe,
-    () => store.temporal.getState().futureStates.length > 0,
-    () => false,
-  );
+export function usePodeDesfazer(): boolean {
+  return useStore(useArmazenamentoProjeto.temporal, (historico) => historico.pastStates.length > 0);
+}
+
+export function usePodeRefazer(): boolean {
+  return useStore(useArmazenamentoProjeto.temporal, (historico) => historico.futureStates.length > 0);
 }

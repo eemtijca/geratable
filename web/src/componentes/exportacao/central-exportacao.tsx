@@ -53,12 +53,7 @@ import {
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import { criarRepositorioLocal } from "../../servicos/banco-local";
 import { criarUrlBrasao, normalizarBrasao, brasaoParaRegistro } from "../../servicos/brasao-local";
-import {
-  suportaFileSystemAccess,
-  salvarProjetoGradeInteligente,
-  serializarProjetoGrade,
-  nomeArquivoGrade,
-} from "../../servicos/arquivo-grade";
+import { arquivoDoProjeto, salvarProjetoGrade, suportaFileSystemAccess } from "../../servicos/arquivo-grade";
 import {
   baixarArquivoParaDispositivo,
   compartilharOuBaixar,
@@ -205,7 +200,7 @@ export function CentralExportacao() {
   const [urlBrasao, setUrlBrasao] = useState<string | null>(null);
   const [paginaPdf, setPaginaPdf] = useState(0);
   const [ocupado, setOcupado] = useState<TipoOcupado>(null);
-  const { aviso, avisar, limparAviso } = useAviso("mb-3 toque:mb-0");
+  const { aviso, avisar, limparAviso } = useAviso({ className: "mb-3 toque:mb-0" });
   const [pronto, setPronto] = useState<CompartilhamentoPronto | null>(null);
   const toque = useMidia("(pointer: coarse)");
   const compartilhaPdf = useSyncExternalStore(semInscricaoExterna, podeCompartilharPdf, ambienteServidor);
@@ -405,7 +400,7 @@ export function CentralExportacao() {
 
   async function salvarBackup(sempreBaixar: boolean) {
     if (!projeto) return;
-    const resultado = await salvarProjetoGradeInteligente(projeto, { sempreBaixar });
+    const resultado = await salvarProjetoGrade(projeto, { copia: sempreBaixar });
     if (resultado.modo === "cancelado") return;
     await marcarBackupRealizado(resultado.nomeArquivo);
     avisar(
@@ -431,7 +426,7 @@ export function CentralExportacao() {
       await compartilhar(
         {
           aba: "backup",
-          arquivo: new File([serializarProjetoGrade(projeto)], nomeArquivoGrade(projeto), { type: MIME_BACKUP }),
+          arquivo: arquivoDoProjeto(projeto),
           titulo: `Backup .grade.json — ${projeto.projeto.nomeEscola}`,
           texto: "Backup do projeto no GeraTable.",
         },

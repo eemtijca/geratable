@@ -33,7 +33,6 @@ export interface RegistroPreferenciasExportacao {
 export interface EstadoBackupLocal {
   idProjeto: string;
   edicoesDesdeBackup: number;
-  ultimoBackupEm: string | null;
   nomeArquivo: string | null;
 }
 

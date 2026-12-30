@@ -11,31 +11,33 @@ const VARIANTES = {
   erro: "border-erro-texto/40 bg-erro-fundo text-erro-texto",
 } as const;
 
-const PERMANENCIA_NO_TOQUE_MS = 6000;
+const PERMANENCIA_MS = 6000;
 
 export interface AvisoProps {
   tipo: keyof typeof VARIANTES;
   children: ReactNode;
   aoFechar: () => void;
   aoDesfazer?: () => void;
+  /** Fixo no pé da tela também no computador: o retorno de um atalho que vale em qualquer área. */
+  flutuante?: boolean;
   className?: string;
 }
 
 /**
  * Retorno de uma ação da página. Em telas de toque o aviso fica fixo no pé da tela:
  * o botão que o disparou costuma estar várias telas abaixo do topo, e uma faixa no fluxo
- * deslocaria o conteúdo sob o dedo. Os de sucesso saem sozinhos; os demais esperam o fechamento.
+ * deslocaria o conteúdo sob o dedo. Fixo, o de sucesso sai sozinho; os demais esperam o fechamento.
  * Cada mensagem precisa de uma `key` própria, para o tempo contar de novo mesmo se o texto se repetir.
  */
-export function Aviso({ tipo, children, aoFechar, aoDesfazer, className }: AvisoProps) {
+export function Aviso({ tipo, children, aoFechar, aoDesfazer, flutuante = false, className }: AvisoProps) {
   const fecharSozinho = useEffectEvent(() => aoFechar());
 
   useEffect(() => {
     if (tipo !== "sucesso") return;
-    if (!window.matchMedia("(pointer: coarse), (width < 48rem)").matches) return;
-    const temporizador = window.setTimeout(() => fecharSozinho(), PERMANENCIA_NO_TOQUE_MS);
+    if (!flutuante && !window.matchMedia("(pointer: coarse), (width < 48rem)").matches) return;
+    const temporizador = window.setTimeout(() => fecharSozinho(), PERMANENCIA_MS);
     return () => window.clearTimeout(temporizador);
-  }, [tipo]);
+  }, [tipo, flutuante]);
 
   const urgente = tipo === "erro" || tipo === "atencao";
   return (
@@ -44,6 +46,7 @@ export function Aviso({ tipo, children, aoFechar, aoDesfazer, className }: Aviso
       className={cn(
         "flex items-start justify-between gap-2 rounded-md border px-3 py-2 text-xs",
         "toque:fixed toque:inset-x-3 toque:bottom-[calc(var(--altura-nav)+var(--altura-convite)+0.5rem)] toque:z-30 toque:items-center toque:text-[13px] toque:md:left-auto toque:md:w-96",
+        flutuante && "fixed bottom-[calc(var(--altura-convite)+0.5rem)] right-3 z-30 md:w-96",
         VARIANTES[tipo],
         className,
       )}
@@ -73,7 +76,7 @@ export function Aviso({ tipo, children, aoFechar, aoDesfazer, className }: Aviso
 type Conteudo = Pick<AvisoProps, "tipo" | "aoDesfazer"> & { conteudo: ReactNode };
 
 /** Retorno único de uma tela: a mensagem nova substitui a anterior, seja ela sucesso ou erro. */
-export function useAviso(className?: string) {
+export function useAviso(aparencia: Pick<AvisoProps, "className" | "flutuante"> = {}) {
   const [atual, setAtual] = useState<(Conteudo & { vez: number }) | null>(null);
   const vez = useRef(0);
   const avisar = useCallback((tipo: AvisoProps["tipo"], conteudo: ReactNode, aoDesfazer?: () => void) => {
@@ -87,7 +90,7 @@ export function useAviso(className?: string) {
       tipo={atual.tipo}
       aoFechar={limparAviso}
       aoDesfazer={atual.aoDesfazer}
-      className={className}
+      {...aparencia}
     >
       {atual.conteudo}
     </Aviso>
