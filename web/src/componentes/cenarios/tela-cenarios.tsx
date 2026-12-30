@@ -21,7 +21,7 @@ import type { ResultadoOtimizacao } from "../../contratos/resultado";
 import {
   compararCenarios,
   definirReferencia,
-  guardarCenario,
+  guardarEdicao,
   novoCenario,
   ROTULOS_SITUACAO,
   type ComparacaoCenario,
@@ -151,7 +151,10 @@ function DialogoCenario({
     if (pesos.novoDiaProfessor <= pesos.mudancaDiaTurma || pesos.mudancaDiaTurma <= pesos.trocaHorarioMesmoDia) {
       return setErro("Os pesos das mudanças precisam ir do maior para o menor.");
     }
-    const gravou = concluir(guardarCenario(projeto, { ...cenario, nome }), novo ? `“${nome}” criado.` : undefined);
+    const gravou = concluir(
+      guardarEdicao(projeto, { ...cenario, nome }, novo ? idCopiado : inicial.id),
+      novo ? `“${nome}” criado.` : undefined,
+    );
     if (gravou && novo) useArmazenamentoProjeto.getState().definirCenarioAtivo(cenario.id);
   };
 
@@ -198,11 +201,7 @@ function DialogoCenario({
             <Seletor
               id="cenario-copia"
               valor={idCopiado}
-              aoMudarValor={(id) => {
-                const origem = outros.find((outro) => outro.id === id);
-                setIdCopiado(id);
-                mudar({ resultado: origem?.resultado, travas: origem?.travas ?? [] });
-              }}
+              aoMudarValor={setIdCopiado}
               opcoes={[
                 ...outros.map(({ id, nome }) => ({ valor: id, rotulo: nome })),
                 { valor: "", rotulo: "Nenhum: começar sem grade" },

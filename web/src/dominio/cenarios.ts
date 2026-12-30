@@ -53,6 +53,16 @@ export function guardarCenario(projeto: ProjetoGrade, cenario: Cenario): Projeto
   return novo;
 }
 
+/** Guarda o que se edita de um cenário com a grade que `idDaGrade` tem agora: a otimização pode acabar com o editor aberto. */
+export function guardarEdicao(
+  projeto: ProjetoGrade,
+  edicao: Omit<Cenario, "resultado" | "travas">,
+  idDaGrade: string,
+): ProjetoGrade {
+  const { resultado, travas = [] } = projeto.cenarios.find(({ id }) => id === idDaGrade) ?? {};
+  return guardarCenario(projeto, { ...edicao, resultado, travas });
+}
+
 export interface ComparacaoCenario {
   id: string;
   nome: string;

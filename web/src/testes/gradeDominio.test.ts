@@ -35,6 +35,7 @@ import {
   compararCenarios,
   definirReferencia,
   guardarCenario,
+  guardarEdicao,
   novoCenario,
 } from "../dominio/cenarios";
 import type { Cenario } from "../contratos/cenarios";
@@ -608,6 +609,23 @@ describe("cenários A/B, perturbação mínima e diff enriquecido", () => {
     // As opções padrão não podem ser compartilhadas entre cenários.
     vazio.perturbacao.pesos.novoDiaProfessor = 1;
     expect(novoCenario(cenarios, "Outro").perturbacao.pesos.novoDiaProfessor).toBe(1000);
+  });
+
+  it("salvar o editor não desfaz a grade que chegou com ele aberto", () => {
+    const projeto = carregar07();
+    const [base, perturbado] = projeto.cenarios;
+    const aberto = structuredClone(base!);
+    delete aberto.resultado;
+    const editado = guardarEdicao(projeto, { ...aberto, nome: "Outro nome" }, base!.id).cenarios[0]!;
+    expect(editado).toMatchObject({ id: base!.id, nome: "Outro nome", travas: base!.travas });
+    expect(editado.resultado!.alocacoes).toEqual(base!.resultado!.alocacoes);
+
+    // A cópia leva a grade de agora do cenário escolhido, ou nenhuma.
+    const copia = novoCenario(projeto.cenarios, "Cópia", aberto);
+    const copiarDe = (id: string) => guardarEdicao(projeto, copia, id).cenarios.at(-1)!;
+    expect(copiarDe(perturbado!.id).resultado!.alocacoes).toEqual(perturbado!.resultado!.alocacoes);
+    expect(copiarDe("")).toMatchObject({ id: copia.id, travas: [] });
+    expect(copiarDe("").resultado).toBeUndefined();
   });
 
   it("trocar a referência refaz a medida da grade que o cenário já tem", () => {
