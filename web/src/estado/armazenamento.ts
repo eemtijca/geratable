@@ -8,9 +8,9 @@ import { conferirProjeto } from "../dominio/coerencia";
 import { dataHoraIsoLocal, gerarId } from "../dominio/utilidades";
 import { esquecerArquivo } from "../servicos/arquivo-grade";
 import { repositorioLocal, type RepositorioLocal, type ResumoProjetoLocal } from "../servicos/banco-local";
-import { avisar, limparAviso } from "./aviso";
+import { avisar } from "./aviso";
 
-export type EstadoSincronizacao = "ocioso" | "salvando" | "salvo" | "erro";
+export type EstadoSincronizacao = "ocioso" | "salvando" | "salvo";
 export const LIMITE_EDICOES_BACKUP = 5;
 
 /** Uma edição recusada não muda nada; `aviso` conta o que saiu do lugar por causa de uma edição aceita. */
@@ -23,6 +23,8 @@ interface EstadoArmazenamento {
   idCenarioAtivo: string | null;
   carregado: boolean;
   salvamento: EstadoSincronizacao;
+  /** Por que as últimas alterações só existem na memória, ou `null` quando o navegador as salva. */
+  falhaAoSalvar: string | null;
   /** O que precisou mudar para o projeto salvo voltar a abrir. Ao dispensar, a versão ajustada é salva. */
   ajustesAoAbrir: string[];
   edicoesSemBackup: number;
@@ -40,14 +42,20 @@ interface EstadoArmazenamento {
   definirCenarioAtivo: (idCenario: string) => void;
   desfazer: () => void;
   refazer: () => void;
-  /** Grava já o que esperava o intervalo entre edições. */
+  /** Grava já o que esperava o intervalo entre edições e tenta de novo o que não foi salvo. */
   salvarAgora: () => Promise<void>;
+}
+
+/** O que vai para o banco. */
+interface Guardado extends Pick<EstadoArmazenamento, "idCenarioAtivo" | "edicoesSemBackup" | "ultimoBackupNome"> {
+  projetoAtivo: ProjetoGrade;
 }
 
 const SEM_PROJETO = {
   projetoAtivo: null,
   idCenarioAtivo: null,
   salvamento: "ocioso",
+  falhaAoSalvar: null,
   ajustesAoAbrir: [],
   edicoesSemBackup: 0,
   ultimoBackupNome: null,
@@ -68,10 +76,9 @@ function cenarioValido(projeto: ProjetoGrade | null, idCenario: string | null): 
   return cenarios.some((c) => c.id === idCenario) ? idCenario : cenarios[0]?.id ?? null;
 }
 
-function avisarFalha(oQue: string, erro: unknown, conselho = ""): void {
-  // A primeira linha basta: nas seguintes, o banco local repete o erro com o nome técnico dele.
-  const causa = erro instanceof Error ? erro.message.split("\n")[0]!.trim() : "falha desconhecida";
-  avisar({ tipo: "erro", texto: `${oQue} (${causa}). ${conselho}`.trim() });
+/** A primeira linha basta: nas seguintes, o banco local repete o erro com o nome técnico dele. */
+function causaDe(erro: unknown): string {
+  return erro instanceof Error ? erro.message.split("\n")[0]!.trim() : "falha desconhecida";
 }
 
 export function criarArmazenamentoProjeto(
@@ -79,7 +86,7 @@ export function criarArmazenamentoProjeto(
   atrasoMs = 180,
 ) {
   let espera: ReturnType<typeof setTimeout> | null = null;
-  let salvamentoEmCurso: Promise<void> = Promise.resolve();
+  let fila: Promise<unknown> = Promise.resolve();
 
   const store = create<EstadoArmazenamento>()(
     temporal(
@@ -95,47 +102,55 @@ export function criarArmazenamentoProjeto(
 
         marcarBackupRealizado: async (nomeArquivo) => {
           set({ edicoesSemBackup: 0, ultimoBackupNome: nomeArquivo });
+          const { projetoAtivo } = get();
           // O arquivo já está salvo: deixar de anotar isso não é uma falha do backup.
-          await salvarEstadoBackup().catch(() => undefined);
+          if (projetoAtivo) await anotarBackup({ ...get(), projetoAtivo }).catch(() => undefined);
         },
 
         carregarInicial: async () => {
           try {
-            const projetos = await repositorio.listarResumos();
-            const ultimo = await repositorio.obterProjetoAtivoId();
-            const id = projetos.find((p) => p.id === ultimo)?.id ?? projetos[0]?.id;
-            const aberto = id ? await lerProjeto(id) : null;
-            // Um projeto aberto durante a leitura é a escolha mais recente: a carga não o substitui.
-            if (!get().projetoAtivo) trocarProjeto({ projetos, ...(aberto ?? SEM_PROJETO) });
-            set({ carregado: true });
+            await naFila(async () => {
+              const projetos = await repositorio.listarResumos();
+              const ultimo = await repositorio.obterProjetoAtivoId();
+              const id = projetos.find((p) => p.id === ultimo)?.id ?? projetos[0]?.id;
+              const aberto = id ? await lerProjeto(id) : null;
+              // Uma segunda carga não fecha o que já está aberto.
+              if (!get().projetoAtivo) trocarProjeto({ projetos, ...(aberto ?? SEM_PROJETO) });
+            });
           } catch (erro) {
-            set({ carregado: true });
-            avisarFalha("O navegador não abriu os projetos salvos neste aparelho", erro);
+            const texto = `O navegador não abriu os projetos salvos neste aparelho (${causaDe(erro)}).`;
+            avisar({ tipo: "erro", texto });
           }
+          set({ carregado: true });
         },
 
-        criarProjeto: async (entrada) => {
-          await concluirSalvamento();
-          const existentes = (await repositorio.listarResumos()).map((p) => p.id);
-          const projeto = carimbarEdicao(structuredClone(entrada));
-          projeto.projeto.id = gerarId(entrada.projeto.id || "projeto", existentes);
-          trocarProjeto({ ...SEM_PROJETO, projetoAtivo: projeto, idCenarioAtivo: cenarioValido(projeto, null) });
-          await gravar();
-          return projeto.projeto.id;
-        },
+        criarProjeto: (entrada) =>
+          naFila(async () => {
+            await gravarPendente();
+            exigirBackup();
+            const existentes = (await repositorio.listarResumos()).map((p) => p.id);
+            const projeto = carimbarEdicao(structuredClone(entrada));
+            projeto.projeto.id = gerarId(entrada.projeto.id || "projeto", existentes);
+            trocarProjeto({ ...SEM_PROJETO, projetoAtivo: projeto, idCenarioAtivo: cenarioValido(projeto, null) });
+            await gravar();
+            return projeto.projeto.id;
+          }),
 
-        abrirProjeto: async (id) => {
-          await concluirSalvamento();
-          const aberto = await lerProjeto(id);
-          if (!aberto) return false;
-          trocarProjeto(aberto);
-          await repositorio.definirProjetoAtivoId(id);
-          await repositorio.definirCenarioAtivoId(id, aberto.idCenarioAtivo);
-          return true;
-        },
+        abrirProjeto: (id) =>
+          naFila(async () => {
+            await gravarPendente();
+            if (soNaMemoria(id)) return true;
+            exigirBackup();
+            const aberto = await lerProjeto(id);
+            if (!aberto) return false;
+            trocarProjeto(aberto);
+            // Qual foi o último a ser aberto é só uma comodidade: sem essa anotação, ele abre do mesmo jeito.
+            await repositorio.definirProjetoAtivoId(id).catch(() => undefined);
+            return true;
+          }),
 
         duplicarProjeto: async (id) => {
-          const original = (await repositorio.obterProjeto(id))?.projeto;
+          const original = await get().obterProjetoLocal(id);
           if (!original) return null;
           const existentes = (await repositorio.listarResumos()).map((p) => p.id);
           const agora = dataHoraIsoLocal();
@@ -152,15 +167,21 @@ export function criarArmazenamentoProjeto(
           return copia.projeto.id;
         },
 
-        obterProjetoLocal: async (id) => (await repositorio.obterProjeto(id))?.projeto ?? null,
+        obterProjetoLocal: (id) =>
+          naFila(async () => {
+            await gravarPendente();
+            return soNaMemoria(id) ? get().projetoAtivo : ((await repositorio.obterProjeto(id))?.projeto ?? null);
+          }),
 
-        excluirProjeto: async (id) => {
-          await concluirSalvamento();
-          await repositorio.excluirProjeto(id);
-          esquecerArquivo(id);
-          if (get().projetoAtivo?.projeto.id === id) trocarProjeto(SEM_PROJETO);
-          set({ projetos: await repositorio.listarResumos() });
-        },
+        excluirProjeto: (id) =>
+          naFila(async () => {
+            await repositorio.excluirProjeto(id);
+            esquecerArquivo(id);
+            if (get().projetoAtivo?.projeto.id === id) trocarProjeto(SEM_PROJETO);
+            set({ projetos: await repositorio.listarResumos() });
+            // O espaço que ele ocupava pode ser o que faltava para salvar o projeto aberto.
+            await gravarPendente();
+          }),
 
         substituirProjeto: (projeto) => gravarEdicao(structuredClone(projeto)),
 
@@ -184,7 +205,7 @@ export function criarArmazenamentoProjeto(
         desfazer: () => andarNoHistorico("undo"),
         refazer: () => andarNoHistorico("redo"),
 
-        salvarAgora: concluirSalvamento,
+        salvarAgora: () => naFila(gravarPendente),
       }),
       {
         limit: 60,
@@ -243,9 +264,7 @@ export function criarArmazenamentoProjeto(
     if (atual !== projetoAtivo) aplicarEdicao(atual);
   }
 
-  async function salvarEstadoBackup(): Promise<void> {
-    const { projetoAtivo, edicoesSemBackup, ultimoBackupNome } = store.getState();
-    if (!projetoAtivo) return;
+  async function anotarBackup({ projetoAtivo, edicoesSemBackup, ultimoBackupNome }: Guardado): Promise<void> {
     await repositorio.salvarEstadoBackup({
       idProjeto: projetoAtivo.projeto.id,
       edicoesDesdeBackup: edicoesSemBackup,
@@ -253,40 +272,63 @@ export function criarArmazenamentoProjeto(
     });
   }
 
-  async function gravar(): Promise<void> {
-    const { projetoAtivo, idCenarioAtivo } = store.getState();
-    if (!projetoAtivo) return;
-    const { id } = projetoAtivo.projeto;
+  /** Leva ao banco o projeto e o que se anota dele. */
+  async function escrever(guardado: Guardado): Promise<void> {
+    const { projetoAtivo, idCenarioAtivo } = guardado;
     await Promise.all([
       repositorio.salvarProjeto(projetoAtivo),
-      repositorio.definirProjetoAtivoId(id),
-      repositorio.definirCenarioAtivoId(id, idCenarioAtivo),
-      salvarEstadoBackup(),
+      repositorio.definirCenarioAtivoId(projetoAtivo.projeto.id, idCenarioAtivo),
+      anotarBackup(guardado),
     ]);
-    // Uma edição feita enquanto esta era gravada ainda espera a sua vez.
-    store.setState({ projetos: await repositorio.listarResumos(), salvamento: espera ? "salvando" : "salvo" });
+    store.setState({ projetos: await repositorio.listarResumos() });
+  }
+
+  /** Uma operação no banco por vez: a troca de projeto não atropela a gravação do que está aberto, e vice-versa. */
+  function naFila<T>(operacao: () => Promise<T>): Promise<T> {
+    const vez = fila.then(operacao);
+    fila = vez.catch(() => undefined);
+    return vez;
+  }
+
+  async function gravar(): Promise<void> {
+    const estado = store.getState();
+    const { projetoAtivo } = estado;
+    if (!projetoAtivo) return;
+    try {
+      await escrever({ ...estado, projetoAtivo });
+      await repositorio.definirProjetoAtivoId(projetoAtivo.projeto.id);
+      // Uma edição feita enquanto esta era gravada ainda espera a sua vez.
+      store.setState({ salvamento: espera ? "salvando" : "salvo", falhaAoSalvar: null });
+    } catch (erro) {
+      store.setState({ salvamento: "ocioso", falhaAoSalvar: causaDe(erro) });
+    }
   }
 
   function agendarSalvamento(): void {
     if (espera) clearTimeout(espera);
-    if (store.getState().salvamento === "erro") limparAviso();
     store.setState({ salvamento: "salvando" });
-    espera = setTimeout(() => void concluirSalvamento(), atrasoMs);
+    espera = setTimeout(() => void naFila(gravarPendente), atrasoMs);
   }
 
-  /** Grava o que estava à espera e o que já ia a caminho, para nada ficar para trás numa troca de projeto. */
-  function concluirSalvamento(): Promise<void> {
-    if (espera) {
-      clearTimeout(espera);
-      espera = null;
-      salvamentoEmCurso = salvamentoEmCurso
-        .then(gravar)
-        .catch((erro: unknown) => {
-          store.setState({ salvamento: "erro" });
-          avisarFalha("O navegador não salvou as alterações", erro, "Salve o backup para não perdê-las.");
-        });
-    }
-    return salvamentoEmCurso;
+  /** O que espera o intervalo entre edições ou não foi salvo na última tentativa. */
+  async function gravarPendente(): Promise<void> {
+    if (!espera && !store.getState().falhaAoSalvar) return;
+    if (espera) clearTimeout(espera);
+    espera = null;
+    await gravar();
+  }
+
+  /** Com a gravação falhando, o que está no banco é mais antigo que o projeto aberto. */
+  function soNaMemoria(id: string): boolean {
+    const { projetoAtivo, falhaAoSalvar } = store.getState();
+    return falhaAoSalvar !== null && projetoAtivo?.projeto.id === id;
+  }
+
+  /** O que só existe na memória se perderia na troca de projeto. */
+  function exigirBackup(): void {
+    const { projetoAtivo, falhaAoSalvar, edicoesSemBackup, ultimoBackupNome } = store.getState();
+    if (!projetoAtivo || !falhaAoSalvar || (edicoesSemBackup === 0 && ultimoBackupNome)) return;
+    throw new Error(`Salve antes o backup de ${projetoAtivo.projeto.nomeEscola}, que só está na memória desta página.`);
   }
 
   return store;

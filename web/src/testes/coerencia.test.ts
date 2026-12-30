@@ -407,7 +407,7 @@ describe("armazenamento local", () => {
     repositorio.fechar();
   });
 
-  it("avisa quando o navegador não salva, e a edição seguinte tenta de novo", async () => {
+  it("guarda por que o navegador não salvou, e a edição seguinte tenta de novo", async () => {
     const { store, repositorio } = await abrirArmazenamento();
     const renomear = (nome: string) => store.getState().alterarProjeto((r) => void (r.projeto.nomeEscola = nome));
     await store.getState().criarProjeto(projetoComResultado(8).projeto);
@@ -415,15 +415,45 @@ describe("armazenamento local", () => {
 
     renomear("Não coube");
     await store.getState().salvarAgora();
-    expect(store.getState().salvamento).toBe("erro");
-    expect(useAviso.getState().aviso).toEqual({
-      tipo: "erro",
-      texto: "O navegador não salvou as alterações (Sem espaço). Salve o backup para não perdê-las.",
-    });
+    expect(store.getState()).toMatchObject({ salvamento: "ocioso", falhaAoSalvar: "Sem espaço" });
     renomear("Coube");
-    expect(useAviso.getState().aviso).toBeNull();
+    expect(store.getState()).toMatchObject({ salvamento: "salvando", falhaAoSalvar: "Sem espaço" });
     await store.getState().salvarAgora();
-    expect(store.getState().salvamento).toBe("salvo");
+    expect(store.getState()).toMatchObject({ salvamento: "salvo", falhaAoSalvar: null });
+    repositorio.fechar();
+  });
+
+  it("não deixa a troca de projeto perder o que o navegador não salvou", async () => {
+    const { store, repositorio } = await abrirArmazenamento();
+    const { criarProjeto, abrirProjeto, obterProjetoLocal, marcarBackupRealizado } = store.getState();
+    const outro = await criarProjeto(projetoComResultado(8).projeto);
+    const aberto = await criarProjeto(projetoComResultado(8).projeto);
+    const salvar = vi.spyOn(repositorio, "salvarProjeto").mockRejectedValue(new Error("Sem espaço"));
+    store.getState().alterarProjeto((rascunho) => void (rascunho.projeto.nomeEscola = "Só na memória"));
+
+    await expect(abrirProjeto(outro)).rejects.toThrow("Salve antes o backup de Só na memória");
+    await expect(criarProjeto(projetoComResultado(8).projeto)).rejects.toThrow("Salve antes o backup");
+    expect(await abrirProjeto(aberto)).toBe(true);
+    expect(store.getState().projetoAtivo!.projeto.nomeEscola).toBe("Só na memória");
+    expect((await obterProjetoLocal(aberto))!.projeto.nomeEscola).toBe("Só na memória");
+
+    await marcarBackupRealizado("copia.grade.json");
+    expect(await abrirProjeto(outro)).toBe(true);
+    expect(store.getState()).toMatchObject({ falhaAoSalvar: null, projetoAtivo: { projeto: { id: outro } } });
+    salvar.mockRestore();
+    repositorio.fechar();
+  });
+
+  it("salva o projeto aberto quando a exclusão de outro abre espaço", async () => {
+    const { store, repositorio } = await abrirArmazenamento();
+    const outro = await store.getState().criarProjeto(projetoComResultado(8).projeto);
+    const aberto = await store.getState().criarProjeto(projetoComResultado(8).projeto);
+    vi.spyOn(repositorio, "salvarProjeto").mockRejectedValueOnce(new Error("Sem espaço"));
+    store.getState().alterarProjeto((rascunho) => void (rascunho.projeto.nomeEscola = "Coube depois"));
+    await store.getState().salvarAgora();
+    await store.getState().excluirProjeto(outro);
+    expect(store.getState().falhaAoSalvar).toBeNull();
+    expect((await repositorio.obterProjeto(aberto))!.projeto.projeto.nomeEscola).toBe("Coube depois");
     repositorio.fechar();
   });
 

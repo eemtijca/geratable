@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { Plus } from "lucide-react";
+import { AvisoDoAplicativo } from "../avisos";
 import { CabecalhoPagina } from "../shell-projeto";
 import { useEdicaoNoDialogo, type EditorProps } from "../edicao";
-import { AvisoDoAplicativo } from "../ui/aviso";
 import { Botao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
 import { Campo, CampoBusca, Entrada, useBusca } from "../ui/entrada";

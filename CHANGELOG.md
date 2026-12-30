@@ -67,7 +67,8 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 - **Aulas fora de vista:** a semana mostra as aulas de uma turma que mudou de turno e o turno cuja única aula foi para a bancada.
 - **Comparação entre cenários:** mudar uma grade refaz a medida dos cenários que a têm como referência, e um cenário com referência pode voltar a “Gerar do zero”.
 - **Professores da matriz:** editar uma célula não descarta mais os outros professores da aula, e copiar entre turmas não duplica o que já existe.
-- **Última edição:** trocar de projeto logo depois de editar não perde mais a última mudança.
+- **Última edição:** trocar de projeto ou de aplicativo logo depois de editar não perde mais a última mudança.
+- **Falha ao salvar no navegador:** o aviso fica à vista em qualquer página e largura enquanto a falha durar, com o botão do backup; o que só existe na memória não se perde ao trocar de projeto; e excluir um projeto para abrir espaço basta para o outro ser salvo.
 - **Backup de um projeto excluído:** o projeto criado depois não grava mais no arquivo de backup do que saiu.
 - **Acompanhamento da otimização:** sem rede, o painel segue tentando enquanto o servidor guarda o resultado, em vez de desistir em um minuto; o resultado que chega com outro projeto aberto espera a volta ao projeto dele; a parada que falha não encerra o acompanhamento; e recarregar a página não zera o tempo nem o gráfico.
 - **Versão nova:** “Atualizar” recarrega a página também para quem já tinha aberto o aplicativo antes.

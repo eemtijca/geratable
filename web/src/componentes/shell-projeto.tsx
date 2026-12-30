@@ -26,21 +26,13 @@ const SALVAMENTO: Record<EstadoSincronizacao, { texto: string; ponto: string }> 
   ocioso: { texto: "", ponto: "" },
   salvando: { texto: "Salvando…", ponto: "bg-atencao-texto" },
   salvo: { texto: "Salvo localmente", ponto: "bg-valido-texto" },
-  erro: { texto: "Erro ao salvar", ponto: "bg-erro-texto" },
 };
 
 function EstadoDoSalvamento({ className }: { className?: string }) {
   const salvamento = useArmazenamentoProjeto((s) => s.salvamento);
   const { texto, ponto } = SALVAMENTO[salvamento];
   return (
-    <p
-      role="status"
-      className={cn(
-        "items-center gap-1.5 text-xs font-medium",
-        salvamento === "erro" ? "text-erro-texto" : "text-tinta-secundaria",
-        className,
-      )}
-    >
+    <p role="status" className={cn("items-center gap-1.5 text-xs font-medium text-tinta-secundaria", className)}>
       {texto ? <span aria-hidden="true" className={cn("inline-block size-2 rounded-full", ponto)} /> : null}
       {texto}
     </p>
@@ -83,9 +75,14 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
   useAtalhos(salvar);
 
   useEffect(() => {
-    if (!useArmazenamentoProjeto.getState().carregado) {
-      void useArmazenamentoProjeto.getState().carregarInicial();
-    }
+    const { carregado, carregarInicial, salvarAgora } = useArmazenamentoProjeto.getState();
+    if (!carregado) void carregarInicial();
+    // Em segundo plano, a página pode ser encerrada sem aviso: a última edição não espera a vez dela.
+    const aoEsconder = () => {
+      if (document.visibilityState === "hidden") void salvarAgora();
+    };
+    document.addEventListener("visibilitychange", aoEsconder);
+    return () => document.removeEventListener("visibilitychange", aoEsconder);
   }, []);
 
   const botaoBackup = (className: string) => (
