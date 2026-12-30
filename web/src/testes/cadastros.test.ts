@@ -55,7 +55,7 @@ describe("cadastros", () => {
     projeto.entidades.turmas.push(...novasTurmas(projeto, TURMA_NOVA, "a, B; b, C"));
     esperarValido(projeto);
     expect(projeto.entidades.turmas.slice(-3).map(({ nome }) => nome)).toEqual(["7º Ano A", "7º Ano B", "7º Ano C"]);
-    expect(novasTurmas(projeto, TURMA_NOVA, "A, D").map(({ nome }) => nome)).toEqual(["7º Ano D"]);
+    expect(novasTurmas(projeto, TURMA_NOVA, "A/D/E").map(({ nome }) => nome)).toEqual(["7º Ano D", "7º Ano E"]);
   });
 
   it("divide a turma em subgrupos com o turno, a unidade e a sala dela", () => {
@@ -73,6 +73,9 @@ describe("cadastros", () => {
     }
     projeto.entidades.turmas.push(...subgrupos);
     esperarValido(projeto);
+    // A barra é parte do nome, e quem já existe não se repete.
+    const outros = novosSubgrupos(projeto, turma, "Inglês/Espanhol, Eletiva A");
+    expect(outros.map(({ nome }) => nome)).toEqual([`${turma.nome} — Inglês/Espanhol`]);
   });
 
   it("cria sala base só para a turma que não tem uma que sirva", () => {
@@ -124,7 +127,7 @@ describe("cadastros", () => {
   });
 
   it("separa os nomes digitados em um campo só", () => {
-    expect(separarNomes(" A, B;C / D\n, a ")).toHaveLength(4);
+    expect(separarNomes(" A, B;C / D\n, a ")).toEqual(["a", "B", "C / D"]);
     expect(separarNomes(" , ")).toEqual([]);
   });
 

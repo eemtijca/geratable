@@ -138,7 +138,7 @@ export function excluirDoCadastro({ entidades }: ProjetoGrade, cadastro: Cadastr
 /** Nomes digitados em um campo só (“A, B, C”), sem vazios nem repetidos. */
 export function separarNomes(texto: string): string[] {
   const porChave = new Map(
-    texto.split(/[,;/\n]/).map((nome) => [normalizarTexto(nome), nome.trim()] as const),
+    texto.split(/[,;\n]/).map((nome) => [normalizarTexto(nome), nome.trim()] as const),
   );
   porChave.delete("");
   return [...porChave.values()];
@@ -166,7 +166,8 @@ export function novasTurmas(
   modelo: Omit<Turma, "id" | "nome">,
   letras: string,
 ): Turma[] {
-  const nomes = separarNomes(letras).map((letra) => `${modelo.serie} ${letra.toLocaleUpperCase("pt-BR")}`);
+  // “A/B/C” também é uma lista de letras. Já num nome a barra é parte dele: “Inglês/Espanhol”.
+  const nomes = separarNomes(letras.replaceAll("/", ",")).map((letra) => `${modelo.serie} ${letra.toLocaleUpperCase("pt-BR")}`);
   return comIdentificador("turma", entidades.turmas, nomes.map((nome) => ({ ...modelo, nome })));
 }
 

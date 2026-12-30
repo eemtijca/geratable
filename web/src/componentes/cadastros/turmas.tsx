@@ -200,6 +200,7 @@ function DialogoTurma({ projeto, aoFechar, turma }: EditorProps & { turma: Turma
     const nova = { ...dados, nome: dados.nome.trim(), serie: dados.serie.trim() };
     if (!nova.nome || !nova.serie) return setErro("Informe o nome e a série.");
     const criados = novosSubgrupos(projeto, nova, subgrupos);
+    if (subgrupos.trim() && criados.length === 0) return setErro("Informe um subgrupo que a turma ainda não tenha.");
     concluir(
       (rascunho) => {
         guardarNaLista(rascunho.entidades.turmas, nova);
