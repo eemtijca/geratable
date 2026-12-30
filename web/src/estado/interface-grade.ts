@@ -56,7 +56,6 @@ interface EstadoInterfaceGrade {
   abrirBancada: (aberto: boolean) => void;
   abrirProfessor: (id: string | null) => void;
   notificar: (notificacao: NotificacaoInterface | null) => void;
-  limparSelecoes: () => void;
 }
 
 let avisosEmitidos = 0;
@@ -99,11 +98,4 @@ export const useInterfaceGrade = create<EstadoInterfaceGrade>((set) => ({
   abrirProfessor: (idProfessorAberto) => set({ idProfessorAberto }),
   notificar: (notificacao) =>
     set({ notificacao: notificacao && { ...notificacao, vez: ++avisosEmitidos } }),
-  limparSelecoes: () =>
-    set({
-      destaqueSlot: null,
-      painelAuditoriaAberto: false,
-      bancadaAberta: false,
-      notificacao: null,
-    }),
 }));

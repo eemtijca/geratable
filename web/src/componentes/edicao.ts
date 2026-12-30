@@ -86,15 +86,15 @@ export function useEdicaoNoDialogo(tentarGravar: TentarGravar, aoFechar: () => v
   return { erro, setErro, concluir, excluir };
 }
 
-/** Grava uma operação da grade e devolve como contá-la. */
+/** Grava uma operação e devolve como contá-la. */
 export function gravarOperacao(operacao: Operacao) {
   return operacao.ok
     ? descreverEdicao(aplicarEdicao(operacao.projeto), operacao.descricao)
     : descreverEdicao(operacao);
 }
 
-/** Grava uma operação e a conta no aviso da grade. Devolve o motivo quando ela é recusada. */
-export function aplicarNaGrade(operacao: Operacao): string | null {
+/** Grava uma operação e a conta no aviso do projeto. Devolve o motivo quando ela é recusada. */
+export function aplicarOperacao(operacao: Operacao): string | null {
   const retorno = gravarOperacao(operacao);
   const { notificar } = useInterfaceGrade.getState();
   if (retorno.tipo === "erro") {

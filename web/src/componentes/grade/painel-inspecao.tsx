@@ -29,7 +29,7 @@ import { obterBlocoDaAlocacao } from "../../dominio/gradeBlocos";
 import { detalharAlocacao, inspecionarAlocacao } from "../../dominio/gradeAnalise";
 import { contar, formatarMinutos, nomeDiaSemanaCompleto } from "../../dominio/utilidades";
 import { useInterfaceGrade } from "../../estado/interface-grade";
-import { aplicarNaGrade, gravarOperacao } from "../edicao";
+import { aplicarOperacao, gravarOperacao } from "../edicao";
 import { Botao } from "../ui/botao";
 import { Interruptor } from "../ui/interruptor";
 import { Recolhido } from "../ui/recolhido";
@@ -85,7 +85,7 @@ export function PainelInspecao({
   );
 
   const aplicarResultado = (resultado: ResultadoOperacaoGrade): boolean => {
-    const motivo = aplicarNaGrade(resultado);
+    const motivo = aplicarOperacao(resultado);
     setRetornoLote(null);
     setErroLocal(motivo === null ? null : { texto: motivo });
     return motivo === null;

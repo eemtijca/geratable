@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Loader2, Menu, Redo2, Save, Undo2 } from "lucide-react";
@@ -13,13 +13,14 @@ import {
   usePodeRefazer,
   type EstadoSincronizacao,
 } from "../estado/armazenamento";
+import { useInterfaceGrade } from "../estado/interface-grade";
 import { salvarBackup } from "../servicos/backup-projeto";
 import { MarcaGeraTable } from "./marca";
 import { MenuGaveta, MenuLateral, tituloDaArea } from "./menu-projeto";
 import { ControladorOtimizacao } from "./otimizador/controlador-otimizacao";
 import { PainelOtimizacao } from "./otimizador/painel-otimizacao";
 import { IndicadorRede } from "./pwa";
-import { useAviso } from "./ui/aviso";
+import { Aviso } from "./ui/aviso";
 import { Botao, classeBotao } from "./ui/botao";
 import { BotaoDica } from "./ui/dica";
 import { cn } from "./ui/utilitarios";
@@ -52,26 +53,51 @@ function EstadoDoSalvamento({ className }: { className?: string }) {
   );
 }
 
-/** Backup pela barra, pelo menu ou por Ctrl+S, e o aviso do que se salvou ou deixou de salvar. */
+/** Backup pela barra, pelo menu ou por Ctrl+S. */
 function useBackup() {
-  const { aviso, avisar, limparAviso } = useAviso({ flutuante: true });
   const [salvando, setSalvando] = useState(false);
-  const erroPersistencia = useArmazenamentoProjeto((s) => s.erroPersistencia);
-
-  useEffect(() => {
-    if (erroPersistencia) {
-      avisar("erro", `O navegador não salvou as alterações (${erroPersistencia}). Salve o backup para não perdê-las.`);
-    } else limparAviso();
-  }, [erroPersistencia, avisar, limparAviso]);
-
   const salvar = async () => {
     if (salvando) return;
     setSalvando(true);
     const retorno = await salvarBackup();
     setSalvando(false);
-    if (retorno) avisar(retorno.tipo, retorno.texto);
+    if (retorno) useInterfaceGrade.getState().notificar(retorno);
   };
-  return { aviso, salvando, salvar };
+  return { salvando, salvar };
+}
+
+/** O que não nasce de um editor aberto: backup, importação, otimização e operações da grade. */
+function AvisoDoProjeto({ area }: { area: string }) {
+  const notificacao = useInterfaceGrade((s) => s.notificacao);
+  const notificar = useInterfaceGrade((s) => s.notificar);
+  const erroPersistencia = useArmazenamentoProjeto((s) => s.erroPersistencia);
+
+  useEffect(() => {
+    if (!erroPersistencia) return;
+    notificar({
+      tipo: "erro",
+      texto: `O navegador não salvou as alterações (${erroPersistencia}). Salve o backup para não perdê-las.`,
+    });
+    return () => {
+      if (useInterfaceGrade.getState().notificacao?.tipo === "erro") notificar(null);
+    };
+  }, [erroPersistencia, notificar]);
+
+  // O aviso pertence à área em que apareceu: na seguinte, ele já seria assunto antigo.
+  const areaDoAviso = useRef(area);
+  useEffect(() => {
+    if (areaDoAviso.current === area) return;
+    areaDoAviso.current = area;
+    notificar(null);
+  }, [area, notificar]);
+
+  if (!notificacao) return null;
+  const { vez, tipo, texto, aoDesfazer } = notificacao;
+  return (
+    <Aviso key={vez} flutuante tipo={tipo} aoFechar={() => notificar(null)} aoDesfazer={aoDesfazer}>
+      {texto}
+    </Aviso>
+  );
 }
 
 function useAtalhos(salvar: () => Promise<void>) {
@@ -105,7 +131,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
   const podeDesfazer = usePodeDesfazer();
   const podeRefazer = usePodeRefazer();
   const [menuAberto, setMenuAberto] = useState(false);
-  const { aviso, salvando, salvar } = useBackup();
+  const { salvando, salvar } = useBackup();
   useAtalhos(salvar);
 
   useEffect(() => {
@@ -227,7 +253,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
           }
         />
       ) : null}
-      {aviso}
+      <AvisoDoProjeto area={pathname} />
       <ControladorOtimizacao />
       <PainelOtimizacao />
     </div>

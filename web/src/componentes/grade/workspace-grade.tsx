@@ -34,8 +34,7 @@ import type { ResultadoSlotViabilidade } from "../../dominio/viabilidade";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import { useInterfaceGrade, type EscalaCelular, type VisaoGrade } from "../../estado/interface-grade";
 import { otimizacaoEmAndamento, useOtimizacao } from "../../estado/otimizacao";
-import { aplicarNaGrade } from "../edicao";
-import { Aviso } from "../ui/aviso";
+import { aplicarOperacao } from "../edicao";
 import { Botao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
 import { Gaveta } from "../ui/gaveta";
@@ -211,15 +210,12 @@ export function WorkspaceGrade() {
     return () => window.clearTimeout(temporizador);
   }, [destaqueSlot]);
 
-  // O aviso pertence à visita: ao voltar de outra tela, uma mensagem antiga não reaparece.
-  useEffect(() => () => useInterfaceGrade.getState().notificar(null), []);
-
   if (!projeto || !idCenario || !cenario) {
     return null;
   }
 
   const aplicarResultado = (result: ResultadoOperacaoGrade, fechar?: boolean): boolean => {
-    const aceito = aplicarNaGrade(result) === null;
+    const aceito = aplicarOperacao(result) === null;
     if (aceito && fechar) setIdAberto(null);
     return aceito;
   };
@@ -566,17 +562,6 @@ export function WorkspaceGrade() {
               Exportar
             </Link>
           </div>
-        ) : null}
-
-        {notificacao ? (
-          <Aviso
-            key={notificacao.vez}
-            tipo={notificacao.tipo}
-            aoFechar={() => notificar(null)}
-            aoDesfazer={notificacao.aoDesfazer}
-          >
-            {notificacao.texto}
-          </Aviso>
         ) : null}
 
         {inviavel ? (
