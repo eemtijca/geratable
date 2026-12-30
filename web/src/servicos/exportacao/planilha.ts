@@ -103,7 +103,7 @@ function configurarPagina(aba: ExcelJS.Worksheet, linhasTitulo?: string, papel =
     margins: { left: 0.35, right: 0.35, top: 0.55, bottom: 0.55, header: 0.2, footer: 0.2 },
     ...(linhasTitulo ? { printTitlesRow: linhasTitulo } : {}),
   };
-  aba.headerFooter.oddFooter = "&LGerado pelo GeraTable&C&Página &P de &N&R&D";
+  aba.headerFooter.oddFooter = "&LGerado pelo GeraTable&CPágina &P de &N&R&D";
 }
 
 interface Coluna<T> {
@@ -251,6 +251,8 @@ function escreverAula(
 ): void {
   const linha = aba.getRow(primeira + bloco.linhaInicio);
   if (bloco.linhaFim > bloco.linhaInicio) aba.mergeCells(linha.number, coluna, primeira + bloco.linhaFim, coluna);
+  // Com altura fixa, a planilha corta o texto que passa dela: a aula de um tempo só pode ter três linhas ou mais.
+  else linha.height = Math.max(linha.height, 3 + 11 * textos.length);
   escrever(aba, linha.number, coluna, textos.join("\n"), tema.aula(bloco));
 }
 

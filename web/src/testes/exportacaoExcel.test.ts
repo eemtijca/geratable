@@ -100,6 +100,19 @@ describe("geração da pasta de trabalho Excel", () => {
 
     const turmas = workbook.getWorksheet("Turmas")!;
     expect((turmas.model.merges ?? []).length).toBeGreaterThan(0);
+    // Uma aula de um tempo com professor e sala cabe inteira na linha dela.
+    let comTresLinhas = 0;
+    turmas.eachRow((linha) =>
+      linha.eachCell((celula) => {
+        const textos = celula.text.split("\n").length;
+        if (celula.isMerged || textos < 3) return;
+        comTresLinhas += 1;
+        expect(linha.height).toBeGreaterThanOrEqual(textos * 11);
+      }),
+    );
+    expect(comTresLinhas).toBeGreaterThan(0);
+    // No rodapé, "&P" é o número da página: a palavra "Página" não pode vir colada em "&".
+    for (const aba of workbook.worksheets) expect(aba.headerFooter.oddFooter).toContain("&CPágina &P de &N");
 
     const quadro = workbook.worksheets.find((s) => s.name.startsWith("Quadro Geral - "))!;
     expect(quadro.pageSetup.orientation).toBe("landscape");
