@@ -9,7 +9,7 @@ import { Dialogo } from "../ui/dialogo";
 import { Campo } from "../ui/entrada";
 import { EntradaNumerica } from "../ui/entrada-numerica";
 import { Etiqueta } from "../ui/etiqueta";
-import { Interruptor } from "../ui/interruptor";
+import { Opcao } from "../ui/interruptor";
 import { LinhaQueAbre, Lista } from "../ui/lista";
 import { useTelaPequena } from "../ui/midia";
 import { Recolhido } from "../ui/recolhido";
@@ -408,14 +408,12 @@ function DialogoEvento({
               />
             </Campo>
             {evento.modoGeminacao === "livre" ? null : (
-              <label htmlFor="evento-divide" className="flex min-h-11 items-center justify-between gap-3 text-sm sm:col-span-2">
-                Pode dividir bloco no intervalo
-                <Interruptor
-                  id="evento-divide"
-                  marcado={evento.permiteDividirNoIntervalo}
-                  aoMudarMarcado={(permiteDividirNoIntervalo) => mudar({ permiteDividirNoIntervalo })}
-                />
-              </label>
+              <Opcao
+                rotulo="Pode dividir bloco no intervalo"
+                className="sm:col-span-2"
+                marcado={evento.permiteDividirNoIntervalo}
+                aoMudarMarcado={(permiteDividirNoIntervalo) => mudar({ permiteDividirNoIntervalo })}
+              />
             )}
           </div>
         </Recolhido>
@@ -522,10 +520,7 @@ function DialogoCopia({ projeto, tentarGravar, aoFechar }: EditorProps) {
             placeholderBusca="Buscar turma"
           />
         </fieldset>
-        <label htmlFor="copia-professores" className="flex min-h-11 items-center justify-between gap-3 text-sm">
-          Manter os professores
-          <Interruptor id="copia-professores" marcado={manterProfessores} aoMudarMarcado={setManterProfessores} />
-        </label>
+        <Opcao rotulo="Manter os professores" marcado={manterProfessores} aoMudarMarcado={setManterProfessores} />
       </div>
     </Dialogo>
   );

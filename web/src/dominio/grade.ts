@@ -7,10 +7,12 @@ import { projetarRequisicaoOtimizacao, type RequisicaoOtimizacao } from "../cont
 import { auditarGrade } from "./auditor";
 import { calcularDiferencaPerturbacao } from "./perturbacao";
 import {
+  alocacaoTravada,
   chaveSlot,
   listarBlocosPendentes,
   obterBlocoDaAlocacao,
   obterBlocosEvento,
+  travaCorrespondeAlocacao,
   type BlocoAlocacao,
   type BlocoPendente,
 } from "./gradeBlocos";
@@ -58,28 +60,14 @@ function ordenarAlocacoes(alocacoes: Alocacao[]): Alocacao[] {
   );
 }
 
-function travaCorrespondeAlocacao(trava: Trava, aloc: Alocacao): boolean {
-  return (
-    trava.idEvento === aloc.idEvento &&
-    trava.dia === aloc.dia &&
-    trava.idTurno === aloc.idTurno &&
-    trava.indiceTempo === aloc.indiceTempo &&
-    (trava.idSala === undefined || trava.idSala === aloc.idSala)
-  );
-}
-
 function filtrarTravasValidas(travas: Trava[], alocacoes: readonly Alocacao[]): Trava[] {
   return travas.filter((trava) => alocacoes.some((aloc) => travaCorrespondeAlocacao(trava, aloc)));
-}
-
-function alocacaoTravada(cenario: Cenario, aloc: Alocacao): boolean {
-  return cenario.travas.some((trava) => travaCorrespondeAlocacao(trava, aloc));
 }
 
 function blocoTravado(cenario: Cenario, alocacoes: readonly Alocacao[], bloco: BlocoAlocacao): boolean {
   return bloco.idsAlocacoes.some((id) => {
     const aloc = alocacoes.find((a) => a.id === id);
-    return aloc ? alocacaoTravada(cenario, aloc) : false;
+    return aloc ? alocacaoTravada(cenario.travas, aloc) : false;
   });
 }
 
@@ -272,7 +260,7 @@ export function trocarAlocacoes(
   const a = cenario.resultado.alocacoes.find((aloc) => aloc.id === idAlocacaoA);
   const b = cenario.resultado.alocacoes.find((aloc) => aloc.id === idAlocacaoB);
   if (!a || !b) return falha("Alocação inexistente.");
-  if (alocacaoTravada(cenario, a) || alocacaoTravada(cenario, b)) {
+  if (alocacaoTravada(cenario.travas, a) || alocacaoTravada(cenario.travas, b)) {
     return falha("Uma das aulas está travada.");
   }
   const blocoA = obterBlocoDaAlocacao(projeto.matrizCurricular, cenario.resultado.alocacoes, idAlocacaoA);
@@ -587,7 +575,7 @@ export function alternarTravaAlocacao(
   if (!cenario?.resultado) return falha("Cenário sem grade otimizada.");
   const aloc = cenario.resultado.alocacoes.find((a) => a.id === idAlocacao);
   if (!aloc) return falha("Alocação inexistente.");
-  return definirTravaAlocacao(projeto, idCenario, idAlocacao, !alocacaoTravada(cenario, aloc));
+  return definirTravaAlocacao(projeto, idCenario, idAlocacao, !alocacaoTravada(cenario.travas, aloc));
 }
 
 export function aplicarTravaEmLote(

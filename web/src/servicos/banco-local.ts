@@ -2,7 +2,8 @@
 import Dexie, { type Table } from "dexie";
 import { projetoGradeSchema, type ProjetoGrade } from "../contratos/projetoGrade";
 import { recuperarProjeto } from "../dominio/coerencia";
-import type { BrasaoArmazenado, ConfiguracaoExportacao } from "../dominio/exportacao/tipos";
+import type { ConfiguracaoExportacao } from "../dominio/exportacao/configuracao";
+import type { BrasaoArmazenado } from "../dominio/exportacao/tipos";
 
 export interface RegistroProjetoLocal {
   id: string;
@@ -203,3 +204,6 @@ export function criarRepositorioLocal(nomeBanco = "geratable-local"): Repositori
     },
   };
 }
+
+/** O banco da aplicação. Abre só no primeiro uso. */
+export const repositorioLocal = criarRepositorioLocal();

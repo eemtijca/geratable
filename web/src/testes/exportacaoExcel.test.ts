@@ -3,9 +3,8 @@ import ExcelJS from "exceljs";
 import { unzipSync, strFromU8 } from "fflate";
 import { describe, expect, it } from "vitest";
 import { projetoComResultado } from "./auxiliaresGrade";
-import { criarConfiguracaoPadrao } from "../dominio/exportacao/configuracao";
+import { CONFIGURACAO_PADRAO } from "../dominio/exportacao/configuracao";
 import { prepararExportacao } from "../dominio/exportacao/preparacao";
-import type { ConfiguracaoExportacao } from "../dominio/exportacao/tipos";
 import { gerarPlanilhaExportacao } from "../servicos/exportacao/planilha";
 
 async function abrir(bytes: Uint8Array): Promise<ExcelJS.Workbook> {
@@ -36,20 +35,20 @@ function textosDaAba(sheet: ExcelJS.Worksheet): string[] {
 describe("geração da pasta de trabalho Excel", () => {
   it("gera o Cenário 05 com todas as abas, fórmulas nativas, painéis congelados e Base Plana sem mesclagens", async () => {
     const { projeto } = projetoComResultado(5, 0);
-    const config = criarConfiguracaoPadrao(projeto);
-    const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, config);
+    const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, CONFIGURACAO_PADRAO);
     const inicio = performance.now();
     const bytes = await gerarPlanilhaExportacao(preparada);
     const duracao = performance.now() - inicio;
     expect(new TextDecoder("latin1").decode(bytes.slice(0, 2))).toBe("PK");
     const workbook = await abrir(bytes);
     const nomes = workbook.worksheets.map((s) => s.name);
-    expect(nomes).toContain("Resumo e Lotação");
-    expect(nomes).toContain("Turmas");
-    expect(nomes).toContain("Professores");
-    expect(nomes).toContain("Salas e Recursos");
-    expect(nomes).toContain("Base Plana (Dados)");
-    expect(nomes.some((nome) => nome.startsWith("Quadro Geral - "))).toBe(true);
+    expect(nomes).toEqual([
+      "Resumo e Lotação",
+      ...projeto.calendario.turnos.map(({ nome }) => `Quadro Geral - ${nome}`),
+      "Turmas",
+      "Professores",
+      "Base Plana (Dados)",
+    ]);
 
     const arquivosZip = unzipSync(bytes);
     const workbookXml = strFromU8(arquivosZip["xl/workbook.xml"]!);
@@ -82,7 +81,7 @@ describe("geração da pasta de trabalho Excel", () => {
       "Sala",
       "Travada",
     ]);
-    expect(base.rowCount).toBe(1 + preparada.planilha.basePlana.length);
+    expect(base.rowCount).toBe(1 + preparada.basePlana.length);
     expect(base.model.merges ?? []).toEqual([]);
     expect(base.autoFilter).toBeTruthy();
     expect(base.views?.[0]).toMatchObject({ state: "frozen", ySplit: 1 });
@@ -110,16 +109,15 @@ describe("geração da pasta de trabalho Excel", () => {
     expect((quadro.model.merges ?? []).length).toBeGreaterThan(0);
 
     console.log(
-      `EXPORTACAO_XLSX_MS=${duracao.toFixed(1)} BYTES=${bytes.byteLength} ABAS=${nomes.length} LINHAS_BASE=${preparada.planilha.basePlana.length}`,
+      `EXPORTACAO_XLSX_MS=${duracao.toFixed(1)} BYTES=${bytes.byteLength} ABAS=${nomes.length} LINHAS_BASE=${preparada.basePlana.length}`,
     );
   }, 60_000);
 
   it("a grade do professor diz a turma sem repetir o nome dele, e ocultar os professores vale na aba Turmas", async () => {
     const { projeto } = projetoComResultado(1, 0);
-    const config = criarConfiguracaoPadrao(projeto);
     const gerar = async (ocultarProfessores: boolean) => {
-      const detalhes = { ...config.detalhes, ocultarProfessores };
-      const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, { ...config, detalhes });
+      const detalhes = { ...CONFIGURACAO_PADRAO.detalhes, ocultarProfessores };
+      const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, { ...CONFIGURACAO_PADRAO, detalhes });
       return abrir(await gerarPlanilhaExportacao(preparada));
     };
     const professores = projeto.entidades.professores.map(({ nome }) => nome);
@@ -144,12 +142,11 @@ describe("geração da pasta de trabalho Excel", () => {
 
   it("aceita modo econômico P&B e abas individuais por turma/professor em escola menor", async () => {
     const { projeto } = projetoComResultado(1, 0);
-    const config: ConfiguracaoExportacao = {
-      ...criarConfiguracaoPadrao(projeto),
+    const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, {
+      ...CONFIGURACAO_PADRAO,
       estilo: "monocromatico",
       excel: { abasIndividuais: true },
-    };
-    const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, config);
+    });
     const bytes = await gerarPlanilhaExportacao(preparada);
     const workbook = await abrir(bytes);
     const nomes = workbook.worksheets.map((s) => s.name);

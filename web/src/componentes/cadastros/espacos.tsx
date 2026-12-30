@@ -15,16 +15,9 @@ import { SeletorMultiplo } from "../ui/seletor-multiplo";
 import { EstadoVazio } from "../ui/tabela";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import type { GrupoRecursos, Sala } from "../../contratos/entidades";
-import { criarSalasBase, guardarNaLista, turmasSemSalaBaseValida } from "../../dominio/cadastros";
+import { tipoSalaSchema } from "../../contratos/enums";
+import { ROTULOS_TIPO_SALA, criarSalasBase, guardarNaLista, turmasSemSalaBaseValida } from "../../dominio/cadastros";
 import { contar, gerarId, normalizarTexto } from "../../dominio/utilidades";
-
-const TIPOS: { valor: Sala["tipo"]; rotulo: string }[] = [
-  { valor: "regular", rotulo: "Sala regular" },
-  { valor: "laboratorio", rotulo: "Laboratório" },
-  { valor: "quadra", rotulo: "Quadra" },
-  { valor: "auditorio", rotulo: "Auditório" },
-  { valor: "outro", rotulo: "Outro" },
-];
 
 type Aberto = { sala: Sala | null } | { grupo: GrupoRecursos | null } | null;
 
@@ -40,9 +33,8 @@ export function TelaEspacos() {
   const editor: EditorProps = { projeto, tentarGravar, aoFechar: () => setAberto(null) };
   const semSalaBase = turmasSemSalaBaseValida(projeto).length;
   const nomeDaUnidade = (sala: Sala) => unidades.find((unidade) => unidade.id === sala.idUnidade)?.nome ?? "";
-  const nomeDoTipo = (sala: Sala) => TIPOS.find((tipo) => tipo.valor === sala.tipo)!.rotulo;
   const encontradas = salas.filter((sala) =>
-    normalizarTexto(`${sala.nome} ${nomeDoTipo(sala)} ${nomeDaUnidade(sala)}`).includes(normalizarTexto(busca)),
+    normalizarTexto(`${sala.nome} ${ROTULOS_TIPO_SALA[sala.tipo]} ${nomeDaUnidade(sala)}`).includes(normalizarTexto(busca)),
   );
 
   return (
@@ -100,7 +92,7 @@ export function TelaEspacos() {
               <LinhaQueAbre key={sala.id} acao="Editar sala" aoAbrir={() => setAberto({ sala })}>
                 <span className="flex min-w-36 flex-1 flex-wrap items-center gap-1.5 font-medium">
                   {sala.nome}
-                  {sala.tipo === "regular" ? null : <Etiqueta>{nomeDoTipo(sala)}</Etiqueta>}
+                  {sala.tipo === "regular" ? null : <Etiqueta>{ROTULOS_TIPO_SALA[sala.tipo]}</Etiqueta>}
                 </span>
                 {unidades.length > 1 ? (
                   <span className="w-36 truncate text-tinta-secundaria">{nomeDaUnidade(sala)}</span>
@@ -162,7 +154,7 @@ function DialogoSala({ projeto, tentarGravar, aoFechar, sala }: EditorProps & { 
             id="sala-tipo"
             valor={dados.tipo}
             aoMudarValor={(tipo) => mudar({ tipo: tipo as Sala["tipo"] })}
-            opcoes={TIPOS}
+            opcoes={tipoSalaSchema.options.map((tipo) => ({ valor: tipo, rotulo: ROTULOS_TIPO_SALA[tipo] }))}
           />
         </Campo>
         <Campo id="sala-capacidade" rotulo="Lugares">

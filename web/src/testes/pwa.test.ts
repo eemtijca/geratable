@@ -159,28 +159,11 @@ describe("PWA e Service Worker determinístico", () => {
     expect(terceira.versao).not.toBe(versao1);
   });
 
-  it("mapeia index.html para rotas limpas e não usa eval/Function na Central de Exportação", async () => {
+  it("mapeia index.html para rotas limpas", async () => {
     const modulo = await carregarModuloSw();
     expect(modulo.arquivoParaUrl("index.html")).toBe("/");
     expect(modulo.arquivoParaUrl("projeto/grade/index.html")).toBe("/projeto/grade/");
     expect(modulo.arquivoParaUrl("_next/static/chunks/app.js")).toBe("/_next/static/chunks/app.js");
-    const central = fs.readFileSync(
-      path.join(
-        RAIZ_REPOSITORIO,
-        "web",
-        "src",
-        "componentes",
-        "exportacao",
-        "central-exportacao.tsx",
-      ),
-      "utf8",
-    );
-    expect(central).toContain('await import("../../servicos/exportacao/pdf")');
-    expect(central).toContain('await import("../../servicos/exportacao/planilha")');
-    expect(central).not.toMatch(/from\s+["'][^"']*servicos\/exportacao\/(pdf|planilha)["']/);
-    expect(central).not.toMatch(/\beval\s*\(|new Function\s*\(/);
-    expect(central).not.toContain("dangerouslySetInnerHTML");
-    expect(central).not.toMatch(/<script\b/i);
   });
 
   it("registra o Service Worker sem recarregar automaticamente durante edição", () => {

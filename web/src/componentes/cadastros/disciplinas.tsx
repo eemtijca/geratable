@@ -8,7 +8,7 @@ import { Botao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
 import { Campo, Entrada } from "../ui/entrada";
 import { Etiqueta } from "../ui/etiqueta";
-import { Interruptor } from "../ui/interruptor";
+import { Opcao } from "../ui/interruptor";
 import { LinhaQueAbre, Lista } from "../ui/lista";
 import { Seletor } from "../ui/seletor";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
@@ -141,14 +141,12 @@ function DialogoDisciplina({ projeto, tentarGravar, aoFechar, disciplina }: Edit
             />
           </div>
         </fieldset>
-        <label htmlFor="disciplina-carga" className="col-span-2 flex min-h-11 items-center justify-between gap-3 text-sm">
-          Carga cognitiva alta
-          <Interruptor
-            id="disciplina-carga"
-            marcado={cargaCognitiva === "alta"}
-            aoMudarMarcado={(alta) => setCargaCognitiva(alta ? "alta" : "media")}
-          />
-        </label>
+        <Opcao
+          rotulo="Carga cognitiva alta"
+          className="col-span-2"
+          marcado={cargaCognitiva === "alta"}
+          aoMudarMarcado={(alta) => setCargaCognitiva(alta ? "alta" : "media")}
+        />
       </div>
     </Dialogo>
   );

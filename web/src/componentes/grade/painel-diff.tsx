@@ -7,7 +7,7 @@ import { coresDisciplinaParaFundo } from "../../dominio/identidade";
 import { MUDANCAS } from "../../dominio/perturbacao";
 import { useInterfaceGrade } from "../../estado/interface-grade";
 import { Etiqueta } from "../ui/etiqueta";
-import { Interruptor } from "../ui/interruptor";
+import { Opcao } from "../ui/interruptor";
 import { cn } from "../ui/utilitarios";
 import { PainelDaGrade } from "./painel-da-grade";
 import { SiglaDisciplina } from "./sigla-disciplina";
@@ -66,14 +66,7 @@ export function PainelDiff({
     >
       <div className={cn("flex flex-col gap-3", !emGaveta && "p-4")}>
         {alteracoes.length > 0 ? (
-          <label className="flex items-center justify-between gap-2 text-[13px] font-medium text-tinta toque:min-h-11">
-            Destacar na grade
-            <Interruptor
-              marcado={destacar}
-              aoMudarMarcado={() => alternarDestaque()}
-              ariaLabel="Destacar alterações na grade"
-            />
-          </label>
+          <Opcao rotulo="Destacar alterações na grade" marcado={destacar} aoMudarMarcado={alternarDestaque} />
         ) : null}
         {MUDANCAS.map(({ severidade, rotulo }) => {
           const doTipo = alteracoes.filter((alteracao) => alteracao.severidade === severidade);

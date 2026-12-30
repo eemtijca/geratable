@@ -1,4 +1,5 @@
 // Agrupamento determinístico de alocações em blocos geminados e blocos pendentes.
+import type { Trava } from "../contratos/cenarios";
 import type { Alocacao } from "../contratos/resultado";
 import type { EventoMatriz } from "../contratos/matrizCurricular";
 import type { SlotGrade } from "./tipos";
@@ -14,6 +15,19 @@ export interface BlocoAlocacao {
 
 export function chaveSlot(slot: SlotGrade): string {
   return `${slot.dia}|${slot.idTurno}|${slot.indiceTempo}`;
+}
+
+/** Uma trava sem sala prende só o horário. */
+export function travaCorrespondeAlocacao(trava: Trava, aloc: Alocacao): boolean {
+  return (
+    trava.idEvento === aloc.idEvento &&
+    chaveSlot(trava) === chaveSlot(aloc) &&
+    (trava.idSala === undefined || trava.idSala === aloc.idSala)
+  );
+}
+
+export function alocacaoTravada(travas: readonly Trava[], aloc: Alocacao): boolean {
+  return travas.some((trava) => travaCorrespondeAlocacao(trava, aloc));
 }
 
 function compararAlocacoes(a: Alocacao, b: Alocacao): number {

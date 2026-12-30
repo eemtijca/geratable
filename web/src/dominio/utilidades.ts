@@ -8,6 +8,14 @@ export function normalizarTexto(texto: string): string {
     .replace(/\s+/g, " ");
 }
 
+/** Começo de um nome de arquivo: minúsculas sem acento, separadas por hífen. */
+export function nomeParaArquivo(texto: string): string {
+  const nome = normalizarTexto(texto)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return nome.slice(0, 60) || "escola";
+}
+
 export function gerarId(preferido: string, existentes: Iterable<string>): string {
   const usados = new Set(existentes);
   const base =

@@ -2,7 +2,7 @@
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { Alocacao } from "../contratos/resultado";
 import type { EventoMatriz } from "../contratos/matrizCurricular";
-import type { SlotGrade } from "./tipos";
+import { alocacaoTravada, chaveSlot } from "./gradeBlocos";
 import { coresDisciplinaParaFundo } from "./identidade";
 
 export interface DetalheAlocacao {
@@ -91,10 +91,6 @@ export function detalharAlocacao(projeto: ProjetoGrade, aloc: Alocacao): Detalhe
   };
 }
 
-function mesmoSlot(a: SlotGrade, b: SlotGrade): boolean {
-  return a.dia === b.dia && a.idTurno === b.idTurno && a.indiceTempo === b.indiceTempo;
-}
-
 export function statusDisponibilidadeProfessor(
   projeto: ProjetoGrade,
   idProfessor: string,
@@ -136,7 +132,7 @@ export function inspecionarAlocacao(
     }
     for (const outro of cenario.resultado.alocacoes) {
       if (outro.id === aloc.id) continue;
-      if (!mesmoSlot(aloc, outro)) continue;
+      if (chaveSlot(aloc) !== chaveSlot(outro)) continue;
       const outroEvento = eventoDaAlocacao(projeto, outro);
       if (!outroEvento) continue;
       if (outroEvento.idTurmas.some((t) => evento.idTurmas.includes(t))) {
@@ -159,15 +155,7 @@ export function inspecionarAlocacao(
       descricao: "A turma não cabe na sala.",
     });
   }
-  const travada = cenario.travas.some(
-    (t) =>
-      t.idEvento === aloc.idEvento &&
-      t.dia === aloc.dia &&
-      t.idTurno === aloc.idTurno &&
-      t.indiceTempo === aloc.indiceTempo &&
-      (t.idSala === undefined || t.idSala === aloc.idSala),
-  );
-  return { detalhe, conflitos, idsProfessoresNoPreferencial, travada };
+  return { detalhe, conflitos, idsProfessoresNoPreferencial, travada: alocacaoTravada(cenario.travas, aloc) };
 }
 
 export function resumirDocente(

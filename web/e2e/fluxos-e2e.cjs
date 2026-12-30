@@ -888,9 +888,9 @@ async function fluxo07ExportacaoLocal(page, _contexto, monitor) {
   } else {
     await page.getByRole("tab", { name: "PDF", exact: true }).click();
     await page.getByText("Cabeçalho, brasão e rodapé", { exact: true }).click();
-    await page.locator("#exportacao-nome-escola").waitFor({ state: "visible" });
+    await page.locator("#exportacao-vigencia").waitFor({ state: "visible" });
     // Ctrl+S deve salvar no handle via File System Access e impedir o salvamento nativo da página.
-    await page.locator("#exportacao-nome-escola").focus();
+    await page.locator("#exportacao-vigencia").focus();
     await page.keyboard.press("Control+s");
     await page.waitForFunction(() => (window.__arquivosSalvos?.length ?? 0) >= 1, null, {
       timeout: 15000,

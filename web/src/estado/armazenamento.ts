@@ -6,7 +6,7 @@ import type { Cenario } from "../contratos/cenarios";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { conferirProjeto } from "../dominio/coerencia";
 import { dataHoraIsoLocal, gerarId } from "../dominio/utilidades";
-import { criarRepositorioLocal, type RepositorioLocal, type ResumoProjetoLocal } from "../servicos/banco-local";
+import { repositorioLocal, type RepositorioLocal, type ResumoProjetoLocal } from "../servicos/banco-local";
 
 export type EstadoSincronizacao = "ocioso" | "salvando" | "salvo" | "erro";
 export const LIMITE_EDICOES_BACKUP = 5;
@@ -86,7 +86,7 @@ function mensagemDeErro(erro: unknown): string {
 }
 
 export function criarArmazenamentoProjeto(
-  repositorio: RepositorioLocal = criarRepositorioLocal(),
+  repositorio: RepositorioLocal = repositorioLocal,
   atrasoMs = 180,
 ) {
   let espera: ReturnType<typeof setTimeout> | null = null;

@@ -1,7 +1,7 @@
 // Operações puras de cadastro. As que criam devolvem só o que entra de novo, para a tela poder mostrar antes de
 // gravar; as que mudam o que já existe alteram o rascunho recebido.
 import type { ProjetoGrade } from "../contratos/projetoGrade";
-import type { Disciplina, Professor, Turma } from "../contratos/entidades";
+import type { Disciplina, Professor, Sala, Turma } from "../contratos/entidades";
 import { chaveSlot } from "./gradeBlocos";
 import { proximaCorDisciplina } from "./identidade";
 import type { SlotGrade } from "./tipos";
@@ -9,6 +9,14 @@ import { enumerar, gerarId, normalizarTexto } from "./utilidades";
 
 export type Cadastro = "disciplinas" | "turmas" | "salas" | "gruposRecursos" | "professores";
 export type StatusDisponibilidade = Professor["disponibilidade"][number]["status"];
+
+export const ROTULOS_TIPO_SALA: Record<Sala["tipo"], string> = {
+  regular: "Sala regular",
+  laboratorio: "Laboratório",
+  quadra: "Quadra",
+  auditorio: "Auditório",
+  outro: "Outro espaço",
+};
 
 /** Põe o item no lugar do que tem o mesmo identificador ou, se for novo, no fim da lista. */
 export function guardarNaLista<T extends { id: string }>(lista: T[], item: T): void {

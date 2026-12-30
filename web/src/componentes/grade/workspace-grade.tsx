@@ -15,7 +15,6 @@ import {
 } from "@dnd-kit/core";
 import { Activity, ArrowRightLeft, FileText, Inbox, Play, ShieldCheck } from "lucide-react";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
-import type { Alocacao } from "../../contratos/resultado";
 import { enriquecerDiferencaPerturbacao } from "../../dominio/cenarios";
 import {
   calcularMapaViabilidadeDaAlocacao,
@@ -27,7 +26,7 @@ import {
   retirarBlocoParaBancada,
   type ResultadoOperacaoGrade,
 } from "../../dominio/grade";
-import type { BlocoPendente } from "../../dominio/gradeBlocos";
+import { alocacaoTravada, type BlocoPendente } from "../../dominio/gradeBlocos";
 import { detalharAlocacao } from "../../dominio/gradeAnalise";
 import type { SlotGrade } from "../../dominio/tipos";
 import { formatarMinutos, nomeDiaSemanaCompleto } from "../../dominio/utilidades";
@@ -94,23 +93,6 @@ function BotaoOtimizar({ rotulo = "Otimizar", className }: { rotulo?: string; cl
   );
 }
 
-function calcularTravadas(cenario: ProjetoGrade["cenarios"][number] | undefined, alocacoes: Alocacao[]): Set<string> {
-  const set = new Set<string>();
-  if (!cenario?.resultado) return set;
-  for (const aloc of alocacoes) {
-    const travada = cenario.travas.some(
-      (t) =>
-        t.idEvento === aloc.idEvento &&
-        t.dia === aloc.dia &&
-        t.idTurno === aloc.idTurno &&
-        t.indiceTempo === aloc.indiceTempo &&
-        (t.idSala === undefined || t.idSala === aloc.idSala),
-    );
-    if (travada) set.add(aloc.id);
-  }
-  return set;
-}
-
 function rotuloDaVaga(projeto: ProjetoGrade, slot: SlotGrade): string {
   const tempo = projeto.calendario.turnos
     .find((turno) => turno.id === slot.idTurno)
@@ -169,7 +151,10 @@ export function WorkspaceGrade() {
     for (const aloc of alocacoes) mapa.set(aloc.id, detalharAlocacao(projeto, aloc));
     return mapa;
   }, [projeto, alocacoes]);
-  const travadas = useMemo(() => calcularTravadas(cenario, alocacoes), [cenario, alocacoes]);
+  const travadas = useMemo(
+    () => new Set(alocacoes.filter((aula) => alocacaoTravada(cenario?.travas ?? [], aula)).map(({ id }) => id)),
+    [cenario, alocacoes],
+  );
   const diferenca = useMemo(
     () => (projeto && idCenario ? enriquecerDiferencaPerturbacao(projeto, idCenario) : { diferenca: null, alteracoes: [] }),
     [projeto, idCenario],

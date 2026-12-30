@@ -144,6 +144,7 @@ describe("auditoria anti-AI slop das telas", () => {
       "src/app/projeto/exportar/page.tsx",
       "src/componentes/exportacao/central-exportacao.tsx",
       "src/componentes/exportacao/previa-exportacao.tsx",
+      "src/servicos/exportacao/arquivo.ts",
       "src/servicos/exportacao/pdf.ts",
       "src/servicos/exportacao/planilha.ts",
       "src/servicos/pwa.ts",
@@ -169,9 +170,6 @@ describe("auditoria anti-AI slop das telas", () => {
     expect(central.replace(/\s+/g, " ")).toContain(
       "Os nomes dos professores, ocultos nas aulas, continuam nas abas deles, em “Resumo e Lotação” e em “Base Plana (Dados)”.",
     );
-    expect(central).not.toMatch(/import\s+[^;]*from\s+["'][^"']*servicos\/exportacao/);
-    expect(central).not.toMatch(/\beval\s*\(|new Function\s*\(/);
-    expect(central).not.toContain("dangerouslySetInnerHTML");
     const pdf = fs.readFileSync(path.join(base, "src", "servicos", "exportacao", "pdf.ts"), "utf8");
     expect(pdf).toContain("embedFont");
     expect(pdf).toContain("registerFontkit");
@@ -184,13 +182,11 @@ describe("auditoria anti-AI slop das telas", () => {
     expect(xlsx).toContain("fullCalcOnLoad = true");
     expect(xlsx).toContain('const ABA_BASE = "Base Plana (Dados)"');
     expect(xlsx).toContain("'${ABA_BASE}'!");
-    const brasao = fs.readFileSync(
-      path.join(base, "src", "servicos", "brasao-local.ts"),
-      "utf8",
-    );
+    const brasao = fs.readFileSync(path.join(base, "src", "servicos", "brasao-local.ts"), "utf8");
     expect(brasao).toContain("2 * 1024 * 1024");
-    expect(brasao).toContain("BRASAO_DIMENSAO_MAXIMA_PNG = 512");
-    expect(brasao).toContain("URL.revokeObjectURL");
+    expect(brasao).toContain("LADO_MAXIMO = 512");
+    const imagem = fs.readFileSync(path.join(base, "src", "componentes", "exportacao", "brasao.tsx"), "utf8");
+    expect(imagem).toContain("return () => URL.revokeObjectURL(url)");
     const shell = fs.readFileSync(
       path.join(base, "src", "componentes", "shell-projeto.tsx"),
       "utf8",
@@ -209,21 +205,22 @@ describe("auditoria anti-AI slop das telas", () => {
     expect(manifest.background_color).toBe("#F7F8F6");
   });
 
-  it("isola o ExcelJS em importação dinâmica fora da home e dos cadastros", () => {
+  it("ExcelJS e pdf-lib só chegam por importação dinâmica, e nenhum código roda por texto", () => {
     const base = path.join(RAIZ_REPOSITORIO, "web", "src");
-    const assistente = fs.readFileSync(
-      path.join(base, "componentes", "importacao", "assistente-importacao.tsx"),
-      "utf8",
-    );
-    expect(assistente).toContain('await import("../../dominio/importacao/planilha")');
-    expect(assistente).not.toMatch(/import\s+[^;]*from\s+["'][^"']*planilha["']/);
-    for (const arquivo of listarFontesUi(path.join(base, "componentes", "cadastros"))) {
+    const pesados = /(?:exportacao\/pdf|\/planilha|^exceljs|^pdf-lib|^@pdf-lib\/fontkit)$/;
+    const donos = ["dominio/importacao/planilha.ts", "servicos/exportacao/pdf.ts", "servicos/exportacao/planilha.ts"];
+    const dinamicas: string[] = [];
+    for (const arquivo of listarFontesUi(base)) {
+      const relativo = path.relative(base, arquivo).split(path.sep).join("/");
+      if (relativo.startsWith("testes/")) continue;
       const texto = fs.readFileSync(arquivo, "utf8");
-      expect(texto).not.toMatch(/from\s+["'][^"']*planilha["']/);
-      expect(texto).not.toMatch(/import\s*\(\s*["'][^"']*planilha["']/);
+      expect(texto, relativo).not.toMatch(/\beval\s*\(|new Function\s*\(|dangerouslySetInnerHTML/);
+      for (const [, tipo, origem] of texto.matchAll(/^import\s+(type\s)?[^;]*?from\s+["']([^"']+)["']/gm)) {
+        const caminho = origem!.replace(/^\.\//, `${path.posix.dirname(relativo)}/`);
+        if (!tipo && pesados.test(caminho)) expect(donos, `${relativo} importa ${origem}`).toContain(relativo);
+      }
+      if (/\bimport\(\s*["'][^"']*(?:planilha|pdf)["']/.test(texto)) dinamicas.push(relativo);
     }
-    const home = fs.readFileSync(path.join(base, "componentes", "pagina-inicial.tsx"), "utf8");
-    expect(home).not.toMatch(/from\s+["'][^"']*planilha["']/);
-    expect(home).not.toMatch(/import\s*\(\s*["'][^"']*planilha["']/);
+    expect(dinamicas.sort()).toEqual(["componentes/importacao/assistente-importacao.tsx", "servicos/exportacao/arquivo.ts"]);
   });
 });

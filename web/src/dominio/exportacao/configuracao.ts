@@ -1,162 +1,69 @@
-// Configuração local de exportação: padrões, normalização e rótulos de interface.
+// Preferências de exportação guardadas no dispositivo: formato, padrões e leitura do que uma versão antiga salvou.
+import { tipoSalaSchema } from "../../contratos/enums";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
-import type {
-  ConfiguracaoExportacao,
-  EstiloExportacao,
-  FiltrosExportacao,
-  FormatoQuadroMestre,
-  LayoutPdf,
-  ModoDisciplina,
-  TipoSalaExportacao,
-} from "./tipos";
+import { z } from "../../contratos/zod";
 
-export const TIPOS_SALA_EXPORTACAO: readonly TipoSalaExportacao[] = [
-  "regular",
-  "laboratorio",
-  "quadra",
-  "auditorio",
-  "outro",
-];
+/** Cada opção traz o seu padrão, usado quando falta valor salvo ou ele não serve mais. */
+const grupo = <T extends z.ZodRawShape>(opcoes: T) => z.preprocess((salvo) => salvo ?? {}, z.object(opcoes));
+const simOuNao = (padrao: boolean) => z.boolean().catch(padrao);
+/** `null` é tudo; lista vazia é nada. */
+const selecao = <T extends z.ZodType<string>>(item: T) => z.array(item).nullable().catch(null);
 
-export const LAYOUTS_PDF: readonly LayoutPdf[] = [
-  "mural_turmas",
-  "professores",
-  "salas",
-  "quadro_mestre",
-  "auditoria",
-];
+const configuracaoSchema = z.object({
+  cabecalho: grupo({ subtituloVigencia: z.string().max(120).catch("") }),
+  estilo: z.enum(["colorido", "monocromatico"]).catch("colorido"),
+  detalhes: grupo({
+    disciplina: z.enum(["sigla", "nome"]).catch("sigla"),
+    incluirSala: simOuNao(true),
+    ocultarProfessores: simOuNao(false),
+    incluirRodape: simOuNao(true),
+  }),
+  pdf: grupo({
+    layout: z.enum(["mural_turmas", "professores", "salas", "quadro_mestre", "auditoria"]).catch("mural_turmas"),
+    professoresPorPagina: z.literal([1, 2]).catch(1),
+    incluirLinhaAssinatura: simOuNao(false),
+    formatoQuadroMestre: z.enum(["a3", "a4"]).catch("a3"),
+  }),
+  excel: grupo({ abasIndividuais: simOuNao(false) }),
+  filtros: grupo({
+    turmas: selecao(z.string()),
+    professores: selecao(z.string()),
+    salas: selecao(z.string()),
+    turnos: selecao(z.string()),
+    tiposSala: selecao(tipoSalaSchema),
+  }),
+});
 
-export function filtrosTodos(): FiltrosExportacao {
+export type ConfiguracaoExportacao = z.infer<typeof configuracaoSchema>;
+export type FiltrosExportacao = ConfiguracaoExportacao["filtros"];
+export type LayoutPdf = ConfiguracaoExportacao["pdf"]["layout"];
+
+export const CONFIGURACAO_PADRAO: ConfiguracaoExportacao = configuracaoSchema.parse({});
+
+/** Um filtro cujos itens deixaram de existir não filtra mais nada; o que a pessoa esvaziou continua vazio. */
+function selecaoValida<T extends string>(salva: T[] | null, atuais: readonly T[]): T[] | null {
+  if (salva === null || atuais.length === 0) return null;
+  const validos = salva.filter((item) => atuais.includes(item));
+  return validos.length === 0 && salva.length > 0 ? null : validos;
+}
+
+/** As preferências salvas, com os filtros conferidos com o que o projeto tem hoje. */
+export function resolverConfiguracao({ calendario, entidades }: ProjetoGrade, salva?: unknown): ConfiguracaoExportacao {
+  const config = configuracaoSchema.safeParse(salva).data ?? CONFIGURACAO_PADRAO;
+  const ids = (itens: readonly { id: string }[]) => itens.map(({ id }) => id);
+  const { turmas, professores, salas, turnos, tiposSala } = config.filtros;
   return {
-    turmas: null,
-    professores: null,
-    salas: null,
-    turnos: null,
-    tiposSala: null,
-  };
-}
-
-export function criarConfiguracaoPadrao(projeto: ProjetoGrade): ConfiguracaoExportacao {
-  return {
-    cabecalho: {
-      nomeEscola: projeto.projeto.nomeEscola,
-      anoLetivo: projeto.projeto.anoLetivo,
-      subtituloVigencia: "",
-    },
-    estilo: "colorido",
-    detalhes: {
-      disciplina: "sigla",
-      incluirSala: true,
-      ocultarProfessores: false,
-      incluirRodape: true,
-    },
-    pdf: {
-      layout: "mural_turmas",
-      professoresPorPagina: 1,
-      incluirLinhaAssinatura: false,
-      formatoQuadroMestre: "a3",
-    },
-    excel: {
-      abasIndividuais: false,
-    },
-    filtros: filtrosTodos(),
-  };
-}
-
-/** Um filtro salvo cujos itens deixaram de existir não filtra mais nada; o que a pessoa esvaziou continua vazio. */
-function selecaoValida<T extends string>(valor: unknown, atuais: readonly T[]): T[] | null {
-  if (!Array.isArray(valor) || atuais.length === 0) return null;
-  const validos = atuais.filter((item) => valor.includes(item));
-  return validos.length === 0 && valor.length > 0 ? null : validos;
-}
-
-function booleano(valor: unknown, padrao: boolean): boolean {
-  return typeof valor === "boolean" ? valor : padrao;
-}
-
-function texto(valor: unknown, padrao: string, max = 160): string {
-  return typeof valor === "string" ? valor.slice(0, max) : padrao;
-}
-
-/** Mescla preferências locais possivelmente antigas com os padrões atuais, sem confiar em IDs inexistentes. */
-export function resolverConfiguracao(
-  projeto: ProjetoGrade,
-  salva?: Partial<ConfiguracaoExportacao> | null,
-): ConfiguracaoExportacao {
-  const padrao = criarConfiguracaoPadrao(projeto);
-  if (!salva) return padrao;
-
-  const estilo: EstiloExportacao =
-    salva.estilo === "monocromatico" || salva.estilo === "colorido" ? salva.estilo : padrao.estilo;
-  const disciplina: ModoDisciplina =
-    salva.detalhes?.disciplina === "nome" || salva.detalhes?.disciplina === "sigla"
-      ? salva.detalhes.disciplina
-      : padrao.detalhes.disciplina;
-  const layout =
-    salva.pdf?.layout && LAYOUTS_PDF.includes(salva.pdf.layout)
-      ? salva.pdf.layout
-      : padrao.pdf.layout;
-  const formato: FormatoQuadroMestre =
-    salva.pdf?.formatoQuadroMestre === "a4" || salva.pdf?.formatoQuadroMestre === "a3"
-      ? salva.pdf.formatoQuadroMestre
-      : padrao.pdf.formatoQuadroMestre;
-  const professoresPorPagina = salva.pdf?.professoresPorPagina === 2 ? 2 : 1;
-
-  const filtros = salva.filtros;
-  return {
-    cabecalho: {
-      nomeEscola: texto(salva.cabecalho?.nomeEscola, padrao.cabecalho.nomeEscola).trim() || padrao.cabecalho.nomeEscola,
-      anoLetivo:
-        typeof salva.cabecalho?.anoLetivo === "number" &&
-        Number.isInteger(salva.cabecalho.anoLetivo) &&
-        salva.cabecalho.anoLetivo >= 2000 &&
-        salva.cabecalho.anoLetivo <= 2100
-          ? salva.cabecalho.anoLetivo
-          : padrao.cabecalho.anoLetivo,
-      subtituloVigencia: texto(salva.cabecalho?.subtituloVigencia, "", 120),
-    },
-    estilo,
-    detalhes: {
-      disciplina,
-      incluirSala: booleano(salva.detalhes?.incluirSala, padrao.detalhes.incluirSala),
-      ocultarProfessores: booleano(salva.detalhes?.ocultarProfessores, padrao.detalhes.ocultarProfessores),
-      incluirRodape: booleano(salva.detalhes?.incluirRodape, padrao.detalhes.incluirRodape),
-    },
-    pdf: {
-      layout,
-      professoresPorPagina,
-      incluirLinhaAssinatura: booleano(
-        salva.pdf?.incluirLinhaAssinatura,
-        padrao.pdf.incluirLinhaAssinatura,
-      ),
-      formatoQuadroMestre: formato,
-    },
-    excel: {
-      abasIndividuais: booleano(salva.excel?.abasIndividuais, padrao.excel.abasIndividuais),
-    },
+    ...config,
     filtros: {
-      turmas: selecaoValida(filtros?.turmas, projeto.entidades.turmas.map(({ id }) => id)),
-      professores: selecaoValida(filtros?.professores, projeto.entidades.professores.map(({ id }) => id)),
-      salas: selecaoValida(filtros?.salas, projeto.entidades.salas.map(({ id }) => id)),
-      turnos: selecaoValida(filtros?.turnos, projeto.calendario.turnos.map(({ id }) => id)),
-      tiposSala: selecaoValida(
-        filtros?.tiposSala,
-        TIPOS_SALA_EXPORTACAO.filter((tipo) => projeto.entidades.salas.some((sala) => sala.tipo === tipo)),
-      ),
+      turmas: selecaoValida(turmas, ids(entidades.turmas)),
+      professores: selecaoValida(professores, ids(entidades.professores)),
+      salas: selecaoValida(salas, ids(entidades.salas)),
+      turnos: selecaoValida(turnos, ids(calendario.turnos)),
+      tiposSala: selecaoValida(tiposSala, entidades.salas.map(({ tipo }) => tipo)),
     },
   };
 }
 
-export function filtroInclui(selecao: string[] | null, id: string): boolean {
-  return selecao === null || selecao.includes(id);
-}
-
-export function filtroAtivo(filtros: FiltrosExportacao): boolean {
-  return (
-    filtros.turmas !== null ||
-    filtros.professores !== null ||
-    filtros.salas !== null ||
-    filtros.turnos !== null ||
-    filtros.tiposSala !== null
-  );
+export function filtroInclui<T extends string>(selecionados: T[] | null, item: T): boolean {
+  return selecionados === null || selecionados.includes(item);
 }

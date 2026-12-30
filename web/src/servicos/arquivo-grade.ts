@@ -1,7 +1,7 @@
 // Arquivo portátil .grade.json: gravação direta com File System Access, onde o navegador a oferece, ou download.
 import { carregarProjetoGrade, type ErroContrato } from "../contratos/migracao";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
-import { normalizarTexto } from "../dominio/utilidades";
+import { nomeParaArquivo } from "../dominio/utilidades";
 import { baixarArquivoParaDispositivo } from "./compartilhamento";
 
 export interface HandleArquivoSessao {
@@ -50,20 +50,9 @@ export function lerProjetoGrade(texto: string): ProjetoGrade {
   return resultado.projeto;
 }
 
-function serializarProjetoGrade(projeto: ProjetoGrade): string {
-  return JSON.stringify(projeto, null, 2);
-}
-
-function nomeArquivoGrade(projeto: ProjetoGrade): string {
-  const base = normalizarTexto(projeto.projeto.nomeEscola)
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60);
-  return `${base || "projeto"}.grade.json`;
-}
-
 export function arquivoDoProjeto(projeto: ProjetoGrade): File {
-  return new File([serializarProjetoGrade(projeto)], nomeArquivoGrade(projeto), { type: TIPO_GRADE });
+  const nome = `${nomeParaArquivo(projeto.projeto.nomeEscola)}.grade.json`;
+  return new File([JSON.stringify(projeto, null, 2)], nome, { type: TIPO_GRADE });
 }
 
 interface SeletorDeArquivos {
@@ -114,28 +103,28 @@ async function podeEscrever(handle: HandleArquivoSessao): Promise<boolean> {
  * avulsa, baixa o arquivo.
  */
 export async function salvarProjetoGrade(projeto: ProjetoGrade, { copia = false } = {}): Promise<ResultadoSalvamento> {
-  const nomeArquivo = nomeArquivoGrade(projeto);
+  const arquivo = arquivoDoProjeto(projeto);
   const seletor = copia ? null : seletorDeArquivos();
   if (!seletor) {
-    baixarArquivoParaDispositivo(arquivoDoProjeto(projeto));
-    return { modo: "download", nomeArquivo };
+    baixarArquivoParaDispositivo(arquivo);
+    return { modo: "download", nomeArquivo: arquivo.name };
   }
   const { id } = projeto.projeto;
   try {
     const handle =
       handlesDaSessao.get(id) ??
       (await seletor.showSaveFilePicker({
-        suggestedName: nomeArquivo,
+        suggestedName: arquivo.name,
         types: [{ description: "Projeto GeraTable (.grade.json)", accept: { [TIPO_GRADE]: [".json"] } }],
       }));
     if (!(await podeEscrever(handle))) {
       throw new ErroArquivoGrade("Permissão de escrita negada para o arquivo selecionado.");
     }
     const escritor = await handle.createWritable();
-    await escritor.write(serializarProjetoGrade(projeto));
+    await escritor.write(await arquivo.text());
     await escritor.close();
     handlesDaSessao.set(id, handle);
-    return { modo: "handle", nomeArquivo: handle.name || nomeArquivo };
+    return { modo: "handle", nomeArquivo: handle.name || arquivo.name };
   } catch (erro) {
     if (ehCancelamento(erro)) return { modo: "cancelado" };
     // O arquivo pode ter sido movido ou apagado: a próxima tentativa volta a perguntar onde salvar.

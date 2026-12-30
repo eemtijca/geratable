@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RAIZ_REPOSITORIO } from "./auxiliares";
 import { criarModeloFundamental } from "../dominio/modelos";
 import { projetarRequisicaoOtimizacao } from "../contratos/indice";
-import { criarConfiguracaoPadrao } from "../dominio/exportacao/configuracao";
-import type { ConfiguracaoExportacao, BrasaoArmazenado } from "../dominio/exportacao/tipos";
+import { CONFIGURACAO_PADRAO } from "../dominio/exportacao/configuracao";
+import type { BrasaoArmazenado } from "../dominio/exportacao/tipos";
 import { criarRepositorioLocal } from "../servicos/banco-local";
 import {
   criarArmazenamentoProjeto,
@@ -90,12 +90,11 @@ describe("persistência local de exportação e privacidade do brasão", () => {
     const projeto = criarModeloFundamental(new Date("2026-02-02T10:00:00-03:00"));
     const id = projeto.projeto.id;
     await repo.salvarProjeto(projeto);
-    const config: ConfiguracaoExportacao = {
-      ...criarConfiguracaoPadrao(projeto),
+    await repo.salvarPreferenciasExportacao(id, {
+      ...CONFIGURACAO_PADRAO,
       estilo: "monocromatico",
-      pdf: { ...criarConfiguracaoPadrao(projeto).pdf, layout: "auditoria" },
-    };
-    await repo.salvarPreferenciasExportacao(id, config);
+      pdf: { ...CONFIGURACAO_PADRAO.pdf, layout: "auditoria" },
+    });
     const lida = await repo.obterPreferenciasExportacao(id);
     expect(lida?.estilo).toBe("monocromatico");
     expect(lida?.pdf.layout).toBe("auditoria");

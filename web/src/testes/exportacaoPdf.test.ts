@@ -6,13 +6,13 @@ import { PDFDict, PDFDocument, PDFName, PDFPage } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import { RAIZ_REPOSITORIO } from "./auxiliares";
 import { projetoComResultado } from "./auxiliaresGrade";
-import { criarConfiguracaoPadrao } from "../dominio/exportacao/configuracao";
+import {
+  CONFIGURACAO_PADRAO,
+  type ConfiguracaoExportacao,
+  type LayoutPdf,
+} from "../dominio/exportacao/configuracao";
 import { prepararExportacao } from "../dominio/exportacao/preparacao";
-import type {
-  ConfiguracaoExportacao,
-  EstiloExportacao,
-  LayoutPdf,
-} from "../dominio/exportacao/tipos";
+import { ROTULOS_LAYOUT } from "../dominio/exportacao/tipos";
 import { gerarPdfExportacao, type FontesPdf } from "../servicos/exportacao/pdf";
 
 const FONTES: FontesPdf = {
@@ -49,18 +49,15 @@ function inspecionarFontes(documento: PDFDocument): {
 }
 
 function configurar(
-  base: ConfiguracaoExportacao,
   layout: LayoutPdf,
-  estilo: EstiloExportacao = "colorido",
+  pdf: Partial<ConfiguracaoExportacao["pdf"]> = {},
+  estilo: ConfiguracaoExportacao["estilo"] = "colorido",
 ): ConfiguracaoExportacao {
   return {
-    ...base,
+    ...CONFIGURACAO_PADRAO,
     estilo,
-    pdf: { ...base.pdf, layout },
-    cabecalho: {
-      ...base.cabecalho,
-      subtituloVigencia: "Válido a partir de 02/02/2027",
-    },
+    pdf: { ...CONFIGURACAO_PADRAO.pdf, ...pdf, layout },
+    cabecalho: { subtituloVigencia: "Válido a partir de 02/02/2027" },
   };
 }
 
@@ -78,8 +75,7 @@ async function textosDoPdf(preparada: ReturnType<typeof prepararExportacao>): Pr
 describe("geração vetorial de PDF", () => {
   it("gera o Mural de Turmas do Cenário 05 com 36 páginas A4 paisagem e fonte embutida", async () => {
     const { projeto } = projetoComResultado(5, 0);
-    const config = configurar(criarConfiguracaoPadrao(projeto), "mural_turmas");
-    const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, config);
+    const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, configurar("mural_turmas"));
     expect(preparada.mural).toHaveLength(36);
     const inicio = performance.now();
     const bytes = await gerarPdfExportacao(preparada, FONTES);
@@ -101,18 +97,9 @@ describe("geração vetorial de PDF", () => {
 
   it("gera todos os cinco layouts nos estilos Colorido Pastel e Econômico P&B", async () => {
     const { projeto } = projetoComResultado(5, 0);
-    const base = criarConfiguracaoPadrao(projeto);
-    const layouts: LayoutPdf[] = [
-      "mural_turmas",
-      "professores",
-      "salas",
-      "quadro_mestre",
-      "auditoria",
-    ];
-    for (const layout of layouts) {
+    for (const layout of Object.keys(ROTULOS_LAYOUT) as LayoutPdf[]) {
       for (const estilo of ["colorido", "monocromatico"] as const) {
-        const config = configurar(base, layout, estilo);
-        if (layout === "quadro_mestre") config.pdf.formatoQuadroMestre = "a3";
+        const config = configurar(layout, { formatoQuadroMestre: "a3" }, estilo);
         const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, config);
         const bytes = await gerarPdfExportacao(preparada, FONTES);
         const documento = await PDFDocument.load(bytes);
@@ -128,19 +115,16 @@ describe("geração vetorial de PDF", () => {
 
   it("mantém o Quadro Mestre em A3 com uma página por turno e em A4 com continuação sem cortar colunas", async () => {
     const { projeto } = projetoComResultado(5, 0);
-    const base = criarConfiguracaoPadrao(projeto);
-    const a3 = configurar(base, "quadro_mestre");
-    a3.pdf.formatoQuadroMestre = "a3";
-    const prepA3 = prepararExportacao(projeto, projeto.cenarios[0]!.id, a3);
-    const turnos = prepA3.turnosSelecionados.length;
+    const preparar = (formatoQuadroMestre: "a3" | "a4") =>
+      prepararExportacao(projeto, projeto.cenarios[0]!.id, configurar("quadro_mestre", { formatoQuadroMestre }));
+    const prepA3 = preparar("a3");
+    const turnos = prepA3.quadros.length;
     expect(prepA3.quadroMestre).toHaveLength(turnos);
     expect(Math.max(...prepA3.quadroMestre.map((p) => p.colunas.length))).toBeGreaterThanOrEqual(18);
     const pdfA3 = await PDFDocument.load(await gerarPdfExportacao(prepA3, FONTES));
     expect(pdfA3.getPageCount()).toBe(turnos);
 
-    const a4 = configurar(base, "quadro_mestre");
-    a4.pdf.formatoQuadroMestre = "a4";
-    const prepA4 = prepararExportacao(projeto, projeto.cenarios[0]!.id, a4);
+    const prepA4 = preparar("a4");
     expect(prepA4.quadroMestre.length).toBeGreaterThan(turnos);
     for (const pagina of prepA4.quadroMestre) {
       expect(pagina.totalPartes).toBeGreaterThan(1);
@@ -170,8 +154,8 @@ describe("geração vetorial de PDF", () => {
       }
     }
     const { projeto } = projetoComResultado(1, 0);
-    const config = configurar(criarConfiguracaoPadrao(projeto), "mural_turmas");
-    config.cabecalho.nomeEscola = "Escola Estadual Coração — 1ª Série";
+    projeto.projeto.nomeEscola = "Escola Estadual Coração — 1ª Série";
+    const config = configurar("mural_turmas");
     config.cabecalho.subtituloVigencia = "Válido a partir de 02/02/2027 — Educação, Ciências e Gestão";
     const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, config);
     const bytes = await gerarPdfExportacao(preparada, FONTES);
@@ -186,9 +170,8 @@ describe("geração vetorial de PDF", () => {
 
   it("diz a situação do cenário, só reclama da grade que falta e não mostra identificadores", async () => {
     const { projeto } = projetoComResultado(8, 0);
-    const base = criarConfiguracaoPadrao(projeto);
     const ler = async (layout: LayoutPdf) =>
-      (await textosDoPdf(prepararExportacao(projeto, projeto.cenarios[0]!.id, configurar(base, layout)))).join("\n");
+      (await textosDoPdf(prepararExportacao(projeto, projeto.cenarios[0]!.id, configurar(layout)))).join("\n");
 
     const auditoria = await ler("auditoria");
     expect(auditoria).toContain("Rascunho");
@@ -197,13 +180,16 @@ describe("geração vetorial de PDF", () => {
     expect(auditoria).not.toMatch(/\b(?:regra|prof|sala|turma|disc|ev)_|[a-z][A-Z][a-z]/);
 
     // Cada ficha leva o nome do professor uma vez, no título, e as aulas dizem a turma.
-    const { nome } = projeto.entidades.professores[0]!;
-    const config = configurar(base, "professores");
-    config.pdf.incluirLinhaAssinatura = false;
-    config.filtros.professores = [projeto.entidades.professores[0]!.id];
-    const ficha = await textosDoPdf(prepararExportacao(projeto, projeto.cenarios[0]!.id, config));
+    const { id, nome } = projeto.entidades.professores[0]!;
+    const config = configurar("professores");
+    const ficha = await textosDoPdf(
+      prepararExportacao(projeto, projeto.cenarios[0]!.id, {
+        ...config,
+        filtros: { ...config.filtros, professores: [id] },
+      }),
+    );
     expect(ficha.filter((texto) => texto.includes(nome))).toHaveLength(1);
-    const evento = projeto.matrizCurricular.find(({ idProfessores }) => idProfessores.includes(projeto.entidades.professores[0]!.id))!;
+    const evento = projeto.matrizCurricular.find(({ idProfessores }) => idProfessores.includes(id))!;
     expect(ficha.join("\n")).toContain(projeto.entidades.turmas.find(({ id }) => id === evento.idTurmas[0])!.nome);
 
     delete projeto.cenarios[0]!.resultado;
@@ -213,14 +199,11 @@ describe("geração vetorial de PDF", () => {
 
   it("mescla blocos geminados sem atravessar intervalo e aceita brasão PNG opcional", async () => {
     const { projeto } = projetoComResultado(1, 0);
-    const config = configurar(criarConfiguracaoPadrao(projeto), "mural_turmas");
-    const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, config);
+    const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, configurar("mural_turmas"));
     for (const pagina of preparada.mural) {
       for (const bloco of pagina.blocos) {
-        if (bloco.tamanho > 1) {
-          for (let linha = bloco.linhaInicio; linha <= bloco.linhaFim; linha++) {
-            expect(pagina.linhas[linha]?.tipo).toBe("tempo");
-          }
+        for (let linha = bloco.linhaInicio; linha <= bloco.linhaFim; linha++) {
+          expect(pagina.linhas[linha]?.tipo).toBe("tempo");
         }
       }
     }
