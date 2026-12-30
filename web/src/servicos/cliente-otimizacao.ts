@@ -5,18 +5,22 @@ import { projetarRequisicaoOtimizacao } from "../contratos/requisicaoOtimizacao"
 import { resultadoOtimizacaoSchema } from "../contratos/resultado";
 import { z } from "../contratos/zod";
 
-/** Por quanto tempo o servidor guarda uma otimização sem novidades. */
-export const VALIDADE_MS = 15 * 60 * 1000;
-
 const CHAVE_REFERENCIA = "geratable:otimizacao-ativa";
 
 const criacaoSchema = z.object({ idOtimizacao: z.string(), tokenAcesso: z.string() });
 
-const referenciaSchema = criacaoSchema.extend({
+const origemSchema = z.object({
   idProjeto: z.string(),
+  nomeEscola: z.string(),
   idCenario: z.string(),
+  nomeCenario: z.string(),
   criadoEm: z.number(),
 });
+
+const referenciaSchema = origemSchema.extend(criacaoSchema.shape);
+
+/** De que projeto e cenário saiu uma otimização, e quando. */
+export type OrigemOtimizacao = z.infer<typeof origemSchema>;
 
 /** O que é preciso para acompanhar uma otimização e aplicar o resultado dela. */
 export type ReferenciaOtimizacao = z.infer<typeof referenciaSchema>;
@@ -199,8 +203,7 @@ export function esquecerReferencia(): void {
   sessionStorage.removeItem(CHAVE_REFERENCIA);
 }
 
-/** A otimização deste projeto que ainda pode estar no servidor. */
-export function lerReferencia(idProjeto: string): ReferenciaOtimizacao | null {
-  const { data } = referenciaSchema.safeParse(JSON.parse(sessionStorage.getItem(CHAVE_REFERENCIA) ?? "null"));
-  return data?.idProjeto === idProjeto && Date.now() < data.criadoEm + VALIDADE_MS ? data : null;
+/** A otimização que esta aba acompanhava. O servidor é quem diz se ainda a tem. */
+export function lerReferencia(): ReferenciaOtimizacao | null {
+  return referenciaSchema.safeParse(JSON.parse(sessionStorage.getItem(CHAVE_REFERENCIA) ?? "null")).data ?? null;
 }

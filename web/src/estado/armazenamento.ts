@@ -4,6 +4,8 @@ import { create, useStore } from "zustand";
 import { temporal } from "zundo";
 import type { Cenario } from "../contratos/cenarios";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
+import type { ResultadoOtimizacao } from "../contratos/resultado";
+import { guardarCenario } from "../dominio/cenarios";
 import { conferirProjeto } from "../dominio/coerencia";
 import { dataHoraIsoLocal, gerarId } from "../dominio/utilidades";
 import { esquecerArquivo } from "../servicos/arquivo-grade";
@@ -39,6 +41,12 @@ interface EstadoArmazenamento {
   excluirProjeto: (id: string) => Promise<void>;
   substituirProjeto: (projeto: ProjetoGrade) => ResultadoEdicao;
   alterarProjeto: (mutador: (rascunho: ProjetoGrade) => void) => ResultadoEdicao;
+  /** Põe a grade no cenário e o deixa em uso, com o projeto dele aberto ou não. `null` se ele não existe mais. */
+  guardarResultado: (
+    idProjeto: string,
+    idCenario: string,
+    resultado: ResultadoOtimizacao,
+  ) => Promise<ResultadoEdicao | null>;
   definirCenarioAtivo: (idCenario: string) => void;
   desfazer: () => void;
   refazer: () => void;
@@ -46,7 +54,7 @@ interface EstadoArmazenamento {
   salvarAgora: () => Promise<void>;
 }
 
-/** O que vai para o banco. */
+/** O que vai para o banco do projeto aberto ou do que recebe uma grade sem estar aberto. */
 interface Guardado extends Pick<EstadoArmazenamento, "idCenarioAtivo" | "edicoesSemBackup" | "ultimoBackupNome"> {
   projetoAtivo: ProjetoGrade;
 }
@@ -194,6 +202,31 @@ export function criarArmazenamentoProjeto(
             }),
           );
         },
+
+        guardarResultado: (idProjeto, idCenario, resultado) =>
+          naFila(async (): Promise<ResultadoEdicao | null> => {
+            const aberto = get().projetoAtivo?.projeto.id === idProjeto;
+            const dono = aberto ? get() : await lerProjeto(idProjeto);
+            const projeto = dono?.projetoAtivo;
+            if (!projeto) return null;
+            const cenario = projeto.cenarios.find(({ id }) => id === idCenario);
+            if (!cenario) return { ok: false, motivo: "O cenário da otimização não existe mais neste projeto." };
+            const comGrade = guardarCenario(projeto, { ...cenario, resultado });
+            if (aberto) {
+              const gravado = gravarEdicao(comGrade);
+              if (gravado.ok) get().definirCenarioAtivo(idCenario);
+              return gravado;
+            }
+            const conferido = conferirProjeto(carimbarEdicao(comGrade));
+            if (!conferido.ok) return conferido;
+            await escrever({
+              ...dono,
+              projetoAtivo: conferido.projeto,
+              idCenarioAtivo: idCenario,
+              edicoesSemBackup: dono.edicoesSemBackup + 1,
+            });
+            return { ok: true, aviso: [...dono.ajustesAoAbrir, ...conferido.avisos].join(" ") || null };
+          }).catch((erro) => ({ ok: false, motivo: `O navegador não salvou a grade (${causaDe(erro)}).` })),
 
         definirCenarioAtivo: (idCenario) => {
           const { projetoAtivo } = get();

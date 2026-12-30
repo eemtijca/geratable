@@ -5,7 +5,9 @@ export const REFERENCIA: ReferenciaOtimizacao = {
   idOtimizacao: "0123456789abcdef0123456789abcdef",
   tokenAcesso: "token-secreto-128-bits",
   idProjeto: "projeto_1",
+  nomeEscola: "Escola Modelo",
   idCenario: "cenario_1",
+  nomeCenario: "Oficial",
   criadoEm: 0,
 };
 

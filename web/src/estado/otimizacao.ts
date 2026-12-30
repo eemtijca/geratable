@@ -1,9 +1,7 @@
 // A otimização: pedido, acompanhamento e aplicação da grade que o servidor devolve.
 import { create } from "zustand";
-import { guardarCenario } from "../dominio/cenarios";
 import {
   ErroOtimizacao,
-  VALIDADE_MS,
   abrirEventos,
   consultarOtimizacao,
   criarOtimizacao,
@@ -12,10 +10,11 @@ import {
   lerReferencia,
   pedirParada,
   type EventoOtimizacao,
+  type OrigemOtimizacao,
   type ReferenciaOtimizacao,
 } from "../servicos/cliente-otimizacao";
 import { useArmazenamentoProjeto } from "./armazenamento";
-import { avisar } from "./aviso";
+import { avisar, type Aviso } from "./aviso";
 import { useInterfaceGrade } from "./interface-grade";
 
 export type EstadoExecucaoOtimizacao =
@@ -45,8 +44,8 @@ export function otimizacaoEmAndamento(estado: EstadoExecucaoOtimizacao): boolean
 
 interface EstadoOtimizacao {
   estado: EstadoExecucaoOtimizacao;
-  /** De onde é a otimização do painel. Ausente quando nenhuma chegou a começar. */
-  origem: { idProjeto: string; nomeCenario: string; iniciadaEm: number } | null;
+  /** Ausente quando nenhuma chegou a começar. */
+  origem: OrigemOtimizacao | null;
   /** O que o servidor contou até agora, em ordem. */
   eventos: readonly EventoOtimizacao[];
   semContato: boolean;
@@ -56,6 +55,9 @@ interface EstadoOtimizacao {
 const OCIOSA: EstadoOtimizacao = { estado: "ocioso", origem: null, eventos: [], semContato: false, erro: null };
 
 export const useOtimizacao = create<EstadoOtimizacao>(() => OCIOSA);
+
+/** Falhas seguidas até desistir do servidor: uns 15 minutos, o tempo que ele guarda um resultado. */
+const MAXIMO_DE_FALHAS = 300;
 
 interface OtimizacaoAcompanhada extends ReferenciaOtimizacao {
   /** O último evento que chegou, de onde a próxima conexão continua. */
@@ -72,10 +74,17 @@ function comoErro(erro: unknown): ErroOtimizacao {
   return new ErroOtimizacao("O servidor respondeu de um jeito inesperado. Recarregue a página e tente de novo.");
 }
 
+/** Com outro projeto aberto, o aviso diz de qual é a otimização. */
+function anunciar(tipo: Aviso["tipo"], texto: string): void {
+  const { origem } = useOtimizacao.getState();
+  const aberto = useArmazenamentoProjeto.getState().projetoAtivo?.projeto.id;
+  avisar({ tipo, texto: origem && origem.idProjeto !== aberto ? `${origem.nomeEscola}: ${texto}` : texto });
+}
+
 function falhar(erro: ErroOtimizacao): void {
   useOtimizacao.setState({ estado: "erro", erro });
   // O painel aberto já mostra a falha: o aviso é para quem o fechou.
-  if (!useInterfaceGrade.getState().painelOtimizadorAberto) avisar({ tipo: "erro", texto: erro.message });
+  if (!useInterfaceGrade.getState().painelOtimizadorAberto) anunciar("erro", erro.message);
 }
 
 export async function iniciarOtimizacao(): Promise<void> {
@@ -85,16 +94,16 @@ export async function iniciarOtimizacao(): Promise<void> {
   useInterfaceGrade.setState({ painelOtimizadorAberto: true });
   if (otimizacaoEmAndamento(useOtimizacao.getState().estado)) return;
 
-  const idProjeto = projeto.projeto.id;
-  const criadoEm = Date.now();
-  useOtimizacao.setState({
-    ...OCIOSA,
-    estado: "criando",
-    origem: { idProjeto, nomeCenario: cenario.nome, iniciadaEm: criadoEm },
-  });
+  const origem: OrigemOtimizacao = {
+    idProjeto: projeto.projeto.id,
+    nomeEscola: projeto.projeto.nomeEscola,
+    idCenario: cenario.id,
+    nomeCenario: cenario.nome,
+    criadoEm: Date.now(),
+  };
+  useOtimizacao.setState({ ...OCIOSA, estado: "criando", origem });
   try {
-    const criada = await criarOtimizacao(projeto, cenario.id);
-    const referencia = { ...criada, idProjeto, idCenario: cenario.id, criadoEm };
+    const referencia = { ...origem, ...(await criarOtimizacao(projeto, cenario.id)) };
     guardarReferencia(referencia);
     void acompanhar(referencia);
   } catch (erro) {
@@ -117,17 +126,9 @@ export async function pararOtimizacao(): Promise<void> {
 
 /** Volta à otimização que a página perdeu de vista ao recarregar ou ao ficar em segundo plano. */
 export async function retomarOtimizacao(): Promise<void> {
-  const projeto = useArmazenamentoProjeto.getState().projetoAtivo;
-  const referencia = emCurso ?? (projeto && lerReferencia(projeto.projeto.id));
+  const referencia = emCurso ?? lerReferencia();
   if (!referencia) return;
-  if (!emCurso) {
-    const nomeCenario = projeto?.cenarios.find(({ id }) => id === referencia.idCenario)?.nome ?? "";
-    useOtimizacao.setState({
-      ...OCIOSA,
-      estado: "criando",
-      origem: { idProjeto: referencia.idProjeto, nomeCenario, iniciadaEm: referencia.criadoEm },
-    });
-  }
+  if (!emCurso) useOtimizacao.setState({ ...OCIOSA, estado: "criando", origem: referencia });
   await acompanhar(referencia);
 }
 
@@ -140,20 +141,21 @@ async function acompanhar(referencia: OtimizacaoAcompanhada): Promise<void> {
   const { signal } = (conexao = new AbortController());
   emCurso = referencia;
   let esperaMs = 3000;
-  let prazo = Date.now() + VALIDADE_MS;
+  let falhas = 0;
   while (!signal.aborted) {
     try {
-      if (registrar(referencia, await consultarOtimizacao(referencia, signal))) return;
+      if (await registrar(referencia, await consultarOtimizacao(referencia, signal))) return;
       for await (const { id, retry, evento } of abrirEventos(referencia, referencia.ultimoId, signal)) {
-        prazo = Date.now() + VALIDADE_MS;
+        falhas = 0;
         if (retry) esperaMs = Number(retry);
         if (id) referencia.ultimoId = id;
-        if (evento && registrar(referencia, evento)) return;
+        if (evento && (await registrar(referencia, evento))) return;
       }
     } catch (erro) {
       if (signal.aborted) return;
       const falha = comoErro(erro);
-      if (!falha.passageiro || Date.now() > prazo) {
+      falhas += 1;
+      if (!falha.passageiro || falhas > MAXIMO_DE_FALHAS) {
         emCurso = null;
         esquecerReferencia();
         return falhar(falha);
@@ -165,11 +167,12 @@ async function acompanhar(referencia: OtimizacaoAcompanhada): Promise<void> {
 }
 
 /** Leva ao painel o que o servidor contou. Devolve se a otimização terminou. */
-function registrar(referencia: ReferenciaOtimizacao, evento: EventoOtimizacao): boolean {
+async function registrar(referencia: ReferenciaOtimizacao, evento: EventoOtimizacao): Promise<boolean> {
   const novo = ESTADO_POR_EVENTO[evento.evento];
   if (novo && !otimizacaoEmAndamento(novo)) {
     emCurso = null;
-    encerrar(referencia, evento, novo);
+    esquecerReferencia();
+    await encerrar(referencia, evento, novo);
     return true;
   }
   useOtimizacao.setState(({ estado, eventos }) => ({
@@ -180,48 +183,37 @@ function registrar(referencia: ReferenciaOtimizacao, evento: EventoOtimizacao): 
   return false;
 }
 
-/** Aplica a grade, se houver, e conta como terminou. */
-function encerrar(
+/** Aplica a grade, se houver, ao projeto de que ela saiu, e conta como terminou. */
+async function encerrar(
   { idProjeto, idCenario }: ReferenciaOtimizacao,
   { evento, resultado }: EventoOtimizacao,
   estado: EstadoExecucaoOtimizacao,
-): void {
-  const { projetoAtivo, substituirProjeto, definirCenarioAtivo } = useArmazenamentoProjeto.getState();
-  if (projetoAtivo?.projeto.id !== idProjeto) {
-    // A referência continua guardada: o resultado entra quando o projeto voltar a ser aberto.
-    useOtimizacao.setState(OCIOSA);
-    avisar({
-      tipo: "atencao",
-      texto: "A otimização terminou. Volte ao projeto dela em até 15 minutos para receber o resultado.",
-    });
-    return;
-  }
-  esquecerReferencia();
+): Promise<void> {
   if (evento === "erro") {
     return falhar(new ErroOtimizacao("O servidor falhou durante a otimização. Tente novamente."));
   }
   if (evento === "tempo_esgotado") {
     return falhar(new ErroOtimizacao("O tempo limite foi esgotado antes de uma solução completa."));
   }
-  const cenario = projetoAtivo.cenarios.find(({ id }) => id === idCenario);
-  if (!cenario) return falhar(new ErroOtimizacao("O cenário da otimização não existe mais neste projeto."));
   const inviavel = resultado?.status === "inviavel";
   const temGrade = resultado !== undefined && resultado.alocacoes.length > 0;
+  let consequencia: string | null = null;
   if (inviavel || temGrade) {
-    const gravado = substituirProjeto(guardarCenario(projetoAtivo, { ...cenario, resultado }));
+    const gravado = await useArmazenamentoProjeto.getState().guardarResultado(idProjeto, idCenario, resultado);
+    // Quem excluiu o projeto não espera mais por ela.
+    if (!gravado) return useOtimizacao.setState(OCIOSA);
     if (!gravado.ok) return falhar(new ErroOtimizacao(gravado.motivo));
-    definirCenarioAtivo(idCenario);
+    consequencia = gravado.aviso;
   }
   // O painel sai da frente do que a pessoa esperava: a grade ou, sem ela, as regras em conflito.
   useOtimizacao.setState({ estado });
   useInterfaceGrade.setState({ painelOtimizadorAberto: false });
-  if (inviavel) return;
-  if (!temGrade) return avisar({ tipo: "atencao", texto: "A otimização parou antes de encontrar uma grade." });
-  avisar({
-    tipo: "sucesso",
-    texto:
-      estado === "concluida"
+  const fim = inviavel
+    ? "Nenhuma grade atende a todas as regras obrigatórias."
+    : !temGrade
+      ? "A otimização parou antes de encontrar uma grade."
+      : estado === "concluida"
         ? "Otimização concluída e aplicada."
-        : "Otimização parada. A melhor grade encontrada foi aplicada.",
-  });
+        : "Otimização parada. A melhor grade encontrada foi aplicada.";
+  anunciar(temGrade && !consequencia ? "sucesso" : "atencao", [fim, consequencia].filter(Boolean).join(" "));
 }

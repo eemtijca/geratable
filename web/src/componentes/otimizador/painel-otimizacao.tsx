@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { AlertTriangle, Square, WifiOff } from "lucide-react";
+import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import { contar } from "../../dominio/utilidades";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import { useInterfaceGrade } from "../../estado/interface-grade";
@@ -13,7 +14,7 @@ import {
   useOtimizacao,
   type EstadoExecucaoOtimizacao,
 } from "../../estado/otimizacao";
-import type { ErroOtimizacao, EventoOtimizacao } from "../../servicos/cliente-otimizacao";
+import type { ErroOtimizacao, EventoOtimizacao, OrigemOtimizacao } from "../../servicos/cliente-otimizacao";
 import { Botao } from "../ui/botao";
 import { Gaveta } from "../ui/gaveta";
 import type { PontoConvergencia } from "./grafico-convergencia";
@@ -67,6 +68,12 @@ function TempoDeEspera({ segundos }: { segundos: number }) {
   return restantes > 0 ? <p className="mt-1 font-medium tabular-nums">Tente de novo em {restantes} s.</p> : null;
 }
 
+/** De qual projeto e cenário ela é, quando há mais de um a que poderia pertencer. */
+function deOnde(origem: OrigemOtimizacao, projeto: ProjetoGrade | null): string | undefined {
+  if (origem.idProjeto !== projeto?.projeto.id) return `${origem.nomeEscola}, ${origem.nomeCenario}`;
+  return projeto.cenarios.length > 1 ? origem.nomeCenario : undefined;
+}
+
 /** O que há a contar em cada situação: o lugar na fila, a melhor grade até agora ou a falta dela. */
 function descrever(
   estado: EstadoExecucaoOtimizacao,
@@ -100,7 +107,7 @@ function Situacao() {
           {ROTULOS[estado]}
           {etapa}
         </p>
-        {emAndamento ? <TempoDecorrido desde={origem.iniciadaEm} /> : null}
+        {emAndamento ? <TempoDecorrido desde={origem.criadoEm} /> : null}
       </div>
       <p className="mt-0.5 empty:hidden">{descrever(estado, melhor, eventos)}</p>
       {emAndamento && semContato ? (
@@ -137,8 +144,7 @@ function Falha({ erro: { message, problemas, esperaSegundos } }: { erro: ErroOti
 export function PainelOtimizacao() {
   const aberto = useInterfaceGrade((s) => s.painelOtimizadorAberto);
   const { estado, origem, eventos, erro } = useOtimizacao();
-  const idProjeto = useArmazenamentoProjeto((s) => s.projetoAtivo?.projeto.id);
-  const variosCenarios = useArmazenamentoProjeto((s) => (s.projetoAtivo?.cenarios.length ?? 0) > 1);
+  const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
   const pontos = eventos.filter(temLimite);
 
   // Em segundo plano, o celular corta a conexão sem avisar a página: ao voltar para ela, o acompanhamento recomeça.
@@ -149,14 +155,14 @@ export function PainelOtimizacao() {
     retomar();
     document.addEventListener("visibilitychange", retomar);
     return () => document.removeEventListener("visibilitychange", retomar);
-  }, [idProjeto]);
+  }, []);
 
   return (
     <Gaveta
       aberto={aberto && estado !== "ocioso"}
       aoFechar={() => useInterfaceGrade.setState({ painelOtimizadorAberto: false })}
       titulo="Otimização"
-      {...(variosCenarios && origem ? { descricao: origem.nomeCenario } : {})}
+      descricao={origem ? deOnde(origem, projeto) : undefined}
     >
       <div className="flex flex-col gap-4" data-estado-otimizacao={estado} data-pontos={pontos.length}>
         <Situacao />

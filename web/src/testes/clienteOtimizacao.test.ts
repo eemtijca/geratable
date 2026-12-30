@@ -142,16 +142,11 @@ describe("eventos", () => {
 });
 
 describe("referência da otimização em andamento", () => {
-  it("vale por 15 minutos e só para o projeto dela", () => {
-    const { idProjeto } = REFERENCIA;
-    expect(lerReferencia(idProjeto)).toBeNull();
-    guardarReferencia({ ...REFERENCIA, criadoEm: Date.now() - 14 * 60_000 });
-    expect(lerReferencia(idProjeto)?.idOtimizacao).toBe(REFERENCIA.idOtimizacao);
-    expect(lerReferencia("outro_projeto")).toBeNull();
-    guardarReferencia({ ...REFERENCIA, criadoEm: Date.now() - 16 * 60_000 });
-    expect(lerReferencia(idProjeto)).toBeNull();
-    guardarReferencia({ ...REFERENCIA, criadoEm: Date.now() });
+  it("fica na aba até alguém a esquecer", () => {
+    expect(lerReferencia()).toBeNull();
+    guardarReferencia(REFERENCIA);
+    expect(lerReferencia()).toEqual(REFERENCIA);
     esquecerReferencia();
-    expect(lerReferencia(idProjeto)).toBeNull();
+    expect(lerReferencia()).toBeNull();
   });
 });

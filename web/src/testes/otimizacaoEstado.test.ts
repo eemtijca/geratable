@@ -3,6 +3,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { ResultadoOtimizacao } from "../contratos/resultado";
+import { criarModeloFundamental } from "../dominio/modelos";
 import { projetoComResultado } from "./auxiliaresGrade";
 import { armazenamentoFalso, json, sse } from "./auxiliaresOtimizacao";
 
@@ -16,7 +17,8 @@ const servidor = vi.fn<typeof fetch>();
 const evento = (nome: string, campos: object = {}) => `data: ${JSON.stringify({ evento: nome, ...campos })}\n\n`;
 const progresso = (numeroSolucao: number) =>
   `id: ${numeroSolucao}-0\n${evento("progresso", { numeroSolucao, tempoMs: 10, objetivo: 9, melhorLimite: 3, folgaRelativa: 0.6 })}`;
-const depois = () => vi.waitFor(() => expect(estado.otimizacaoEmAndamento(estado.useOtimizacao.getState().estado)).toBe(false));
+const depois = () =>
+  vi.waitFor(() => expect(estado.otimizacaoEmAndamento(estado.useOtimizacao.getState().estado)).toBe(false), 5000);
 
 /** Responde a cada conexão com uma resposta da lista; a última se repete. */
 function responder(eventos: (() => Response)[], situacao: () => Response = () => json({ situacao: "executando" })) {
@@ -28,6 +30,16 @@ function responder(eventos: (() => Response)[], situacao: () => Response = () =>
     if (!String(url).endsWith("/eventos")) return situacao();
     return eventos[Math.min(conexoes++, eventos.length - 1)]!();
   });
+}
+
+/** Segura os eventos até o teste entregá-los. */
+function prenderEventos(): (resposta: Response) => void {
+  let soltar: (resposta: Response) => void = () => undefined;
+  const presos = new Promise<Response>((pronto) => (soltar = pronto));
+  responder([]);
+  const comum = servidor.getMockImplementation()!;
+  servidor.mockImplementation((url, opcoes) => (String(url).endsWith("/eventos") ? presos : comum(url, opcoes)));
+  return soltar;
 }
 
 async function modulos() {
@@ -79,40 +91,82 @@ describe("otimização", () => {
   });
 
   it("recebe pela situação atual a grade que ficou pronta com a página fechada", async () => {
-    const criadoEm = Date.now();
-    guardado.setItem(
-      "geratable:otimizacao-ativa",
-      JSON.stringify({ idOtimizacao: "abc", tokenAcesso: "segredo", idProjeto: projeto.projeto.id, idCenario: projeto.cenarios[0]!.id, criadoEm }),
-    );
+    const [cenario] = projeto.cenarios;
+    const origem = { idProjeto: projeto.projeto.id, nomeEscola: "Escola", idCenario: cenario!.id, nomeCenario: cenario!.nome, criadoEm: 1 };
+    guardado.setItem("geratable:otimizacao-ativa", JSON.stringify({ idOtimizacao: "abc", tokenAcesso: "segredo", ...origem }));
     responder([], () => json({ situacao: "concluido", resultado }));
     await estado.retomarOtimizacao();
-    expect(estado.useOtimizacao.getState()).toMatchObject({
-      estado: "concluida",
-      origem: { idProjeto: projeto.projeto.id, nomeCenario: projeto.cenarios[0]!.nome, iniciadaEm: criadoEm },
-    });
+    expect(estado.useOtimizacao.getState()).toMatchObject({ estado: "concluida", origem });
     const { useArmazenamentoProjeto } = await modulos();
     expect(useArmazenamentoProjeto.getState().projetoAtivo!.cenarios[0]!.resultado).toBeDefined();
   });
 
-  it("guarda o resultado para quando o projeto voltar, se outro estiver aberto", async () => {
-    responder([() => sse(evento("concluido", { resultado }))]);
+  it("leva a grade ao projeto dela, mesmo com outro aberto", async () => {
     const { useArmazenamentoProjeto, useAviso } = await modulos();
-    const { projetoAtivo: original } = useArmazenamentoProjeto.getState();
-    const outro = structuredClone(original!);
-    outro.projeto.id = "outro_projeto";
-    const pedido = estado.iniciarOtimizacao();
-    useArmazenamentoProjeto.setState({ projetoAtivo: outro });
-    await pedido;
+    const { criarProjeto, obterProjetoLocal, abrirProjeto } = useArmazenamentoProjeto.getState();
+    const dono = await criarProjeto(useArmazenamentoProjeto.getState().projetoAtivo!);
+    const soltar = prenderEventos();
+    await estado.iniciarOtimizacao();
+    const outro = await criarProjeto(criarModeloFundamental());
+    soltar(sse(evento("concluido", { resultado })));
+    await depois();
+    expect(useAviso.getState().aviso).toMatchObject({
+      tipo: "sucesso",
+      texto: `${projeto.projeto.nomeEscola}: Otimização concluída e aplicada.`,
+    });
+    expect((await obterProjetoLocal(dono))!.cenarios[0]!.resultado!.alocacoes).toHaveLength(resultado.alocacoes.length);
+    const { projetoAtivo } = useArmazenamentoProjeto.getState();
+    expect(projetoAtivo!.projeto.id).toBe(outro);
+    expect(projetoAtivo!.cenarios[0]!.resultado).toBeUndefined();
+    await abrirProjeto(dono);
+    expect(useArmazenamentoProjeto.getState().edicoesSemBackup).toBe(1);
+  });
+
+  it("não perde a grade que chega no meio de uma troca de projeto", async () => {
+    const { useArmazenamentoProjeto } = await modulos();
+    const { criarProjeto, guardarResultado, obterProjetoLocal } = useArmazenamentoProjeto.getState();
+    const dono = await criarProjeto(useArmazenamentoProjeto.getState().projetoAtivo!);
+    const chegada = guardarResultado(dono, projeto.cenarios[0]!.id, resultado);
+    await criarProjeto(criarModeloFundamental());
+    expect(await chegada).toEqual({ ok: true, aviso: null });
+    expect((await obterProjetoLocal(dono))!.cenarios[0]!.resultado).toBeDefined();
+  });
+
+  it("deixa de lado a grade de um projeto que foi excluído", async () => {
+    const { useArmazenamentoProjeto, useAviso } = await modulos();
+    const dono = await useArmazenamentoProjeto.getState().criarProjeto(useArmazenamentoProjeto.getState().projetoAtivo!);
+    const soltar = prenderEventos();
+    await estado.iniciarOtimizacao();
+    await useArmazenamentoProjeto.getState().excluirProjeto(dono);
+    soltar(sse(evento("concluido", { resultado })));
     await depois();
     expect(estado.useOtimizacao.getState().estado).toBe("ocioso");
-    expect(useAviso.getState().aviso?.texto).toContain("Volte ao projeto dela");
-    await estado.retomarOtimizacao();
-    expect(useArmazenamentoProjeto.getState().projetoAtivo!.cenarios[0]!.resultado).toBeUndefined();
+    expect(useAviso.getState().aviso).toBeNull();
+    expect(await useArmazenamentoProjeto.getState().obterProjetoLocal(dono)).toBeNull();
+  });
 
-    useArmazenamentoProjeto.setState({ projetoAtivo: original });
-    responder([], () => json({ situacao: "concluido", resultado }));
-    await estado.retomarOtimizacao();
-    expect(useArmazenamentoProjeto.getState().projetoAtivo!.cenarios[0]!.resultado).toBeDefined();
+  it("diz o que não coube mais na grade quando o cadastro mudou durante a otimização", async () => {
+    const { useArmazenamentoProjeto, useAviso } = await modulos();
+    const soltar = prenderEventos();
+    await estado.iniciarOtimizacao();
+    const edicao = useArmazenamentoProjeto.getState().alterarProjeto((rascunho) => void rascunho.matrizCurricular.pop());
+    expect(edicao).toEqual({ ok: true, aviso: null });
+    soltar(sse(evento("concluido", { resultado })));
+    await depois();
+    expect(useAviso.getState().aviso).toMatchObject({
+      tipo: "atencao",
+      texto: expect.stringMatching(/^Otimização concluída e aplicada\. .+ da grade\.$/),
+    });
+  });
+
+  it("desiste depois de muitas falhas seguidas, e uma resposta recomeça a conta", async () => {
+    const falhas = (quantas: number) => Array.from({ length: quantas }, () => () => json({}, 503));
+    responder([() => sse("retry: 1\n\n"), ...falhas(200), () => sse(progresso(1)), ...falhas(301)]);
+    await estado.iniciarOtimizacao();
+    await depois();
+    expect(servidor.mock.calls.filter(([url]) => String(url).endsWith("/eventos"))).toHaveLength(1 + 200 + 1 + 301);
+    expect(estado.useOtimizacao.getState()).toMatchObject({ estado: "erro", erro: { passageiro: true } });
+    expect(guardado.getItem("geratable:otimizacao-ativa")).toBeNull();
   });
 
   it("não insiste quando o servidor já não tem a otimização", async () => {
@@ -142,11 +196,7 @@ describe("otimização", () => {
 
   it("parada, usa a melhor grade; sem nenhuma, diz que não encontrou", async () => {
     const parar = async (final: object) => {
-      let soltar: (resposta: Response) => void = () => undefined;
-      const preso = new Promise<Response>((pronto) => (soltar = pronto));
-      responder([]);
-      const comum = servidor.getMockImplementation()!;
-      servidor.mockImplementation((url, opcoes) => (String(url).endsWith("/eventos") ? preso : comum(url, opcoes)));
+      const soltar = prenderEventos();
       await estado.iniciarOtimizacao();
       await vi.waitFor(() => expect(estado.useOtimizacao.getState().estado).toBe("executando"));
       await estado.pararOtimizacao();
