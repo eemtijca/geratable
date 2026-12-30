@@ -447,6 +447,33 @@ describe("conferência das linhas", () => {
     expect(recusadas.map(({ linha, erros: proprios }) => [linha.numero, proprios])).toEqual([
       [3, ["Máximo de aulas por semana deve ser um número inteiro de 0 a 150"]],
     ]);
+    expect(importada("Turma;Disciplina\n6º Ano A;Xadrez\n")).toMatchObject({
+      erros: [],
+      recusadas: [{ erros: ["Disciplina inexistente: Xadrez"] }],
+    });
+  });
+
+  it("toda linha com erro se corrige, mesmo quando o erro é o mesmo em todas", () => {
+    const daLinha = (texto: string) => {
+      const { erros: daAba, recusadas } = importada(texto);
+      return { daAba, linhas: recusadas.map(({ linha, erros: proprios }) => [linha.numero, ...proprios]) };
+    };
+    expect(daLinha("Turma;Turno\n7º A;Integral\n7º B;Integral\n")).toEqual({
+      daAba: [],
+      linhas: [
+        [2, "Turno inexistente: Integral"],
+        [3, "Turno inexistente: Integral"],
+      ],
+    });
+    expect(daLinha("Professor;Disciplinas\nPessoa Um;\n")).toEqual({
+      daAba: [],
+      linhas: [[2, "Informe ao menos uma disciplina"]],
+    });
+    // Sem a coluna, não há o que corrigir na linha: o erro é da aba, que abre a escolha das colunas.
+    expect(daLinha("Professor;Aulas por dia\nPessoa Um;5\n")).toEqual({
+      daAba: ["Informe ao menos uma disciplina"],
+      linhas: [],
+    });
   });
 
   it("conta as linhas em que faltou o que a coluna traz nas outras", () => {

@@ -108,7 +108,7 @@ Cada frase da tela diz algo que nada mais diz ali. Uma informação repetida ocu
 | Regra | No GeraTable | Base |
 | :--- | :--- | :--- |
 | Cada informação aparece uma vez por tela, onde é usada | O nome da área fica só na barra; a mensagem de sucesso some quando a própria tela mostra o efeito | Windows UX Guide |
-| O que é igual em todas as linhas sobe para o título do grupo | Turno e sala base da turma, valor que falta na planilha inteira, erro comum a todas as linhas | Windows UX Guide |
+| O que é igual em todas as linhas sobe para o título do grupo | Turno e sala base da turma, valor que falta na planilha inteira, coluna que a aba não tem | Windows UX Guide |
 | A exceção aparece, o padrão fica em silêncio | A aula só cita a sala que foge da sala base; o turno só entra quando há mais de um; o relatório só marca quem está fora da carga | Windows UX Guide |
 | O rótulo explica, e a dica só entra quando acrescenta | Uma frase curta, sem ponto final, e nunca o rótulo dito de outro jeito | Apple HIG, GOV.UK, SC 3.3.2 |
 | Só o campo opcional se identifica | “(opcional)” no rótulo, sem asterisco nos demais | Windows UX Guide |

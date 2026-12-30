@@ -42,6 +42,8 @@ export function abrirLinha(
   celulas: readonly string[],
 ) {
   const erros: string[] = [];
+  /** Deles, os que não são da linha, e sim da coluna que a aba não tem. */
+  const semColuna: string[] = [];
   /** O que faltou e entrou com o valor mais comum: “Segmento: Fundamental II”. */
   const preenchidos: string[] = [];
   /** Deles, os que não faltam por falta da coluna, e sim nesta linha. */
@@ -50,6 +52,11 @@ export function abrirLinha(
   const rotuloDe = (campo: CampoImportado) => definicoes.find((definicao) => definicao.campo === campo)!.rotulo;
   const texto = (campo: CampoImportado) => celulas[campos.indexOf(campo)] ?? "";
   const numero = (campo: CampoImportado) => lerNumero(texto(campo)) || 0;
+  const exigir = (campo: CampoImportado, exigencia: string) => {
+    if (texto(campo)) return;
+    erros.push(exigencia);
+    if (!campos.includes(campo)) semColuna.push(exigencia);
+  };
   const preencher = (campo: CampoImportado, valor: string, soNestaLinha = campos.includes(campo)) => {
     const preenchido = `${rotuloDe(campo)}: ${valor}`;
     preenchidos.push(preenchido);
@@ -104,10 +111,12 @@ export function abrirLinha(
   return {
     celulas,
     erros,
+    semColuna,
     preenchidos,
     emBranco,
     texto,
     numero,
+    exigir,
     preencher,
     ler,
     curto,

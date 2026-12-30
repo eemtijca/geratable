@@ -36,9 +36,9 @@ export interface LeituraDaAba {
   aceitas: number;
   /** O que falta nas linhas novas e entra com o valor mais comum: “Segmento: Fundamental II”. */
   preenchidos: string[];
-  /** O que impede todas as linhas, em geral uma coluna que falta. */
+  /** As colunas de que todas as linhas precisam e a aba não tem. */
   erros: string[];
-  /** As que têm um erro só delas. */
+  /** As linhas com erro, cada uma com os seus. */
   recusadas: { linha: LinhaPlanilha; erros: string[] }[];
 }
 
@@ -173,7 +173,7 @@ function lerCadastro<T extends Nomeado>(
   const { texto, erros } = linha;
   const nome = texto("nome");
   const atual = lista.find((item) => chave(item.nome) === chave(nome));
-  if (nome === "") erros.push("Informe o nome");
+  linha.exigir("nome", "Informe o nome");
   if (nome.length > 120) erros.push("Nome pode ter até 120 caracteres");
   if (atual && trazidos.has(atual)) erros.push("Nome repetido na planilha");
   const item = completar(atual ?? criar(projeto, nome), atual !== undefined);
@@ -221,7 +221,7 @@ function lerTurma(destino: Destino, linha: Linha): boolean {
     const base = origem && !existe ? { ...origem, id: propria.id, nome: propria.nome } : propria;
     const turno = linha.citarUm("turno", destino.turno);
     if (!existe && !origem && texto("turno") === "") {
-      if (destino.exigeTurno) erros.push("Informe o turno");
+      if (destino.exigeTurno) linha.exigir("turno", "Informe o turno");
       else linha.preencher("turno", destino.turno.lista[0]!.nome);
     }
     const idUnidade = linha.citarUm("unidade", destino.unidade)?.id ?? base.idUnidade;
@@ -248,10 +248,10 @@ function lerTurma(destino: Destino, linha: Linha): boolean {
 }
 
 function lerProfessor(destino: Destino, linha: Linha): boolean {
-  const { texto, erros, inteiro } = linha;
+  const { erros, inteiro } = linha;
   return lerCadastro(destino, linha, destino.professor.lista, novoProfessor, (base, existe) => {
     const citadas = ids(linha.citarVarios("disciplinasHabilitadas", destino.disciplina));
-    if (!existe && texto("disciplinasHabilitadas") === "") erros.push("Informe ao menos uma disciplina");
+    if (!existe) linha.exigir("disciplinasHabilitadas", "Informe ao menos uma disciplina");
     // As que já dá na matriz continuam com ele.
     const naMatriz = destino.projeto.matrizCurricular
       .filter(({ idProfessores }) => idProfessores.includes(base.id))
@@ -348,12 +348,12 @@ function lerEvento(destino: Destino, linha: Linha): boolean {
   const { projeto } = destino;
   const { texto, erros, preencher, inteiro } = linha;
   const { disciplina, turmas, docentes } = lerCitados(destino, linha);
-  if (texto("disciplina") === "") erros.push("Informe a disciplina");
-  if (texto("turmas") === "") erros.push("Informe ao menos uma turma");
+  linha.exigir("disciplina", "Informe a disciplina");
+  linha.exigir("turmas", "Informe ao menos uma turma");
   if (!disciplina || turmas.length === 0) return false;
 
   const atual = destino.aulasDasLinhas.get(linha.celulas);
-  if (!atual && texto("aulasSemanais") === "") erros.push("Informe as aulas por semana");
+  if (!atual) linha.exigir("aulasSemanais", "Informe as aulas por semana");
   const semBase = turmas.find(({ idSalaBase }) => !idSalaBase);
   const inicial = atual ?? proporEvento(destino.cadastros, disciplina.id, semBase ?? turmas[0]);
   const aulasSemanais = inteiro("aulasSemanais", inicial.aulasSemanais, 1, 50);
@@ -510,7 +510,7 @@ export function importar(
       const aceitas = lidas.filter(({ erros }) => erros.length === 0);
       leitura.aceitas = aceitas.length;
       leitura.preenchidos = juntarPreenchidos(aceitas.filter(({ entra }) => entra));
-      leitura.erros = lidas.length > 1 ? comuns(lidas.map(({ erros }) => erros)) : [];
+      leitura.erros = comuns(lidas.map(({ semColuna }) => semColuna));
       leitura.recusadas = lidas
         .map(({ erros }, l) => ({
           linha: leitura.linhas[l]!,
