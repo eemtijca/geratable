@@ -234,21 +234,82 @@ describe("projeto que já existe", () => {
     expect(resultado.projeto.matrizCurricular).toHaveLength(projeto.matrizCurricular.length);
   });
 
-  it("quem é escalado na matriz passa a dar a disciplina, e sem ninguém escalado entra um docente a definir", () => {
+  it("quem é escalado na matriz passa a dar a disciplina", () => {
     const { projeto, leituras } = importarCsvs(
       existente(),
       "Disciplina\nFilosofia\n",
-      "Turma;Disciplina;Professor;Aulas\n6º Ano A;Filosofia;Mariana Alves Costa;1\n6º Ano B;Filosofia;;1\n",
+      "Turma;Disciplina;Professor;Aulas\n6º Ano A;Filosofia;Mariana Alves Costa;1\n",
     );
     expect(erros({ leituras })).toEqual([]);
-    const [filosofia] = projeto.entidades.disciplinas.slice(-1);
-    const habilitados = projeto.entidades.professores.filter((professor) =>
-      professor.disciplinasHabilitadas.includes(filosofia!.id),
+    const { disciplinas, professores } = projeto.entidades;
+    const habilitados = professores.filter((professor) =>
+      professor.disciplinasHabilitadas.includes(disciplinas.at(-1)!.id),
     );
-    // Mariana é a única habilitada quando a segunda linha chega.
     expect(nomes(habilitados)).toEqual(["Mariana Alves Costa"]);
-    const semNinguem = importarCsvs(existente(), "Disciplina\nXadrez\n", "Turma;Disciplina;Aulas\n6º Ano A;Xadrez;1\n");
-    expect(semNinguem.projeto.entidades.professores.at(-1)!.nome).toBe("Docente a definir");
+  });
+
+  it("a vaga em branco fica com o único habilitado do cadastro ou a definir, venham as linhas na ordem que vierem", () => {
+    const linhas = ["6º A;Matemática;Pessoa Um;5", "6º B;Matemática;;5", "7º A;Matemática;Pessoa Dois;5"];
+    const quemDa = (partida: ProjetoGrade, ordem: string[], ...outras: string[]) => {
+      const texto = ["Turma;Disciplina;Professor;Aulas", ...ordem].join("\n");
+      const { entidades, matrizCurricular } = importarCsvs(partida, texto, ...outras).projeto;
+      const turma = entidades.turmas.find(({ nome }) => nome === "6º B")!;
+      const { idProfessores } = matrizCurricular.find(({ idTurmas }) => idTurmas.includes(turma.id))!;
+      return entidades.professores.find(({ id }) => id === idProfessores[0])!.nome;
+    };
+    for (const ordem of [linhas, [...linhas].reverse(), [linhas[1]!, linhas[0]!, linhas[2]!]]) {
+      // Ser citado em outra linha não diz que a vaga é da pessoa.
+      expect(quemDa(emBranco(), ordem)).toBe("Docente a definir");
+    }
+    const lista = "Professor;Disciplina\nPessoa Um;Matemática\nPessoa Dois;História\n";
+    expect(quemDa(emBranco(), linhas, lista)).toBe("Pessoa Um");
+  });
+
+  it("cada linha atualiza a aula que mais se parece com ela, venham na ordem que vierem", () => {
+    const projeto = existente();
+    const portugues = projeto.matrizCurricular.find(({ idDisciplina, idTurmas }) => {
+      const { disciplinas, turmas } = projeto.entidades;
+      return idDisciplina === disciplinas.find(({ sigla }) => sigla === "LP")!.id && idTurmas[0] === turmas[0]!.id;
+    })!;
+    const daTurma = ({ matrizCurricular }: ProjetoGrade) =>
+      matrizCurricular.filter(
+        ({ idDisciplina, idTurmas }) => idDisciplina === portugues.idDisciplina && idTurmas[0] === portugues.idTurmas[0],
+      );
+    const [ana, , mariana] = projeto.entidades.professores;
+    const linhas = [`6º Ano A;LP;${mariana!.nome};2`, `6º Ano A;LP;${ana!.nome};3`];
+    for (const ordem of [linhas, [...linhas].reverse()]) {
+      const { projeto: depois } = importarCsvs(projeto, ["Turma;Disciplina;Professor;Aulas", ...ordem].join("\n"));
+      // As aulas que já estão na grade continuam com Ana.
+      expect(daTurma(depois).find(({ id }) => id === portugues.id)).toEqual(portugues);
+      expect(daTurma(depois).map(({ idProfessores }) => idProfessores[0]).sort()).toEqual([ana!.id, mariana!.id].sort());
+    }
+  });
+
+  it("a aula no laboratório e a da sala base não trocam de lugar", () => {
+    const projeto = existente();
+    projeto.entidades.salas.push({ ...projeto.entidades.salas[0]!, id: "lab", nome: "Laboratório" });
+    const teoria = matematicaDaPrimeiraTurma(projeto);
+    const pratica: typeof teoria = {
+      ...structuredClone(teoria),
+      id: "ev_pratica",
+      aulasSemanais: 1,
+      padraoBlocos: [1],
+      maximoAulasPorDia: 1,
+      requisitoSala: { modo: "sala_especifica", idSala: "lab" },
+    };
+    projeto.matrizCurricular.push(pratica);
+    const { projeto: depois } = importarCsvs(
+      projeto,
+      `Turma;Disciplina;Professor;Aulas;Sala\n6º Ano A;MAT;Carlos Eduardo Souza;1;Laboratório\n6º Ano A;MAT;Carlos Eduardo Souza;${teoria.aulasSemanais};\n`,
+    );
+    expect(depois.matrizCurricular).toEqual(projeto.matrizCurricular);
+  });
+
+  it("sem uma linha para ela, a aula só sai a pedido", () => {
+    const projeto = existente();
+    const abas = [csv("Turma;Disciplina;Aulas\n6º Ano A;MAT;4\n")];
+    expect(importarAbas(projeto, abas).projeto.matrizCurricular).toHaveLength(projeto.matrizCurricular.length);
+    expect(importarAbas(projeto, abas, true).projeto.matrizCurricular).toHaveLength(1);
   });
 
   it("a linha com erro fica de fora inteira, com um motivo só para cada problema", () => {

@@ -92,7 +92,7 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 - **Avisos da otimização:** um resultado sem grade possível não dispara mais aviso de sucesso, e o limite de uso mostra só o contador, sem um segundo prazo parado ao lado.
 - **Importação com erros:** a coluna ausente rende um aviso, e não um por linha; um nome inexistente rende um erro só; e uma planilha sem nenhuma linha aproveitável não cria mais um projeto vazio.
 - **CSV com listas:** as vírgulas de uma célula como “Matemática, Física” não são mais tomadas pelo separador das colunas quando o arquivo usa ponto e vírgula; quem decide é o cabeçalho.
-- **Planilhas incompletas ou repetidas:** um arquivo só com disciplinas, salas, turmas ou professores abre um projeto; importar de novo não duplica a matriz nem troca por valor padrão o que a planilha não traz; títulos e linhas em branco acima do cabeçalho são ignorados; e “6° ano” e “6º ano” são o mesmo nome.
+- **Planilhas incompletas ou repetidas:** um arquivo só com disciplinas, salas, turmas ou professores abre um projeto; importar de novo não duplica a matriz nem troca por valor padrão o que a planilha não traz, e cada linha atualiza a aula que mais se parece com ela, venham na ordem que vierem; títulos e linhas em branco acima do cabeçalho são ignorados; e “6° ano” e “6º ano” são o mesmo nome.
 - **Rolagem pelo teclado:** as tabelas longas da pré-visualização e a do gráfico da otimização recebem o foco, como as da grade e da matriz.
 - **Prontidão:** ter uma regra obrigatória ativa não deixa mais a etapa Matriz em alerta.
 - **Cadastros:** as turmas seguem a ordem natural, com “Manhã 2” antes de “Manhã 10”, e os campos de hora do calendário não são mais cortados em telas de 1366px.

@@ -98,7 +98,7 @@ export function abrirLinha(
     const nomes = texto(campo).split(/[;,|\n]/).map((nome) => nome.trim());
     return [...new Set(nomes.filter(Boolean).flatMap((nome) => citar(cadastro, nome) ?? []))];
   };
-  return { erros, preenchidos, texto, ler, curto, inteiro, opcao, citar, citarUm, citarVarios };
+  return { celulas, erros, preenchidos, texto, ler, curto, inteiro, opcao, citar, citarUm, citarVarios };
 }
 
 export type Linha = ReturnType<typeof abrirLinha>;

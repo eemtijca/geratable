@@ -1,6 +1,6 @@
 // Leva a planilha ao projeto em uma passada: cada linha vira um cadastro ou diz por que fica de fora.
 import type { Disciplina, Sala, Turma } from "../../contratos/entidades";
-import type { RequisitoSala } from "../../contratos/matrizCurricular";
+import type { EventoMatriz, RequisitoSala } from "../../contratos/matrizCurricular";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import {
   ROTULOS_SEGMENTO,
@@ -100,8 +100,12 @@ function abrirProjeto(partida: ProjetoGrade, traz: (categoria: CategoriaImportac
     chave: lembrar(normalizarTexto),
     /** De cada cadastro que a planilha traz, a linha dele. */
     trazidos: new Map<object, Linha>(),
-    /** Os eventos do projeto que ainda não têm uma linha. */
-    eventosSemLinha: new Set(matrizCurricular),
+    /** Os cadastros como estavam antes de a matriz escalar alguém. */
+    cadastros: { ...projeto, matrizCurricular: [] },
+    /** A aula do projeto que cada linha da matriz atualiza, pelas células dela. */
+    aulasDasLinhas: new Map<readonly string[], EventoMatriz>(),
+    /** As aulas do projeto que a planilha não traz. */
+    aulasSemLinha: new Set(matrizCurricular),
   };
 }
 type Destino = ReturnType<typeof abrirProjeto>;
@@ -222,14 +226,13 @@ function lerProfessor(destino: Destino, linha: Linha): boolean {
   });
 }
 
-/** Sala base, qualquer sala, um grupo ou uma sala pelo nome. Em branco, fica o que já valia. */
-function lerRequisito(destino: Destino, linha: Linha, turmas: readonly Turma[], atual: RequisitoSala): RequisitoSala {
-  const { texto, erros, preenchidos } = linha;
+/** Sala base, qualquer sala, um grupo ou uma sala pelo nome, ou `undefined` quando a linha não diz. */
+function lerRequisito(destino: Destino, linha: Linha, turmas: readonly Turma[]): RequisitoSala | undefined {
+  const { texto, erros } = linha;
   const escrito = texto("sala") || texto("grupoRecursos") || texto("requisitoSala");
   switch (normalizarNome(escrito)) {
     case "":
-      preenchidos.push(`Sala: ${atual.modo === "sala_base" ? "sala base" : "qualquer sala"}`);
-      return atual;
+      return undefined;
     case "qualquer":
     case "qualquer sala":
       return { modo: "qualquer" };
@@ -248,26 +251,61 @@ function lerRequisito(destino: Destino, linha: Linha, turmas: readonly Turma[], 
   return { modo: "sala_especifica", idSala: sala.id };
 }
 
+const lerCitados = (destino: Destino, linha: Linha) => ({
+  disciplina: linha.citarUm("disciplina", destino.disciplina),
+  turmas: linha.citarVarios("turmas", destino.turma),
+  docentes: ids(linha.citarVarios("professores", destino.professor)),
+});
+
+/**
+ * Guarda os cadastros como estão e dá a cada linha da matriz a aula do projeto que mais se parece com ela. Se
+ * a primeira linha levasse a primeira aula, a ordem da planilha trocaria os professores do que já está na grade.
+ */
+function prepararMatriz(destino: Destino, linhas: readonly Linha[]): void {
+  const { projeto, aulasDasLinhas, aulasSemLinha } = destino;
+  destino.cadastros = { ...structuredClone(projeto), matrizCurricular: [] };
+  if (aulasSemLinha.size === 0) return;
+  const pares = linhas.flatMap((linha) => {
+    const { disciplina, turmas, docentes } = lerCitados(destino, linha);
+    if (!disciplina || turmas.length === 0) return [];
+    const sala = lerRequisito(destino, linha, turmas);
+    const aulas = linha.inteiro("aulasSemanais", 0, 1, 50);
+    return [...aulasSemLinha]
+      .filter(({ idDisciplina, idTurmas }) => idDisciplina === disciplina.id && mesmosItens(idTurmas, ids(turmas)))
+      .map((evento) => {
+        const { modo, idSala, idGrupoRecursos } = evento.requisitoSala;
+        const mesmaSala = sala?.modo === modo && sala.idSala === idSala && sala.idGrupoRecursos === idGrupoRecursos;
+        // Quem dá a aula pesa mais que a sala, e a sala, mais que a quantidade.
+        const semelhanca =
+          (mesmosItens(evento.idProfessores, docentes) ? 4 : 0) +
+          (mesmaSala ? 2 : 0) +
+          (evento.aulasSemanais === aulas ? 1 : 0);
+        return { celulas: linha.celulas, evento, semelhanca };
+      });
+  });
+  for (const { celulas, evento } of pares.sort((a, b) => b.semelhanca - a.semelhanca)) {
+    if (aulasDasLinhas.has(celulas) || !aulasSemLinha.delete(evento)) continue;
+    aulasDasLinhas.set(celulas, evento);
+  }
+}
+
 function lerEvento(destino: Destino, linha: Linha): boolean {
-  const { projeto, eventosSemLinha } = destino;
+  const { projeto } = destino;
   const { texto, erros, preenchidos, inteiro } = linha;
-  const disciplina = linha.citarUm("disciplina", destino.disciplina);
-  const turmas = linha.citarVarios("turmas", destino.turma);
-  const docentes = ids(linha.citarVarios("professores", destino.professor));
+  const { disciplina, turmas, docentes } = lerCitados(destino, linha);
   if (texto("disciplina") === "") erros.push("Informe a disciplina");
   if (texto("turmas") === "") erros.push("Informe ao menos uma turma");
   if (!disciplina || turmas.length === 0) return false;
 
-  const idTurmas = ids(turmas);
-  const iguais = [...eventosSemLinha].filter(
-    (evento) => evento.idDisciplina === disciplina.id && mesmosItens(evento.idTurmas, idTurmas),
-  );
-  const atual = iguais.find(({ idProfessores }) => mesmosItens(idProfessores, docentes)) ?? iguais[0];
+  const atual = destino.aulasDasLinhas.get(linha.celulas);
   if (!atual && texto("aulasSemanais") === "") erros.push("Informe as aulas por semana");
   const semBase = turmas.find(({ idSalaBase }) => !idSalaBase);
-  const inicial = atual ?? proporEvento({ ...projeto, matrizCurricular: [] }, disciplina.id, semBase ?? turmas[0]);
+  const inicial = atual ?? proporEvento(destino.cadastros, disciplina.id, semBase ?? turmas[0]);
   const aulasSemanais = inteiro("aulasSemanais", inicial.aulasSemanais, 1, 50);
-  const base = acertarEvento({ ...inicial, idTurmas, aulasSemanais }, projeto.calendario.diasLetivos.length);
+  const base = acertarEvento(
+    { ...inicial, idTurmas: ids(turmas), aulasSemanais },
+    projeto.calendario.diasLetivos.length,
+  );
 
   const blocos = texto("padraoBlocos") && (texto("padraoBlocos").match(/\d+/g) ?? []).map(Number);
   if (blocos && (blocos.reduce((soma, b) => soma + b, 0) !== aulasSemanais || blocos.some((b) => b < 1 || b > 3))) {
@@ -278,6 +316,10 @@ function lerEvento(destino: Destino, linha: Linha): boolean {
   const modoGeminacao = linha.opcao("modoGeminacao", juntas ? "preferencial" : base.modoGeminacao, ROTULOS_GEMINACAO);
   const blocosDoModo =
     modoGeminacao === base.modoGeminacao ? base.padraoBlocos : blocosComuns(modoGeminacao, aulasSemanais);
+  const requisitoSala = lerRequisito(destino, linha, turmas);
+  if (!requisitoSala) {
+    preenchidos.push(`Sala: ${base.requisitoSala.modo === "sala_base" ? "sala base" : "qualquer sala"}`);
+  }
   const evento = {
     ...base,
     idProfessores: docentes.length > 0 ? docentes : base.idProfessores,
@@ -290,13 +332,10 @@ function lerEvento(destino: Destino, linha: Linha): boolean {
       "deve ser sim ou não",
     ),
     maximoAulasPorDia: inteiro("maximoAulasPorDia", base.maximoAulasPorDia, 1, 15),
-    requisitoSala: lerRequisito(destino, linha, turmas, base.requisitoSala),
+    requisitoSala: requisitoSala ?? base.requisitoSala,
   };
   if (evento.idProfessores.length === 0) preenchidos.push("Professores: a definir");
-  if (erros.length === 0) {
-    if (atual) eventosSemLinha.delete(atual);
-    guardarEvento(projeto, evento);
-  }
+  if (erros.length === 0) guardarEvento(projeto, evento);
   return !atual;
 }
 
@@ -340,7 +379,7 @@ function acomodarAulas({ projeto, novo, trazidos }: Destino, partida: ProjetoGra
 
 /** Tira do projeto o que não tem linha na planilha. Devolve por que o resto fica. */
 function retirarAusentes(
-  { projeto, trazidos, eventosSemLinha }: Destino,
+  { projeto, trazidos, aulasSemLinha }: Destino,
   trazidas: readonly CategoriaImportacao[],
   comErro: ReadonlySet<CategoriaImportacao>,
 ): string[] {
@@ -350,7 +389,7 @@ function retirarAusentes(
     if (comErro.has(categoria)) {
       ficam.push(`${categoria}: nada sai enquanto houver linha com erro.`);
     } else if (categoria === "Matriz") {
-      projeto.matrizCurricular = projeto.matrizCurricular.filter((evento) => !eventosSemLinha.has(evento));
+      projeto.matrizCurricular = projeto.matrizCurricular.filter((evento) => !aulasSemLinha.has(evento));
     } else {
       const cadastro = categoria.toLowerCase() as Lowercase<typeof categoria>;
       for (const item of [...projeto.entidades[cadastro]].reverse()) {
@@ -394,13 +433,20 @@ export function importar(
   const trazidas = CATEGORIAS.filter((categoria) => traz(categoria));
   const comErro = new Set<CategoriaImportacao>();
   for (const categoria of trazidas) {
+    const abrir = ({ campos }: AbaMapeada, { celulas }: LinhaPlanilha) =>
+      abrirLinha(categoria, campos, celulas, destino.chave);
+    if (categoria === "Matriz") {
+      const daMatriz = (aba: AbaMapeada, i: number) =>
+        aba.categoria === categoria ? leituras[i]!.linhas.map((linha) => abrir(aba, linha)) : [];
+      prepararMatriz(destino, abas.flatMap(daMatriz));
+    }
     abas.forEach((aba, i) => {
       if (aba.categoria !== categoria) return;
       const leitura = leituras[i]!;
       /** A linha com erro fica de fora com tudo o que cadastraria só por citar. */
-      const receber = ({ celulas }: LinhaPlanilha) => {
+      const receber = (daPlanilha: LinhaPlanilha) => {
         const tamanhos = listas.map(({ length }) => length);
-        const linha = abrirLinha(categoria, aba.campos, celulas, destino.chave);
+        const linha = abrir(aba, daPlanilha);
         const entra = LEITURAS[categoria](destino, linha);
         if (linha.erros.length > 0) listas.forEach((lista, l) => (lista.length = tamanhos[l]!));
         return { erros: [...new Set(linha.erros)], preenchidos: linha.preenchidos, entra };
