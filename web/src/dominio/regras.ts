@@ -1,30 +1,32 @@
 // Descrições em português natural, prioridades humanas e modelos dos 8 templates de regras.
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { RegraPersonalizada, RestricoesGlobais } from "../contratos/restricoes";
-import { regraPersonalizadaSchema } from "../contratos/restricoes";
-import { projetoGradeSchema } from "../contratos/indice";
 import { contar, gerarId, nomeDiaSemana, normalizarTexto } from "./utilidades";
 
 export type ChaveDiretrizGlobal = keyof RestricoesGlobais;
 export type TipoRegraPersonalizada = RegraPersonalizada["tipo"];
 
-export interface NivelPrioridade {
-  chave: "baixa" | "media" | "alta" | "critica" | "personalizada";
-  rotulo: string;
-  peso?: number;
-}
+type Importancia = Pick<RegraPersonalizada, "ativa" | "rigor" | "peso">;
 
-export const NIVEIS_PRIORIDADE: readonly NivelPrioridade[] = [
-  { chave: "baixa", rotulo: "Prioridade baixa", peso: 25 },
-  { chave: "media", rotulo: "Prioridade média", peso: 100 },
-  { chave: "alta", rotulo: "Prioridade alta", peso: 500 },
-  { chave: "critica", rotulo: "Prioridade crítica", peso: 2000 },
-  { chave: "personalizada", rotulo: "Outro peso" },
-] as const;
+const comPeso = (peso: number) => ({ ativa: true, rigor: "preferencial", peso }) as const;
 
-export function nivelPorPeso(peso: number): NivelPrioridade {
-  return NIVEIS_PRIORIDADE.find((nivel) => nivel.chave !== "personalizada" && nivel.peso === peso)
-    ?? NIVEIS_PRIORIDADE[NIVEIS_PRIORIDADE.length - 1]!;
+/**
+ * Quanto a regra vale, numa escolha só; o contrato a guarda em `ativa`, `rigor` e `peso`. Um arquivo pode
+ * trazer pesos entre os degraus: `ate` é o maior peso que ainda se lê como aquele grau, na metade da razão
+ * para o seguinte, e o peso do arquivo só muda quando alguém escolhe outro grau.
+ */
+export const NIVEIS_REGRA = [
+  { nivel: "desligada", rotulo: "Desligada", ajustes: { ativa: false } },
+  { nivel: "baixa", rotulo: "Prioridade baixa", ate: 50, ajustes: comPeso(25) },
+  { nivel: "media", rotulo: "Prioridade média", ate: 223, ajustes: comPeso(100) },
+  { nivel: "alta", rotulo: "Prioridade alta", ate: 1000, ajustes: comPeso(500) },
+  { nivel: "critica", rotulo: "Prioridade crítica", ate: Infinity, ajustes: comPeso(2000) },
+  { nivel: "obrigatoria", rotulo: "Obrigatória", ajustes: { ativa: true, rigor: "obrigatoria" } },
+] as const satisfies readonly { nivel: string; rotulo: string; ate?: number; ajustes: Partial<Importancia> }[];
+
+export function nivelDaRegra({ ativa, rigor, peso }: Importancia): (typeof NIVEIS_REGRA)[number] {
+  const extremo = !ativa ? "desligada" : rigor === "obrigatoria" ? rigor : null;
+  return NIVEIS_REGRA.find((grau) => (extremo ? grau.nivel === extremo : "ate" in grau && peso <= grau.ate))!;
 }
 
 /** Títulos completos: quem lê a diretriz não precisa de uma segunda frase para saber o que ela faz. */
@@ -156,13 +158,6 @@ export function nomearRegra(
   return regra && descreverCondicaoRegra(regra, projeto);
 }
 
-/** O peso só aparece onde conta: a regra obrigatória é cumprida sempre, seja ele qual for. */
-export function descreverNaturezaRegra(regra: Pick<RegraPersonalizada, "rigor" | "peso">): string {
-  if (regra.rigor === "obrigatoria") return "Obrigatória";
-  const nivel = nivelPorPeso(regra.peso);
-  return `Preferencial, ${nivel.chave === "personalizada" ? `peso ${regra.peso}` : nivel.rotulo.toLowerCase()}`;
-}
-
 /** O que ainda falta escolher na regra; `null` quando ela está completa. */
 export function faltaNaRegra(regra: RegraPersonalizada): string | null {
   if ("idsAlvos" in regra && regra.idsAlvos.length === 0) return "Escolha a quem a regra se aplica.";
@@ -182,14 +177,6 @@ export function faltaNaRegra(regra: RegraPersonalizada): string | null {
     default:
       return null;
   }
-}
-
-/**
- * Na diretriz obrigatória o peso não tem efeito, salvo nas janelas com teto diário: o teto é o que obriga,
- * e as janelas dentro dele continuam sendo reduzidas pelo peso.
- */
-export function pesoTemEfeito(diretriz: { rigor: RegraPersonalizada["rigor"]; limiteJanelasPorDia?: number }): boolean {
-  return diretriz.rigor === "preferencial" || diretriz.limiteJanelasPorDia !== undefined;
 }
 
 export function rotuloSugeridoRegra(regra: RegraPersonalizada, projeto: ProjetoGrade): string {
@@ -217,7 +204,7 @@ export function criarRegraPadrao(
     ativa: true,
     rigor: "preferencial" as const,
     peso: 100,
-    rotulo: TIPOS_REGRA.find((t) => t.tipo === tipo)?.rotulo ?? "Nova regra",
+    rotulo: "Nova regra",
   };
   let regra: RegraPersonalizada;
   switch (tipo) {
@@ -268,154 +255,22 @@ export function criarRegraPadrao(
       regra = { ...base, tipo, idsTurmas: [primeiraTurma], idDisciplina: primeiraDisciplina, maximoAulasPorDia: 2 };
       break;
   }
-  return regra;
+  return { ...regra, rotulo: rotuloSugeridoRegra(regra, projeto) };
 }
 
-export function normalizarRegraParaSalvar(
-  regra: RegraPersonalizada,
-  projeto: ProjetoGrade,
-): { ok: true; regra: RegraPersonalizada } | { ok: false; motivos: string[] } {
-  const comRotulo: RegraPersonalizada = {
-    ...regra,
-    rotulo: regra.rotulo.trim() || rotuloSugeridoRegra(regra, projeto),
-  };
-  const validada = regraPersonalizadaSchema.safeParse(comRotulo);
-  if (!validada.success) {
-    return {
-      ok: false,
-      motivos: validada.error.issues.map((i) => `${i.path.join(".") || "regra"}: ${i.message}`),
-    };
-  }
-  return { ok: true, regra: validada.data };
-}
-
-export function idRegraNormalizado(projeto: ProjetoGrade, id: string): string {
-  return gerarId(id || "regra", projeto.restricoes.regrasPersonalizadas.map((r) => r.id));
-}
-
+/** A busca cobre também o modelo e a prioridade, no lugar de um filtro para cada um. */
 export function regraCombinaBusca(regra: RegraPersonalizada, projeto: ProjetoGrade, busca: string): boolean {
-  const alvo = normalizarTexto(busca);
-  if (!alvo) return true;
-  return (
-    normalizarTexto(regra.rotulo).includes(alvo) ||
-    normalizarTexto(`${descreverCondicaoRegra(regra, projeto, Infinity)} ${descreverNaturezaRegra(regra)}`).includes(alvo)
-  );
+  const modelo = TIPOS_REGRA.find(({ tipo }) => tipo === regra.tipo)?.rotulo;
+  const frase = descreverCondicaoRegra(regra, projeto, Infinity);
+  return normalizarTexto(`${regra.rotulo} ${modelo} ${frase} ${nivelDaRegra(regra).rotulo}`).includes(normalizarTexto(busca));
 }
 
-export interface AlteracaoDiretrizGlobal {
-  ativa?: boolean;
-  rigor?: "obrigatoria" | "preferencial";
-  peso?: number;
-  limiteJanelasPorDia?: number | null;
-  indiceMaximoTempo?: number;
+export function guardarRegra({ restricoes }: ProjetoGrade, regra: RegraPersonalizada): void {
+  const posicao = restricoes.regrasPersonalizadas.findIndex(({ id }) => id === regra.id);
+  if (posicao < 0) restricoes.regrasPersonalizadas.push(regra);
+  else restricoes.regrasPersonalizadas[posicao] = regra;
 }
 
-export function atualizarDiretrizGlobal(
-  projetoEntrada: ProjetoGrade,
-  chave: ChaveDiretrizGlobal,
-  alteracoes: AlteracaoDiretrizGlobal,
-): { ok: true; projeto: ProjetoGrade } | { ok: false; motivos: string[] } {
-  const projeto = structuredClone(projetoEntrada);
-  const diretriz = projeto.restricoes.globais[chave] as RestricoesGlobais[ChaveDiretrizGlobal] & {
-    limiteJanelasPorDia?: number;
-    indiceMaximoTempo?: number;
-  };
-  if (alteracoes.ativa !== undefined) diretriz.ativa = alteracoes.ativa;
-  if (alteracoes.rigor !== undefined) diretriz.rigor = alteracoes.rigor;
-  if (alteracoes.peso !== undefined) diretriz.peso = alteracoes.peso;
-  if (chave === "janelasProfessores" && "limiteJanelasPorDia" in alteracoes) {
-    if (alteracoes.limiteJanelasPorDia === null || alteracoes.limiteJanelasPorDia === undefined) {
-      delete diretriz.limiteJanelasPorDia;
-    } else {
-      diretriz.limiteJanelasPorDia = alteracoes.limiteJanelasPorDia;
-    }
-  }
-  if (chave === "priorizarCargaCognitivaAltaInicio" && alteracoes.indiceMaximoTempo !== undefined) {
-    diretriz.indiceMaximoTempo = alteracoes.indiceMaximoTempo;
-  }
-  const validado = projetoGradeSchema.safeParse(projeto);
-  if (!validado.success) {
-    return {
-      ok: false,
-      motivos: validado.error.issues.slice(0, 4).map((i) => `${i.path.join(".")}: ${i.message}`),
-    };
-  }
-  return { ok: true, projeto };
-}
-
-export function salvarRegraPersonalizada(
-  projetoEntrada: ProjetoGrade,
-  regraEntrada: RegraPersonalizada,
-): { ok: true; projeto: ProjetoGrade; regra: RegraPersonalizada } | { ok: false; motivos: string[] } {
-  const regraNormalizada = normalizarRegraParaSalvar(regraEntrada, projetoEntrada);
-  if (!regraNormalizada.ok) return regraNormalizada;
-  const regra = regraNormalizada.regra;
-  const projeto = structuredClone(projetoEntrada);
-  const indice = projeto.restricoes.regrasPersonalizadas.findIndex((r) => r.id === regra.id);
-  if (indice >= 0) {
-    projeto.restricoes.regrasPersonalizadas[indice] = regra;
-  } else {
-    if (projeto.restricoes.regrasPersonalizadas.length >= 100) {
-      return { ok: false, motivos: ["O limite de 100 regras personalizadas foi atingido."] };
-    }
-    if (projeto.restricoes.regrasPersonalizadas.some((r) => r.id === regra.id)) {
-      return { ok: false, motivos: ["Já existe uma regra com este identificador."] };
-    }
-    projeto.restricoes.regrasPersonalizadas.push(regra);
-  }
-  const validado = projetoGradeSchema.safeParse(projeto);
-  if (!validado.success) {
-    return {
-      ok: false,
-      motivos: validado.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`),
-    };
-  }
-  return { ok: true, projeto, regra };
-}
-
-/** A grade acompanha a exclusão quando ela é gravada: conferir aqui esconderia os avisos do que mudou. */
-export function excluirRegraPersonalizada(
-  projetoEntrada: ProjetoGrade,
-  idRegra: string,
-): { ok: true; projeto: ProjetoGrade } | { ok: false; motivos: string[] } {
-  if (!projetoEntrada.restricoes.regrasPersonalizadas.some((r) => r.id === idRegra)) {
-    return { ok: false, motivos: ["Regra não encontrada."] };
-  }
-  const projeto = structuredClone(projetoEntrada);
-  projeto.restricoes.regrasPersonalizadas = projeto.restricoes.regrasPersonalizadas.filter((r) => r.id !== idRegra);
-  return { ok: true, projeto };
-}
-
-export function alternarAtivacaoRegraPersonalizada(
-  projetoEntrada: ProjetoGrade,
-  idRegra: string,
-  ativa: boolean,
-): { ok: true; projeto: ProjetoGrade } | { ok: false; motivos: string[] } {
-  const projeto = structuredClone(projetoEntrada);
-  const regra = projeto.restricoes.regrasPersonalizadas.find((r) => r.id === idRegra);
-  if (!regra) return { ok: false, motivos: ["Regra não encontrada."] };
-  regra.ativa = ativa;
-  const validado = projetoGradeSchema.safeParse(projeto);
-  if (!validado.success) {
-    return {
-      ok: false,
-      motivos: validado.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`),
-    };
-  }
-  return { ok: true, projeto };
-}
-
-export function duplicarRegraPersonalizada(
-  projetoEntrada: ProjetoGrade,
-  idRegra: string,
-): { ok: true; projeto: ProjetoGrade; regra: RegraPersonalizada } | { ok: false; motivos: string[] } {
-  const original = projetoEntrada.restricoes.regrasPersonalizadas.find((r) => r.id === idRegra);
-  if (!original) return { ok: false, motivos: ["Regra não encontrada."] };
-  if (projetoEntrada.restricoes.regrasPersonalizadas.length >= 100) {
-    return { ok: false, motivos: ["O limite de 100 regras personalizadas foi atingido."] };
-  }
-  const copia = structuredClone(original);
-  copia.id = idRegraNormalizado(projetoEntrada, `${idRegra}_copia`);
-  copia.rotulo = `${original.rotulo} (cópia)`.slice(0, 160);
-  return salvarRegraPersonalizada(projetoEntrada, copia);
+export function excluirRegra({ restricoes }: ProjetoGrade, idRegra: string): void {
+  restricoes.regrasPersonalizadas = restricoes.regrasPersonalizadas.filter(({ id }) => id !== idRegra);
 }

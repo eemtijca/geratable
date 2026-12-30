@@ -36,7 +36,7 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 - **Navegação:** uma gaveta com as áreas em grupos substitui a barra inferior no celular e as etapas de cadastro em faixa; no computador, as mesmas áreas ficam em uma barra lateral. O nome da escola passa a ser editado no Início.
 - **Textos da interface:** cada informação aparece uma vez por tela, as dicas que repetiam o rótulo saíram, o que é igual em todas as linhas foi para o título do grupo, a ajuda de primeiro uso fica nas telas vazias e o detalhe de uso raro fica recolhido. As regras e as fontes estão em `docs/identidade-visual-e-ux.md`.
 - **Matriz em lista:** as aulas ficam reunidas por turma, com a carga no título do grupo; no celular, os grupos começam fechados.
-- **Regras:** o editor abre em um diálogo, a prioridade só aparece quando altera a otimização, e “Peso personalizado” passa a se chamar “Outro peso”.
+- **Regras:** um seletor por regra, de “Desligada” a “Obrigatória”, substitui o interruptor, os dois botões de rigor, a lista de prioridades e o campo de peso; o editor abre em um diálogo, onde a regra também é excluída, e a busca cobre o modelo e a prioridade no lugar dos filtros. Duplicar regra saiu, porque uma regra já aceita vários professores e turmas.
 - **Regras em conflito:** é o novo nome do “Conflict Debugger” na tela, com os limites que vêm do cadastro separados das regras.
 - **Auditoria:** os números são recalculados com as regras de agora, cada causa aparece uma vez com os horários embaixo, e as mensagens citam nomes e horários da escola em vez de identificadores.
 - **Alterações:** cada linha diz de onde a aula saiu e para onde foi, com o turno e a sala só quando mudaram.

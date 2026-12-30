@@ -1,15 +1,13 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { Check, Copy, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
 import { useEdicao } from "../edicao";
 import { Botao } from "../ui/botao";
-import { ControleRigor } from "../ui/controle-rigor";
 import { Dialogo } from "../ui/dialogo";
 import { Campo, CampoBusca, SelecaoNativa, useBusca } from "../ui/entrada";
 import { EntradaNumerica } from "../ui/entrada-numerica";
-import { Interruptor } from "../ui/interruptor";
 import { Seletor } from "../ui/seletor";
 import { SeletorMultiplo, type SeletorMultiploProps } from "../ui/seletor-multiplo";
 import { EstadoVazio } from "../ui/tabela";
@@ -20,20 +18,16 @@ import type { RegraPersonalizada, RestricoesGlobais } from "../../contratos/rest
 import {
   ACOES_FAIXA,
   DIRETRIZES_GLOBAIS,
+  NIVEIS_REGRA,
   TIPOS_REGRA,
-  atualizarDiretrizGlobal,
-  alternarAtivacaoRegraPersonalizada,
   criarRegraPadrao,
   descreverCondicaoRegra,
-  descreverNaturezaRegra,
-  duplicarRegraPersonalizada,
-  excluirRegraPersonalizada,
+  excluirRegra,
   faltaNaRegra,
-  pesoTemEfeito,
+  guardarRegra,
+  nivelDaRegra,
   regraCombinaBusca,
   rotuloSugeridoRegra,
-  salvarRegraPersonalizada,
-  type AlteracaoDiretrizGlobal,
   type ChaveDiretrizGlobal,
   type TipoRegraPersonalizada,
 } from "../../dominio/regras";
@@ -53,47 +47,12 @@ export function TelaRegras() {
 }
 
 function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
-  const { aviso, avisar, gravar, tentarGravar } = useEdicao();
+  const { aviso, gravar, tentarGravar } = useEdicao();
   const [editor, setEditor] = useState<{ regra: RegraPersonalizada; nova: boolean } | null>(null);
-  const [filtroTipo, setFiltroTipo] = useState("todos");
-  const [filtroRigor, setFiltroRigor] = useState("todos");
 
   const regras = projeto.restricoes.regrasPersonalizadas;
   const { buscavel, busca, setBusca } = useBusca(regras.length);
-  const regrasVisiveis = buscavel
-    ? regras.filter(
-        (regra) =>
-          (filtroTipo === "todos" || regra.tipo === filtroTipo) &&
-          (filtroRigor === "todos" || regra.rigor === filtroRigor) &&
-          regraCombinaBusca(regra, projeto, busca),
-      )
-    : regras;
-
-  const recusar = (motivos: string[]) => avisar("erro", motivos.join(" "));
-
-  const excluirRegra = (regra: RegraPersonalizada) => {
-    const resultado = excluirRegraPersonalizada(projeto, regra.id);
-    if (!resultado.ok) return recusar(resultado.motivos);
-    gravar(resultado.projeto, "Regra excluída. Use Desfazer para recuperar.");
-  };
-
-  const alternarRegra = (regra: RegraPersonalizada) => {
-    const resultado = alternarAtivacaoRegraPersonalizada(projeto, regra.id, !regra.ativa);
-    if (!resultado.ok) return recusar(resultado.motivos);
-    gravar(resultado.projeto);
-  };
-
-  const duplicarRegra = (regra: RegraPersonalizada) => {
-    const resultado = duplicarRegraPersonalizada(projeto, regra.id);
-    if (!resultado.ok) return recusar(resultado.motivos);
-    if (gravar(resultado.projeto, "Regra duplicada.")) setEditor({ regra: resultado.regra, nova: false });
-  };
-
-  const atualizarDiretriz = (chave: ChaveDiretrizGlobal, alteracoes: AlteracaoDiretrizGlobal) => {
-    const resultado = atualizarDiretrizGlobal(projeto, chave, alteracoes);
-    if (!resultado.ok) return recusar(resultado.motivos);
-    gravar(resultado.projeto);
-  };
+  const regrasVisiveis = busca ? regras.filter((regra) => regraCombinaBusca(regra, projeto, busca)) : regras;
 
   return (
     <div className="mx-auto flex max-w-[1100px] flex-col gap-5 px-3 py-2 sm:px-4">
@@ -107,7 +66,7 @@ function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
             Diretrizes globais
           </h2>
           <p className="mt-0.5 text-xs text-tinta-secundaria">
-            Obrigatória sempre vale. Preferencial pode ceder, conforme a prioridade.
+            Obrigatória sempre vale. As demais podem ceder, conforme a prioridade.
           </p>
         </div>
         <ul className="divide-y divide-borda rounded-lg border border-borda bg-painel">
@@ -116,8 +75,8 @@ function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
               key={chave}
               chave={chave}
               titulo={titulo}
-              diretriz={projeto.restricoes.globais[chave] as Diretriz}
-              aoMudar={(alteracoes) => atualizarDiretriz(chave, alteracoes)}
+              diretriz={projeto.restricoes.globais[chave]}
+              aoMudar={(mudar) => gravar((rascunho) => mudar(rascunho.restricoes.globais[chave]))}
             />
           ))}
         </ul>
@@ -148,36 +107,13 @@ function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
         </div>
 
         {buscavel ? (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
             <CampoBusca
               rotulo="Buscar regra"
-              className="min-w-48 flex-1"
+              className="min-w-0 flex-1"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
             />
-            <SelecaoNativa
-              aria-label="Tipo de regra"
-              value={filtroTipo}
-              onChange={(e) => setFiltroTipo(e.target.value)}
-              className="w-auto max-w-full"
-            >
-              <option value="todos">Todos os tipos</option>
-              {TIPOS_REGRA.map((t) => (
-                <option key={t.tipo} value={t.tipo}>
-                  {t.rotulo}
-                </option>
-              ))}
-            </SelecaoNativa>
-            <SelecaoNativa
-              aria-label="Rigor"
-              value={filtroRigor}
-              onChange={(e) => setFiltroRigor(e.target.value)}
-              className="w-auto max-w-full"
-            >
-              <option value="todos">Todos os rigores</option>
-              <option value="obrigatoria">Obrigatórias</option>
-              <option value="preferencial">Preferenciais</option>
-            </SelecaoNativa>
             {regrasVisiveis.length < regras.length ? (
               <p role="status" className="text-xs tabular-nums text-tinta-secundaria">
                 {regrasVisiveis.length} de {contar(regras.length, "regra", "regras")}
@@ -196,39 +132,24 @@ function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
             {regrasVisiveis.map((regra) => {
               const frase = descreverCondicaoRegra(regra, projeto);
               return (
-                <li
-                  key={regra.id}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 break-words px-3 py-2.5 sm:gap-x-4"
-                >
-                  <p
+                <li key={regra.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
+                  <button
+                    type="button"
+                    aria-label={`Editar regra: ${frase}`}
+                    onClick={() => setEditor({ regra, nova: false })}
                     className={cn(
-                      "col-span-2 text-sm sm:col-span-1",
+                      "flex min-w-44 flex-1 items-center gap-2 break-words rounded-sm py-1.5 text-left text-sm hover:underline focus-visible:outline-2 focus-visible:outline-foco toque:min-h-11",
                       regra.ativa ? "text-tinta" : "text-tinta-auxiliar",
                     )}
                   >
-                    {frase}
-                  </p>
-                  <p className="text-xs text-tinta-secundaria sm:row-start-2">{descreverNaturezaRegra(regra)}</p>
-                  <div className="flex items-center gap-1 sm:col-start-2 sm:row-span-2 sm:row-start-1">
-                    <Interruptor
-                      marcado={regra.ativa}
-                      aoMudarMarcado={() => alternarRegra(regra)}
-                      ariaLabel={`Usar regra: ${frase}`}
-                    />
-                    <BotaoDaRegra rotulo={`Editar regra: ${frase}`} aoClicar={() => setEditor({ regra, nova: false })}>
-                      <Pencil aria-hidden="true" size={15} />
-                    </BotaoDaRegra>
-                    <BotaoDaRegra rotulo={`Duplicar regra: ${frase}`} aoClicar={() => duplicarRegra(regra)}>
-                      <Copy aria-hidden="true" size={15} />
-                    </BotaoDaRegra>
-                    <BotaoDaRegra
-                      rotulo={`Excluir regra: ${frase}`}
-                      aoClicar={() => excluirRegra(regra)}
-                      className="text-erro-texto hover:bg-erro-fundo hover:text-erro-texto"
-                    >
-                      <Trash2 aria-hidden="true" size={15} />
-                    </BotaoDaRegra>
-                  </div>
+                    <span className="min-w-0 flex-1">{frase}</span>
+                    <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-tinta-auxiliar" />
+                  </button>
+                  <SeletorDeNivel
+                    alvo={frase}
+                    regra={regra}
+                    aoMudar={(ajustes) => gravar((rascunho) => guardarRegra(rascunho, { ...regra, ...ajustes }))}
+                  />
                 </li>
               );
             })}
@@ -249,29 +170,29 @@ function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
   );
 }
 
-function BotaoDaRegra({
-  rotulo,
-  aoClicar,
-  className,
-  children,
+type AjustesDeNivel = (typeof NIVEIS_REGRA)[number]["ajustes"];
+
+function SeletorDeNivel({
+  id,
+  alvo,
+  regra,
+  aoMudar,
 }: {
-  rotulo: string;
-  aoClicar: () => void;
-  className?: string;
-  children: ReactNode;
+  id?: string;
+  /** De quem é o ajuste, para o nome acessível: a tela mostra vários destes seletores. */
+  alvo?: string;
+  regra: Pick<RegraPersonalizada, "ativa" | "rigor" | "peso">;
+  aoMudar: (ajustes: AjustesDeNivel) => void;
 }) {
   return (
-    <button
-      type="button"
-      aria-label={rotulo}
-      onClick={aoClicar}
-      className={cn(
-        "inline-flex size-9 items-center justify-center rounded-full text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco toque:size-11",
-        className,
-      )}
-    >
-      {children}
-    </button>
+    <Seletor
+      id={id}
+      aria-label={alvo}
+      valor={nivelDaRegra(regra).nivel}
+      aoMudarValor={(nivel) => aoMudar(NIVEIS_REGRA.find((opcao) => opcao.nivel === nivel)!.ajustes)}
+      opcoes={NIVEIS_REGRA.map(({ nivel, rotulo }) => ({ valor: nivel, rotulo }))}
+      className={cn("w-48", !regra.ativa && "text-tinta-auxiliar")}
+    />
   );
 }
 
@@ -284,49 +205,49 @@ function LinhaDiretriz({
   chave: ChaveDiretrizGlobal;
   titulo: string;
   diretriz: Diretriz;
-  aoMudar: (alteracoes: AlteracaoDiretrizGlobal) => void;
+  aoMudar: (mudar: (rascunho: Diretriz) => void) => void;
 }) {
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-3 py-2.5 lg:min-h-15 lg:grid-cols-[minmax(0,1fr)_auto_30rem]">
-      <h3 className="text-sm font-medium text-tinta">{titulo}</h3>
-      <Interruptor marcado={diretriz.ativa} aoMudarMarcado={(ativa) => aoMudar({ ativa })} ariaLabel={titulo} />
-      {diretriz.ativa ? (
-        <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-2 lg:col-span-1">
-          <ControleRigor
-            alvo={titulo}
-            rigor={diretriz.rigor}
-            peso={diretriz.peso}
-            comPrioridade={pesoTemEfeito(diretriz)}
-            aoMudar={aoMudar}
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2">
+      <h3 className="min-w-44 flex-1 text-sm font-medium text-tinta">{titulo}</h3>
+      {diretriz.ativa && chave === "janelasProfessores" ? (
+        <CampoDaDiretriz rotulo="Máximo por dia (opcional)">
+          <EntradaNumerica
+            minimo={0}
+            maximo={15}
+            className="w-16 tabular-nums"
+            valor={diretriz.limiteJanelasPorDia}
+            aoLimpar={() => aoMudar((rascunho) => void delete rascunho.limiteJanelasPorDia)}
+            aoMudarValor={(limite) => aoMudar((rascunho) => void (rascunho.limiteJanelasPorDia = limite))}
           />
-          {chave === "janelasProfessores" ? (
-            <label className="flex items-center gap-2 text-xs text-tinta-secundaria">
-              Máximo por dia (opcional)
-              <EntradaNumerica
-                minimo={0}
-                maximo={15}
-                className="w-16 tabular-nums"
-                valor={diretriz.limiteJanelasPorDia}
-                aoLimpar={() => aoMudar({ limiteJanelasPorDia: null })}
-                aoMudarValor={(limiteJanelasPorDia) => aoMudar({ limiteJanelasPorDia })}
-              />
-            </label>
-          ) : null}
-          {chave === "priorizarCargaCognitivaAltaInicio" ? (
-            <label className="flex items-center gap-2 text-xs text-tinta-secundaria">
-              Tempos que contam como início
-              <EntradaNumerica
-                minimo={1}
-                maximo={15}
-                className="w-16 tabular-nums"
-                valor={(diretriz.indiceMaximoTempo ?? 0) + 1}
-                aoMudarValor={(tempos) => aoMudar({ indiceMaximoTempo: tempos - 1 })}
-              />
-            </label>
-          ) : null}
-        </div>
+        </CampoDaDiretriz>
       ) : null}
+      {diretriz.ativa && chave === "priorizarCargaCognitivaAltaInicio" ? (
+        <CampoDaDiretriz rotulo="Tempos que contam como início">
+          <EntradaNumerica
+            minimo={1}
+            maximo={15}
+            className="w-16 tabular-nums"
+            valor={(diretriz.indiceMaximoTempo ?? 0) + 1}
+            aoMudarValor={(tempos) => aoMudar((rascunho) => void (rascunho.indiceMaximoTempo = tempos - 1))}
+          />
+        </CampoDaDiretriz>
+      ) : null}
+      <SeletorDeNivel
+        alvo={titulo}
+        regra={diretriz}
+        aoMudar={(ajustes) => aoMudar((rascunho) => void Object.assign(rascunho, ajustes))}
+      />
     </li>
+  );
+}
+
+function CampoDaDiretriz({ rotulo, children }: { rotulo: string; children: ReactNode }) {
+  return (
+    <label className="flex items-center gap-2 text-xs text-tinta-secundaria">
+      {rotulo}
+      {children}
+    </label>
   );
 }
 
@@ -367,7 +288,7 @@ function DialogoRegra({
   regraInicial: RegraPersonalizada;
   nova: boolean;
   aoFechar: () => void;
-  aoGravar: (projeto: ProjetoGrade, mensagem: string) => string | null;
+  aoGravar: (edicao: (rascunho: ProjetoGrade) => void, mensagem: string) => string | null;
 }) {
   const [regra, setRegra] = useState(regraInicial);
   const [erro, setErro] = useState<string | null>(null);
@@ -385,14 +306,15 @@ function DialogoRegra({
     mudar(criarRegraPadrao(tipo, projeto, []), { id, ativa, rigor, peso });
   };
 
+  const concluir = (edicao: (rascunho: ProjetoGrade) => void, mensagem: string) => {
+    const motivo = aoGravar(edicao, mensagem);
+    if (motivo) setErro(motivo);
+    else aoFechar();
+  };
   const salvar = () => {
     const falta = faltaNaRegra(regra);
     if (falta) return setErro(falta);
-    const resultado = salvarRegraPersonalizada(projeto, regra);
-    if (!resultado.ok) return setErro(resultado.motivos.join(" "));
-    const motivo = aoGravar(resultado.projeto, nova ? "Regra criada." : "Regra atualizada.");
-    if (motivo) return setErro(motivo);
-    aoFechar();
+    concluir((rascunho) => guardarRegra(rascunho, regra), nova ? "Regra criada." : "Regra atualizada.");
   };
 
   const lista = (tipo: TipoAlvo, selecionados: string[], aoMudarSelecionados: (ids: string[]) => void) => (
@@ -435,6 +357,21 @@ function DialogoRegra({
       erro={erro}
       rodape={
         <>
+          {nova ? null : (
+            <Botao
+              variante="discreto"
+              className="mr-auto"
+              onClick={() =>
+                concluir(
+                  (rascunho) => excluirRegra(rascunho, regra.id),
+                  "Regra excluída. Use Desfazer para recuperar.",
+                )
+              }
+            >
+              <Trash2 aria-hidden="true" size={15} />
+              Excluir
+            </Botao>
+          )}
           <Botao variante="secundario" onClick={aoFechar}>
             Cancelar
           </Botao>
@@ -575,15 +512,9 @@ function DialogoRegra({
           </>
         ) : null}
 
-        <div className="sm:col-span-2">
-          <ControleRigor
-            alvo="regra"
-            rigor={regra.rigor}
-            peso={regra.peso}
-            comPrioridade={pesoTemEfeito(regra)}
-            aoMudar={(alteracoes) => mudar(regra, alteracoes)}
-          />
-        </div>
+        <Campo id="regra-nivel" rotulo="Importância" className="sm:col-span-2">
+          <SeletorDeNivel id="regra-nivel" regra={regra} aoMudar={(ajustes) => mudar(regra, ajustes)} />
+        </Campo>
         <p aria-live="polite" className="rounded-md bg-marca-tinta p-3 text-sm text-marca-texto sm:col-span-2">
           {descreverCondicaoRegra(regra, projeto)}.
         </p>

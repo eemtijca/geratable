@@ -459,7 +459,7 @@ async function fluxo03IisCorrecao(page, _contexto, _monitor) {
   // A regra aparece com a frase da tela de Regras, e nunca com o identificador.
   await page.locator("li").filter({ hasText: /Ciências/ }).first().waitFor({ timeout: 10000 });
   assert.equal(await page.getByText(/iis_restricao|capacidade_sala/).count(), 0, "Identificador interno na tela");
-  const relaxar = page.getByRole("button", { name: "Relaxar para preferencial", exact: true });
+  const relaxar = page.getByRole("button", { name: "Passar para prioridade média", exact: true });
   assert.ok((await relaxar.count()) >= 3);
   await relaxar.first().click();
   const otimizar = page.getByRole("button", { name: "Otimizar agora", exact: true });

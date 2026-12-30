@@ -6,7 +6,7 @@ import { RAIZ_REPOSITORIO } from "./auxiliares";
 import { projetoComResultado } from "./auxiliaresGrade";
 import { PROBLEMA_DESCONHECIDO, escreverProblema, lerAuditoria } from "../dominio/auditoriaLegivel";
 import { auditGradeSeguro } from "../dominio/gradeAuditoria";
-import { atualizarDiretrizGlobal, descreverCondicaoRegra } from "../dominio/regras";
+import { descreverCondicaoRegra } from "../dominio/regras";
 import { descreverHorario } from "../dominio/utilidades";
 
 const lerProblemas = (...argumentos: Parameters<typeof lerAuditoria>) =>
@@ -130,9 +130,8 @@ describe("auditoria em português da escola", () => {
 
   it("mudar uma regra depois de gerar a grade recalcula o custo sem alarme", () => {
     const { projeto, resultado } = projetoComResultado(5);
-    const alterado = atualizarDiretrizGlobal(projeto, "janelasProfessores", { peso: 777 });
-    if (!alterado.ok) throw new Error(alterado.motivos.join());
-    const auditoria = lerAuditoria(alterado.projeto, projeto.cenarios[0]!.id);
+    projeto.restricoes.globais.janelasProfessores.peso = 777;
+    const auditoria = lerAuditoria(projeto, projeto.cenarios[0]!.id);
     expect(auditoria.custoTotal).toBeGreaterThan(resultado.metricas.custoTotal);
     expect(auditoria.valida).toBe(true);
     expect(auditoria.problemas).toEqual([]);

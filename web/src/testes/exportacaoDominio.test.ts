@@ -4,7 +4,6 @@ import { projetoComResultado } from "./auxiliaresGrade";
 import { criarConfiguracaoPadrao, resolverConfiguracao } from "../dominio/exportacao/configuracao";
 import { prepararExportacao } from "../dominio/exportacao/preparacao";
 import { criarModeloFundamental } from "../dominio/modelos";
-import { atualizarDiretrizGlobal } from "../dominio/regras";
 import { resumirDocente } from "../dominio/gradeAnalise";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { CelulaBloco, ConfiguracaoExportacao } from "../dominio/exportacao/tipos";
@@ -287,15 +286,14 @@ describe("preparação pura da exportação", () => {
     cenario.situacao = "publicado";
     expect(prepararExportacao(projeto, cenario.id, config).cenarioSituacao).toBe("Publicado");
 
-    const semJanelas = atualizarDiretrizGlobal(projeto, "janelasProfessores", { ativa: false });
-    if (!semJanelas.ok) throw new Error(semJanelas.motivos.join());
-    const titulos = (p: ProjetoGrade) =>
-      prepararExportacao(p, cenario.id, config).auditoria.violados.map(({ titulo }) => titulo);
-    expect(titulos(projeto)).toContain("Evitar janelas de professores");
-    expect(titulos(semJanelas.projeto)).not.toContain("Evitar janelas de professores");
-    const obrigatoria = atualizarDiretrizGlobal(projeto, "janelasProfessores", { rigor: "obrigatoria" });
-    if (!obrigatoria.ok) throw new Error(obrigatoria.motivos.join());
-    expect(titulos(obrigatoria.projeto)).toContain("Evitar janelas de professores (obrigatória)");
+    const titulos = (alteracoes: Partial<ProjetoGrade["restricoes"]["globais"]["janelasProfessores"]>) => {
+      const alterado = structuredClone(projeto);
+      Object.assign(alterado.restricoes.globais.janelasProfessores, alteracoes);
+      return prepararExportacao(alterado, cenario.id, config).auditoria.violados.map(({ titulo }) => titulo);
+    };
+    expect(titulos({})).toContain("Evitar janelas de professores");
+    expect(titulos({ ativa: false })).not.toContain("Evitar janelas de professores");
+    expect(titulos({ rigor: "obrigatoria" })).toContain("Evitar janelas de professores (obrigatória)");
 
     const [primeira, segunda] = cenario.resultado!.alocacoes.filter((aula, _indice, todas) => aula.idTurno === todas[0]!.idTurno);
     segunda!.idSala = primeira!.idSala!;

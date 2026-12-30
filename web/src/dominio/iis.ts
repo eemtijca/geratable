@@ -4,10 +4,11 @@ import type { Cenario } from "../contratos/cenarios";
 import type { DiagnosticoInviabilidade } from "../contratos/resultado";
 import type { RestricoesGlobais } from "../contratos/restricoes";
 import { projetoGradeSchema } from "../contratos/indice";
-import { nivelPorPeso, nomearRegra, nomeEvento } from "./regras";
+import { NIVEIS_REGRA, nomearRegra, nomeEvento } from "./regras";
 import { contar, descreverHorario, normalizarTexto } from "./utilidades";
 
-export const PESO_SUGERIDO_RELACHAMENTO = 100;
+/** Grau que a regra em conflito passa a ter quando deixa de ser obrigatória. */
+const RELAXADA = NIVEIS_REGRA.find(({ nivel }) => nivel === "media")!;
 
 export type TipoAcaoCorretiva =
   | "relaxar_regra"
@@ -153,13 +154,13 @@ export function derivarAcoesCorretivas(
           id: chaveRelaxar,
           idAcaoSugerida: acao.id,
           tipo: "relaxar_regra",
-          rotulo: "Relaxar para preferencial",
+          rotulo: `Passar para ${RELAXADA.rotulo.toLowerCase()}`,
           idRegra,
           origemRegra: origem,
           entidadesConflitantes: entidades,
           disponivel,
           ...(!disponivel
-            ? { motivoIndisponivel: !ativa ? "A regra já está desativada." : "A regra já é preferencial." }
+            ? { motivoIndisponivel: !ativa ? "A regra já está desligada." : "A regra já pode ceder." }
             : {}),
         });
       }
@@ -170,12 +171,12 @@ export function derivarAcoesCorretivas(
           id: chaveDesativar,
           idAcaoSugerida: acao.id,
           tipo: "desativar_regra",
-          rotulo: "Desativar regra",
+          rotulo: "Desligar regra",
           idRegra,
           origemRegra: origem,
           entidadesConflitantes: entidades,
           disponivel: ativa,
-          ...(!ativa ? { motivoIndisponivel: "A regra já está desativada." } : {}),
+          ...(!ativa ? { motivoIndisponivel: "A regra já está desligada." } : {}),
         });
       }
     }
@@ -194,8 +195,7 @@ function alterarRegra(
     const regra = copia.restricoes.regrasPersonalizadas.find((r) => r.id === acao.idRegra);
     if (!regra) throw new Error("Regra personalizada não encontrada.");
     if (acao.tipo === "relaxar_regra") {
-      regra.rigor = "preferencial";
-      regra.peso = PESO_SUGERIDO_RELACHAMENTO;
+      Object.assign(regra, RELAXADA.ajustes);
     } else if (acao.tipo === "desativar_regra") {
       regra.ativa = false;
     }
@@ -204,8 +204,7 @@ function alterarRegra(
   if (chaveGlobal(acao.idRegra)) {
     const diretriz = copia.restricoes.globais[acao.idRegra] as RestricoesGlobais[keyof RestricoesGlobais];
     if (acao.tipo === "relaxar_regra") {
-      diretriz.rigor = "preferencial";
-      diretriz.peso = PESO_SUGERIDO_RELACHAMENTO;
+      Object.assign(diretriz, RELAXADA.ajustes);
     } else if (acao.tipo === "desativar_regra") {
       diretriz.ativa = false;
     }
@@ -266,9 +265,9 @@ export function aplicarAcaoCorretiva(
       projeto: copia,
       descricao:
         acao.tipo === "relaxar_regra"
-          ? `Regra relaxada para preferencial, ${nivelPorPeso(PESO_SUGERIDO_RELACHAMENTO).rotulo.toLowerCase()}.`
+          ? `A regra passou para ${RELAXADA.rotulo.toLowerCase()}.`
           : acao.tipo === "desativar_regra"
-            ? "Regra desativada."
+            ? "Regra desligada."
             : `${contar(acao.idsTravasAlvo?.length ?? 0, "aula destravada", "aulas destravadas")}.`,
       limparResultadoInviavel: limpou,
     };

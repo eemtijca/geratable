@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { projetoGradeSchema, type ProjetoGrade } from "../contratos/indice";
-import { regraPersonalizadaSchema, type RegraPersonalizada } from "../contratos/restricoes";
+import type { RegraPersonalizada } from "../contratos/restricoes";
 import {
   alternarTravaAlocacao,
   aplicarTravaEmLote,
@@ -18,14 +18,16 @@ import {
 } from "../dominio/grade";
 import { obterBlocoDaAlocacao, obterBlocosEvento } from "../dominio/gradeBlocos";
 import {
+  NIVEIS_REGRA,
   TIPOS_REGRA,
-  atualizarDiretrizGlobal,
   criarRegraPadrao,
   descreverCondicaoRegra,
-  descreverNaturezaRegra,
+  excluirRegra,
   faltaNaRegra,
-  pesoTemEfeito,
-  salvarRegraPersonalizada,
+  guardarRegra,
+  nivelDaRegra,
+  regraCombinaBusca,
+  rotuloSugeridoRegra,
 } from "../dominio/regras";
 import { aplicarAcaoCorretiva, derivarAcoesCorretivas, lerImpedimentos } from "../dominio/iis";
 import {
@@ -410,13 +412,12 @@ describe("regras e diretrizes em frases naturais", () => {
       expect(frase.length).toBeGreaterThan(20);
       // Quem lê a frase é a escola: nada de identificadores, colchetes de lista vazia ou plural entre parênteses.
       expect(frase).not.toMatch(/undefined|…|\(s\)|\b(?:turma|prof|disc|ev|sala)_/);
-      expect(descreverNaturezaRegra(regra)).toBe("Preferencial, prioridade média");
-      expect(regraPersonalizadaSchema.safeParse(regra).success).toBe(true);
-      const salvo = salvarRegraPersonalizada(projeto, regra);
-      expect(salvo.ok).toBe(true);
-      if (!salvo.ok) return;
-      expect(projetoGradeSchema.safeParse(salvo.projeto).success).toBe(true);
+      expect(nivelDaRegra(regra).rotulo).toBe("Prioridade média");
+      expect(regra.rotulo).toBe(rotuloSugeridoRegra(regra, projeto));
+      guardarRegra(projeto, regra);
     }
+    expect(projeto.restricoes.regrasPersonalizadas).toHaveLength(existentes.length + TIPOS_REGRA.length);
+    expect(projetoGradeSchema.safeParse(projeto).success).toBe(true);
   });
 
   it("produz frase natural específica para evitar disciplina após outra", () => {
@@ -474,7 +475,7 @@ describe("regras e diretrizes em frases naturais", () => {
     expect(descreverCondicaoRegra(horario, projeto)).not.toContain(turno!.nome);
   });
 
-  it("aponta o que falta na regra e só mostra a prioridade quando ela tem efeito", () => {
+  it("aponta o que falta na regra", () => {
     const { projeto } = projetoComResultado(2);
     for (const { tipo } of TIPOS_REGRA) expect(faltaNaRegra(criarRegraPadrao(tipo, projeto, [])), tipo).toBeNull();
 
@@ -492,34 +493,37 @@ describe("regras e diretrizes em frases naturais", () => {
       "Escolha ao menos dois eventos.",
     );
     expect(regra("preferencia_faixa_horaria", { horarios: [] })).toBe("Marque ao menos um horário.");
-
-    // Obrigatória se cumpre sempre: o peso só volta a contar nas janelas dentro do teto diário.
-    expect(pesoTemEfeito({ rigor: "preferencial" })).toBe(true);
-    expect(pesoTemEfeito({ rigor: "obrigatoria" })).toBe(false);
-    expect(pesoTemEfeito({ rigor: "obrigatoria", limiteJanelasPorDia: 2 })).toBe(true);
-    expect(descreverNaturezaRegra({ rigor: "obrigatoria", peso: 500 })).toBe("Obrigatória");
-    expect(descreverNaturezaRegra({ rigor: "preferencial", peso: 500 })).toBe("Preferencial, prioridade alta");
-    expect(descreverNaturezaRegra({ rigor: "preferencial", peso: 37 })).toBe("Preferencial, peso 37");
   });
 
-  it("atualiza diretrizes globais com validação estrita", () => {
-    const { projeto } = projetoComResultado(1);
-    const resultado = atualizarDiretrizGlobal(projeto, "janelasProfessores", {
-      rigor: "obrigatoria",
-      peso: 500,
-      limiteJanelasPorDia: 2,
-    });
-    expect(resultado.ok).toBe(true);
-    if (!resultado.ok) return;
-    expect(projetoGradeSchema.safeParse(resultado.projeto).success).toBe(true);
-    expect(resultado.projeto.restricoes.globais.janelasProfessores.limiteJanelasPorDia).toBe(2);
-    const removido = atualizarDiretrizGlobal(resultado.projeto, "janelasProfessores", { limiteJanelasPorDia: null });
-    expect(removido.ok).toBe(true);
-    if (removido.ok) {
-      expect(removido.projeto.restricoes.globais.janelasProfessores.limiteJanelasPorDia).toBeUndefined();
+  it("resume ativa, rigor e peso numa escolha só e lê como o grau mais próximo o peso que veio do arquivo", () => {
+    const nivel = (peso: number, rigor: RegraPersonalizada["rigor"] = "preferencial", ativa = true) =>
+      nivelDaRegra({ ativa, rigor, peso }).nivel;
+    for (const { nivel: escolhido, ajustes } of NIVEIS_REGRA) {
+      expect(nivelDaRegra({ rigor: "preferencial", peso: 80, ...ajustes }).nivel).toBe(escolhido);
     }
-    const cognitiva = atualizarDiretrizGlobal(projeto, "priorizarCargaCognitivaAltaInicio", { indiceMaximoTempo: 2 });
-    expect(cognitiva.ok && cognitiva.projeto.restricoes.globais.priorizarCargaCognitivaAltaInicio.indiceMaximoTempo === 2).toBe(true);
+    expect([1, 25, 50].map((peso) => nivel(peso))).toEqual(["baixa", "baixa", "baixa"]);
+    expect([51, 100, 223].map((peso) => nivel(peso))).toEqual(["media", "media", "media"]);
+    expect([224, 500, 1000].map((peso) => nivel(peso))).toEqual(["alta", "alta", "alta"]);
+    expect([1001, 1_000_000].map((peso) => nivel(peso))).toEqual(["critica", "critica"]);
+    expect(nivel(25, "obrigatoria")).toBe("obrigatoria");
+    expect(nivel(2000, "obrigatoria", false)).toBe("desligada");
+  });
+
+  it("guarda a regra no lugar da anterior, exclui pelo identificador e busca pelo que a tela mostra", () => {
+    const { projeto } = projetoComResultado(8);
+    const [primeira, segunda] = projeto.restricoes.regrasPersonalizadas;
+    const total = projeto.restricoes.regrasPersonalizadas.length;
+    guardarRegra(projeto, { ...segunda!, rigor: "obrigatoria" });
+    expect(projeto.restricoes.regrasPersonalizadas).toHaveLength(total);
+    expect(projeto.restricoes.regrasPersonalizadas[1]!.rigor).toBe("obrigatoria");
+    excluirRegra(projeto, primeira!.id);
+    expect(projeto.restricoes.regrasPersonalizadas.map(({ id }) => id)).not.toContain(primeira!.id);
+
+    const descanso = projeto.restricoes.regrasPersonalizadas.find(({ tipo }) => tipo === "descanso_interjornada")!;
+    for (const busca of ["descanso entre", "OBRIGATORIA", "do dia seguinte"]) {
+      expect(regraCombinaBusca({ ...descanso, rigor: "obrigatoria", ativa: true }, projeto, busca), busca).toBe(true);
+    }
+    expect(regraCombinaBusca({ ...descanso, ativa: false }, projeto, "obrigatória")).toBe(false);
   });
 });
 

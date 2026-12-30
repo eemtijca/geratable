@@ -8,7 +8,7 @@ import { auditarGrade } from "../dominio/auditor";
 import { alterarTempo } from "../dominio/calendario";
 import { conferirProjeto, recuperarProjeto } from "../dominio/coerencia";
 import { sincronizarResultado } from "../dominio/grade";
-import { excluirRegraPersonalizada } from "../dominio/regras";
+import { excluirRegra } from "../dominio/regras";
 import { dataHoraIsoLocal } from "../dominio/utilidades";
 import { criarArmazenamentoProjeto, descreverEdicao } from "../estado/armazenamento";
 import { criarRepositorioLocal } from "../servicos/banco-local";
@@ -174,19 +174,9 @@ describe("conferência de cada edição antes de gravar", () => {
     const conflitantes = resultado.diagnosticoInviabilidade!.regrasConflitantes.map((regra) => regra.idRegra);
     expect(conflitantes).toHaveLength(3);
     for (const id of conflitantes) {
-      const excluida = excluirRegraPersonalizada(projeto, id);
-      if (!excluida.ok) throw new Error(`${id}: ${excluida.motivos.join("; ")}`);
-      const gravada = aceitar(excluida.projeto);
+      const gravada = aceitar(editar(projeto, (r) => excluirRegra(r, id)));
       expect(gravada.projeto.cenarios[0]!.resultado).toBeUndefined();
       expect(gravada.avisos).toEqual(["O diagnóstico de inviabilidade anterior foi descartado."]);
-
-      const direta = aceitar(
-        editar(projeto, (r) => {
-          r.restricoes.regrasPersonalizadas = r.restricoes.regrasPersonalizadas.filter((regra) => regra.id !== id);
-        }),
-      );
-      expect(direta.projeto.cenarios[0]!.resultado).toBeUndefined();
-      expect(direta.avisos).toEqual(["O diagnóstico de inviabilidade anterior foi descartado."]);
     }
   });
 
@@ -232,9 +222,7 @@ describe("conferência de cada edição antes de gravar", () => {
     for (const numero of [2, 3, 5, 8]) {
       const { projeto } = projetoComResultado(numero);
       for (const regra of projeto.restricoes.regrasPersonalizadas) {
-        const excluida = excluirRegraPersonalizada(projeto, regra.id);
-        if (!excluida.ok) throw new Error(`${regra.id}: ${excluida.motivos.join("; ")}`);
-        const { projeto: novo } = aceitar(excluida.projeto);
+        const { projeto: novo } = aceitar(editar(projeto, (r) => excluirRegra(r, regra.id)));
         const citadas = novo.cenarios.flatMap((c) => c.resultado?.auditoria.map((item) => item.idRegra) ?? []);
         expect(citadas).not.toContain(regra.id);
         testadas++;
