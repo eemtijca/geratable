@@ -91,7 +91,7 @@ function SinalProntidao({ etapa }: { etapa: EtapaProntidao | undefined }) {
   );
 }
 
-export interface MenuProjetoProps {
+interface MenuProjetoProps {
   projeto: ProjetoGrade;
   nomeCenario: string | null;
   /** Estado do salvamento e botão de backup, ao pé da gaveta; a barra larga já os mostra. */

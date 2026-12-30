@@ -31,8 +31,7 @@ import { MarcaGeraTable } from "./marca";
 import { IndicadorRede } from "./pwa";
 import { Botao } from "./ui/botao";
 import { Dialogo } from "./ui/dialogo";
-import { LinhaQueAbre, Lista } from "./ui/lista";
-import { EstadoVazio } from "./ui/tabela";
+import { EstadoVazio, LinhaQueAbre, Lista } from "./ui/lista";
 
 const DATA_E_HORA = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 

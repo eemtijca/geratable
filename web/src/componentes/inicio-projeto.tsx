@@ -82,14 +82,14 @@ function Anel({ percentual }: { percentual: number }) {
       className="relative grid size-[78px] shrink-0 place-items-center text-marca-texto"
     >
       <svg viewBox="0 0 78 78" className="absolute inset-0 size-full -rotate-90" aria-hidden="true">
-        <circle cx="39" cy="39" r={raio} fill="none" stroke="var(--cor-secundaria)" strokeWidth="4" />
+        <circle cx="39" cy="39" r={raio} fill="none" stroke="var(--color-secundaria)" strokeWidth="4" />
         {percentual > 0 ? (
           <circle
             cx="39"
             cy="39"
             r={raio}
             fill="none"
-            stroke="var(--cor-marca)"
+            stroke="var(--color-marca)"
             strokeWidth="4"
             strokeLinecap="round"
             strokeDasharray={`${(volta * percentual) / 100} ${volta}`}

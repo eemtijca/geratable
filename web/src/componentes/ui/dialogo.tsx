@@ -12,7 +12,7 @@ const LARGURAS = {
   lg: "max-w-3xl",
 } as const;
 
-export interface DialogoProps {
+interface DialogoProps {
   aberto?: boolean;
   aoFechar: () => void;
   titulo: string;

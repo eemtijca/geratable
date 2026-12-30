@@ -31,7 +31,7 @@ export interface RelatorioAuditoria {
   contagens: Record<string, number>;
 }
 
-export interface Slot {
+interface Slot {
   dia: number;
   idTurno: string;
   indiceTempo: number;
@@ -1538,15 +1538,4 @@ export function auditarGrade(
     custoTotal,
     contagens,
   };
-}
-
-export function auditarProjeto(
-  requisicao: RequisicaoOtimizacao,
-  resultado: ResultadoOtimizacao,
-): RelatorioAuditoria {
-  return auditarGrade(requisicao, resultado);
-}
-
-export function idAuditoriaSeguro(prefixo: string, valor: string): string {
-  return idSeguro(prefixo, valor);
 }

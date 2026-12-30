@@ -215,7 +215,3 @@ export function calcularProntidao(projeto: ProjetoGrade): RelatorioProntidao {
 
   return { etapas, professores, turmas };
 }
-
-export function calcularPenalidadePeso(valor: number, peso: number): number {
-  return Math.max(0, Math.min(1_000_000_000, valor * peso));
-}

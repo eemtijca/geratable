@@ -174,7 +174,7 @@ export function descreverParticularidades({ entidades }: ProjetoGrade, evento: E
     .join(", ");
 }
 
-export interface GrupoDeEventos {
+interface GrupoDeEventos {
   chave: string;
   /** Uma turma, ou várias quando as aulas são conjuntas. */
   turmas: Turma[];

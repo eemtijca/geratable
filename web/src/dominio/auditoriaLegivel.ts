@@ -15,12 +15,12 @@ export interface ItemAuditoriaLegivel {
 }
 
 /** Uma causa e os lugares da grade em que ela acontece: cinco aulas no mesmo impedimento são um problema só. */
-export interface ProblemaAuditoria {
+interface ProblemaAuditoria {
   causa: string;
   onde: string[];
 }
 
-export interface AuditoriaLegivel {
+interface AuditoriaLegivel {
   valida: boolean;
   penalidadeObrigatoria: number;
   custoTotal: number;

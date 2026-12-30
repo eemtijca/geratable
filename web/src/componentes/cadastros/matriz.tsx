@@ -15,14 +15,6 @@ import { useTelaPequena } from "../ui/midia";
 import { Recolhido } from "../ui/recolhido";
 import { Seletor, opcoesDe } from "../ui/seletor";
 import { SeletorMultiplo } from "../ui/seletor-multiplo";
-import {
-  CabecalhoTabela,
-  CelulaCabecalho,
-  CelulaCabecalhoLinha,
-  CelulaTabela,
-  ContainerTabela,
-  LinhaTabela,
-} from "../ui/tabela";
 import { cn } from "../ui/utilitarios";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import type { Disciplina } from "../../contratos/entidades";
@@ -111,70 +103,80 @@ interface VistaProps {
 /** Turmas nas linhas e disciplinas nas colunas. Cada evento é um botão, e a célula vazia propõe um novo. */
 function Planilha({ projeto, cargas, aoAbrir }: VistaProps) {
   const { turmas, disciplinas } = projeto.entidades;
+  const cabecalho = "sticky top-0 border-b border-borda bg-papel px-2.5 py-2 text-left";
   return (
-    <ContainerTabela legenda="Matriz curricular por turma e disciplina" containerClassName="max-h-[70dvh]">
-      <CabecalhoTabela>
-        <tr>
-          <CelulaCabecalho className="left-0 z-20 min-w-36">Turma</CelulaCabecalho>
-          {disciplinas.map((disciplina) => (
-            <CelulaCabecalho key={disciplina.id} className="min-w-28 align-bottom">
-              <EtiquetaDisciplina disciplina={disciplina} />
-            </CelulaCabecalho>
-          ))}
-        </tr>
-      </CabecalhoTabela>
-      <tbody>
-        {turmas.map((turma) => (
-          <LinhaTabela key={turma.id}>
-            <CelulaCabecalhoLinha className="sticky left-0 z-10 bg-painel">
-              <span className="block max-w-36 truncate">{turma.nome}</span>
-              <CargaTurma carga={cargas.get(turma.id)!} />
-            </CelulaCabecalhoLinha>
-            {disciplinas.map((disciplina) => {
-              const eventos = projeto.matrizCurricular.filter(
-                (evento) => evento.idDisciplina === disciplina.id && evento.idTurmas.includes(turma.id),
-              );
-              return (
-                <CelulaTabela key={disciplina.id} className="p-1 align-top">
-                  {eventos.map((evento) => (
-                    <button
-                      key={evento.id}
-                      type="button"
-                      onClick={() => aoAbrir(evento)}
-                      className="flex min-h-12 w-full gap-1.5 rounded-sm border border-borda bg-painel px-1.5 py-1 text-left text-xs leading-tight text-tinta-secundaria not-first:mt-1 hover:border-marca hover:bg-marca-tinta/30 focus-visible:outline-2 focus-visible:outline-foco"
-                    >
-                      <span className="sr-only">
-                        Editar {disciplina.nome} de {turma.nome}:
-                      </span>
-                      <span className="text-sm font-semibold leading-tight tabular-nums text-tinta">
-                        {evento.aulasSemanais}
-                        <span className="sr-only">{evento.aulasSemanais === 1 ? " aula" : " aulas"}</span>
-                      </span>
-                      <span className="min-w-0 pt-px">
-                        <span className="line-clamp-2">{nomesProfessores(projeto, evento)}</span>
-                        <span className="line-clamp-2 text-[11px] text-tinta-auxiliar">
-                          {descreverParticularidades(projeto, evento)}
+    <div
+      role="region"
+      aria-label="Matriz curricular por turma e disciplina"
+      tabIndex={0}
+      className="rolagem-fina max-h-[70dvh] overflow-auto rounded-lg border border-borda bg-painel"
+    >
+      <table className="w-full border-collapse text-sm">
+        <thead>
+          <tr>
+            <th scope="col" className={cn(cabecalho, "left-0 z-20 min-w-36 text-xs font-semibold text-tinta-secundaria")}>
+              Turma
+            </th>
+            {disciplinas.map((disciplina) => (
+              <th key={disciplina.id} scope="col" className={cn(cabecalho, "min-w-28 align-bottom")}>
+                <EtiquetaDisciplina disciplina={disciplina} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {turmas.map((turma) => (
+            <tr key={turma.id} className="border-b border-borda last:border-b-0">
+              <th scope="row" className="sticky left-0 z-10 bg-painel px-2.5 py-1.5 text-left font-medium">
+                <span className="block max-w-36 truncate">{turma.nome}</span>
+                <CargaTurma carga={cargas.get(turma.id)!} />
+              </th>
+              {disciplinas.map((disciplina) => {
+                const eventos = projeto.matrizCurricular.filter(
+                  (evento) => evento.idDisciplina === disciplina.id && evento.idTurmas.includes(turma.id),
+                );
+                return (
+                  <td key={disciplina.id} className="p-1 align-top">
+                    {eventos.map((evento) => (
+                      <button
+                        key={evento.id}
+                        type="button"
+                        onClick={() => aoAbrir(evento)}
+                        className="flex min-h-12 w-full gap-1.5 rounded-sm border border-borda bg-painel px-1.5 py-1 text-left text-xs leading-tight text-tinta-secundaria not-first:mt-1 hover:border-marca hover:bg-marca-tinta/30 focus-visible:outline-2 focus-visible:outline-foco"
+                      >
+                        <span className="sr-only">
+                          Editar {disciplina.nome} de {turma.nome}:
                         </span>
-                      </span>
-                    </button>
-                  ))}
-                  {eventos.length === 0 ? (
-                    <button
-                      type="button"
-                      aria-label={`Adicionar ${disciplina.nome} a ${turma.nome}`}
-                      onClick={() => aoAbrir(proporEvento(projeto, disciplina.id, turma))}
-                      className="flex min-h-12 w-full items-center justify-center rounded-sm border border-dashed border-borda bg-painel text-tinta-auxiliar hover:border-marca hover:text-marca-texto focus-visible:outline-2 focus-visible:outline-foco"
-                    >
-                      <Plus aria-hidden="true" size={14} />
-                    </button>
-                  ) : null}
-                </CelulaTabela>
-              );
-            })}
-          </LinhaTabela>
-        ))}
-      </tbody>
-    </ContainerTabela>
+                        <span className="text-sm font-semibold leading-tight tabular-nums text-tinta">
+                          {evento.aulasSemanais}
+                          <span className="sr-only">{evento.aulasSemanais === 1 ? " aula" : " aulas"}</span>
+                        </span>
+                        <span className="min-w-0 pt-px">
+                          <span className="line-clamp-2">{nomesProfessores(projeto, evento)}</span>
+                          <span className="line-clamp-2 text-[11px] text-tinta-auxiliar">
+                            {descreverParticularidades(projeto, evento)}
+                          </span>
+                        </span>
+                      </button>
+                    ))}
+                    {eventos.length === 0 ? (
+                      <button
+                        type="button"
+                        aria-label={`Adicionar ${disciplina.nome} a ${turma.nome}`}
+                        onClick={() => aoAbrir(proporEvento(projeto, disciplina.id, turma))}
+                        className="flex min-h-12 w-full items-center justify-center rounded-sm border border-dashed border-borda bg-painel text-tinta-auxiliar hover:border-marca hover:text-marca-texto focus-visible:outline-2 focus-visible:outline-foco"
+                      >
+                        <Plus aria-hidden="true" size={14} />
+                      </button>
+                    ) : null}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

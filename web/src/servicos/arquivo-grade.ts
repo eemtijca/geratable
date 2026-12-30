@@ -12,7 +12,7 @@ export interface HandleArquivoSessao {
   requestPermission?(descricao?: { mode: "read" | "readwrite" }): Promise<PermissionState>;
 }
 
-export type ResultadoSalvamento = { modo: "handle" | "download"; nomeArquivo: string } | { modo: "cancelado" };
+type ResultadoSalvamento = { modo: "handle" | "download"; nomeArquivo: string } | { modo: "cancelado" };
 
 /** Falha contada a quem pediu para abrir ou salvar; `detalhes` aponta os campos do arquivo. */
 export class ErroArquivoGrade extends Error {

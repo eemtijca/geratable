@@ -4,7 +4,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { Tooltip } from "@base-ui/react/tooltip";
 import { cn } from "./utilitarios";
 
-export interface BotaoDicaProps extends ComponentProps<"button"> {
+interface BotaoDicaProps extends ComponentProps<"button"> {
   rotulo: string;
   children: ReactNode;
   tamanhoIcone?: "md" | "sm";

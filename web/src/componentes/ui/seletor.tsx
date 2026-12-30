@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { BASE_ENTRADA } from "./entrada";
 import { cn } from "./utilitarios";
 
-export interface OpcaoSelecao {
+interface OpcaoSelecao {
   valor: string;
   rotulo: string;
   desabilitado?: boolean;

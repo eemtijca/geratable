@@ -13,9 +13,9 @@ export type EstadoSincronizacao = "ocioso" | "salvando" | "salvo" | "erro";
 export const LIMITE_EDICOES_BACKUP = 5;
 
 /** Uma edição recusada não muda nada; `aviso` conta o que saiu do lugar por causa de uma edição aceita. */
-export type ResultadoEdicao = { ok: true; aviso: string | null } | { ok: false; motivo: string };
+type ResultadoEdicao = { ok: true; aviso: string | null } | { ok: false; motivo: string };
 
-export interface EstadoArmazenamento {
+interface EstadoArmazenamento {
   projetos: ResumoProjetoLocal[];
   projetoAtivo: ProjetoGrade | null;
   /** Sempre um cenário do projeto aberto, mesmo depois de desfazer a criação do que estava em uso. */

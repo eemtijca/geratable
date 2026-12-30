@@ -63,7 +63,7 @@ interface Indices {
   aulasDe: AulasDe;
 }
 
-export interface ContextoViabilidade extends Indices {
+interface ContextoViabilidade extends Indices {
   entidades: Entidades;
   medidas: Medida[];
 }

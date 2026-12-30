@@ -13,6 +13,17 @@ export function Lista({ rotulo, className, children }: { rotulo?: string; classN
   );
 }
 
+/** No lugar de uma lista que ainda não tem itens. */
+export function EstadoVazio({ titulo, descricao, acao }: { titulo: string; descricao?: string; acao?: ReactNode }) {
+  return (
+    <div className="rounded-lg border border-dashed border-borda bg-painel px-4 py-6 text-center">
+      <p className="text-sm font-semibold text-tinta">{titulo}</p>
+      {descricao ? <p className="mx-auto mt-1 max-w-xl text-xs text-tinta-secundaria">{descricao}</p> : null}
+      {acao ? <div className="mt-4 flex justify-center">{acao}</div> : null}
+    </div>
+  );
+}
+
 /** Linha que abre o item, ou leva a ele, ao toque, com a seta que avisa disso. `extra` é o que age sem abrir. */
 export function LinhaQueAbre({
   acao,

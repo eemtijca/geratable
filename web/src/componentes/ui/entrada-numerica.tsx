@@ -3,7 +3,7 @@
 import { useState, type ComponentProps } from "react";
 import { Entrada } from "./entrada";
 
-export interface EntradaNumericaProps
+interface EntradaNumericaProps
   extends Omit<ComponentProps<"input">, "type" | "value" | "min" | "max" | "onChange"> {
   valor: number | null | undefined;
   minimo: number;

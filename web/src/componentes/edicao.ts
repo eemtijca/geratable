@@ -9,7 +9,7 @@ import { useArmazenamentoProjeto } from "../estado/armazenamento";
 import { avisar, limparAviso } from "../estado/aviso";
 
 /** O projeto já mudado, a função que o muda ou a operação que o domínio preparou. */
-export type Edicao =
+type Edicao =
   | ProjetoGrade
   | ((rascunho: ProjetoGrade) => void)
   | { ok: true; projeto: ProjetoGrade; descricao: string }

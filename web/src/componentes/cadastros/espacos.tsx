@@ -9,10 +9,9 @@ import { Dialogo } from "../ui/dialogo";
 import { Campo, CampoBusca, Entrada, useBusca } from "../ui/entrada";
 import { EntradaNumerica } from "../ui/entrada-numerica";
 import { Etiqueta } from "../ui/etiqueta";
-import { LinhaQueAbre, Lista } from "../ui/lista";
+import { EstadoVazio, LinhaQueAbre, Lista } from "../ui/lista";
 import { Seletor, opcoesDe } from "../ui/seletor";
 import { SeletorMultiplo } from "../ui/seletor-multiplo";
-import { EstadoVazio } from "../ui/tabela";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import type { GrupoRecursos, Sala } from "../../contratos/entidades";
 import {

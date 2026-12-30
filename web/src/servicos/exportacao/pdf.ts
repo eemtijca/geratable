@@ -23,7 +23,7 @@ export interface FontesPdf {
   bold: Uint8Array;
 }
 
-export interface OpcoesPdf {
+interface OpcoesPdf {
   brasaoPng?: Uint8Array | null;
   geradoEm?: Date;
 }

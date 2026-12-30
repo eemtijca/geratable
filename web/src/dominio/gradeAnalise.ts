@@ -131,7 +131,7 @@ export function marcarHorarios({ disponibilidade }: Professor, aulas: readonly S
   return marcas;
 }
 
-export interface RecorteDaGrade {
+interface RecorteDaGrade {
   aulas: AulaNaGrade[];
   /**
    * Os turnos em que pode haver aula: o da turma, os das turmas do professor ou, na sala, todos os que têm turmas.

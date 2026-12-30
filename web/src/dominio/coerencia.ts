@@ -9,7 +9,7 @@ import { chaveSlot } from "./gradeBlocos";
 import { guardarEventoProvisorio } from "./matriz";
 import { contar } from "./utilidades";
 
-export type ResultadoConferencia =
+type ResultadoConferencia =
   | { ok: true; projeto: ProjetoGrade; avisos: string[] }
   | { ok: false; motivo: string };
 

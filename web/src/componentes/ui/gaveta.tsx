@@ -6,7 +6,7 @@ import { X } from "lucide-react";
 import { useTelaPequena } from "./midia";
 import { cn } from "./utilitarios";
 
-export interface GavetaProps {
+interface GavetaProps {
   aberto?: boolean;
   aoFechar: () => void;
   titulo: string;

@@ -71,10 +71,6 @@ export function converterHoraParaMinutos(hora: string): number | null {
   return h * 60 + m;
 }
 
-export function clonar<T>(valor: T): T {
-  return structuredClone(valor);
-}
-
 export function dataHoraIsoLocal(data = new Date()): string {
   const deslocamentoMin = -data.getTimezoneOffset();
   const sinal = deslocamentoMin >= 0 ? "+" : "-";

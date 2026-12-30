@@ -10,7 +10,7 @@ interface Contagem {
   faltam: number;
 }
 
-export interface SituacaoGrade extends Contagem {
+interface SituacaoGrade extends Contagem {
   estado: EstadoSituacao;
   /** Inteiro de 0 a 100; só chega a 100 quando nenhuma aula falta. */
   percentual: number;

@@ -22,7 +22,7 @@ export function compartilhaFormato(formato: FormatoArquivo): boolean {
   return podeCompartilharFormato(`horario.${EXTENSAO[formato]}`, MIME[formato]);
 }
 
-export interface PedidoDeArquivo {
+interface PedidoDeArquivo {
   projeto: ProjetoGrade;
   idCenario: string;
   config: ConfiguracaoExportacao;

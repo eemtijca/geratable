@@ -5,7 +5,7 @@ export interface NavegadorCompartilhamento {
   userActivation?: { isActive: boolean };
 }
 
-export interface OpcoesCompartilhamento {
+interface OpcoesCompartilhamento {
   titulo?: string;
   navegador?: NavegadorCompartilhamento;
   baixar?: (arquivo: File) => void;
@@ -13,7 +13,7 @@ export interface OpcoesCompartilhamento {
   permiteNovoToque?: boolean;
 }
 
-export type ResultadoCompartilhamento =
+type ResultadoCompartilhamento =
   | { modo: "compartilhado" }
   | { modo: "download"; motivo: "nao_suportado" | "falha" }
   | { modo: "aguarda_toque" }

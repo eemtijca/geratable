@@ -1,5 +1,4 @@
 // Cálculo puro de contraste WCAG 2.x para auditoria automatizada da identidade visual.
-export type CorHex = `#${string}`;
 
 function canalLinear(valor: number): number {
   const normalizado = valor / 255;
@@ -8,7 +7,7 @@ function canalLinear(valor: number): number {
     : Math.pow((normalizado + 0.055) / 1.055, 2.4);
 }
 
-export function luminanciaRelativa(hex: string): number {
+function luminanciaRelativa(hex: string): number {
   const limpo = hex.replace("#", "");
   if (!/^[0-9A-Fa-f]{6}$/.test(limpo)) {
     throw new Error(`Cor hexadecimal inválida: ${hex}`);

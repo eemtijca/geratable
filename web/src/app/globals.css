@@ -4,6 +4,27 @@
   --color-*: initial;
   --color-white: #ffffff;
   --color-black: #000000;
+  --color-marca: #008241;
+  --color-marca-hover: #006a35;
+  --color-marca-texto: #005f30;
+  --color-foco: #004f2a;
+  --color-marca-tinta: #eef7f1;
+  --color-papel: #f7f8f6;
+  --color-painel: #ffffff;
+  --color-secundaria: #eef0ed;
+  --color-borda: #d5dad4;
+  --color-borda-controle: #6f7a71;
+  --color-tinta: #18201b;
+  --color-tinta-secundaria: #4a544d;
+  --color-tinta-auxiliar: #5a665e;
+  --color-valido-texto: #0b6e4f;
+  --color-valido-fundo: #e6f4ee;
+  --color-atencao-texto: #8a5a00;
+  --color-atencao-fundo: #fbf1dd;
+  --color-erro-texto: #a12a34;
+  --color-erro-fundo: #fbeaec;
+  --color-info-texto: #2c5875;
+  --color-info-fundo: #e9f0f5;
   --radius-*: initial;
   --radius-sm: 6px;
   --radius-bloco: 8px;
@@ -14,65 +35,13 @@
   --shadow-overlay: 0 8px 24px rgb(24 32 27 / 0.16);
 }
 
-:root {
-  --cor-marca: #008241;
-  --cor-marca-hover: #006a35;
-  --cor-marca-texto: #005f30;
-  --cor-marca-foco: #004f2a;
-  --cor-marca-tinta: #eef7f1;
-  --cor-papel: #f7f8f6;
-  --cor-painel: #ffffff;
-  --cor-secundaria: #eef0ed;
-  --cor-borda: #d5dad4;
-  --cor-borda-controle: #6f7a71;
-  --cor-tinta: #18201b;
-  --cor-tinta-secundaria: #4a544d;
-  --cor-tinta-auxiliar: #5a665e;
-  --cor-valido-texto: #0b6e4f;
-  --cor-valido-fundo: #e6f4ee;
-  --cor-atencao-texto: #8a5a00;
-  --cor-atencao-fundo: #fbf1dd;
-  --cor-erro-texto: #a12a34;
-  --cor-erro-fundo: #fbeaec;
-  --cor-info-texto: #2c5875;
-  --cor-info-fundo: #e9f0f5;
-}
-
 @theme inline {
-  --color-marca: var(--cor-marca);
-  --color-marca-hover: var(--cor-marca-hover);
-  --color-marca-texto: var(--cor-marca-texto);
-  --color-foco: var(--cor-marca-foco);
-  --color-marca-tinta: var(--cor-marca-tinta);
-  --color-papel: var(--cor-papel);
-  --color-painel: var(--cor-painel);
-  --color-secundaria: var(--cor-secundaria);
-  --color-borda: var(--cor-borda);
-  --color-borda-controle: var(--cor-borda-controle);
-  --color-tinta: var(--cor-tinta);
-  --color-tinta-secundaria: var(--cor-tinta-secundaria);
-  --color-tinta-auxiliar: var(--cor-tinta-auxiliar);
-  --color-valido-texto: var(--cor-valido-texto);
-  --color-valido-fundo: var(--cor-valido-fundo);
-  --color-atencao-texto: var(--cor-atencao-texto);
-  --color-atencao-fundo: var(--cor-atencao-fundo);
-  --color-erro-texto: var(--cor-erro-texto);
-  --color-erro-fundo: var(--cor-erro-fundo);
-  --color-info-texto: var(--cor-info-texto);
-  --color-info-fundo: var(--cor-info-fundo);
   --font-sans: var(--fonte-public-sans), "Public Sans", system-ui, sans-serif;
 }
 
 /* Aparelho de toque ou tela estreita: alvos de 40–44px e campos que não disparam zoom. */
 @custom-variant toque {
   @media (pointer: coarse), (width < 48rem) {
-    @slot;
-  }
-}
-
-/* Tabela de cadastro sem largura para todas as colunas: cada linha vira um cartão. */
-@custom-variant cartao {
-  @container tabela (width < 44rem) {
     @slot;
   }
 }
@@ -87,13 +56,13 @@
 @layer base {
   html {
     color-scheme: light;
-    background-color: var(--cor-papel);
+    background-color: var(--color-papel);
   }
 
   body {
     margin: 0;
-    background-color: var(--cor-papel);
-    color: var(--cor-tinta);
+    background-color: var(--color-papel);
+    color: var(--color-tinta);
     font-family: var(--font-sans);
     font-size: 14px;
     line-height: 1.5;
@@ -153,13 +122,13 @@
   }
 
   :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-    outline: 2px solid var(--cor-marca-foco);
+    outline: 2px solid var(--color-foco);
     outline-offset: 2px;
   }
 
   ::selection {
-    background: var(--cor-marca-tinta);
-    color: var(--cor-tinta);
+    background: var(--color-marca-tinta);
+    color: var(--color-tinta);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -209,7 +178,7 @@
 
 @layer utilities {
   .rolagem-fina {
-    scrollbar-color: var(--cor-borda-controle) transparent;
+    scrollbar-color: var(--color-borda-controle) transparent;
     scrollbar-width: thin;
   }
 }
@@ -220,86 +189,5 @@
   select,
   textarea {
     font-size: 1rem;
-  }
-}
-
-/*
- * Sem largura para todas as colunas, cada linha vira um cartão: nenhum campo ou ação fica escondido
- * fora da tela. A medida é a do contêiner, porque em tablets e no celular deitado a navegação lateral
- * ocupa parte da tela. Mesma condição da variante `cartao`. Fora de camada para vencer larguras e
- * espaçamentos que as células definem para a tabela.
- */
-@container tabela (width < 44rem) {
-  .tabela-cartoes,
-  .tabela-cartoes > caption,
-  .tabela-cartoes > tbody {
-    display: block;
-  }
-
-  .tabela-cartoes > thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  /* Título na primeira linha e, embaixo, os valores corridos; as ações ocupam a direita das duas. */
-  .tabela-cartoes > tbody > tr {
-    position: relative;
-    display: flex;
-    flex-wrap: wrap;
-    align-content: center;
-    column-gap: 0.75rem;
-    min-height: 4rem;
-    padding: 0.5rem var(--largura-acoes, 6.25rem) 0.5rem 0.75rem;
-  }
-
-  .tabela-cartoes > tbody > tr > :is(td, th) {
-    display: block;
-    width: auto;
-    min-width: 0;
-    padding: 0;
-    color: var(--cor-tinta-secundaria);
-    font-size: 0.8125rem;
-    text-align: left;
-  }
-
-  .tabela-cartoes > tbody > tr > [data-celula="titulo"] {
-    flex: 1 0 100%;
-    color: var(--cor-tinta);
-    font-size: 0.9375rem;
-  }
-
-  .tabela-cartoes > tbody > tr > [data-celula="acoes"] {
-    position: absolute;
-    top: 50%;
-    right: 0.5rem;
-    translate: 0 -50%;
-  }
-
-  .tabela-cartoes > tbody > tr > [data-celula="so-tabela"] {
-    display: none;
-  }
-
-  /* Título de um grupo de linhas: ocupa o cartão inteiro. */
-  .tabela-cartoes > tbody > tr:has(> [data-celula="grupo"]) {
-    min-height: 0;
-    padding: 0;
-  }
-
-  .tabela-cartoes > tbody > tr > [data-celula="grupo"] {
-    flex: 1 0 100%;
-    color: var(--cor-tinta);
-    font-size: inherit;
-  }
-
-  /* Linha editável: os campos se distribuem em colunas próprias, sem título. */
-  .tabela-cartoes.cartoes-editaveis > tbody > tr {
-    display: grid;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.75rem;
   }
 }

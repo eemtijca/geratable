@@ -21,7 +21,7 @@ const TAMANHOS: Record<Tamanho, string> = {
   icone: "h-10 w-10 justify-center p-0 toque:h-11 toque:w-11",
 };
 
-export interface BotaoProps extends ComponentProps<"button"> {
+interface BotaoProps extends ComponentProps<"button"> {
   variante?: Variante;
   tamanho?: Tamanho;
 }
