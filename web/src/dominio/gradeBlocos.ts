@@ -1,6 +1,8 @@
 // Como as aulas se arrumam na semana: sequências, blocos, janelas, travas e o que falta alocar.
+import type { Turno } from "../contratos/calendario";
 import type { Trava } from "../contratos/cenarios";
 import type { EventoMatriz } from "../contratos/matrizCurricular";
+import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { Alocacao } from "../contratos/resultado";
 import type { SlotGrade } from "./tipos";
 import { agruparPor } from "./utilidades";
@@ -38,15 +40,33 @@ export function emSequencia<A extends Alocacao>(
   return sequencias;
 }
 
+/** Se há um intervalo entre o tempo da aula e o seguinte. */
+export function antesDoIntervalo(turnos: readonly Turno[], { idTurno, indiceTempo }: SlotGrade): boolean {
+  return (turnos.find(({ id }) => id === idTurno)?.tempos[indiceTempo]?.intervaloAposMinutos ?? 0) > 0;
+}
+
+/** Aulas seguidas de um evento. O intervalo as separa, a não ser que a matriz deixe o bloco passar por ele. */
+export function seguidasDoEvento<A extends Alocacao>(
+  turnos: readonly Turno[],
+  { permiteDividirNoIntervalo }: EventoMatriz,
+  aulas: readonly A[],
+): Bloco<A>[] {
+  return emSequencia(aulas, (aula) => !permiteDividirNoIntervalo && antesDoIntervalo(turnos, aula));
+}
+
 /**
  * As aulas do evento nos blocos da matriz, do maior para o menor: cada bloco fica com a menor sequência que o
  * comporta, e as aulas que sobram são avulsas.
  */
-export function obterBlocosEvento<A extends Alocacao>(evento: EventoMatriz, alocacoes: readonly A[]): Bloco<A>[] {
+export function obterBlocosEvento<A extends Alocacao>(
+  turnos: readonly Turno[],
+  evento: EventoMatriz,
+  alocacoes: readonly A[],
+): Bloco<A>[] {
   const blocos: Bloco<A>[] = [];
   let soltas = alocacoes.filter(({ idEvento }) => idEvento === evento.id);
   for (const tamanho of evento.padraoBlocos.filter((bloco) => bloco > 1).sort((a, b) => b - a)) {
-    const [sequencia] = emSequencia(soltas)
+    const [sequencia] = seguidasDoEvento(turnos, evento, soltas)
       .filter(({ length }) => length >= tamanho)
       .sort((a, b) => a.length - b.length);
     if (!sequencia) continue;
@@ -57,15 +77,17 @@ export function obterBlocosEvento<A extends Alocacao>(evento: EventoMatriz, aloc
   return [...blocos, ...soltas.map((aula): Bloco<A> => [aula])].sort(([a], [b]) => compararAlocacoes(a, b));
 }
 
+type CalendarioEMatriz = Pick<ProjetoGrade, "calendario" | "matrizCurricular">;
+
 export function obterBlocoDaAlocacao<A extends Alocacao>(
-  eventos: readonly EventoMatriz[],
+  { calendario, matrizCurricular }: CalendarioEMatriz,
   alocacoes: readonly A[],
   idAlocacao: string,
 ): Bloco<A> | null {
   const aula = alocacoes.find(({ id }) => id === idAlocacao);
-  const evento = eventos.find(({ id }) => id === aula?.idEvento);
+  const evento = matrizCurricular.find(({ id }) => id === aula?.idEvento);
   if (!aula || !evento) return null;
-  return obterBlocosEvento(evento, alocacoes).find((bloco) => bloco.includes(aula)) ?? null;
+  return obterBlocosEvento(calendario.turnos, evento, alocacoes).find((bloco) => bloco.includes(aula)) ?? null;
 }
 
 /** As aulas do bloco a partir do destino, na sala que ele diz ou na que já tinham. */
@@ -113,15 +135,15 @@ export interface BlocoPendente {
 
 /** Os blocos que faltam para completar as aulas semanais de cada evento, os maiores primeiro. */
 export function listarBlocosPendentes(
-  eventos: readonly EventoMatriz[],
+  { calendario, matrizCurricular }: CalendarioEMatriz,
   alocacoes: readonly Alocacao[],
 ): BlocoPendente[] {
   const porEvento = agruparPor(alocacoes, ({ idEvento }) => idEvento);
-  return eventos.flatMap((evento) => {
+  return matrizCurricular.flatMap((evento) => {
     const naGrade = porEvento.get(evento.id) ?? [];
     let faltam = evento.aulasSemanais - naGrade.length;
     if (faltam <= 0) return [];
-    const prontos = obterBlocosEvento(evento, naGrade).map(({ length }) => length);
+    const prontos = obterBlocosEvento(calendario.turnos, evento, naGrade).map(({ length }) => length);
     const tamanhos: number[] = [];
     for (const tamanho of [...evento.padraoBlocos].sort((a, b) => a - b)) {
       const pronto = prontos.indexOf(tamanho);

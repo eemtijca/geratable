@@ -4,7 +4,7 @@ import { projetoComResultado } from "./auxiliaresGrade";
 import { primeiroNome } from "../componentes/grade/grade-utils";
 import { atendeContraste } from "../dominio/contraste";
 import { detalharBancada, detalharGrade, juntarSeguidas, marcarHorarios, recortarGrade } from "../dominio/gradeAnalise";
-import { chaveSlot, listarJanelas } from "../dominio/gradeBlocos";
+import { chaveSlot, listarJanelas, obterBlocoDaAlocacao } from "../dominio/gradeBlocos";
 import { coresDisciplinaParaFundo } from "../dominio/identidade";
 import { resumirSituacaoGrade } from "../dominio/situacao";
 
@@ -39,24 +39,31 @@ describe("recortes da grade", () => {
     return { projeto, grade: detalharGrade(projeto, projeto.cenarios[0]!) };
   }
 
-  it("cada aula da turma aparece uma vez, e só se emenda a que segue a mesma, sem intervalo no meio", () => {
+  it("cada aula da turma aparece uma vez, e só divide o cartão com a que sai do lugar junto com ela", () => {
     const { projeto, grade } = abrir(1);
-    let geminadas = 0;
+    let duplas = 0;
+    let vizinhas = 0;
     for (const { id } of projeto.entidades.turmas) {
-      const { aulas, turnos } = recortarGrade(projeto, grade, "turma", id);
-      const blocos = juntarSeguidas(turnos, aulas);
-      expect(blocos.flat().map((aula) => aula.id).sort()).toEqual(aulas.map((aula) => aula.id).sort());
-      for (const bloco of blocos) {
-        geminadas += bloco.length - 1;
-        const { tempos } = turnos.find((turno) => turno.id === bloco[0].idTurno)!;
-        bloco.forEach((aula, posicao) => {
-          const { idEvento, dia, idTurno, idSala, indiceTempo } = bloco[0];
-          expect(aula).toMatchObject({ idEvento, dia, idTurno, idSala, indiceTempo: indiceTempo + posicao });
-          if (posicao > 0) expect(tempos[aula.indiceTempo - 1]!.intervaloAposMinutos, "o intervalo separa").toBe(0);
+      const { aulas, cartoes, turnos } = recortarGrade(projeto, grade, "turma", id);
+      expect(cartoes.flat().map((aula) => aula.id).sort()).toEqual(aulas.map((aula) => aula.id).sort());
+      for (const cartao of cartoes) {
+        if (cartao.length > 1) duplas++;
+        expect(obterBlocoDaAlocacao(projeto, grade, cartao[0].id)).toEqual(cartao);
+      }
+      // No papel, duas avulsas seguidas também viram uma célula só; o intervalo sempre separa.
+      const naImpressao = juntarSeguidas(turnos, aulas);
+      vizinhas += cartoes.length - naImpressao.length;
+      for (const [primeira, ...outras] of naImpressao) {
+        const { tempos } = turnos.find((turno) => turno.id === primeira.idTurno)!;
+        outras.forEach((aula, i) => {
+          const { idEvento, dia, idTurno, idSala, indiceTempo } = primeira;
+          expect(aula).toMatchObject({ idEvento, dia, idTurno, idSala, indiceTempo: indiceTempo + i + 1 });
+          expect(tempos[indiceTempo + i]!.intervaloAposMinutos).toBe(0);
         });
       }
     }
-    expect(geminadas).toBeGreaterThan(0);
+    expect(duplas).toBeGreaterThan(0);
+    expect(vizinhas).toBeGreaterThan(0);
   });
 
   it("a turma que mudou de turno continua mostrando as aulas que já tinha no outro", () => {

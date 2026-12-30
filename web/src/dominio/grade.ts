@@ -37,7 +37,7 @@ function obterCenario(projeto: ProjetoGrade, idCenario: string): Cenario {
 }
 
 function obterBloco(projeto: ProjetoGrade, { resultado }: Cenario, idAlocacao: string) {
-  return obterBlocoDaAlocacao(projeto.matrizCurricular, resultado?.alocacoes ?? [], idAlocacao);
+  return obterBlocoDaAlocacao(projeto, resultado?.alocacoes ?? [], idAlocacao);
 }
 
 /** Aulas novas do evento, na sala de costume. O dia e o tempo são os do horário em que forem encaixadas. */

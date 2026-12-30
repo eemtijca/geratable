@@ -40,14 +40,16 @@ export function TabelaSemana({ projeto, grade, visao, id, aoAbrirAula, aoVerVaga
   const compacta = useTelaPequena();
   const { pixelsPorMinuto, alturaMinima } = compacta ? ESCALA_COMPACTA : ESCALA;
   const dias = diasEmOrdem(projeto.calendario);
-  const { aulas, turnos, marcas } = recortarGrade(projeto, grade, visao, id);
+  const { aulas, cartoes, turnos, marcas } = recortarGrade(projeto, grade, visao, id);
   const porHorario = agruparPor(aulas, chaveSlot);
   // Num horário com mais de uma aula nada se emenda, para o texto de nenhuma delas sumir.
-  const sozinhas = aulas.filter((aula) => porHorario.get(chaveSlot(aula))!.length === 1);
+  const sozinha = (aula: AulaNaGrade) => porHorario.get(chaveSlot(aula))!.length === 1;
   const emendas = new Map(
-    juntarSeguidas(turnos, sozinhas).flatMap((bloco) =>
-      bloco.map((aula, posicao) => [aula.id, { acima: posicao > 0, abaixo: posicao < bloco.length - 1 }] as const),
-    ),
+    cartoes
+      .flatMap((cartao) => juntarSeguidas(turnos, cartao.filter(sozinha)))
+      .flatMap((cartao) =>
+        cartao.map((aula, posicao) => [aula.id, { acima: posicao > 0, abaixo: posicao < cartao.length - 1 }] as const),
+      ),
   );
   const { turmas, professores, salas } = projeto.entidades;
   const [quem, lista] = {

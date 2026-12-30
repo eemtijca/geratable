@@ -50,6 +50,7 @@ export function PainelInspecao(props: PropsInspecao) {
 
 function Destinos({ aula, projeto, cenario, grade, idSala, aoFechar, aoVoltar }: PropsInspecao & { aoVoltar: () => void }) {
   const { erro, concluir } = useEdicaoNoDialogo(aoFechar);
+  const [primeira] = obterBlocoDaAlocacao(projeto, grade, aula.id) ?? [aula];
   const destinos = useMemo(
     () => listarDestinos(projeto, cenario.id, aula.id, idSala),
     [projeto, cenario.id, aula.id, idSala],
@@ -65,7 +66,7 @@ function Destinos({ aula, projeto, cenario, grade, idSala, aoFechar, aoVoltar }:
         projeto={projeto}
         grade={grade}
         destinos={destinos}
-        atual={aula}
+        atual={primeira}
         aoEscolher={(destino) => concluir(moverBloco(projeto, cenario.id, aula.id, destino))}
         aoForcar={(destino) => concluir(forcarAlocacaoBloco(projeto, cenario.id, aula.id, destino))}
       />
@@ -85,7 +86,7 @@ function Detalhes({
   const { erro, tentar, concluir } = useEdicaoNoDialogo(aoFechar);
   const { turnos } = projeto.calendario;
   const { tempos } = turnos.find(({ id }) => id === aula.idTurno)!;
-  const bloco = obterBlocoDaAlocacao(projeto.matrizCurricular, grade, aula.id) ?? [aula];
+  const bloco = obterBlocoDaAlocacao(projeto, grade, aula.id) ?? [aula];
   const [primeira] = bloco;
   const ultima = bloco.at(-1)!;
   const travada = bloco.some((item) => item.travada);

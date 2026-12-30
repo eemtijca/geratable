@@ -2,6 +2,7 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { projetoGradeSchema, type ProjetoGrade } from "../contratos/indice";
+import type { EventoMatriz } from "../contratos/matrizCurricular";
 import type { RegraPersonalizada } from "../contratos/restricoes";
 import type { Alocacao } from "../contratos/resultado";
 import {
@@ -66,8 +67,11 @@ function aceita(resultado: ResultadoOperacaoGrade) {
 
 const lugar = ({ dia, idTurno, indiceTempo }: SlotGrade) => ({ dia, idTurno, indiceTempo });
 
-const pendentes = ({ matrizCurricular, cenarios }: ProjetoGrade) =>
-  listarBlocosPendentes(matrizCurricular, cenarios[0]!.resultado!.alocacoes);
+const pendentes = (projeto: ProjetoGrade) =>
+  listarBlocosPendentes(projeto, projeto.cenarios[0]!.resultado!.alocacoes);
+/** Todos os blocos das aulas que estão na grade. */
+const blocosDe = ({ calendario }: Pick<ProjetoGrade, "calendario">, eventos: readonly EventoMatriz[], alocacoes: readonly Alocacao[]) =>
+  eventos.flatMap((evento) => obterBlocosEvento(calendario.turnos, evento, alocacoes));
 
 /** A primeira destas aulas que pode sair de onde está, e para onde. */
 function acharDestino(projeto: ProjetoGrade, idCenario: string, aulas: readonly Alocacao[], estados = /livre|aviso|troca/) {
@@ -83,9 +87,9 @@ describe("mudanças na grade", () => {
     const { projeto, cenario, alocacoes } = abrir(1);
     // Um dia vazio dá lugar às aulas duplas: as dele saem da grade.
     cenario.resultado!.alocacoes = alocacoes.filter(({ dia }) => dia !== 5);
-    const duplas = projeto.matrizCurricular
-      .flatMap((evento) => obterBlocosEvento(evento, cenario.resultado!.alocacoes))
-      .filter(({ length }) => length === 2);
+    const duplas = blocosDe(projeto, projeto.matrizCurricular, cenario.resultado!.alocacoes).filter(
+      ({ length }) => length === 2,
+    );
     const { aula, destino } = acharDestino(projeto, cenario.id, duplas.map(([primeira]) => primeira), /livre|aviso/);
     const bloco = duplas.find(([primeira]) => primeira === aula)!;
     const { descricao, aulas } = aceita(moverBloco(projeto, cenario.id, bloco[1]!.id, destino));
@@ -96,25 +100,30 @@ describe("mudanças na grade", () => {
     ]);
   });
 
-  it("reconhece a aula dupla mesmo depois de uma avulsa do mesmo evento", () => {
-    const evento = { ...abrir(1).projeto.matrizCurricular[0]!, padraoBlocos: [2, 1, 1] };
-    const aulas = [
-      [1, 0],
-      [2, 1],
-      [4, 2],
-      [4, 3],
-    ].map(([dia, indiceTempo]) => ({
-      id: `aula_${dia}_${indiceTempo}`,
-      idEvento: evento.id,
-      dia: dia!,
-      idTurno: "manha",
-      indiceTempo: indiceTempo!,
-    }));
-    expect(obterBlocosEvento(evento, aulas).map((bloco) => bloco.map(({ id }) => id))).toEqual([
-      ["aula_1_0"],
-      ["aula_2_1"],
-      ["aula_4_2", "aula_4_3"],
-    ]);
+  it("reconhece a aula dupla mesmo depois de uma avulsa, e a separa no intervalo se a matriz não deixa atravessá-lo", () => {
+    const { projeto } = abrir(1);
+    const [turno] = projeto.calendario.turnos;
+    const intervalo = turno!.tempos.findIndex(({ intervaloAposMinutos }) => intervaloAposMinutos > 0);
+    const blocos = (indiceTempo: number, permiteDividirNoIntervalo: boolean) => {
+      const evento = { ...projeto.matrizCurricular[0]!, padraoBlocos: [2, 1, 1], permiteDividirNoIntervalo };
+      const aulas = [
+        [1, 0],
+        [2, 1],
+        [4, indiceTempo],
+        [4, indiceTempo + 1],
+      ].map(([dia, tempo], i) => ({
+        id: `aula_${i}`,
+        idEvento: evento.id,
+        dia: dia!,
+        idTurno: turno!.id,
+        indiceTempo: tempo!,
+      }));
+      return blocosDe(projeto, [evento], aulas).map((bloco) => bloco.map(({ id }) => id));
+    };
+    const comDupla = [["aula_0"], ["aula_1"], ["aula_2", "aula_3"]];
+    expect(blocos(intervalo + 1, false)).toEqual(comDupla);
+    expect(blocos(intervalo, true)).toEqual(comDupla);
+    expect(blocos(intervalo, false)).toEqual([["aula_0"], ["aula_1"], ["aula_2"], ["aula_3"]]);
   });
 
   it("faz toda troca que oferece, e cada aula fica com o horário da outra", () => {
@@ -152,9 +161,7 @@ describe("mudanças na grade", () => {
     expect(pendentes(novo).map(({ idEvento }) => idEvento)).toContain(ocupante.idEvento);
 
     // Nem à força a aula passa do fim do turno ou sai do lugar em que está travada.
-    const dupla = projeto.matrizCurricular
-      .flatMap((evento) => obterBlocosEvento(evento, alocacoes))
-      .find(({ length }) => length === 2)!;
+    const dupla = blocosDe(projeto, projeto.matrizCurricular, alocacoes).find(({ length }) => length === 2)!;
     const ultimo = projeto.calendario.turnos.find(({ id }) => id === dupla[0].idTurno)!.tempos.length - 1;
     expect(forcarAlocacaoBloco(projeto, cenario.id, dupla[0].id, { ...lugar(dupla[0]), indiceTempo: ultimo })).toEqual({
       ok: false,
@@ -194,7 +201,7 @@ describe("mudanças na grade", () => {
     const { projeto, cenario, alocacoes } = abrir(numero);
     const eventos = projeto.matrizCurricular;
     for (let i = 0; i < eventos.length; i += Math.ceil(eventos.length / 12)) {
-      const [bloco] = obterBlocosEvento(eventos[i]!, alocacoes);
+      const [bloco] = blocosDe(projeto, [eventos[i]!], alocacoes);
       const retirado = aceita(retirarBlocoParaBancada(projeto, cenario.id, bloco![0].id));
       expect(retirado.descricao).toMatch(/^\d (aula foi|aulas foram) para a bancada\.$/);
       const [pendente] = pendentes(retirado.projeto);
@@ -248,7 +255,7 @@ describe("mudanças na grade", () => {
   it("esvazia uma bancada de vários blocos, um de cada vez, e a grade volta a passar na auditoria", () => {
     const { projeto, cenario, alocacoes } = abrir(1);
     const rigidos = projeto.matrizCurricular.filter((e) => e.modoGeminacao === "rigido").slice(0, 3);
-    const blocos = rigidos.flatMap((evento) => obterBlocosEvento(evento, alocacoes));
+    const blocos = blocosDe(projeto, rigidos, alocacoes);
     cenario.resultado!.alocacoes = alocacoes.filter((a) => !rigidos.some((e) => e.id === a.idEvento));
     let atual: ProjetoGrade = projeto;
     for (const bloco of blocos) {

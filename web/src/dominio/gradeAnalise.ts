@@ -6,15 +6,17 @@ import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { Alocacao, DiferencaPerturbacao } from "../contratos/resultado";
 import {
   alocacaoTravada,
+  antesDoIntervalo,
   chaveSlot,
   emSequencia,
   listarBlocosPendentes,
   listarJanelas,
+  obterBlocosEvento,
   type Bloco,
   type BlocoPendente,
 } from "./gradeBlocos";
 import type { SlotGrade } from "./tipos";
-import { indexarPorId, nomeDiaSemana, somar } from "./utilidades";
+import { agruparPor, indexarPorId, nomeDiaSemana, somar } from "./utilidades";
 import { listarChoques, prepararContextoViabilidade } from "./viabilidade";
 
 /** O que é da aula, esteja ela na grade ou na bancada. */
@@ -54,7 +56,7 @@ function dadosPorEvento({ entidades, matrizCurricular }: ProjetoGrade): Map<stri
 
 export function detalharBancada(projeto: ProjetoGrade, { resultado }: Pick<Cenario, "resultado">): AulaNaBancada[] {
   const dados = dadosPorEvento(projeto);
-  return listarBlocosPendentes(projeto.matrizCurricular, resultado?.alocacoes ?? []).map((pendente) => ({
+  return listarBlocosPendentes(projeto, resultado?.alocacoes ?? []).map((pendente) => ({
     ...pendente,
     ...dados.get(pendente.idEvento)!,
   }));
@@ -91,16 +93,8 @@ export function detalharGrade(
 
 /** Aulas seguidas do mesmo evento, na mesma sala e sem intervalo no meio, que se mostram como uma só. */
 export function juntarSeguidas(turnos: readonly Turno[], aulas: readonly AulaNaGrade[]): Bloco<AulaNaGrade>[] {
-  const pausas = new Set(
-    turnos.flatMap(({ id, tempos }) =>
-      tempos.filter(({ intervaloAposMinutos }) => intervaloAposMinutos > 0).map(({ indice }) => `${id}|${indice}`),
-    ),
-  );
-  return [...new Set(aulas.map(({ idEvento }) => idEvento))].flatMap((idEvento) =>
-    emSequencia(
-      aulas.filter((aula) => aula.idEvento === idEvento),
-      (aula, seguinte) => aula.idSala !== seguinte.idSala || pausas.has(`${aula.idTurno}|${aula.indiceTempo}`),
-    ),
+  return [...agruparPor(aulas, ({ idEvento }) => idEvento).values()].flatMap((doEvento) =>
+    emSequencia(doEvento, (aula, seguinte) => aula.idSala !== seguinte.idSala || antesDoIntervalo(turnos, aula)),
   );
 }
 
@@ -133,6 +127,8 @@ export function marcarHorarios({ disponibilidade }: Professor, aulas: readonly S
 
 interface RecorteDaGrade {
   aulas: AulaNaGrade[];
+  /** As mesmas aulas, juntas quando andam juntas: um toque abre o cartão inteiro. */
+  cartoes: Bloco<AulaNaGrade>[];
   /**
    * Os turnos em que pode haver aula: o da turma, os das turmas do professor ou, na sala, todos os que têm turmas.
    * Entram também os das aulas que já estão na grade: a turma pode ter mudado de turno depois.
@@ -156,8 +152,16 @@ export function recortarGrade(
   const turmas = entidades.turmas.filter((turma) => visao === "sala" || idsTurmas.includes(turma.id));
   const usados = new Set([...turmas, ...aulas].map(({ idTurno }) => idTurno));
   const turnos = calendario.turnos.filter((turno) => usados.has(turno.id));
+  const eventos = matrizCurricular.filter((evento) => aulas.some(({ idEvento }) => idEvento === evento.id));
+  const blocos = eventos.flatMap((evento) => obterBlocosEvento(calendario.turnos, evento, grade));
   return {
     aulas,
+    cartoes: blocos.flatMap((bloco) =>
+      juntarSeguidas(
+        turnos,
+        bloco.filter((aula) => aulas.includes(aula)),
+      ),
+    ),
     turnos: turnos.length > 0 ? turnos : calendario.turnos,
     marcas: professor ? marcarHorarios(professor, aulas) : new Map(),
   };

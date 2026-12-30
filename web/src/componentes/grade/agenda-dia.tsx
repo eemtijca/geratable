@@ -5,7 +5,7 @@ import { ChevronRight, Lock } from "lucide-react";
 import type { TempoTurno } from "../../contratos/calendario";
 import type { Disciplina } from "../../contratos/entidades";
 import { diasEmOrdem } from "../../dominio/calendario";
-import { juntarSeguidas, recortarGrade } from "../../dominio/gradeAnalise";
+import { recortarGrade } from "../../dominio/gradeAnalise";
 import { chaveSlot } from "../../dominio/gradeBlocos";
 import { coresDisciplinaParaFundo } from "../../dominio/identidade";
 import { contar, formatarMinutos, nomeDiaSemana, nomeDiaSemanaCompleto } from "../../dominio/utilidades";
@@ -68,10 +68,8 @@ export function AgendaDia({ projeto, grade, visao, id, aoAbrirAula, aoVerVaga }:
 
   const dias = diasEmOrdem(projeto.calendario);
   const dia = dias.find((item) => item === escolhido) ?? dias[0]!;
-  const { aulas, turnos, marcas } = recortarGrade(projeto, grade, visao, id);
-  const doDia = aulas.filter((aula) => aula.dia === dia);
-  const blocos = juntarSeguidas(turnos, doDia);
-  const ocupados = new Set(doDia.map(chaveSlot));
+  const { aulas, cartoes, turnos, marcas } = recortarGrade(projeto, grade, visao, id);
+  const ocupados = new Set(aulas.map(chaveSlot));
   const idSalaBase =
     visao === "turma" ? projeto.entidades.turmas.find((turma) => turma.id === id)?.idSalaBase : undefined;
 
@@ -158,7 +156,7 @@ export function AgendaDia({ projeto, grade, visao, id, aoAbrirAula, aoVerVaga }:
                 );
                 return (
                   <Fragment key={tempo.indice}>
-                    {blocos
+                    {cartoes
                       .filter(([primeira]) => chaveSlot(primeira) === chaveSlot(slot))
                       .map((bloco) => {
                         const [aula] = bloco;
