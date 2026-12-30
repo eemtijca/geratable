@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { CampoBusca, ITENS_PARA_BUSCAR } from "./entrada";
+import { useMemo } from "react";
+import { CampoBusca, useBusca } from "./entrada";
 import { normalizarTexto } from "../../dominio/utilidades";
 
 export interface OpcaoMultipla {
@@ -31,7 +31,7 @@ export function SeletorMultiplo({
   disabled,
   ariaLabel,
 }: SeletorMultiploProps) {
-  const [busca, setBusca] = useState("");
+  const { buscavel, busca, setBusca } = useBusca(opcoes.length);
   const selecionadosSet = useMemo(() => new Set(selecionados), [selecionados]);
   const filtradas = useMemo(() => {
     const termo = normalizarTexto(busca);
@@ -52,7 +52,7 @@ export function SeletorMultiplo({
 
   return (
     <div className="rounded-md border border-borda bg-painel">
-      {opcoes.length >= ITENS_PARA_BUSCAR ? (
+      {buscavel ? (
         <div className="flex items-center gap-2 border-b border-borda p-2">
           <CampoBusca
             rotulo={placeholderBusca}

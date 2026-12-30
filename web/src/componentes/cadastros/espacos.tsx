@@ -13,7 +13,7 @@ import { useEdicao } from "../edicao";
 import { Botao } from "../ui/botao";
 import { BotaoDica } from "../ui/dica";
 import { Dialogo } from "../ui/dialogo";
-import { Campo, CampoBusca, Entrada, ITENS_PARA_BUSCAR, descricaoCampo } from "../ui/entrada";
+import { Campo, CampoBusca, Entrada, descricaoCampo, useBusca } from "../ui/entrada";
 import { Seletor } from "../ui/seletor";
 import { Aba, Abas, AbasLista, PainelAba } from "../ui/abas";
 import {
@@ -311,7 +311,7 @@ function DialogoGrupo({
 
 export function TelaEspacos() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
-  const [busca, setBusca] = useState("");
+  const { buscavel, busca, setBusca } = useBusca(projeto?.entidades.salas.length ?? 0);
   const [dialogoSala, setDialogoSala] = useState(false);
   const [salaEditando, setSalaEditando] = useState<Sala | null>(null);
   const [dialogoGrupo, setDialogoGrupo] = useState(false);
@@ -451,7 +451,7 @@ export function TelaEspacos() {
         </AbasLista>
         <PainelAba value="salas" className="pt-4">
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            {projeto.entidades.salas.length >= ITENS_PARA_BUSCAR ? (
+            {buscavel ? (
               <CampoBusca
                 rotulo="Buscar sala"
                 className="min-w-[10rem] flex-1"

@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, type ComponentProps, type ReactNode } from "react";
+import { cloneElement, isValidElement, useState, type ComponentProps, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { cn } from "./utilitarios";
 
@@ -18,7 +18,14 @@ export function SelecaoNativa({ className, ...props }: ComponentProps<"select">)
 }
 
 /** A partir de quantos itens uma lista ganha campo de busca. */
-export const ITENS_PARA_BUSCAR = 9;
+const ITENS_PARA_BUSCAR = 9;
+
+/** Busca de uma lista. Sem o campo na tela, o termo digitado antes não filtra: não haveria como limpá-lo. */
+export function useBusca(totalDeItens: number) {
+  const [termo, setBusca] = useState("");
+  const buscavel = totalDeItens >= ITENS_PARA_BUSCAR;
+  return { buscavel, busca: buscavel ? termo : "", setBusca };
+}
 
 export function CampoBusca({ rotulo, className, ...props }: ComponentProps<"input"> & { rotulo: string }) {
   return (

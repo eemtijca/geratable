@@ -14,7 +14,7 @@ import { Botao } from "../ui/botao";
 import { BotaoDica } from "../ui/dica";
 import { Dialogo } from "../ui/dialogo";
 import { Gaveta } from "../ui/gaveta";
-import { Campo, CampoBusca, Entrada, ITENS_PARA_BUSCAR } from "../ui/entrada";
+import { Campo, CampoBusca, Entrada, useBusca } from "../ui/entrada";
 import { useMidia, useTelaEstreita } from "../ui/midia";
 import { cn } from "../ui/utilitarios";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
@@ -665,7 +665,7 @@ function DetalheProfessor({
 
 export function TelaProfessores() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
-  const [busca, setBusca] = useState("");
+  const { buscavel, busca, setBusca } = useBusca(projeto?.entidades.professores.length ?? 0);
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
   const [gavetaAberta, setGavetaAberta] = useState(false);
   const [dialogoNovo, setDialogoNovo] = useState(false);
@@ -794,7 +794,7 @@ export function TelaProfessores() {
 
       <div className="grid gap-4 lg:grid-cols-[270px_minmax(0,1fr)]">
         <section aria-labelledby="titulo-lista-professores" className="min-w-0 rounded-lg border border-borda bg-painel">
-          {projeto.entidades.professores.length >= ITENS_PARA_BUSCAR ? (
+          {buscavel ? (
             <div className="border-b border-borda p-2.5">
               <CampoBusca rotulo="Buscar professor" value={busca} onChange={(e) => setBusca(e.target.value)} />
             </div>

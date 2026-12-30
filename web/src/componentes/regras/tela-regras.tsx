@@ -7,7 +7,7 @@ import { useEdicao } from "../edicao";
 import { Botao } from "../ui/botao";
 import { ControleRigor } from "../ui/controle-rigor";
 import { Dialogo } from "../ui/dialogo";
-import { Campo, CampoBusca, ITENS_PARA_BUSCAR, SelecaoNativa } from "../ui/entrada";
+import { Campo, CampoBusca, SelecaoNativa, useBusca } from "../ui/entrada";
 import { EntradaNumerica } from "../ui/entrada-numerica";
 import { Interruptor } from "../ui/interruptor";
 import { Seletor } from "../ui/seletor";
@@ -55,13 +55,12 @@ export function TelaRegras() {
 function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
   const { aviso, avisar, gravar, tentarGravar } = useEdicao();
   const [editor, setEditor] = useState<{ regra: RegraPersonalizada; nova: boolean } | null>(null);
-  const [busca, setBusca] = useState("");
   const [filtroTipo, setFiltroTipo] = useState("todos");
   const [filtroRigor, setFiltroRigor] = useState("todos");
 
   const regras = projeto.restricoes.regrasPersonalizadas;
-  const filtravel = regras.length >= ITENS_PARA_BUSCAR;
-  const regrasVisiveis = filtravel
+  const { buscavel, busca, setBusca } = useBusca(regras.length);
+  const regrasVisiveis = buscavel
     ? regras.filter(
         (regra) =>
           (filtroTipo === "todos" || regra.tipo === filtroTipo) &&
@@ -148,7 +147,7 @@ function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
           )}
         </div>
 
-        {filtravel ? (
+        {buscavel ? (
           <div className="flex flex-wrap items-center gap-2">
             <CampoBusca
               rotulo="Buscar regra"
