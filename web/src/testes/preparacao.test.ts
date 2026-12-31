@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { projetoGradeSchema } from "../contratos/projetoGrade";
 import { novaTurma } from "../dominio/cadastros";
+import { novoCenario } from "../dominio/cenarios";
 import { criarModeloFundamental } from "../dominio/modelos";
 import { impactoAlteracao, mapaPreparacao, validarConversao } from "../dominio/preparacao";
 import { criarRascunho, migrarRascunho } from "../dominio/rascunho";
@@ -96,6 +97,23 @@ describe("horários em uso", () => {
     await salvo.guardarResultado(id, salvo.idCenarioAtivo!, resultado);
     expect(reaberto.getState().projetoAtivo!.cenarios).toHaveLength(2);
     expect(cenarioEmUso(reaberto.getState())?.resultado).toEqual(resultado);
+  });
+
+  it("mantém a grade original de um projeto importado ao consultar outro cenário e reabrir", async () => {
+    const { store, abrir } = banco();
+    const { projeto } = projetoComResultado(1);
+    const original = projeto.cenarios[0]!;
+    const outro = novoCenario(projeto.cenarios, "Alternativa", original);
+    projeto.cenarios.push(outro);
+    await store.getState().criarProjeto(projeto);
+    expect(store.getState().navegacao.idEmUso).toBeUndefined();
+    store.getState().definirCenarioAtivo(outro.id);
+    await store.getState().salvarAgora();
+
+    const reaberto = criarArmazenamentoProjeto(abrir());
+    await reaberto.getState().carregarInicial();
+    expect(reaberto.getState().idCenarioAtivo).toBe(outro.id);
+    expect(cenarioEmUso(reaberto.getState())?.id).toBe(original.id);
   });
 
   it("consultar a proposta no avançado não a adota", async () => {

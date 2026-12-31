@@ -1,6 +1,8 @@
 // Mesmo navegador, contrato, serviço de geração e monitor de rede dos demais fluxos.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
+const { PDFDocument } = require("pdf-lib");
+const ExcelJS = require("exceljs");
 
 const botao = (page, name) => page.getByRole("button", { name, exact: true });
 const marcar = (page, name) => page.getByRole("checkbox", { name, exact: true }).check();
@@ -138,6 +140,62 @@ async function emBranco(page, contexto, monitor, base) {
   assert.ok(monitor.headersSse.length > 0);
 }
 
+async function conferirNoAvancado(page, [emUso, proposta]) {
+  const ir = async (rota) => page.goto(new URL(`/projeto/${rota}/`, page.url()).href);
+  const linha = (cenario) =>
+    page
+      .getByRole("list", { name: "Cenários do projeto" })
+      .getByRole("listitem")
+      .filter({ hasText: cenario.nome });
+  const etiqueta = (cenario, texto) => linha(cenario).getByText(texto, { exact: true });
+  await botao(page, "Modo avançado").click();
+  await page.waitForURL(/\/projeto\/grade\/?$/);
+  await ir("cenarios");
+  await linha(proposta)
+    .getByRole("link", { name: /Abrir na grade/ })
+    .click();
+  await page.waitForURL(/\/projeto\/grade\/?$/);
+  await ir("cenarios");
+  await etiqueta(proposta, "Em consulta").waitFor();
+  await etiqueta(emUso, "Em uso").waitFor();
+  assert.equal(await etiqueta(proposta, "Em uso").count(), 0);
+  await botao(page, "Novo cenário").click();
+  await page.locator("#cenario-copia").waitFor();
+  assert.equal(await page.locator("#cenario-copia").inputValue(), emUso.id);
+  await botao(page.getByRole("dialog"), "Cancelar").click();
+  await ir("exportar");
+  const versao = page.getByRole("combobox", { name: "Versão para exportar" });
+  await versao.waitFor();
+  assert.equal(await versao.inputValue(), emUso.id);
+  const pdf = await PDFDocument.load(await baixar(page, "Baixar PDF"));
+  assert.equal(pdf.getSubject(), `GeraTable · ${emUso.nome}`);
+  await page.getByRole("tab", { name: "Excel" }).click();
+  const planilha = new ExcelJS.Workbook();
+  await planilha.xlsx.load(await baixar(page, "Baixar Excel (.xlsx)"));
+  assert.equal(planilha.subject, `Cenário: ${emUso.nome}`);
+  await versao.selectOption(proposta.id);
+  await page.getByText(/versão que a escola não adotou/).waitFor();
+  await planilha.xlsx.load(await baixar(page, "Baixar Excel (.xlsx)"));
+  assert.equal(planilha.subject, `Cenário: ${proposta.nome}`);
+  await ir("cenarios");
+  await etiqueta(emUso, "Em uso").waitFor();
+  const adotar = "Adotar esta versão";
+  const dialogo = page.getByRole("dialog", { name: "Substituir os horários em uso?" });
+  await botao(page, adotar).click();
+  await botao(dialogo, "Cancelar").click();
+  await etiqueta(emUso, "Em uso").waitFor();
+  await botao(page, adotar).click();
+  await botao(dialogo, adotar).click();
+  await etiqueta(proposta, "Em uso").waitFor();
+  await page.reload();
+  await etiqueta(proposta, "Em uso").waitFor();
+  assert.equal(await etiqueta(emUso, "Em uso").count(), 0);
+  await ir("exportar");
+  await versao.waitFor();
+  assert.equal(await versao.inputValue(), proposta.id);
+  await entrarNoGuia(page);
+}
+
 async function uso(page) {
   await botao(page, "Ver horários").click();
   await tela(page, "Horários por turma");
@@ -188,10 +246,14 @@ async function uso(page) {
   const segunda = await backup();
   assert.equal(segunda.cenarios.length, 2);
   assert.deepEqual(segunda.cenarios[0].resultado, original.cenarios[0].resultado);
-  await botao(page, "Comparar versões").click();
-  await botao(page, adotar).click();
-  const dialogo = page.getByRole("dialog", { name: "Substituir os horários em uso?" });
-  await dialogo.getByRole("button", { name: adotar }).click();
+  if (page.viewportSize().width >= 768) {
+    await conferirNoAvancado(page, segunda.cenarios);
+  } else {
+    await botao(page, "Comparar versões").click();
+    await botao(page, adotar).click();
+    const dialogo = page.getByRole("dialog", { name: "Substituir os horários em uso?" });
+    await dialogo.getByRole("button", { name: adotar }).click();
+  }
   await tela(page, "Horários da escola");
   await page.getByText(/Última geração desta versão · Versão 2/).waitFor();
   await botao(page, "Ajustar").click();

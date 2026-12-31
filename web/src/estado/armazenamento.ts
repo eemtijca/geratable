@@ -1,5 +1,6 @@
 // Projeto aberto, com histórico de edições e salvamento automático em IndexedDB.
 import { produce } from "immer";
+import { useMemo } from "react";
 import { create, useStore } from "zustand";
 import { temporal } from "zundo";
 import type { Cenario } from "../contratos/cenarios";
@@ -115,6 +116,17 @@ export function cenarioEmUso(estado: EstadoArmazenamento) {
   const id = idParaUso(estado);
   return estado.historico.find((h) => h.cenario.id === id)?.cenario ??
     estado.projetoAtivo?.cenarios.find((c) => c.id === id);
+}
+
+/** Projetos anteriores à escolha de versão só têm um cenário aberto. Um rascunho ou
+ * uma grade incompleta ainda não reconhecida não recebe a indicação de uso. */
+function cenarioAdotado(
+  estado: Pick<EstadoArmazenamento, "projetoAtivo" | "historico" | "navegacao">,
+  candidato: Cenario | undefined,
+): Cenario | undefined {
+  if (!estado.projetoAtivo || !candidato?.resultado?.alocacoes.length) return;
+  if (estado.historico.some((h) => h.cenario.id === candidato.id)) return candidato;
+  if (podeUsar(apresentarResultado(estado.projetoAtivo, candidato), estado.navegacao.parcialAceito)) return candidato;
 }
 
 /** A causa mais comum tem nome. Das outras basta a primeira linha: nas seguintes, o banco local a repete. */
@@ -358,13 +370,11 @@ export function criarArmazenamentoProjeto(
           }).catch((erro) => ({ ok: false, motivo: `O navegador não salvou a grade (${causaDe(erro)}).` })),
 
         definirCenarioAtivo: (idCenario) => {
-          const { projetoAtivo, navegar, navegacao, idCenarioAtivo } = get();
+          const { projetoAtivo, navegar, navegacao } = get();
           if (!projetoAtivo?.cenarios.some((c) => c.id === idCenario)) return;
-          const anterior = cenarioEmUso(get());
-          if (anterior?.resultado?.alocacoes.length && !projetoAtivo.cenarios.some((c) => c.id === navegacao.idEmUso) &&
-            (get().historico.some((h) => h.cenario.id === idCenarioAtivo) ||
-              podeUsar(apresentarResultado(projetoAtivo, anterior), navegacao.parcialAceito))) {
-            void navegar({ idEmUso: anterior.id });
+          if (!projetoAtivo.cenarios.some((c) => c.id === navegacao.idEmUso)) {
+            const anterior = cenarioAdotado(get(), cenarioEmUso(get()));
+            if (anterior) void navegar({ idEmUso: anterior.id });
           }
           set({ idCenarioAtivo: idCenario });
           void repositorio.definirCenarioAtivoId(projetoAtivo.projeto.id, idCenario);
@@ -527,6 +537,19 @@ export const useArmazenamentoProjeto = criarArmazenamentoProjeto();
 
 export function useCenarioAtivo(): Cenario | undefined {
   return useArmazenamentoProjeto((s) => s.projetoAtivo?.cenarios.find((c) => c.id === s.idCenarioAtivo));
+}
+
+/** A conferência de uma grade grande não precisa rodar a cada ajuste de impressão. */
+export function useVersaoEmUso() {
+  const emUso = useArmazenamentoProjeto(cenarioEmUso);
+  const projetoAtivo = useArmazenamentoProjeto((s) => s.projetoAtivo);
+  const historico = useArmazenamentoProjeto((s) => s.historico);
+  const navegacao = useArmazenamentoProjeto((s) => s.navegacao);
+  const adotado = useMemo(
+    () => cenarioAdotado({ projetoAtivo, historico, navegacao }, emUso),
+    [projetoAtivo, historico, navegacao, emUso],
+  );
+  return { emUso, adotado, historico };
 }
 
 export function usePodeDesfazer(): boolean {
