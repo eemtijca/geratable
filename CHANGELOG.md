@@ -68,6 +68,7 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 ### Corrigido
 
 - **Cancelar pedido** libera a fila para uma nova solicitação antes de a geração começar.
+- O diagnóstico de conflitos aparece uma só vez ao fechar o painel de geração e voltar à grade.
 - **Cenários** distingue a versão em consulta da que a escola adotou. Copiar um cenário e exportar PDF ou Excel usam a versão adotada por padrão.
 - **Horários anteriores aos ajustes** ficam disponíveis para consulta e exportação. O Modo guiado explica quando é preciso gerar outra versão para trocar aulas e avisa ao salvar o backup que o histórico fica no navegador.
 - **Turma com duas aulas no mesmo horário:** trocar a turma de uma aula com a grade pronta podia deixar duas no mesmo tempo, e a auditoria continuava “Válida”. Agora os auditores em TypeScript, Python e C# apontam a turma e o horário.

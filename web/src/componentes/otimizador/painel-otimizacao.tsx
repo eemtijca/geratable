@@ -104,7 +104,8 @@ export function PainelOtimizacao() {
         data-pontos={eventos.filter(temLimite).length}
       >
         <Acompanhamento espera={espera} />
-        {projeto && destino && (
+        {/* A gaveta continua montada ao fechar. Nesse momento a grade já mostra o resultado. */}
+        {aberto && projeto && destino && (
           <>
             {ativo !== destino.id && (
               <p className="text-sm">A versão em uso foi mantida. Confira a nova proposta antes de adotá-la.</p>

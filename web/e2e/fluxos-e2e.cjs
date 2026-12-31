@@ -444,8 +444,11 @@ async function fluxo03IisCorrecao(page, _contexto, _monitor) {
   await abrirGrade(page);
   await page.getByRole("button", { name: "Gerar horários", exact: true }).waitFor({ timeout: 15000 });
   await iniciarOtimizacao(page);
-  const conflito = page.getByRole("heading", { name: "Estas condições não podem ser atendidas juntas." });
+  const titulo = "Estas condições não podem ser atendidas juntas.";
+  const conflito = page.getByRole("heading", { name: titulo });
   await conflito.waitFor({ timeout: 90000 });
+  assert.equal(await page.getByRole("heading", { name: titulo, includeHidden: true }).count(), 1);
+  assert.ok(await page.getByRole("main").getByRole("heading", { name: titulo }).isVisible());
   // A regra aparece com a frase da tela de Regras, e nunca com o identificador.
   await page.locator("li").filter({ hasText: /Ciências/ }).first().waitFor({ timeout: 10000 });
   assert.equal(await page.getByText(/iis_restricao|capacidade_sala/).count(), 0, "Identificador interno na tela");

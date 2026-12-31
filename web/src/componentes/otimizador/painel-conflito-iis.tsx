@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
 import type { Cenario } from "../../contratos/cenarios";
@@ -54,6 +54,7 @@ function LinhaLimite({ limite, aoSoltar, rever }: { limite: LimiteEmConflito; ao
 export function PainelConflitoIis({ projeto, cenario, rever, aoCorrigir }: {
   projeto: ProjetoGrade; cenario: Cenario; rever?: Rever; aoCorrigir?: () => void;
 }) {
+  const idConflito = useId();
   const conflito = useMemo(() => lerConflito(projeto, cenario), [projeto, cenario]);
   if (!conflito) return null;
   const { regras, limites } = conflito;
@@ -64,9 +65,9 @@ export function PainelConflitoIis({ projeto, cenario, rever, aoCorrigir }: {
     aoCorrigir?.();
   };
   return (
-    <section aria-labelledby="titulo-conflito" className="mx-auto flex max-w-3xl flex-col gap-4">
+    <section aria-labelledby={idConflito} className="mx-auto flex max-w-3xl flex-col gap-4">
       <div>
-        <h2 id="titulo-conflito" className="flex items-center gap-2 text-[17px] font-semibold text-tinta">
+        <h2 id={idConflito} className="flex items-center gap-2 text-[17px] font-semibold text-tinta">
           <ShieldAlert aria-hidden="true" size={18} className="shrink-0 text-erro-texto" />
           {explicar(conflito)}
         </h2>
@@ -77,7 +78,7 @@ export function PainelConflitoIis({ projeto, cenario, rever, aoCorrigir }: {
       {regras.length > 0 ? (
         <Lista rotulo="Regras em conflito">
           {regras.map((regra) => {
-            const idTitulo = `conflito-${regra.idRegra}`;
+            const idTitulo = `${idConflito}-${regra.idRegra}`;
             return (
               <li key={regra.idRegra} className={CLASSE_LINHA}>
                 <p id={idTitulo} className="min-w-0 basis-full break-words font-medium">
