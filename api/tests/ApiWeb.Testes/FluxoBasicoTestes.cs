@@ -136,15 +136,18 @@ public sealed class FluxoBasicoTestes
     [Fact]
     public async Task RequisicaoEResultadoGrandesCenario05NaoTravamPipesDoMotorCli()
     {
+        // Com 4 CPUs livres, a primeira grade do Cenário 05 sai em 3 a 4 s de busca. O limite precisa de folga
+        // para o runner do CI, que divide a CPU com a API, o Redis e os demais testes.
+        const int limiteSegundos = 15;
         await using var ambiente = await AmbienteTeste.CriarAsync(
-            ajustarApi: opcoes => opcoes.Tempo.LimiteTempoMaximoSegundos = 10,
+            ajustarApi: opcoes => opcoes.Tempo.LimiteTempoMaximoSegundos = limiteSegundos,
             ttlSegundos: 120);
         using var cliente = ambiente.CriarCliente();
         var requisicao = AmbienteTeste.ProjetarRequisicao("05_escola_grande_estresse_vps.grade.json") with
         {
             OpcoesOtimizador = AmbienteTeste.ProjetarRequisicao("05_escola_grande_estresse_vps.grade.json").OpcoesOtimizador with
             {
-                LimiteTempoSegundos = 5,
+                LimiteTempoSegundos = limiteSegundos,
             },
         };
         var jsonRequisicao = ContratoJson.Serializar(requisicao);
