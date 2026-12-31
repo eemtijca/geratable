@@ -1,8 +1,8 @@
 // Conta a auditoria com os nomes e horários da escola. Os textos de `auditor.ts` são os mesmos do Python e
 // do C#: citam identificadores, campos do contrato e posições internas.
 import type { ProjetoGrade } from "../contratos/projetoGrade";
-import type { ItemAuditoria } from "../contratos/resultado";
-import { auditGradeSeguro } from "./gradeAuditoria";
+import type { DiferencaPerturbacao, ItemAuditoria } from "../contratos/resultado";
+import { auditGradeSeguro, compararComBase } from "./gradeAuditoria";
 import { nomearRegra, nomeEvento } from "./regras";
 import { contar, descreverBlocos, descreverHorario, nomeDiaSemanaCompleto } from "./utilidades";
 
@@ -126,7 +126,7 @@ const SEM_COMPARACAO = "perturbação ativa sem diferencaPerturbacao";
 /** A grade base mudou depois da comparação, e cada alteração que ficou para trás rende um erro. */
 const COMPARACAO_ANTIGA = /^(?:alteração |diferencaPerturbacao\.)/;
 
-/** Estes só fecham quando as duas grades têm as mesmas aulas. */
+/** Para o auditor, estes só fecham quando as duas grades têm as mesmas aulas. */
 const TOTAIS_DA_COMPARACAO = /^diferencaPerturbacao\.(?:totais|percentual)/;
 
 /** Resultado sem grade possível que mesmo assim traz aulas ou números. */
@@ -206,19 +206,21 @@ function tituloItemAuditoria(
 }
 
 /** Com aula na bancada, de um lado ou do outro, a comparação não cobre a grade toda, e isso não a torna antiga. */
-function temAsAulasDaBase({ cenarios }: ProjetoGrade, idCenario: string): boolean {
-  const aulasDe = (procurado: string | undefined) =>
-    cenarios.find(({ id }) => id === procurado)?.resultado?.alocacoes.map(({ idEvento }) => idEvento).sort().join();
-  return aulasDe(idCenario) === aulasDe(cenarios.find(({ id }) => id === idCenario)?.perturbacao.idCenarioBase);
+function totaisEmDia(projeto: ProjetoGrade, idCenario: string): boolean {
+  const cenario = projeto.cenarios.find(({ id }) => id === idCenario)!;
+  const totais = (comparacao?: DiferencaPerturbacao) =>
+    [comparacao?.totaisPreservados, comparacao?.totaisAlterados].join();
+  return totais(cenario.resultado?.diferencaPerturbacao) === totais(compararComBase(projeto, cenario));
 }
 
 export function lerAuditoria(projeto: ProjetoGrade, idCenario: string): AuditoriaLegivel {
   const auditoria = auditGradeSeguro(projeto, idCenario);
   const semComparacao = auditoria.erros.includes(SEM_COMPARACAO);
-  const comparavel = temAsAulasDaBase(projeto, idCenario);
   const erros = auditoria.erros.filter(
     (erro) =>
-      erro !== SEM_COMPARACAO && !NUMEROS_GRAVADOS.test(erro) && (comparavel || !TOTAIS_DA_COMPARACAO.test(erro)),
+      erro !== SEM_COMPARACAO &&
+      !NUMEROS_GRAVADOS.test(erro) &&
+      !(TOTAIS_DA_COMPARACAO.test(erro) && totaisEmDia(projeto, idCenario)),
   );
   let foraDaGrade = 0;
   const problemas = new Map<string, Set<string>>();

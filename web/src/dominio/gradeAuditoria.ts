@@ -2,6 +2,7 @@
 import type { Cenario } from "../contratos/cenarios";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { projetarRequisicaoOtimizacao } from "../contratos/requisicaoOtimizacao";
+import type { DiferencaPerturbacao } from "../contratos/resultado";
 import { auditarGrade, type RelatorioAuditoria } from "./auditor";
 import { calcularDiferencaPerturbacao } from "./perturbacao";
 
@@ -31,20 +32,28 @@ export function auditGradeSeguro(projeto: ProjetoGrade, idCenario: string): Resu
   }
 }
 
+/** A comparação da grade com a de referência, como fica se for refeita agora. */
+export function compararComBase(
+  { cenarios, matrizCurricular }: ProjetoGrade,
+  { resultado, perturbacao: { idCenarioBase } }: Cenario,
+): DiferencaPerturbacao | undefined {
+  const base = cenarios.find(({ id }) => id === idCenarioBase)?.resultado;
+  if (!idCenarioBase || !base || !resultado) return undefined;
+  return calcularDiferencaPerturbacao({
+    idCenarioBase,
+    eventos: matrizCurricular,
+    alocacoesBase: base.alocacoes,
+    alocacoesFinais: resultado.alocacoes,
+  });
+}
+
 /** Uma grade que cita o que saiu do projeto fica sem itens aqui e é medida de novo depois de `conferirProjeto`. */
-function medir(projeto: ProjetoGrade, { id, resultado, perturbacao }: Cenario): void {
+function medir(projeto: ProjetoGrade, cenario: Cenario): void {
+  const { id, resultado, perturbacao } = cenario;
   if (!resultado || resultado.status === "inviavel") return;
-  const { ativa, idCenarioBase } = perturbacao;
-  const base = projeto.cenarios.find((cenario) => cenario.id === idCenarioBase)?.resultado;
-  if (!ativa) delete resultado.diferencaPerturbacao;
-  else if (base) {
-    resultado.diferencaPerturbacao = calcularDiferencaPerturbacao({
-      idCenarioBase: idCenarioBase!,
-      eventos: projeto.matrizCurricular,
-      alocacoesBase: base.alocacoes,
-      alocacoesFinais: resultado.alocacoes,
-    });
-  }
+  const comparacao = compararComBase(projeto, cenario);
+  if (!perturbacao.ativa) delete resultado.diferencaPerturbacao;
+  else if (comparacao) resultado.diferencaPerturbacao = comparacao;
   const { itens, penalidadeObrigatoria, penalidadePreferencial, custoTotal } = auditGradeSeguro(projeto, id);
   resultado.auditoria = itens;
   resultado.metricas = { ...resultado.metricas, penalidadeObrigatoria, penalidadePreferencial, custoTotal };

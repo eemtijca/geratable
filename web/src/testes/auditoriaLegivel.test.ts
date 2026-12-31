@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { projetoGradeSchema } from "../contratos/projetoGrade";
 import { RAIZ_REPOSITORIO } from "./auxiliares";
 import { projetoComResultado } from "./auxiliaresGrade";
 import { PROBLEMA_DESCONHECIDO, escreverProblema, lerAuditoria } from "../dominio/auditoriaLegivel";
@@ -231,6 +232,17 @@ describe("auditoria em português da escola", () => {
       semUmaAula.cenarios[i]!.resultado!.alocacoes.pop();
       sincronizarResultado(semUmaAula, semUmaAula.cenarios[i]!.id);
       expect(lerProblemas(semUmaAula, cenario!.id)).toEqual(problemas);
+
+      // Os totais trocados por fora, que o contrato aceita quando o percentual acompanha, continuam apontados.
+      const diferenca = semUmaAula.cenarios[1]!.resultado!.diferencaPerturbacao!;
+      diferenca.totaisPreservados -= 10;
+      diferenca.percentualPreservado =
+        (diferenca.totaisPreservados * 100) / (diferenca.totaisPreservados + diferenca.totaisAlterados);
+      expect(projetoGradeSchema.safeParse(semUmaAula).success).toBe(true);
+      expect(lerProblemas(semUmaAula, cenario!.id)).toEqual([
+        ...problemas,
+        "A comparação com a grade base está desatualizada",
+      ]);
     }
 
     const semComparacao = structuredClone(projeto);
