@@ -48,7 +48,7 @@ export function DescricaoDisciplina({ disciplina: d }: { disciplina: Disciplina 
         aria-hidden="true"
         style={{ backgroundColor: d.corHex }}
       />
-      {d.sigla} · {d.corHex} · Concentração {CONCENTRACAO[d.cargaCognitiva].toLocaleLowerCase("pt-BR")}
+      {d.sigla} · Concentração {CONCENTRACAO[d.cargaCognitiva].toLocaleLowerCase("pt-BR")}
     </span>
   );
 }
@@ -190,7 +190,7 @@ function EditorDisciplina({ editada, fechar }: { editada?: Disciplina; fechar: (
       <Campo id="sigla" rotulo="Sigla" erro={erros.sigla}>
         <Entrada id="sigla" maxLength={12} value={proposta.sigla} onChange={(e) => setSigla(e.target.value)} />
       </Campo>
-      <Campo id="cor" rotulo="Cor nos horários" dica={`Cor escolhida · ${proposta.corHex}`}>
+      <Campo id="cor" rotulo="Cor nos horários">
         <Entrada
           id="cor"
           type="color"

@@ -82,11 +82,19 @@ async function emBranco(page, contexto, monitor, base) {
   await botao(page, "Adicionar turmas").click();
   await botao(page, "Continuar para disciplinas").click();
   await tela(page, "Quais disciplinas a escola oferece?", 3);
+  assert.equal(await page.locator("#cor").getAttribute("type"), "color");
+  assert.doesNotMatch(await page.getByRole("main").innerText(), /#[0-9a-f]{6}\b/i);
   await abrir(page, "Escolher no catálogo de disciplinas");
   assert.equal(await page.getByRole("checkbox", { checked: true }).count(), 0);
   await marcar(page, /^Matemática /);
   await marcar(page, /^Arte /);
   await botao(page, "Adicionar disciplinas selecionadas").click();
+  await page
+    .getByRole("list", { name: "Disciplinas cadastradas" })
+    .getByText(/Concentração/)
+    .first()
+    .waitFor();
+  assert.doesNotMatch(await page.getByRole("main").innerText(), /#[0-9a-f]{6}\b/i);
   await botao(page, "Continuar para professores").click();
   await tela(page, "Quem ensina e quais disciplinas assume?", 3);
   await page.locator("#professor").fill("Docente de teste");
