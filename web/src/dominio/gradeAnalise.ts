@@ -1,9 +1,8 @@
 // Consultas puras para as quatro visões da grade, resumos e conflitos locais.
 import type { ProjetoGrade } from "../contratos/projetoGrade";
-import type { Alocacao, ItemAuditoria } from "../contratos/resultado";
+import type { Alocacao } from "../contratos/resultado";
 import type { EventoMatriz } from "../contratos/matrizCurricular";
 import type { SlotGrade } from "./tipos";
-import { auditGradeSeguro } from "./gradeAuditoria";
 import { coresDisciplinaParaFundo } from "./identidade";
 
 export interface DetalheAlocacao {
@@ -35,20 +34,20 @@ export interface ResumoDocente {
   nome: string;
   aulas: number;
   diasTrabalhados: number;
-  janelas: { dia: number; idTurno: string; quantidade: number }[];
   totalJanelas: number;
   cargaMaxima: number;
 }
 
 export interface ConflitoLocal {
-  tipo: "estrutural" | "disponibilidade" | "preferencia" | "lotacao" | "regra";
+  tipo: "estrutural" | "disponibilidade" | "lotacao";
   descricao: string;
 }
 
 export interface InspecaoAlocacao {
   detalhe: DetalheAlocacao;
   conflitos: ConflitoLocal[];
-  itensViolados: ItemAuditoria[];
+  /** Docentes que marcaram o horário da aula como preferencial. */
+  idsProfessoresNoPreferencial: string[];
   travada: boolean;
 }
 
@@ -122,19 +121,17 @@ export function inspecionarAlocacao(
   const detalhe = detalharAlocacao(projeto, aloc);
   const evento = eventoDaAlocacao(projeto, aloc);
   const conflitos: ConflitoLocal[] = [];
+  const idsProfessoresNoPreferencial: string[] = [];
   if (evento) {
     for (const idProfessor of evento.idProfessores) {
       const status = statusDisponibilidadeProfessor(projeto, idProfessor, aloc.dia, aloc.idTurno, aloc.indiceTempo);
       if (status === "indisponivel") {
         conflitos.push({
           tipo: "disponibilidade",
-          descricao: `Professor em horário marcado como indisponível (${projeto.entidades.professores.find((p) => p.id === idProfessor)?.nome ?? idProfessor}).`,
+          descricao: `Horário indisponível de ${projeto.entidades.professores.find((p) => p.id === idProfessor)?.nome ?? idProfessor}.`,
         });
       } else if (status === "preferencial") {
-        conflitos.push({
-          tipo: "preferencia",
-          descricao: `Horário preferencial de ${projeto.entidades.professores.find((p) => p.id === idProfessor)?.nome ?? idProfessor}.`,
-        });
+        idsProfessoresNoPreferencial.push(idProfessor);
       }
     }
     for (const outro of cenario.resultado.alocacoes) {
@@ -143,15 +140,15 @@ export function inspecionarAlocacao(
       const outroEvento = eventoDaAlocacao(projeto, outro);
       if (!outroEvento) continue;
       if (outroEvento.idTurmas.some((t) => evento.idTurmas.includes(t))) {
-        conflitos.push({ tipo: "estrutural", descricao: "Choque de turma no mesmo horário." });
+        conflitos.push({ tipo: "estrutural", descricao: "A turma tem outra aula neste horário." });
         break;
       }
       if (outroEvento.idProfessores.some((p) => evento.idProfessores.includes(p))) {
-        conflitos.push({ tipo: "estrutural", descricao: "Choque de professor no mesmo horário." });
+        conflitos.push({ tipo: "estrutural", descricao: "O professor tem outra aula neste horário." });
         break;
       }
       if (aloc.idSala && outro.idSala === aloc.idSala) {
-        conflitos.push({ tipo: "estrutural", descricao: "Sala ocupada por outra aula no mesmo horário." });
+        conflitos.push({ tipo: "estrutural", descricao: "A sala tem outra aula neste horário." });
         break;
       }
     }
@@ -159,7 +156,7 @@ export function inspecionarAlocacao(
   if (detalhe.excessoLotacao) {
     conflitos.push({
       tipo: "lotacao",
-      descricao: `Lotação excede a capacidade: ${detalhe.quantidadeAlunos} alunos para ${detalhe.capacidadeSala} lugares.`,
+      descricao: "A turma não cabe na sala.",
     });
   }
   const travada = cenario.travas.some(
@@ -170,8 +167,7 @@ export function inspecionarAlocacao(
       t.indiceTempo === aloc.indiceTempo &&
       (t.idSala === undefined || t.idSala === aloc.idSala),
   );
-  const itensViolados = (cenario.resultado.auditoria ?? []).filter((item) => !item.satisfeita).slice(0, 6);
-  return { detalhe, conflitos, itensViolados, travada };
+  return { detalhe, conflitos, idsProfessoresNoPreferencial, travada };
 }
 
 export function resumirDocente(
@@ -192,24 +188,16 @@ export function resumirDocente(
     if (set) set.add(aloc.indiceTempo);
     else ocupacao.set(chave, new Set([aloc.indiceTempo]));
   }
-  const janelas: ResumoDocente["janelas"] = [];
-  for (const [chave, indices] of ocupacao) {
-    const [dia, idTurno] = chave.split("|");
-    const ordenados = [...indices].sort((a, b) => a - b);
-    if (ordenados.length < 2) continue;
-    const primeiro = ordenados[0]!;
-    const ultimo = ordenados[ordenados.length - 1]!;
-    const quantidade = ultimo - primeiro + 1 - ordenados.length;
-    if (quantidade > 0) janelas.push({ dia: Number(dia), idTurno: idTurno!, quantidade });
+  let totalJanelas = 0;
+  for (const indices of ocupacao.values()) {
+    totalJanelas += Math.max(...indices) - Math.min(...indices) + 1 - indices.size;
   }
-  janelas.sort((a, b) => a.dia - b.dia || a.idTurno.localeCompare(b.idTurno));
   return {
     idProfessor,
     nome: professor?.nome ?? idProfessor,
     aulas: alocacoes.length,
     diasTrabalhados: new Set(alocacoes.map((a) => a.dia)).size,
-    janelas,
-    totalJanelas: janelas.reduce((s, j) => s + j.quantidade, 0),
+    totalJanelas,
     cargaMaxima: professor?.cargaSemanalMaxima ?? 0,
   };
 }
@@ -245,17 +233,6 @@ export function obterAlocacoesDaSala(
 ): Alocacao[] {
   const cenario = projeto.cenarios.find((c) => c.id === idCenario);
   return (cenario?.resultado?.alocacoes ?? []).filter((aloc) => aloc.idSala === idSala);
-}
-
-export function resumoAuditoriaCenario(projeto: ProjetoGrade, idCenario: string): {
-  valido: boolean;
-  erros: string[];
-  penalidadeObrigatoria: number;
-  penalidadePreferencial: number;
-  custoTotal: number;
-  itens: ItemAuditoria[];
-} {
-  return auditGradeSeguro(projeto, idCenario);
 }
 
 export function turmasComSubgrupos(projeto: ProjetoGrade, idTurma: string): {

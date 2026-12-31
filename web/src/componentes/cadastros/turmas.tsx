@@ -26,6 +26,7 @@ import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { Turma } from "../../contratos/entidades";
 import { criarSubgrupos, criarTurmasEmLote } from "../../dominio/operacoes";
+import { contar, normalizarTexto } from "../../dominio/utilidades";
 
 const SEGMENTOS: { valor: Turma["segmento"]; rotulo: string }[] = [
   { valor: "fundamental_1", rotulo: "Fundamental I" },
@@ -34,6 +35,9 @@ const SEGMENTOS: { valor: Turma["segmento"]; rotulo: string }[] = [
   { valor: "medio_integral", rotulo: "Médio Integral" },
   { valor: "eja", rotulo: "EJA" },
 ];
+
+const nomeSegmento = (segmento: Turma["segmento"]) =>
+  SEGMENTOS.find((s) => s.valor === segmento)?.rotulo ?? segmento;
 
 const esquemaLote = z.object({
   serie: z.string().trim().min(1, "Informe a série").max(80, "Máximo de 80 caracteres"),
@@ -108,7 +112,6 @@ function DialogoLote({
       aberto={aberto}
       aoMudarAberto={aoMudarAberto}
       titulo="Criar turmas em lote"
-      descricao="Informe a série, o turno, o segmento e as letras. Todas as turmas são criadas em uma única ação de desfazer."
       largura="md"
       erro={erro}
       rodape={
@@ -123,7 +126,7 @@ function DialogoLote({
       }
     >
       <form id="form-turmas-lote" className="grid gap-3 sm:grid-cols-2" onSubmit={handleSubmit(enviar)} noValidate>
-        <Campo id="lote-serie" rotulo="Série" erro={errors.serie?.message} obrigatorio>
+        <Campo id="lote-serie" rotulo="Série" erro={errors.serie?.message}>
           <Entrada
             id="lote-serie"
             placeholder="Ex.: 6º Ano"
@@ -132,7 +135,7 @@ function DialogoLote({
             {...register("serie")}
           />
         </Campo>
-        <Campo id="lote-letras" rotulo="Letras das turmas" erro={errors.letras?.message} obrigatorio>
+        <Campo id="lote-letras" rotulo="Letras" erro={errors.letras?.message}>
           <Entrada
             id="lote-letras"
             placeholder="A, B, C, D"
@@ -141,7 +144,7 @@ function DialogoLote({
             {...register("letras")}
           />
         </Campo>
-        <Campo id="lote-turno" rotulo="Turno" erro={errors.idTurno?.message} obrigatorio>
+        <Campo id="lote-turno" rotulo="Turno" erro={errors.idTurno?.message}>
           <Controller
             control={control}
             name="idTurno"
@@ -157,7 +160,7 @@ function DialogoLote({
             )}
           />
         </Campo>
-        <Campo id="lote-segmento" rotulo="Segmento" erro={errors.segmento?.message} obrigatorio>
+        <Campo id="lote-segmento" rotulo="Segmento" erro={errors.segmento?.message}>
           <Controller
             control={control}
             name="segmento"
@@ -173,7 +176,7 @@ function DialogoLote({
             )}
           />
         </Campo>
-        <Campo id="lote-alunos" rotulo="Quantidade de alunos" erro={errors.quantidadeAlunos?.message} obrigatorio className="sm:col-span-2">
+        <Campo id="lote-alunos" rotulo="Alunos por turma" erro={errors.quantidadeAlunos?.message} className="sm:col-span-2">
           <Entrada
             id="lote-alunos"
             type="number"
@@ -254,13 +257,13 @@ function DialogoEditarTurma({
       }
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <Campo id="edt-turma-nome" rotulo="Nome" obrigatorio>
+        <Campo id="edt-turma-nome" rotulo="Nome">
           <Entrada id="edt-turma-nome" value={nome} maxLength={120} onChange={(e) => setNome(e.target.value)} />
         </Campo>
-        <Campo id="edt-turma-serie" rotulo="Série" obrigatorio>
+        <Campo id="edt-turma-serie" rotulo="Série">
           <Entrada id="edt-turma-serie" value={serie} maxLength={80} onChange={(e) => setSerie(e.target.value)} />
         </Campo>
-        <Campo id="edt-turma-turno" rotulo="Turno" obrigatorio>
+        <Campo id="edt-turma-turno" rotulo="Turno">
           <Seletor
             id="edt-turma-turno"
             valor={idTurno}
@@ -268,7 +271,7 @@ function DialogoEditarTurma({
             opcoes={projeto.calendario.turnos.map((t) => ({ valor: t.id, rotulo: t.nome }))}
           />
         </Campo>
-        <Campo id="edt-turma-segmento" rotulo="Segmento" obrigatorio>
+        <Campo id="edt-turma-segmento" rotulo="Segmento">
           <Seletor
             id="edt-turma-segmento"
             valor={segmento}
@@ -276,7 +279,7 @@ function DialogoEditarTurma({
             opcoes={SEGMENTOS}
           />
         </Campo>
-        <Campo id="edt-turma-alunos" rotulo="Quantidade de alunos" obrigatorio>
+        <Campo id="edt-turma-alunos" rotulo="Alunos">
           <Entrada
             id="edt-turma-alunos"
             type="number"
@@ -286,25 +289,27 @@ function DialogoEditarTurma({
             onChange={(e) => setQuantidade(e.target.value)}
           />
         </Campo>
-        <Campo id="edt-turma-unidade" rotulo="Unidade" obrigatorio>
-          <Seletor
-            id="edt-turma-unidade"
-            valor={idUnidade}
-            aoMudarValor={(valor) => {
-              setIdUnidade(valor);
-              setIdSalaBase("");
-            }}
-            opcoes={projeto.entidades.unidades.map((u) => ({ valor: u.id, rotulo: u.nome }))}
-          />
-        </Campo>
-        <Campo id="edt-turma-sala" rotulo="Sala base" dica="Opcional. A sala deve ser da mesma unidade e comportar a turma." className="sm:col-span-2">
+        {projeto.entidades.unidades.length > 1 ? (
+          <Campo id="edt-turma-unidade" rotulo="Unidade">
+            <Seletor
+              id="edt-turma-unidade"
+              valor={idUnidade}
+              aoMudarValor={(valor) => {
+                setIdUnidade(valor);
+                setIdSalaBase("");
+              }}
+              opcoes={projeto.entidades.unidades.map((u) => ({ valor: u.id, rotulo: u.nome }))}
+            />
+          </Campo>
+        ) : null}
+        <Campo id="edt-turma-sala" rotulo="Sala base (opcional)">
           <Seletor
             id="edt-turma-sala"
             valor={idSalaBase}
             aoMudarValor={setIdSalaBase}
-            placeholder="Sem sala base definida"
+            placeholder="Nenhuma"
             opcoes={[
-              { valor: "", rotulo: "Sem sala base definida" },
+              { valor: "", rotulo: "Nenhuma" },
               ...projeto.entidades.salas
                 .filter((s) => s.idUnidade === idUnidade)
                 .map((s) => ({ valor: s.id, rotulo: `${s.nome} (${s.capacidade} lugares)` })),
@@ -340,7 +345,6 @@ function DialogoSubgrupos({
       aberto
       aoMudarAberto={aoMudarAberto}
       titulo={`Dividir ${pai.nome} em subgrupos`}
-      descricao="Os subgrupos ficam vinculados à turma pai por idTurmaPai e aparecem indentados na listagem."
       largura="md"
       erro={erro}
       rodape={
@@ -357,9 +361,7 @@ function DialogoSubgrupos({
       <div className="flex flex-col gap-3">
         <Campo
           id="subgrupos-nomes"
-          rotulo="Nomes dos subgrupos"
-          dica="Separe por vírgula, ponto e vírgula ou uma linha por subgrupo."
-          obrigatorio
+          rotulo="Nomes, separados por vírgula"
         >
           <Entrada
             id="subgrupos-nomes"
@@ -392,7 +394,7 @@ export function TelaTurmas() {
       if (a.idTurmaPai && b.idTurmaPai && a.idTurmaPai !== b.idTurmaPai) {
         return a.idTurmaPai.localeCompare(b.idTurmaPai);
       }
-      return a.nome.localeCompare(b.nome, "pt-BR");
+      return a.nome.localeCompare(b.nome, "pt-BR", { numeric: true });
     });
   }, [projeto]);
 
@@ -423,7 +425,6 @@ export function TelaTurmas() {
     <div className="flex flex-col gap-4">
       <CabecalhoPagina
         titulo="Turmas e subgrupos"
-        descricao="Organize as turmas por turno, vincule salas base e divida turmas regulares em subgrupos paralelos."
         acoes={
           <Botao variante="primario" onClick={() => setDialogoLote(true)}>
             <Plus aria-hidden="true" size={16} />
@@ -435,27 +436,30 @@ export function TelaTurmas() {
       {aviso}
 
       {ordenadas.length === 0 ? (
-        <EstadoVazio
-          titulo="Nenhuma turma cadastrada"
-          descricao="Use “Criar turmas em lote” para adicionar séries e letras de uma vez."
-        />
+        <EstadoVazio titulo="Nenhuma turma cadastrada" />
       ) : (
         turnosComTurmas.map((turno) => {
           const turmasTurno = ordenadas.filter((t) => t.idTurno === turno.id);
+          // O que é igual em todas as turmas do turno vai para o título; a coluna só aparece quando distingue.
+          const segmentos = new Set(turmasTurno.map((t) => t.segmento));
+          const mostrarSegmento = segmentos.size > 1;
+          const mostrarSerie = turmasTurno.some(
+            (t) => !normalizarTexto(t.nome).includes(normalizarTexto(t.serie)),
+          );
           return (
             <section key={turno.id} aria-labelledby={`turno-turmas-${turno.id}`} className="flex flex-col gap-2">
               <h2 id={`turno-turmas-${turno.id}`} className="text-sm font-semibold text-tinta">
                 {turno.nome}
-                <span className="ml-2 text-xs font-normal tabular-nums text-tinta-auxiliar">
-                  {turmasTurno.length} turma(s)
-                </span>
+                {mostrarSegmento ? null : (
+                  <span className="font-normal text-tinta-secundaria">, {nomeSegmento(turmasTurno[0]!.segmento)}</span>
+                )}
               </h2>
-              <ContainerTabela legenda={`Turmas do turno ${turno.nome}`} emCartoes className="[--largura-acoes:8.5rem]">
+              <ContainerTabela legenda={`Turmas do turno ${turno.nome}`} emCartoes className="[--largura-acoes:9rem]">
                 <CabecalhoTabela>
                   <tr role="row">
                     <CelulaCabecalho>Turma</CelulaCabecalho>
-                    <CelulaCabecalho>Série</CelulaCabecalho>
-                    <CelulaCabecalho>Segmento</CelulaCabecalho>
+                    {mostrarSerie ? <CelulaCabecalho>Série</CelulaCabecalho> : null}
+                    {mostrarSegmento ? <CelulaCabecalho>Segmento</CelulaCabecalho> : null}
                     <CelulaCabecalho className="text-right">Alunos</CelulaCabecalho>
                     <CelulaCabecalho>Sala base</CelulaCabecalho>
                     <CelulaCabecalho>
@@ -468,19 +472,19 @@ export function TelaTurmas() {
                     <LinhaTabela key={turma.id}>
                       <CelulaCabecalhoLinha data-celula="titulo" className={turma.idTurmaPai ? "pl-7" : undefined}>
                         <span className="inline-flex flex-wrap items-center gap-1.5">
-                          {turma.idTurmaPai ? <span aria-hidden="true">↳</span> : null}
                           <span>{turma.nome}</span>
                           {turma.idTurmaPai ? <Etiqueta>Subgrupo</Etiqueta> : null}
                         </span>
                       </CelulaCabecalhoLinha>
-                      <CelulaTabela data-rotulo="Série">{turma.serie}</CelulaTabela>
-                      <CelulaTabela data-rotulo="Segmento">
-                        {SEGMENTOS.find((s) => s.valor === turma.segmento)?.rotulo ?? turma.segmento}
+                      {mostrarSerie ? <CelulaTabela>{turma.serie}</CelulaTabela> : null}
+                      {mostrarSegmento ? <CelulaTabela>{nomeSegmento(turma.segmento)}</CelulaTabela> : null}
+                      <CelulaTabela className="text-right tabular-nums">
+                        {turma.quantidadeAlunos}
+                        <span className="hidden cartao:inline"> alunos</span>
                       </CelulaTabela>
-                      <CelulaTabela data-rotulo="Alunos" className="text-right tabular-nums">{turma.quantidadeAlunos}</CelulaTabela>
-                      <CelulaTabela data-rotulo="Sala base">
+                      <CelulaTabela>
                         {projeto.entidades.salas.find((s) => s.id === turma.idSalaBase)?.nome ?? (
-                          <span className="text-tinta-auxiliar">Sem sala base</span>
+                          <span className="text-atencao-texto">Sem sala base</span>
                         )}
                       </CelulaTabela>
                       <CelulaTabela data-celula="acoes">
@@ -546,7 +550,7 @@ export function TelaTurmas() {
           aoCriar={(nomes) => {
             try {
               const resultado = criarSubgrupos(projeto, paiSubgrupo.id, nomes);
-              return tentarGravar(resultado.projeto, `${resultado.idsCriados.length} subgrupo(s) criado(s).`);
+              return tentarGravar(resultado.projeto, `${contar(resultado.idsCriados.length, "subgrupo criado", "subgrupos criados")}.`);
             } catch (e) {
               return e instanceof Error ? e.message : "Falha ao criar subgrupos.";
             }

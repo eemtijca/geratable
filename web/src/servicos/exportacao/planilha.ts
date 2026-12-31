@@ -2,6 +2,7 @@
 import ExcelJS from "exceljs";
 import {
   DIAS_SEMANA_CURTOS,
+  ROTULOS_SITUACAO_CARGA,
   ROTULOS_TIPO_SALA,
   type CelulaBloco,
   type DadosPlanilhaExportacao,
@@ -137,7 +138,7 @@ function configurarPagina(
     margins: { left: 0.35, right: 0.35, top: 0.55, bottom: 0.55, header: 0.2, footer: 0.2 },
     ...(opcoes.linhasTitulo ? { printTitlesRow: opcoes.linhasTitulo } : {}),
   };
-  sheet.headerFooter.oddFooter = "&LGerado localmente pelo GeraTable&C&Página &P de &N&R&D";
+  sheet.headerFooter.oddFooter = "&LGerado pelo GeraTable&C&Página &P de &N&R&D";
 }
 
 function escreverCabecalho(
@@ -190,12 +191,12 @@ function escreverGradeExcel(
   dados: ExportacaoPreparada,
   entidade: GradePlanilhaEntidade,
   tema: TemaExcel,
-  opcoes: { mostrarLotacao?: boolean; titulo?: string } = {},
+  opcoes: { titulo?: string } = {},
 ): { proximaLinha: number; ultimaLinha: number } {
   const dias = entidade.dias;
   const colunas = 1 + dias.length;
   let cursor = linhaInicial;
-  const titulo = opcoes.titulo ?? entidade.titulo;
+  const titulo = [opcoes.titulo ?? entidade.titulo, entidade.complemento].filter(Boolean).join(" — ");
   sheet.mergeCells(cursor, 1, cursor, colunas);
   const cellTitulo = sheet.getCell(cursor, 1);
   cellTitulo.value = titulo;
@@ -291,15 +292,7 @@ function escreverGradeExcel(
       sheet.mergeCells(linhaInicio, coluna, linhaFim, coluna);
     }
     const cell = sheet.getCell(linhaInicio, coluna);
-    const linhas = [
-      nomeDisciplinaExcel(dados, bloco),
-      ...(bloco.nomesProfessores.length > 0 ? [bloco.nomesProfessores.join(" / ")] : []),
-      ...(dados.config.detalhes.incluirSala && bloco.nomeSala ? [bloco.nomeSala] : []),
-      ...(opcoes.mostrarLotacao
-        ? [`${bloco.quantidadeAlunos}/${bloco.capacidadeSala ?? "—"}${bloco.excessoLotacao ? " (excesso)" : ""}`]
-        : []),
-    ];
-    cell.value = linhas.join("\n");
+    cell.value = [nomeDisciplinaExcel(dados, bloco), ...bloco.detalhes].join("\n");
     estiloCelula(cell, {
       fundo: tema.monocromatico ? tema.papel : argb(bloco.corFundo),
       texto: tema.monocromatico ? "FF000000" : argb(bloco.corTexto),
@@ -405,13 +398,7 @@ function escreverResumo(
       { formula: `MAX(0,D${linha}-C${linha})`, result: Math.max(0, docente.aulasAlocadas - docente.cargaMaxima) },
       docente.diasTrabalhados,
       docente.totalJanelas,
-      docente.situacaoCarga === "abaixo"
-        ? "Abaixo da carga"
-        : docente.situacaoCarga === "acima"
-          ? "Acima da carga"
-          : docente.situacaoCarga === "sem_carga"
-            ? "Sem carga"
-            : "Adequada",
+      ROTULOS_SITUACAO_CARGA[docente.situacaoCarga],
     ];
     valores.forEach((valor, indice) => {
       const cell = sheet.getCell(linha, indice + 1);
@@ -748,7 +735,7 @@ export async function gerarPlanilhaExportacao(
   workbook.lastModifiedBy = "GeraTable";
   workbook.title = `GeraTable — ${dados.config.cabecalho.nomeEscola}`;
   workbook.subject = `Cenário: ${dados.cenarioNome}`;
-  workbook.description = "Planilha administrativa gerada localmente pelo GeraTable.";
+  workbook.description = "Planilha administrativa gerada pelo GeraTable.";
   workbook.created = geradoEm;
   workbook.modified = geradoEm;
   workbook.calcProperties.fullCalcOnLoad = true;

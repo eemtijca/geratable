@@ -84,7 +84,7 @@ export function nomeDiaSemanaCompleto(dia: number): string {
   return nomes[dia] ?? `Dia ${dia}`;
 }
 
-/** Horário como a escola o chama ("Terça-feira, 1º tempo, Manhã"), sem identificadores internos. */
+/** Horário como a escola o chama ("Terça-feira, 1º tempo"). O turno só entra quando há mais de um. */
 export function descreverHorario(
   turnos: readonly { id: string; nome: string; tempos: readonly { indice: number; rotulo: string }[] }[],
   horario: { dia: number; idTurno: string; indiceTempo: number },
@@ -94,7 +94,16 @@ export function descreverHorario(
   const partes = [
     nomeDiaSemanaCompleto(horario.dia),
     tempo?.rotulo ?? `${horario.indiceTempo + 1}º tempo`,
-    turno?.nome,
+    turnos.length > 1 && turno?.nome,
   ];
   return partes.filter(Boolean).join(", ");
+}
+
+/** “2 duplas e 1 tripla”, ou nada quando todas as aulas são avulsas. */
+export function descreverBlocos(blocos: readonly number[]): string {
+  const quantos = (tamanho: number) => blocos.filter((bloco) => bloco === tamanho).length;
+  return new Intl.ListFormat("pt-BR").format([
+    ...(quantos(2) > 0 ? [contar(quantos(2), "dupla", "duplas")] : []),
+    ...(quantos(3) > 0 ? [contar(quantos(3), "tripla", "triplas")] : []),
+  ]);
 }

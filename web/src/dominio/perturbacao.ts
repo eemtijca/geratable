@@ -3,6 +3,13 @@ import type { Alocacao, DiferencaPerturbacao } from "../contratos/resultado";
 import type { EventoMatriz } from "../contratos/matrizCurricular";
 import type { PesosPerturbacao } from "./tipos";
 
+/** As mudanças em relação ao cenário base, da que mais pesa para a que menos pesa. */
+export const MUDANCAS = [
+  { severidade: "novo_dia_professor", peso: "novoDiaProfessor", rotulo: "Novo dia do professor" },
+  { severidade: "mudanca_dia_turma", peso: "mudancaDiaTurma", rotulo: "Mudança de dia" },
+  { severidade: "troca_horario_mesmo_dia", peso: "trocaHorarioMesmoDia", rotulo: "Troca no mesmo dia" },
+] as const;
+
 export interface EntradaDiferencaPerturbacao {
   idCenarioBase: string;
   pesos: PesosPerturbacao;

@@ -1,90 +1,110 @@
 "use client";
 
-import { CheckCircle2, TriangleAlert } from "lucide-react";
+import { useMemo, type ReactNode } from "react";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
-import { resumoAuditoriaCenario } from "../../dominio/gradeAnalise";
+import { lerAuditoria, nomearViolado } from "../../dominio/auditoriaLegivel";
 import { contar } from "../../dominio/utilidades";
 import { Etiqueta } from "../ui/etiqueta";
+import { Recolhido } from "../ui/recolhido";
+import { cn } from "../ui/utilitarios";
+import { PainelDaGrade } from "./painel-da-grade";
 
-export function PainelAuditoria({ projeto, idCenario }: { projeto: ProjetoGrade; idCenario: string }) {
-  const resumo = resumoAuditoriaCenario(projeto, idCenario);
-  const naoConformes = resumo.itens.filter((item) => !item.satisfeita);
-  const conformes = resumo.itens.filter((item) => item.satisfeita);
+const ITENS_A_VISTA = 6;
+
+/** Os primeiros itens e quantos ficaram de fora. */
+function ListaCurta<T>({ itens, className, children }: { itens: T[]; className: string; children: (item: T) => ReactNode }) {
+  const restantes = itens.length - ITENS_A_VISTA;
   return (
-    <section aria-labelledby="titulo-painel-auditoria" className="shrink-0 overflow-hidden rounded-lg border border-borda bg-painel">
-      <div className="flex items-center justify-between gap-2 min-h-14 border-b border-borda px-4 py-2">
-        <h2 id="titulo-painel-auditoria" className="text-[17px] font-semibold tracking-tight text-tinta">
-          Auditoria
-        </h2>
-        <Etiqueta variante={resumo.valido ? "valida" : "erro"}>
-          {resumo.valido ? "Válida" : "Com alertas"}
+    <ul className={cn("list-outside list-disc break-words", className)}>
+      {itens.slice(0, ITENS_A_VISTA).map(children)}
+      {restantes > 0 ? <li>e mais {restantes}</li> : null}
+    </ul>
+  );
+}
+
+function Total({ rotulo, valor }: { rotulo: string; valor: number }) {
+  return (
+    <div>
+      <dt className="text-xs text-tinta-auxiliar">{rotulo}</dt>
+      <dd className="mt-0.5 text-sm font-semibold tabular-nums text-tinta">{valor.toLocaleString("pt-BR")}</dd>
+    </div>
+  );
+}
+
+export function PainelAuditoria({
+  projeto,
+  idCenario,
+  emGaveta = false,
+}: {
+  projeto: ProjetoGrade;
+  idCenario: string;
+  emGaveta?: boolean;
+}) {
+  const auditoria = useMemo(() => lerAuditoria(projeto, idCenario), [projeto, idCenario]);
+  return (
+    <PainelDaGrade
+      titulo="Auditoria"
+      emGaveta={emGaveta}
+      resumo={
+        <Etiqueta variante={auditoria.valida ? "valida" : "erro"} className="w-fit">
+          {auditoria.valida ? "Válida" : "Com alertas"}
         </Etiqueta>
-      </div>
-      <div className="p-4">
-        <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-          <div className="min-w-0">
-            <dt className="text-xs text-tinta-auxiliar">Obrigatória</dt>
-            <dd className="mt-0.5 font-semibold tabular-nums text-tinta">{resumo.penalidadeObrigatoria}</dd>
-          </div>
-          <div className="min-w-0">
-            <dt className="text-xs text-tinta-auxiliar">Preferencial</dt>
-            <dd className="mt-0.5 font-semibold tabular-nums text-tinta">{resumo.penalidadePreferencial}</dd>
-          </div>
-          <div className="min-w-0">
-            <dt className="text-xs text-tinta-auxiliar">Custo total</dt>
-            <dd className="mt-0.5 font-semibold tabular-nums text-tinta">{resumo.custoTotal}</dd>
-          </div>
+      }
+    >
+      <div className={cn("flex flex-col gap-4", !emGaveta && "p-4")}>
+        {auditoria.problemas.length > 0 ? (
+          <ListaCurta
+            itens={auditoria.problemas}
+            className="space-y-1 rounded-md bg-erro-fundo py-2.5 pl-8 pr-4 text-[13px] text-erro-texto"
+          >
+            {({ causa, onde }) => (
+              <li key={causa}>
+                {causa}
+                {onde.length > 0 ? (
+                  <ListaCurta itens={onde} className="pl-4 text-xs">
+                    {(lugar) => <li key={lugar}>{lugar}</li>}
+                  </ListaCurta>
+                ) : null}
+              </li>
+            )}
+          </ListaCurta>
+        ) : null}
+        <dl className="flex flex-wrap gap-x-5 gap-y-2">
+          <Total rotulo="Custo total" valor={auditoria.custoTotal} />
+          {auditoria.penalidadeObrigatoria > 0 ? (
+            <Total rotulo="Das regras obrigatórias" valor={auditoria.penalidadeObrigatoria} />
+          ) : null}
         </dl>
-        {resumo.erros.length > 0 ? (
-          <div role="alert" className="mt-4 rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-[13px] text-erro-texto">
-            <p className="flex items-center gap-1 font-semibold">
-              <TriangleAlert aria-hidden="true" size={13} />
-              Apontamentos da auditoria
-            </p>
-            <ul className="mt-1 list-inside list-disc">
-              {resumo.erros.slice(0, 6).map((erro, indice) => (
-                <li key={`${indice}-${erro}`}>{erro}</li>
-              ))}
-            </ul>
-          </div>
+        {auditoria.violados.length > 0 ? (
+          <ul className="flex flex-col gap-1.5">
+            {auditoria.violados.map((item) => (
+              <li
+                key={item.id}
+                className={cn(
+                  "rounded-md px-3 py-2 text-[13px]",
+                  item.obrigatorio ? "bg-erro-fundo text-erro-texto" : "bg-atencao-fundo text-atencao-texto",
+                )}
+              >
+                <p className="break-words font-medium">{nomearViolado(item)}</p>
+                <p className="mt-0.5 tabular-nums">
+                  {contar(item.violacoes, "violação", "violações")}, custo {item.penalidade.toLocaleString("pt-BR")}
+                </p>
+              </li>
+            ))}
+          </ul>
         ) : null}
-        {naoConformes.length > 0 ? (
-          <div className="mt-4">
-            <h3 className="text-[13px] font-semibold text-tinta-secundaria">
-              Itens com violação ({naoConformes.length})
-            </h3>
-            <ul className="mt-1.5 flex flex-col gap-1.5">
-              {naoConformes.map((item) => (
-                <li key={item.id} className="rounded-md border border-atencao-texto/40 bg-atencao-fundo px-3 py-2 text-[13px] text-atencao-texto">
-                  <p className="font-medium">{item.descricao}</p>
-                  <p className="mt-0.5 tabular-nums">
-                    {contar(item.violacoes, "violação", "violações")}, penalidade {item.penalidade}
-                  </p>
+        {auditoria.atendidos.length > 0 ? (
+          <Recolhido titulo={contar(auditoria.atendidos.length, "regra atendida", "regras atendidas")}>
+            <ul className="flex flex-col gap-1.5 px-4 py-3 text-[13px] text-tinta-secundaria">
+              {auditoria.atendidos.map((titulo, posicao) => (
+                <li key={posicao} className="break-words">
+                  {titulo}
                 </li>
               ))}
             </ul>
-          </div>
-        ) : null}
-        {conformes.length > 0 ? (
-          <div className="mt-4">
-            <h3 className="flex items-center gap-1 text-[13px] font-semibold text-tinta-secundaria">
-              <CheckCircle2 aria-hidden="true" size={12} />
-              Itens conformes ({conformes.length})
-            </h3>
-            <ul className="mt-1.5 flex flex-col gap-1 text-[13px] text-tinta-secundaria">
-              {conformes.map((item) => (
-                <li key={item.id} className="flex justify-between gap-2">
-                  <span className="min-w-0 break-words">{item.descricao}</span>
-                  <span className="shrink-0 tabular-nums">0</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        {resumo.itens.length === 0 && resumo.erros.length === 0 ? (
-          <p className="mt-4 text-xs text-tinta-secundaria">Nenhum item de auditoria disponível para este cenário.</p>
+          </Recolhido>
         ) : null}
       </div>
-    </section>
+    </PainelDaGrade>
   );
 }

@@ -115,7 +115,7 @@ function descreverPendentes(projeto: ProjetoGrade, situacao: SituacaoGrade): str
 
 interface Proximo {
   nome: string;
-  detalhe: string;
+  detalhe?: string;
   href: string;
   etiqueta?: string;
   aoAbrir?: () => void;
@@ -148,21 +148,20 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
       const etapa = bloqueio ?? etapas[0];
       return {
         nome: etapa ? `Completar ${etapa.titulo.toLocaleLowerCase("pt-BR")}` : "Montar a matriz curricular",
-        detalhe: etapa?.resumo ?? "Defina quantas aulas cada turma tem por semana.",
+        detalhe: etapa?.resumo ?? "Defina quantas aulas cada turma tem por semana",
         href: etapa ? rotaDaEtapa(etapa.chave) : rotaDaEtapa("matriz"),
       };
     }
     if (situacao.estado === "sem_grade") {
       return {
         nome: "Otimizar a grade",
-        detalhe: `${contar(situacao.aulasPrevistas, "aula espera", "aulas esperam")} um horário.`,
         href: "/projeto/grade",
       };
     }
     if (situacao.estado === "inviavel") {
       return {
         nome: "Resolver os conflitos",
-        detalhe: "As regras e os dados atuais não admitem nenhuma grade.",
+        detalhe: "As regras e os dados atuais não admitem nenhuma grade",
         href: "/projeto/grade",
       };
     }
@@ -179,7 +178,6 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
     }
     return {
       nome: "Exportar os horários",
-      detalhe: "PDF por turma, professor ou sala, e planilha Excel.",
       href: "/projeto/exportar",
     };
   })();
@@ -225,8 +223,8 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
         </div>
         <Botao
           tamanho="icone"
-          aria-label="Editar nome do projeto"
-          title="Editar nome do projeto"
+          aria-label="Renomear projeto"
+          title="Renomear projeto"
           onClick={() => setNomeEditado(projeto.projeto.nomeEscola)}
         >
           <Pencil aria-hidden="true" size={16} />
@@ -259,7 +257,8 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
                   {ROTULO_ESTADO[situacao.estado]}
                 </span>
                 <span className="text-[1.45rem] font-bold leading-tight tracking-tight tabular-nums text-tinta">
-                  {situacao.aulasNaGrade} de {contar(situacao.aulasPrevistas, "aula", "aulas")}
+                  {situacao.estado === "completa" ? null : `${situacao.aulasNaGrade} de `}
+                  {contar(situacao.aulasPrevistas, "aula", "aulas")}
                 </span>
                 {cenario ? (
                   <span className="flex max-w-full items-center gap-1.5 text-sm text-tinta-secundaria">
@@ -274,7 +273,7 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
               href={proximo.href}
               prefetch={false}
               onClick={proximo.aoAbrir}
-              className="flex min-h-[4.75rem] items-center gap-3 border-t border-borda bg-marca-tinta px-4 py-3 hover:bg-borda/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foco"
+              className="flex min-h-14 items-center gap-3 border-t border-borda bg-marca-tinta px-4 py-3 hover:bg-borda/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foco"
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -286,7 +285,9 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
                     </Etiqueta>
                   ) : null}
                 </span>
-                <span className="text-[13px] text-tinta-secundaria">{proximo.detalhe}</span>
+                {proximo.detalhe ? (
+                  <span className="text-[13px] text-tinta-secundaria">{proximo.detalhe}</span>
+                ) : null}
               </span>
               <Seta className="bg-painel" />
             </Link>
@@ -372,17 +373,14 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
                     href="/projeto/grade"
                     prefetch={false}
                     onClick={() => useInterfaceGrade.getState().irPara({ visao: "turma", idTurma: turma.idTurma })}
-                    className={cn(CLASSE_LINHA, "min-h-[3.75rem] flex-wrap justify-between gap-x-2 gap-y-1 py-2 pr-3")}
+                    className={cn(CLASSE_LINHA, "min-h-12 flex-wrap justify-between gap-x-2 gap-y-1 py-2 pr-3")}
                   >
-                    <span className="min-w-0">
-                      <span className="block break-words text-[15px] font-semibold leading-snug text-tinta">
-                        {turma.nome}
-                      </span>
-                      <span className="block text-[13px] tabular-nums text-tinta-auxiliar">
-                        {contar(turma.aulasPrevistas, "aula", "aulas")}
-                      </span>
+                    <span className="min-w-0 break-words text-[15px] font-semibold leading-snug text-tinta">
+                      {turma.nome}
                     </span>
-                    {situacao.estado === "em_montagem" && turma.faltam > 0 ? (
+                    {turma.aulasPrevistas === 0 && situacao.estado !== "sem_matriz" ? (
+                      <Etiqueta variante="atencao">sem aulas</Etiqueta>
+                    ) : situacao.estado === "em_montagem" && turma.faltam > 0 ? (
                       <Etiqueta variante="atencao" className="shrink-0 tabular-nums">
                         {turma.faltam === 1 ? "falta 1" : `faltam ${turma.faltam}`}
                       </Etiqueta>
@@ -400,8 +398,7 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
         aoMudarAberto={(aberto) => {
           if (!aberto) setNomeEditado(null);
         }}
-        titulo="Nome do projeto"
-        descricao="Aparece no menu, na lista de projetos e nos arquivos exportados."
+        titulo="Renomear projeto"
         largura="sm"
         rodape={
           <>
@@ -409,13 +406,13 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
               Cancelar
             </Botao>
             <Botao variante="primario" type="submit" form="form-nome-projeto" disabled={!nomeEditado?.trim()}>
-              Salvar nome
+              Salvar
             </Botao>
           </>
         }
       >
         <form id="form-nome-projeto" onSubmit={confirmarNome}>
-          <Campo id="nome-projeto-ativo" rotulo="Nome da escola ou do projeto" obrigatorio>
+          <Campo id="nome-projeto-ativo" rotulo="Nome da escola ou do projeto">
             <Entrada
               id="nome-projeto-ativo"
               value={nomeEditado ?? ""}

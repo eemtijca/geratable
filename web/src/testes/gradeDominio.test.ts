@@ -21,14 +21,13 @@ import {
   TIPOS_REGRA,
   atualizarDiretrizGlobal,
   criarRegraPadrao,
-  gerarPreviewRegra,
+  descreverCondicaoRegra,
+  descreverNaturezaRegra,
+  faltaNaRegra,
+  pesoTemEfeito,
   salvarRegraPersonalizada,
 } from "../dominio/regras";
-import {
-  aplicarAcaoCorretiva,
-  derivarAcoesCorretivas,
-  resolverRegrasConflitantes,
-} from "../dominio/iis";
+import { aplicarAcaoCorretiva, derivarAcoesCorretivas, lerImpedimentos } from "../dominio/iis";
 import {
   atualizarCenario,
   compararCenarios,
@@ -401,23 +400,22 @@ describe("operações puras da grade", () => {
   });
 });
 
-describe("Rule Builder, diretrizes e previews naturais", () => {
-  it("gera preview e salva todos os 8 templates sem violar o schema v1", () => {
+describe("regras e diretrizes em frases naturais", () => {
+  it("descreve e salva todos os 8 templates sem violar o schema v1", () => {
     const { projeto } = projetoComResultado(8);
     const existentes = projeto.restricoes.regrasPersonalizadas.map((r) => r.id);
     for (const meta of TIPOS_REGRA) {
       const regra = criarRegraPadrao(meta.tipo, projeto, existentes);
-      const preview = gerarPreviewRegra(regra, projeto);
-      expect(preview.length).toBeGreaterThan(20);
-      expect(preview).toContain("peso");
+      const frase = descreverCondicaoRegra(regra, projeto);
+      expect(frase.length).toBeGreaterThan(20);
+      // Quem lê a frase é a escola: nada de identificadores, colchetes de lista vazia ou plural entre parênteses.
+      expect(frase).not.toMatch(/undefined|…|\(s\)|\b(?:turma|prof|disc|ev|sala)_/);
+      expect(descreverNaturezaRegra(regra)).toBe("Preferencial, prioridade média");
       expect(regraPersonalizadaSchema.safeParse(regra).success).toBe(true);
       const salvo = salvarRegraPersonalizada(projeto, regra);
       expect(salvo.ok).toBe(true);
       if (!salvo.ok) return;
       expect(projetoGradeSchema.safeParse(salvo.projeto).success).toBe(true);
-      expect(gerarPreviewRegra(salvo.regra, salvo.projeto)).toContain(
-        salvo.regra.rigor === "obrigatoria" ? "Obrigatória" : "Preferencial",
-      );
     }
   });
 
@@ -438,10 +436,70 @@ describe("Rule Builder, diretrizes e previews naturais", () => {
       rigor: "preferencial",
       peso: 100,
     };
-    const preview = gerarPreviewRegra(regra, projeto);
-    expect(preview).toContain(`Proibir ${matematica!.nome} logo após ${educacao!.nome}`);
-    expect(preview).toContain("ignorando quando separadas por intervalo");
-    expect(preview).toContain("Preferencial, peso 100");
+    const turma = projeto.entidades.turmas[0]!.nome;
+    expect(descreverCondicaoRegra(regra, projeto)).toBe(
+      `Proibir ${matematica!.nome} logo após ${educacao!.nome} na turma ${turma}, exceto com intervalo entre elas`,
+    );
+    expect(descreverCondicaoRegra({ ...regra, ignorarSeSeparadasPorIntervalo: false }, projeto)).toBe(
+      `Proibir ${matematica!.nome} logo após ${educacao!.nome} na turma ${turma}`,
+    );
+  });
+
+  it("concorda com a quantidade, resume listas longas e só cita o turno quando há mais de um", () => {
+    const { projeto } = projetoComResultado(5);
+    const limite = criarRegraPadrao("maximo_consecutivas", projeto, []) as Extract<
+      RegraPersonalizada,
+      { tipo: "maximo_consecutivas" }
+    >;
+    const nomes = projeto.entidades.professores.map((p) => p.nome);
+    expect(descreverCondicaoRegra({ ...limite, maximoTempos: 1 }, projeto)).toBe(`Limitar ${nomes[0]} a 1 aula por vez`);
+    expect(descreverCondicaoRegra({ ...limite, maximoTempos: 3 }, projeto)).toBe(`Limitar ${nomes[0]} a 3 aulas seguidas`);
+
+    const idsAlvos = projeto.entidades.professores.slice(0, 8).map((p) => p.id);
+    expect(descreverCondicaoRegra({ ...limite, idsAlvos }, projeto)).toContain(`${nomes.slice(0, 5).join(", ")} e mais 3 a`);
+    expect(descreverCondicaoRegra({ ...limite, idsAlvos }, projeto, Infinity)).toContain(`${nomes[6]} e ${nomes[7]} a`);
+
+    const [turno] = projeto.calendario.turnos;
+    const horario = criarRegraPadrao("preferencia_faixa_horaria", projeto, []) as Extract<
+      RegraPersonalizada,
+      { tipo: "preferencia_faixa_horaria" }
+    >;
+    expect(descreverCondicaoRegra(horario, projeto)).toMatch(new RegExp(`^Proibir .+ em .+ \\(${turno!.nome}\\)$`));
+    const naSemana = [1, 2, 3].map((dia) => ({ dia, idTurno: turno!.id, indiceTempo: 0 }));
+    const tempo = turno!.tempos[0]!.rotulo;
+    expect(descreverCondicaoRegra({ ...horario, horarios: naSemana }, projeto)).toContain(
+      ` em Seg ${tempo}, Ter ${tempo} e Qua ${tempo} (${turno!.nome})`,
+    );
+    projeto.calendario.turnos = [turno!];
+    expect(descreverCondicaoRegra(horario, projeto)).not.toContain(turno!.nome);
+  });
+
+  it("aponta o que falta na regra e só mostra a prioridade quando ela tem efeito", () => {
+    const { projeto } = projetoComResultado(2);
+    for (const { tipo } of TIPOS_REGRA) expect(faltaNaRegra(criarRegraPadrao(tipo, projeto, [])), tipo).toBeNull();
+
+    const regra = (tipo: (typeof TIPOS_REGRA)[number]["tipo"], alteracoes: Partial<RegraPersonalizada>) =>
+      faltaNaRegra({ ...criarRegraPadrao(tipo, projeto, []), ...alteracoes } as RegraPersonalizada);
+    const repetida = projeto.entidades.disciplinas[0]!.id;
+    expect(regra("maximo_consecutivas", { idsAlvos: [] })).toBe("Escolha a quem a regra se aplica.");
+    expect(regra("maximo_dias_trabalho", { idsProfessores: [] })).toBe("Escolha ao menos um professor.");
+    expect(regra("intervalo_minimo_dias", { idsTurmas: [] })).toBe("Escolha ao menos uma turma.");
+    expect(regra("evitar_apos_disciplina", { idDisciplinaPrimeira: repetida, idDisciplinaSegunda: repetida })).toBe(
+      "Escolha duas disciplinas diferentes.",
+    );
+    expect(regra("descanso_interjornada", { indicesTemposFinais: [] })).toBe("Escolha os tempos dos dois dias.");
+    expect(regra("eventos_sincronizados", { idsEventos: [projeto.matrizCurricular[0]!.id] })).toBe(
+      "Escolha ao menos dois eventos.",
+    );
+    expect(regra("preferencia_faixa_horaria", { horarios: [] })).toBe("Marque ao menos um horário.");
+
+    // Obrigatória se cumpre sempre: o peso só volta a contar nas janelas dentro do teto diário.
+    expect(pesoTemEfeito({ rigor: "preferencial" })).toBe(true);
+    expect(pesoTemEfeito({ rigor: "obrigatoria" })).toBe(false);
+    expect(pesoTemEfeito({ rigor: "obrigatoria", limiteJanelasPorDia: 2 })).toBe(true);
+    expect(descreverNaturezaRegra({ rigor: "obrigatoria", peso: 500 })).toBe("Obrigatória");
+    expect(descreverNaturezaRegra({ rigor: "preferencial", peso: 500 })).toBe("Preferencial, prioridade alta");
+    expect(descreverNaturezaRegra({ rigor: "preferencial", peso: 37 })).toBe("Preferencial, peso 37");
   });
 
   it("atualiza diretrizes globais com validação estrita", () => {
@@ -465,7 +523,7 @@ describe("Rule Builder, diretrizes e previews naturais", () => {
   });
 });
 
-describe("Conflict Debugger alinhado ao IIS real do Cenário 06", () => {
+describe("regras em conflito, pelo IIS real do Cenário 06", () => {
   it("lê a estrutura real do MotorCli e aplica relaxamento de regra em um clique", () => {
     const { projeto } = projetoComResultado(6);
     const cenario = projeto.cenarios[0]!;
@@ -476,8 +534,6 @@ describe("Conflict Debugger alinhado ao IIS real do Cenário 06", () => {
       "iis_restricao_lab_2",
       "iis_restricao_lab_3",
     ]);
-    const conflitos = resolverRegrasConflitantes(projeto, diagnostico);
-    expect(conflitos[0]!.entidades).toContain("ev_06_010_turma_01_ciencias");
     const acoes = derivarAcoesCorretivas(projeto, cenario.id);
     const relaxar = acoes.find((a) => a.tipo === "relaxar_regra" && a.idRegra === "iis_restricao_lab_1");
     expect(relaxar?.disponivel).toBe(true);
@@ -495,6 +551,45 @@ describe("Conflict Debugger alinhado ao IIS real do Cenário 06", () => {
     expect(regra.peso).toBe(100);
     expect(resultado.projeto.cenarios[0]!.resultado).toBeUndefined();
     expect(projetoGradeSchema.safeParse(resultado.projeto).success).toBe(true);
+  });
+
+  it("diz o conflito com as frases da tela de Regras e os nomes do cadastro", () => {
+    const { projeto } = projetoComResultado(6);
+    const cenario = projeto.cenarios[0]!;
+    const diagnostico = cenario.resultado!.diagnosticoInviabilidade!;
+    const { regras, limites, umaBasta } = lerImpedimentos(projeto, cenario.id);
+    expect(regras.map(({ idRegra }) => idRegra)).toEqual(diagnostico.regrasConflitantes.map(({ idRegra }) => idRegra));
+    for (const { idRegra, titulo } of regras) {
+      const regra = projeto.restricoes.regrasPersonalizadas.find(({ id }) => id === idRegra)!;
+      expect(titulo).toBe(descreverCondicaoRegra(regra, projeto));
+      expect(titulo).toContain("Ciências");
+    }
+    const laboratorio = projeto.entidades.salas.find(({ id }) => id === "lab_unico")!;
+    expect(diagnostico.resumo).toContain(`capacidade_sala_${laboratorio.id}`);
+    expect(limites).toEqual([`${laboratorio.nome}: uma aula por vez`]);
+    expect(umaBasta).toBe(true);
+  });
+
+  it("não aponta como causa a regra que o motor cita só como referência", () => {
+    const { projeto } = projetoComResultado(6);
+    const cenario = projeto.cenarios[0]!;
+    const diagnostico = cenario.resultado!.diagnosticoInviabilidade!;
+    const [professor] = projeto.entidades.professores;
+    diagnostico.regrasConflitantes = diagnostico.regrasConflitantes
+      .slice(0, 1)
+      .map((regra) => ({ ...regra, descricao: "Regra registrada como referência." }));
+    const homonimo = projeto.entidades.professores[1]!;
+    homonimo.nome = professor!.nome;
+    diagnostico.resumo = `Restrições estruturais envolvidas: carga_semanal_${professor!.id}, carga_semanal_${homonimo.id}, limite_desconhecido. Reveja os cadastros.`;
+    diagnostico.minimalidadeVerificada = false;
+    expect(lerImpedimentos(projeto, cenario.id)).toEqual({
+      regras: [],
+      limites: [`${professor!.nome}: carga semanal`],
+      umaBasta: false,
+    });
+
+    const { projeto: viavel } = projetoComResultado(5);
+    expect(lerImpedimentos(viavel, viavel.cenarios[0]!.id)).toEqual({ regras: [], limites: [], umaBasta: false });
   });
 
   it("desativa regra, destrava aulas relacionadas e devolve navegação para disponibilidade", () => {
@@ -567,6 +662,37 @@ describe("cenários A/B, perturbação mínima e diff enriquecido", () => {
     expect(alteracoes[0]!.nomeDisciplina.length).toBeGreaterThan(2);
     expect(alteracoes[0]!.idTurmas.length).toBeGreaterThan(0);
     expect(alteracoes[0]!.origemResumo).toContain("tempo");
+  });
+
+  it("a alteração só cita o turno quando ele mudou", () => {
+    const projeto = carregar07();
+    const cenario = projeto.cenarios[1]!;
+    const [alteracao] = cenario.resultado!.diferencaPerturbacao!.alteracoes;
+    const [manha, tarde] = projeto.calendario.turnos;
+    const ler = () => enriquecerDiferencaPerturbacao(projeto, cenario.id).alteracoes[0]!;
+
+    alteracao!.origem.idTurno = alteracao!.destino.idTurno = manha!.id;
+    expect(ler().origemResumo + ler().destinoResumo).not.toContain(manha!.nome);
+
+    alteracao!.destino.idTurno = tarde!.id;
+    expect(ler().origemResumo).toContain(manha!.nome);
+    expect(ler().destinoResumo).toContain(tarde!.nome);
+  });
+
+  it("a alteração só cita a sala quando a aula mudou de sala", () => {
+    const projeto = carregar07();
+    const cenario = projeto.cenarios[1]!;
+    const [alteracao] = cenario.resultado!.diferencaPerturbacao!.alteracoes;
+    const [antiga, nova] = projeto.entidades.salas;
+    const ler = () => enriquecerDiferencaPerturbacao(projeto, cenario.id).alteracoes[0]!;
+
+    alteracao!.origem.idSala = alteracao!.destino.idSala = antiga!.id;
+    expect(ler().origemResumo).not.toContain(antiga!.nome);
+    expect(ler().destinoResumo).not.toContain(antiga!.nome);
+
+    alteracao!.destino.idSala = nova!.id;
+    expect(ler().origemResumo.endsWith(`, ${antiga!.nome}`)).toBe(true);
+    expect(ler().destinoResumo.endsWith(`, ${nova!.nome}`)).toBe(true);
   });
 
   it("cria, duplica com limpeza de alocações/travas e valida hierarquia de pesos", () => {

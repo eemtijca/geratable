@@ -13,6 +13,7 @@ import {
   DIAS_SEMANA_CURTOS,
   ROTULOS_LAYOUT,
   ROTULOS_TIPO_SALA,
+  destacarSituacaoCarga,
   type CelulaBloco,
   type ExportacaoPreparada,
   type LinhaGrade,
@@ -22,6 +23,7 @@ import {
   type ResumoProfessorExportacao,
   type ResumoOcupacaoSala,
 } from "../../dominio/exportacao/tipos";
+import { contar } from "../../dominio/utilidades";
 
 export interface FontesPdf {
   regular: Uint8Array;
@@ -290,11 +292,12 @@ function criarPagina(
   cores: CoresLayout,
 ): PaginaDesenho {
   const page = doc.addPage([tamanho.largura, tamanho.altura]);
+  const complemento = [subtitulo, dados.temResultado ? undefined : "Cenário ainda sem grade"].filter(Boolean).join(" · ");
   const pagina: PaginaDesenho = {
     page,
     largura: tamanho.largura,
     altura: tamanho.altura,
-    topo: subtitulo ? 84 : 80,
+    topo: complemento ? 84 : 80,
     base: tamanho.altura - (dados.config.detalhes.incluirRodape ? 30 : 18),
     larguraUtil: tamanho.largura - MARGEM * 2,
     cores,
@@ -339,8 +342,8 @@ function criarPagina(
     font: fontes.bold,
     color: cores.texto,
   });
-  if (subtitulo) {
-    page.drawText(truncar(fontes.regular, subtitulo, 8, larguraCabecalho), {
+  if (complemento) {
+    page.drawText(truncar(fontes.regular, complemento, 8, larguraCabecalho), {
       x: textoX,
       y: tamanho.altura - 68,
       size: 8,
@@ -376,7 +379,7 @@ function desenharRodapes(
     );
     const textoEsquerda = truncar(
       fontes.regular,
-      `Gerado em ${data} · ${dados.config.cabecalho.nomeEscola} · Cenário: ${dados.cenarioNome} (${dados.cenarioSituacao})`,
+      `Gerado em ${data} · ${dados.cenarioSituacao}`,
       7,
       pagina.largura - MARGEM * 2 - 96,
     );
@@ -411,21 +414,6 @@ function disciplinaExibida(
   return dados.config.detalhes.disciplina === "nome"
     ? bloco.nomeDisciplina
     : bloco.siglaDisciplina;
-}
-
-function detalhesBloco(
-  dados: ExportacaoPreparada,
-  bloco: Pick<CelulaBloco, "nomesProfessores" | "nomeSala">,
-  incluirSalaPadrao = true,
-): string[] {
-  const linhas: string[] = [];
-  if (!dados.config.detalhes.ocultarProfessores && bloco.nomesProfessores.length > 0) {
-    linhas.push(bloco.nomesProfessores.join(" / "));
-  }
-  if (incluirSalaPadrao && dados.config.detalhes.incluirSala && bloco.nomeSala) {
-    linhas.push(bloco.nomeSala);
-  }
-  return linhas;
 }
 
 function desenharCabecalhoDias(
@@ -492,7 +480,7 @@ function desenharBloco(
   largura: number,
   altura: number,
   fontes: { regular: PDFFont; bold: PDFFont },
-  opcoes: { compacto: boolean; mostrarLotacao: boolean },
+  compacto: boolean,
 ): void {
   const fill = pagina.cores.cellFill(bloco);
   retangulo(pagina, x + 1, topo + 1, Math.max(1, largura - 2), Math.max(1, altura - 2), {
@@ -501,17 +489,9 @@ function desenharBloco(
     espessura: 0.55,
   });
   const disciplina = disciplinaExibida(dados, bloco);
-  const detalhes = detalhesBloco(dados, bloco, !opcoes.mostrarLotacao);
-  if (opcoes.mostrarLotacao) {
-    const lotacao = `${bloco.quantidadeAlunos}/${bloco.capacidadeSala ?? "—"}${
-      bloco.excessoLotacao ? " (excesso)" : ""
-    }`;
-    detalhes.push(lotacao);
-  }
   const padding = 3;
   const larguraInterna = Math.max(2, largura - padding * 2 - 2);
   const alturaInterna = Math.max(2, altura - padding * 2 - 2);
-  const compacto = opcoes.compacto;
   const tamanhoDisciplina = limitar(
     compacto
       ? Math.min(larguraInterna / 5.2, alturaInterna * 0.36)
@@ -550,7 +530,7 @@ function desenharBloco(
     8.2,
   );
   const linhasDetalhe: string[] = [];
-  for (const detalhe of detalhes) {
+  for (const detalhe of bloco.detalhes) {
     linhasDetalhe.push(...quebrar(fontes.regular, detalhe, tamanhoDetalhe, larguraInterna));
   }
   const restante = topo + altura - padding - cursor - 1;
@@ -581,7 +561,6 @@ interface OpcoesGrade {
   fontes: { regular: PDFFont; bold: PDFFont };
   larguraTempo?: number;
   compacto?: boolean;
-  mostrarLotacao?: boolean;
   chavesJanela?: string[];
   idTurno?: string;
 }
@@ -597,7 +576,6 @@ function desenharGrade(pagina: PaginaDesenho, dados: ExportacaoPreparada, opcoes
     blocos,
     fontes,
     compacto = false,
-    mostrarLotacao = false,
     chavesJanela = [],
     idTurno,
   } = opcoes;
@@ -750,7 +728,7 @@ function desenharGrade(pagina: PaginaDesenho, dados: ExportacaoPreparada, opcoes
       larguraDia,
       fimBloco - topoBloco,
       fontes,
-      { compacto, mostrarLotacao },
+      compacto,
     );
   }
   retangulo(pagina, x, topo, largura, cursor - topo, { borda: cores.borda, espessura: 0.7 });
@@ -770,7 +748,7 @@ function desenharMural(
     fontes,
     brasao,
     `Mural de Turmas — ${paginaDados.nomeTurma}`,
-    `Turno: ${paginaDados.nomeTurno} · ${dados.temResultado ? "Grade publicada" : "Sem resultado de otimização"}`,
+    paginaDados.complemento,
     A4_PAISAGEM,
     cores,
   );
@@ -785,7 +763,6 @@ function desenharMural(
     fontes,
     larguraTempo: 58,
     compacto: false,
-    mostrarLotacao: false,
   });
   return pagina;
 }
@@ -799,26 +776,29 @@ function desenharFichaProfessor(
   largura: number,
   altura: number,
   fontes: { regular: PDFFont; bold: PDFFont },
+  comNome: boolean,
 ): void {
   const { cores } = pagina;
   let cursor = topo;
-  retangulo(pagina, x, cursor, largura, 22, {
-    fundo: cores.cabecalhoFundo,
-    borda: cores.bordaSuave,
-    espessura: 0.4,
-  });
-  caixaTexto(pagina, professor.nome, {
-    x: x + 5,
-    topo: cursor,
-    largura: largura - 10,
-    altura: 22,
-    fonte: fontes.bold,
-    tamanho: 11,
-    cor: cores.texto,
-    padding: 1,
-    maxLinhas: 1,
-  });
-  cursor += 26;
+  if (comNome) {
+    retangulo(pagina, x, cursor, largura, 22, {
+      fundo: cores.cabecalhoFundo,
+      borda: cores.bordaSuave,
+      espessura: 0.4,
+    });
+    caixaTexto(pagina, professor.nome, {
+      x: x + 5,
+      topo: cursor,
+      largura: largura - 10,
+      altura: 22,
+      fonte: fontes.bold,
+      tamanho: 11,
+      cor: cores.texto,
+      padding: 1,
+      maxLinhas: 1,
+    });
+    cursor += 26;
+  }
   caixaTexto(
     pagina,
     `Aulas alocadas: ${professor.aulasAlocadas} · Carga prevista: ${professor.cargaMinima}–${professor.cargaMaxima} aulas · Dias na escola: ${professor.diasTrabalhados} · Janelas: ${professor.totalJanelas}`,
@@ -924,7 +904,7 @@ function desenharPaginaProfessores(
     fontes,
     brasao,
     titulo,
-    `${dados.temResultado ? "Grade publicada" : "Sem resultado de otimização"} · Janelas marcadas em células vazias entre aulas`,
+    undefined,
     A4_RETRATO,
     cores,
   );
@@ -942,6 +922,7 @@ function desenharPaginaProfessores(
       pagina.larguraUtil,
       alturaBloco,
       fontes,
+      quantidade > 1,
     );
     if (indice < quantidade - 1) {
       const ySeparador = topoBloco + alturaBloco + gap / 2;
@@ -966,7 +947,7 @@ function criarPaginaSala(
     fontes,
     brasao,
     `Ocupação de Salas e Laboratórios — ${sala.nomeSala}${continuacao ? " (continuação)" : ""}`,
-    `${ROTULOS_TIPO_SALA[sala.tipo]} · Capacidade ${sala.capacidade} alunos · ${dados.temResultado ? "Grade publicada" : "Sem resultado de otimização"}`,
+    `${ROTULOS_TIPO_SALA[sala.tipo]} · Capacidade ${sala.capacidade} alunos`,
     A4_PAISAGEM,
     cores,
   );
@@ -978,7 +959,7 @@ function criarPaginaSala(
   });
   caixaTexto(
     pagina,
-    `Aulas alocadas: ${sala.totalAlocacoes} · Taxa de ocupação: ${Math.round(sala.taxaOcupacao * 100)}% · Alunos atendidos: ${sala.totalAlunosAtendidos} · Excesso de lotação: ${sala.excessosLotacao} aula(s)`,
+    `Aulas alocadas: ${sala.totalAlocacoes} · Taxa de ocupação: ${Math.round(sala.taxaOcupacao * 100)}% · Alunos atendidos: ${sala.totalAlunosAtendidos}${sala.excessosLotacao > 0 ? ` · Acima da capacidade: ${contar(sala.excessosLotacao, "aula", "aulas")}` : ""}`,
     {
       x: MARGEM + 4,
       topo: cursor,
@@ -1074,7 +1055,6 @@ function desenharPaginasSalas(
         blocos: turno.blocos,
         fontes,
         compacto: turno.linhas.length > 8,
-        mostrarLotacao: true,
         idTurno: turno.idTurno,
       });
       cursor += Math.min(alturaDisponivel, alturaGrade) + 8;
@@ -1106,7 +1086,7 @@ function desenharQuadroMestre(
     fontes,
     brasao,
     `Quadro Mestre — ${quadro.nomeTurno}${parte}`,
-    `${quadro.colunas.length} turma(s) neste quadro · ${dados.temResultado ? "Grade publicada" : "Sem resultado de otimização"}`,
+    undefined,
     tamanho,
     cores,
   );
@@ -1317,8 +1297,7 @@ function desenharRelatorioAuditoria(
       fontes,
       brasao,
       "Relatório de Auditoria e Lotação",
-      subtitulo ??
-        `${dados.cenarioNome} · ${dados.temResultado ? "Auditoria do cenário" : "Cenário sem resultado de otimização"}`,
+      subtitulo,
       A4_RETRATO,
       cores,
     );
@@ -1409,7 +1388,7 @@ function desenharRelatorioAuditoria(
   });
   caixaTexto(
     paginaAtual,
-    `Turmas: ${relatorio.totalTurmas} · Docentes: ${relatorio.totalProfessores} · Salas: ${relatorio.totalSalas} · Aulas alocadas: ${relatorio.totalAlocacoes} · Violações: ${relatorio.violacoes.length}`,
+    `Turmas: ${relatorio.totalTurmas} · Docentes: ${relatorio.totalProfessores} · Salas: ${relatorio.totalSalas} · Aulas alocadas: ${relatorio.totalAlocacoes} · Regras violadas: ${relatorio.violados.length}`,
     {
       x: MARGEM + 4,
       topo: cursor,
@@ -1439,12 +1418,6 @@ function desenharRelatorioAuditoria(
     if (cursor + 22 > paginaAtual.base) novaPagina();
     linhaTabela(["Nenhum docente no filtro atual."], [paginaAtual.larguraUtil], 22);
   }
-  const rotuloSituacao: Record<string, string> = {
-    abaixo: "Abaixo da carga",
-    adequada: "Adequada",
-    acima: "Acima da carga",
-    sem_carga: "Sem carga",
-  };
   for (const docente of relatorio.professores) {
     const alturaLinha = Math.max(
       19,
@@ -1461,7 +1434,7 @@ function desenharRelatorioAuditoria(
         String(docente.aulasAlocadas),
         String(docente.diasTrabalhados),
         String(docente.totalJanelas),
-        rotuloSituacao[docente.situacaoCarga] ?? docente.situacaoCarga,
+        destacarSituacaoCarga(docente.situacaoCarga),
       ],
       colDocentes.map((c) => c.largura),
       alturaLinha,
@@ -1514,28 +1487,31 @@ function desenharRelatorioAuditoria(
 
   // 3. Violações.
   desenharTituloSecao("3. Violações da auditoria");
+  const linhaInteira = (texto: string, fundo?: RGB) => {
+    const largura = paginaAtual.larguraUtil;
+    const altura = Math.max(22, 10 + quebrar(fontes.regular, texto, 7.2, largura - 6).length * 9);
+    if (cursor + altura > paginaAtual.base) novaPagina("Violações da auditoria (continuação)");
+    linhaTabela([texto], [largura], altura, undefined, fundo);
+  };
+  if (!dados.temResultado) {
+    linhaInteira("Este cenário ainda não tem grade para auditar.", cores.atencaoFundo);
+    return paginas;
+  }
+  for (const problema of relatorio.problemas) linhaInteira(problema, cores.atencaoFundo);
+  if (relatorio.violados.length === 0) {
+    if (relatorio.problemas.length === 0) linhaInteira("Nenhuma violação.");
+    return paginas;
+  }
   const colViolacoes: ColunaRelatorio[] = [
-    { rotulo: "Regra", largura: 100 },
-    { rotulo: "Origem", largura: 60 },
-    { rotulo: "Rigor", largura: 56, alinhamento: "centro" },
-    { rotulo: "Penal.", largura: 44, alinhamento: "direita" },
-    { rotulo: "Descrição", largura: 235 },
+    { rotulo: "Regra", largura: 400 },
+    { rotulo: "Violações", largura: 60, alinhamento: "direita" },
+    { rotulo: "Custo", largura: 60, alinhamento: "direita" },
   ];
   cabecalhoTabela(colViolacoes);
-  if (relatorio.violacoes.length === 0) {
-    if (cursor + 22 > paginaAtual.base) novaPagina();
-    linhaTabela(
-      ["Nenhuma violação registrada no cenário."],
-      [paginaAtual.larguraUtil],
-      22,
-      undefined,
-      cores.atencaoFundo,
-    );
-  }
-  for (const violacao of relatorio.violacoes) {
+  for (const item of relatorio.violados) {
     const alturaLinha = Math.max(
       20,
-      10 + quebrar(fontes.regular, violacao.descricao, 7.2, 224).length * 9,
+      10 + quebrar(fontes.regular, item.titulo, 7.2, 394).length * 9,
     );
     if (cursor + alturaLinha > paginaAtual.base) {
       novaPagina("Violações da auditoria (continuação)");
@@ -1543,38 +1519,13 @@ function desenharRelatorioAuditoria(
     }
     linhaTabela(
       [
-        violacao.idRegra,
-        violacao.origem,
-        violacao.rigor,
-        violacao.penalidade.toFixed(1),
-        violacao.descricao,
+        item.titulo,
+        String(item.violacoes),
+        item.penalidade.toLocaleString("pt-BR"),
       ],
       colViolacoes.map((c) => c.largura),
       alturaLinha,
       colViolacoes.map((c) => c.alinhamento),
-    );
-  }
-  if (!dados.temResultado) {
-    if (cursor + 24 > paginaAtual.base) novaPagina();
-    retangulo(paginaAtual, MARGEM, cursor, paginaAtual.larguraUtil, 20, {
-      fundo: cores.atencaoFundo,
-      borda: cores.bordaSuave,
-      espessura: 0.4,
-    });
-    caixaTexto(
-      paginaAtual,
-      "Este cenário ainda não possui resultado de otimização; a auditoria será preenchida após a execução do motor.",
-      {
-        x: MARGEM + 4,
-        topo: cursor,
-        largura: paginaAtual.larguraUtil - 8,
-        altura: 20,
-        fonte: fontes.regular,
-        tamanho: 7.2,
-        cor: cores.atencaoTexto,
-        padding: 0,
-        maxLinhas: 2,
-      },
     );
   }
   return paginas;

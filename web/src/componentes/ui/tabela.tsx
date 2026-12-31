@@ -2,21 +2,20 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "./utilitarios";
 
 interface TabelaProps {
+  /** Nome da tabela para leitores de tela; na tela, o título ou a aba já a identificam. */
   legenda: string;
-  legendaOculta?: boolean;
   children: ReactNode;
   className?: string;
   containerClassName?: string;
   /**
-   * Sem largura para a tabela, exibe cada linha como cartão; as células usam `data-rotulo`,
-   * `data-celula` e a variante `cartao:`.
+   * Sem largura para a tabela, exibe cada linha como cartão, sem o nome das colunas: o valor precisa se
+   * explicar sozinho. As células usam `data-celula` ("titulo", "acoes", "so-tabela") e a variante `cartao:`.
    */
   emCartoes?: boolean;
 }
 
 export function ContainerTabela({
   legenda,
-  legendaOculta = false,
   children,
   className,
   containerClassName,
@@ -34,9 +33,7 @@ export function ContainerTabela({
       aria-label={legenda}
     >
       <table role="table" className={cn("w-full border-collapse text-sm", emCartoes && "tabela-cartoes", className)}>
-        <caption className={legendaOculta ? "sr-only" : "border-b border-borda bg-papel px-3 py-2 text-left text-xs font-semibold text-tinta-secundaria"}>
-          {legenda}
-        </caption>
+        <caption className="sr-only">{legenda}</caption>
         {children}
       </table>
     </div>
@@ -66,7 +63,7 @@ export function LinhaTabela({ className, ...props }: ComponentProps<"tr">) {
 }
 
 export function CelulaTabela({ className, ...props }: ComponentProps<"td">) {
-  return <td role="cell" className={cn("px-2.5 py-1.5 align-top text-tinta", className)} {...props} />;
+  return <td role="cell" className={cn("px-2.5 py-1.5 align-middle text-tinta", className)} {...props} />;
 }
 
 export function CelulaCabecalhoLinha({ className, ...props }: ComponentProps<"th">) {
@@ -74,17 +71,17 @@ export function CelulaCabecalhoLinha({ className, ...props }: ComponentProps<"th
     <th
       scope="row"
       role="rowheader"
-      className={cn("px-2.5 py-1.5 text-left align-top font-medium text-tinta", className)}
+      className={cn("px-2.5 py-1.5 text-left align-middle font-medium text-tinta", className)}
       {...props}
     />
   );
 }
 
-export function EstadoVazio({ titulo, descricao, acao }: { titulo: string; descricao: string; acao?: ReactNode }) {
+export function EstadoVazio({ titulo, descricao, acao }: { titulo: string; descricao?: string; acao?: ReactNode }) {
   return (
     <div className="rounded-lg border border-dashed border-borda bg-painel px-4 py-6 text-center">
       <p className="text-sm font-semibold text-tinta">{titulo}</p>
-      <p className="mx-auto mt-1 max-w-xl text-xs text-tinta-secundaria">{descricao}</p>
+      {descricao ? <p className="mx-auto mt-1 max-w-xl text-xs text-tinta-secundaria">{descricao}</p> : null}
       {acao ? <div className="mt-4 flex justify-center">{acao}</div> : null}
     </div>
   );

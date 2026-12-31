@@ -63,21 +63,11 @@ export function criarConfiguracaoPadrao(projeto: ProjetoGrade): ConfiguracaoExpo
   };
 }
 
-function listaValida(
-  valor: unknown,
-  permitidos: Set<string>,
-): string[] | null | undefined {
-  if (valor === null) return null;
-  if (!Array.isArray(valor)) return undefined;
-  const ids = valor.filter((item): item is string => typeof item === "string" && permitidos.has(item));
-  return [...new Set(ids)];
-}
-
-function tiposValidos(valor: unknown): TipoSalaExportacao[] | null | undefined {
-  if (valor === null) return null;
-  if (!Array.isArray(valor)) return undefined;
-  const permitidos = new Set<string>(TIPOS_SALA_EXPORTACAO);
-  return [...new Set(valor.filter((item): item is TipoSalaExportacao => typeof item === "string" && permitidos.has(item)))];
+/** Um filtro salvo cujos itens deixaram de existir não filtra mais nada; o que a pessoa esvaziou continua vazio. */
+function selecaoValida<T extends string>(valor: unknown, atuais: readonly T[]): T[] | null {
+  if (!Array.isArray(valor) || atuais.length === 0) return null;
+  const validos = atuais.filter((item) => valor.includes(item));
+  return validos.length === 0 && valor.length > 0 ? null : validos;
 }
 
 function booleano(valor: unknown, padrao: boolean): boolean {
@@ -95,10 +85,6 @@ export function resolverConfiguracao(
 ): ConfiguracaoExportacao {
   const padrao = criarConfiguracaoPadrao(projeto);
   if (!salva) return padrao;
-  const idsTurmas = new Set(projeto.entidades.turmas.map((t) => t.id));
-  const idsProfessores = new Set(projeto.entidades.professores.map((p) => p.id));
-  const idsSalas = new Set(projeto.entidades.salas.map((s) => s.id));
-  const idsTurnos = new Set(projeto.calendario.turnos.map((t) => t.id));
 
   const estilo: EstiloExportacao =
     salva.estilo === "monocromatico" || salva.estilo === "colorido" ? salva.estilo : padrao.estilo;
@@ -149,11 +135,14 @@ export function resolverConfiguracao(
       abasIndividuais: booleano(salva.excel?.abasIndividuais, padrao.excel.abasIndividuais),
     },
     filtros: {
-      turmas: listaValida(filtros?.turmas, idsTurmas) ?? null,
-      professores: listaValida(filtros?.professores, idsProfessores) ?? null,
-      salas: listaValida(filtros?.salas, idsSalas) ?? null,
-      turnos: listaValida(filtros?.turnos, idsTurnos) ?? null,
-      tiposSala: tiposValidos(filtros?.tiposSala) ?? null,
+      turmas: selecaoValida(filtros?.turmas, projeto.entidades.turmas.map(({ id }) => id)),
+      professores: selecaoValida(filtros?.professores, projeto.entidades.professores.map(({ id }) => id)),
+      salas: selecaoValida(filtros?.salas, projeto.entidades.salas.map(({ id }) => id)),
+      turnos: selecaoValida(filtros?.turnos, projeto.calendario.turnos.map(({ id }) => id)),
+      tiposSala: selecaoValida(
+        filtros?.tiposSala,
+        TIPOS_SALA_EXPORTACAO.filter((tipo) => projeto.entidades.salas.some((sala) => sala.tipo === tipo)),
+      ),
     },
   };
 }

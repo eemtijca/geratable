@@ -475,16 +475,16 @@ function verificarEstrutura(
         };
         const original = slotOriginal(ctx, idAloc);
         if (mesmoSlot(original, travaSlot) && !mesmoSlot(slot, travaSlot)) {
-          return "Alocação fixada por trava";
+          return "A aula está travada";
         }
         if (
           mesmoSlot(original, travaSlot) &&
           trava.idSala !== undefined &&
           salaEfetiva(ctx, idAloc, overrides) !== trava.idSala
         ) {
-          return "Alocação fixada por trava";
+          return "A aula está travada";
         }
-        if (!slotsEvento.some((a) => mesmoSlot(a, travaSlot))) return "Trava seria quebrada";
+        if (!slotsEvento.some((a) => mesmoSlot(a, travaSlot))) return "Tiraria uma aula travada do lugar";
       }
     }
   }
@@ -544,7 +544,7 @@ function verificarEstrutura(
           if (slot.dia !== outroSlot.dia) continue;
           const [inicioA, fimA] = periodoDoSlot(ctx, slot);
           const [inicioB, fimB] = periodoDoSlot(ctx, outroSlot);
-          if (inicioA < fimB && inicioB < fimA) return "Choque de professor em minutos absolutos";
+          if (inicioA < fimB && inicioB < fimA) return "Professor em duas aulas no mesmo horário";
           const eventoOutro = ctx.eventos.get(outro.idEvento);
           const unidadeA = unidadeEvento(ctx, evento);
           const unidadeB = eventoOutro ? unidadeEvento(ctx, eventoOutro) : "";
@@ -651,8 +651,8 @@ function verificarEstrutura(
     const alvo: SlotGrade = { dia: trava.dia, idTurno: trava.idTurno, indiceTempo: trava.indiceTempo };
     const allocsEvento = alocacoesDoEvento(ctx, trava.idEvento, overrides);
     const encontrada = allocsEvento.find((a) => mesmoSlot(a, alvo));
-    if (!encontrada) return `Trava ${trava.id} seria quebrada`;
-    if (trava.idSala !== undefined && encontrada.idSala !== trava.idSala) return `Trava ${trava.id} de sala seria quebrada`;
+    if (!encontrada) return "Tiraria uma aula travada do lugar";
+    if (trava.idSala !== undefined && encontrada.idSala !== trava.idSala) return "Tiraria uma aula travada da sala";
   }
 
   if (ctx.requisicao.restricoes.globais.priorizarCargaCognitivaAltaInicio.ativa) {
@@ -1069,7 +1069,7 @@ function calcularDeltaRegras(
       if (limite !== undefined) {
         for (const [chave, q] of depois.grupos) {
           if (q > limite && q > (antes.grupos.get(chave) ?? 0)) {
-            motivoJanelaLimite = `Limite de janelas por dia excedido`;
+            motivoJanelaLimite = "Limite de janelas por dia excedido";
           }
         }
       }

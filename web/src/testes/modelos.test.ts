@@ -10,7 +10,7 @@ import {
   criarProjetoMinimo,
 } from "../dominio/modelos";
 import { projetoGradeSchema } from "../contratos/indice";
-import { calcularProntidao } from "../dominio/prontidao";
+import { calcularProntidao, descreverCarga } from "../dominio/prontidao";
 import {
   adicionarDisciplinasPadrao,
   bloquearDiaProfessor,
@@ -61,6 +61,52 @@ describe("modelos prontos e escola de exemplo", () => {
       expect(t.capacidadeSemanal).toBe(25);
       expect(t.taxaPreenchimento).toBeCloseTo((t.aulasPlanejadas / 25) * 100, 6);
     }
+  });
+
+  it("junta os problemas de uma etapa em uma frase e deixa em branco a que está pronta", () => {
+    const projeto = criarModeloFundamental(dataFixa);
+    const resumo = (chave: string) => calcularProntidao(projeto).etapas.find((etapa) => etapa.chave === chave)!;
+    expect(resumo("calendario")).toMatchObject({ estado: "verde", resumo: "" });
+
+    projeto.calendario.diasLetivos = [1];
+    expect(resumo("calendario")).toMatchObject({ estado: "ambar", resumo: "Só 1 dia letivo na semana" });
+
+    projeto.matrizCurricular[0]!.idProfessores = [];
+    expect(resumo("matriz").resumo).toMatch(/^\d+ turmas? com mais aulas que tempos e 1 evento sem professor$/);
+    expect(resumo("matriz").estado).toBe("vermelho");
+
+    const semTempos = structuredClone(projeto);
+    for (const turno of semTempos.calendario.turnos) turno.tempos = [];
+    const matriz = calcularProntidao(semTempos).etapas.find(({ chave }) => chave === "matriz")!;
+    expect(matriz.resumo).toMatch(/turmas? sem tempos no turno/);
+    expect(matriz.resumo).not.toContain("mais aulas que tempos");
+
+    projeto.matrizCurricular = [];
+    expect(resumo("matriz")).toMatchObject({ estado: "vermelho", resumo: "Nenhuma aula cadastrada" });
+
+    // Cada causa aparece só na etapa em que se corrige.
+    projeto.entidades.salas = [];
+    expect(resumo("espacos")).toMatchObject({ estado: "vermelho", resumo: "Nenhuma sala cadastrada" });
+  });
+
+  it("na carga do professor, só o problema vem depois do número", () => {
+    const saldo = {
+      idProfessor: "p",
+      nome: "Pessoa",
+      aulasAtribuidas: 18,
+      cargaSemanalMinima: 10,
+      cargaSemanalMaxima: 20,
+      horariosDisponiveis: 25,
+      saldoFolga: 7,
+      estado: "verde" as const,
+    };
+    expect(descreverCarga(saldo)).toBe("18 de 20 aulas");
+    expect(descreverCarga({ ...saldo, aulasAtribuidas: 22 })).toBe("22 de 20 aulas, acima do máximo");
+    expect(descreverCarga({ ...saldo, aulasAtribuidas: 8 })).toBe("8 de 20 aulas, abaixo do mínimo de 10");
+    expect(descreverCarga({ ...saldo, saldoFolga: -1 })).toBe("18 de 20 aulas, 1 horário livre a menos");
+    expect(descreverCarga({ ...saldo, saldoFolga: -3 })).toBe("18 de 20 aulas, 3 horários livres a menos");
+    expect(descreverCarga({ ...saldo, saldoFolga: 0 })).toBe("18 de 20 aulas, sem folga");
+    expect(descreverCarga({ ...saldo, cargaSemanalMaxima: 1, aulasAtribuidas: 1, cargaSemanalMinima: 0 })).toBe("1 de 1 aula");
   });
 });
 

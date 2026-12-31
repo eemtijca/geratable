@@ -21,7 +21,7 @@ import {
   type ContextoViabilidade,
   type ResultadoSlotViabilidade,
 } from "./viabilidade";
-import { descreverHorario, gerarId } from "./utilidades";
+import { contar, descreverHorario, gerarId } from "./utilidades";
 import type { SlotGrade } from "./tipos";
 
 export type ResultadoOperacaoGrade =
@@ -392,8 +392,8 @@ export function forcarAlocacaoBloco(
       }
     },
     deslocados.length > 0
-      ? `Alocação forçada: ${deslocados.length} aula(s) conflitante(s) enviada(s) para a bancada.`
-      : "Alocação forçada concluída.",
+      ? `Aula movida à força. ${contar(deslocados.length, "aula em conflito foi", "aulas em conflito foram")} para a bancada.`
+      : "Aula movida à força.",
   );
 }
 
@@ -417,7 +417,7 @@ export function retirarBlocoParaBancada(
       const restantes = alocacoes.filter((a) => !ids.has(a.id));
       alocacoes.splice(0, alocacoes.length, ...restantes);
     },
-    `${bloco.idsAlocacoes.length} aula(s) enviada(s) para a bancada.`,
+    `${contar(bloco.idsAlocacoes.length, "aula foi", "aulas foram")} para a bancada.`,
   );
 }
 
@@ -474,7 +474,7 @@ export function recolocarBlocoDaBancada(
   return {
     ok: true,
     projeto: candidato,
-    descricao: `${tamanhoValido} aula(s) recolocada(s) da bancada.`,
+    descricao: `${contar(tamanhoValido, "aula encaixada", "aulas encaixadas")}: ${descreverHorario(projeto.calendario.turnos, destino)}.`,
     avisos: auditado.relatorio.erros,
   };
 }
@@ -649,8 +649,8 @@ export function aplicarTravaEmLote(
     ok: true,
     projeto: projetoNovo,
     descricao: travada
-      ? `${alocacoesAlvo.length} aula(s) travada(s) em lote.`
-      : `${alocacoesAlvo.length} aula(s) destravada(s) em lote.`,
+      ? `${contar(alocacoesAlvo.length, "aula travada", "aulas travadas")}.`
+      : `${contar(alocacoesAlvo.length, "aula destravada", "aulas destravadas")}.`,
     avisos: sincronizado.relatorio.erros,
   };
 }

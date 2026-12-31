@@ -1,1106 +1,719 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { Copy, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { Check, Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
 import { useEdicao } from "../edicao";
 import { Botao } from "../ui/botao";
-import { ControlePrioridade } from "../ui/controle-prioridade";
-import { Campo, Entrada, SelecaoNativa } from "../ui/entrada";
+import { ControleRigor } from "../ui/controle-rigor";
+import { Dialogo } from "../ui/dialogo";
+import { Campo, CampoBusca, SelecaoNativa, useBusca } from "../ui/entrada";
 import { EntradaNumerica } from "../ui/entrada-numerica";
-import { Etiqueta } from "../ui/etiqueta";
 import { Interruptor } from "../ui/interruptor";
 import { Seletor } from "../ui/seletor";
-import { SeletorMultiplo } from "../ui/seletor-multiplo";
+import { SeletorMultiplo, type SeletorMultiploProps } from "../ui/seletor-multiplo";
+import { EstadoVazio } from "../ui/tabela";
+import { cn } from "../ui/utilitarios";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { RegraPersonalizada, RestricoesGlobais } from "../../contratos/restricoes";
 import {
+  ACOES_FAIXA,
   DIRETRIZES_GLOBAIS,
   TIPOS_REGRA,
   atualizarDiretrizGlobal,
   alternarAtivacaoRegraPersonalizada,
   criarRegraPadrao,
+  descreverCondicaoRegra,
   descreverNaturezaRegra,
   duplicarRegraPersonalizada,
   excluirRegraPersonalizada,
-  gerarPreviewRegra,
+  faltaNaRegra,
+  pesoTemEfeito,
   regraCombinaBusca,
   rotuloSugeridoRegra,
   salvarRegraPersonalizada,
+  type AlteracaoDiretrizGlobal,
   type ChaveDiretrizGlobal,
   type TipoRegraPersonalizada,
 } from "../../dominio/regras";
-import { nomeDiaSemana, nomeDiaSemanaCompleto } from "../../dominio/utilidades";
+import { contar, nomeDiaSemana, nomeDiaSemanaCompleto } from "../../dominio/utilidades";
 
-function clonarRegra(regra: RegraPersonalizada): RegraPersonalizada {
-  return structuredClone(regra);
-}
+const MAXIMO_REGRAS = 100;
+
+type Diretriz = RestricoesGlobais[ChaveDiretrizGlobal] & {
+  limiteJanelasPorDia?: number;
+  indiceMaximoTempo?: number;
+};
 
 export function TelaRegras() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
   if (!projeto) return null;
-  return <EditorRegras key={projeto.projeto.id} projeto={projeto} />;
+  return <PainelRegras key={projeto.projeto.id} projeto={projeto} />;
 }
 
-function EditorRegras({ projeto }: { projeto: ProjetoGrade }) {
-  const { aviso, avisar, limparAviso, gravar } = useEdicao();
-  const [rascunho, setRascunho] = useState<RegraPersonalizada | null>(() =>
-    criarRegraPadrao("maximo_consecutivas", projeto, projeto.restricoes.regrasPersonalizadas.map((r) => r.id)),
-  );
-  const [idEditando, setIdEditando] = useState<string | null>(null);
-  const [busca, setBusca] = useState("");
+function PainelRegras({ projeto }: { projeto: ProjetoGrade }) {
+  const { aviso, avisar, gravar, tentarGravar } = useEdicao();
+  const [editor, setEditor] = useState<{ regra: RegraPersonalizada; nova: boolean } | null>(null);
   const [filtroTipo, setFiltroTipo] = useState("todos");
   const [filtroRigor, setFiltroRigor] = useState("todos");
-  const [turnoFaixa, setTurnoFaixa] = useState<string>(() => projeto.calendario.turnos[0]?.id ?? "");
 
-  const opcoesProfessores = useMemo(
-    () =>
-      (projeto?.entidades.professores ?? []).map((p) => ({
-        valor: p.id,
-        rotulo: p.nome,
-        detalhe: `${p.cargaSemanalMinima}–${p.cargaSemanalMaxima} aulas/semana`,
-      })),
-    [projeto],
-  );
-  const opcoesTurmas = useMemo(
-    () =>
-      (projeto?.entidades.turmas ?? []).map((t) => ({
-        valor: t.id,
-        rotulo: t.nome,
-        detalhe: `${projeto?.calendario.turnos.find((tr) => tr.id === t.idTurno)?.nome ?? t.idTurno} · ${t.quantidadeAlunos} alunos`,
-      })),
-    [projeto],
-  );
-  const opcoesDisciplinas = useMemo(
-    () =>
-      (projeto?.entidades.disciplinas ?? []).map((d) => ({
-        valor: d.id,
-        rotulo: d.nome,
-        detalhe: `${d.sigla} · carga ${d.cargaCognitiva}`,
-      })),
-    [projeto],
-  );
-  const opcoesEventos = useMemo(
-    () =>
-      (projeto?.matrizCurricular ?? []).map((e) => {
-        const disciplina = projeto?.entidades.disciplinas.find((d) => d.id === e.idDisciplina);
-        const turmas = e.idTurmas
-          .map((id) => projeto?.entidades.turmas.find((t) => t.id === id)?.nome ?? id)
-          .join(", ");
-        return {
-          valor: e.id,
-          rotulo: `${disciplina?.nome ?? e.idDisciplina} — ${turmas}`,
-          detalhe: `${e.aulasSemanais} aula(s)/semana · ${e.id}`,
-        };
-      }),
-    [projeto],
-  );
+  const regras = projeto.restricoes.regrasPersonalizadas;
+  const { buscavel, busca, setBusca } = useBusca(regras.length);
+  const regrasVisiveis = buscavel
+    ? regras.filter(
+        (regra) =>
+          (filtroTipo === "todos" || regra.tipo === filtroTipo) &&
+          (filtroRigor === "todos" || regra.rigor === filtroRigor) &&
+          regraCombinaBusca(regra, projeto, busca),
+      )
+    : regras;
 
-  const regrasFiltradas = useMemo(() => {
-    if (!projeto) return [];
-    return projeto.restricoes.regrasPersonalizadas.filter((regra) => {
-      if (filtroTipo !== "todos" && regra.tipo !== filtroTipo) return false;
-      if (filtroRigor !== "todos" && regra.rigor !== filtroRigor) return false;
-      return regraCombinaBusca(regra, projeto, busca);
-    });
-  }, [projeto, busca, filtroTipo, filtroRigor]);
-
-  const recusar = (motivos: string[]) => {
-    avisar(
-      "erro",
-      <>
-        <p className="font-semibold">Não foi possível salvar:</p>
-        <ul className="mt-1 list-inside list-disc">
-          {motivos.slice(0, 5).map((motivo) => (
-            <li key={motivo}>{motivo}</li>
-          ))}
-        </ul>
-      </>,
-    );
-  };
-
-  const mudarRascunho = (mutador: (regra: RegraPersonalizada) => RegraPersonalizada) => {
-    limparAviso();
-    setRascunho((atual) => {
-      if (!atual) return atual;
-      const mutada = mutador(clonarRegra(atual));
-      return { ...mutada, rotulo: rotuloSugeridoRegra(mutada, projeto) };
-    });
-  };
-
-  const esvaziarEditor = () => {
-    setIdEditando(null);
-    setRascunho(
-      criarRegraPadrao("maximo_consecutivas", projeto, projeto.restricoes.regrasPersonalizadas.map((r) => r.id)),
-    );
-  };
-
-  const comecarNovaRegra = () => {
-    limparAviso();
-    esvaziarEditor();
-  };
-
-  const tituloEditorRef = useRef<HTMLHeadingElement>(null);
-
-  /** Em coluna única o editor fica várias telas acima da lista de regras. */
-  const irAoEditor = () => {
-    tituloEditorRef.current?.scrollIntoView({ block: "nearest" });
-    tituloEditorRef.current?.focus({ preventScroll: true });
-  };
-
-  const editarRegra = (regra: RegraPersonalizada) => {
-    setIdEditando(regra.id);
-    limparAviso();
-    setRascunho(clonarRegra(regra));
-    irAoEditor();
-  };
-
-  const salvarRascunho = () => {
-    if (!rascunho) return;
-    const resultado = salvarRegraPersonalizada(projeto, rascunho);
-    if (!resultado.ok) return recusar(resultado.motivos);
-    const mensagem = `Regra “${resultado.regra.rotulo}” ${idEditando ? "atualizada" : "criada"}.`;
-    if (!gravar(resultado.projeto, mensagem)) return;
-    setRascunho(clonarRegra(resultado.regra));
-    setIdEditando(resultado.regra.id);
-  };
+  const recusar = (motivos: string[]) => avisar("erro", motivos.join(" "));
 
   const excluirRegra = (regra: RegraPersonalizada) => {
     const resultado = excluirRegraPersonalizada(projeto, regra.id);
     if (!resultado.ok) return recusar(resultado.motivos);
-    const mensagem = `Regra “${regra.rotulo}” excluída. Para recuperar, use Desfazer no topo ou Ctrl+Z.`;
-    if (gravar(resultado.projeto, mensagem) && idEditando === regra.id) esvaziarEditor();
+    gravar(resultado.projeto, "Regra excluída. Use Desfazer para recuperar.");
   };
 
   const alternarRegra = (regra: RegraPersonalizada) => {
     const resultado = alternarAtivacaoRegraPersonalizada(projeto, regra.id, !regra.ativa);
     if (!resultado.ok) return recusar(resultado.motivos);
-    const gravada = gravar(resultado.projeto, regra.ativa ? "Regra desativada." : "Regra ativada.");
-    if (gravada && rascunho?.id === regra.id) {
-      setRascunho((atual) => (atual ? { ...atual, ativa: !regra.ativa } : atual));
-    }
+    gravar(resultado.projeto);
   };
 
   const duplicarRegra = (regra: RegraPersonalizada) => {
     const resultado = duplicarRegraPersonalizada(projeto, regra.id);
     if (!resultado.ok) return recusar(resultado.motivos);
-    if (!gravar(resultado.projeto, "Cópia da regra criada.")) return;
-    setIdEditando(resultado.regra.id);
-    setRascunho(clonarRegra(resultado.regra));
-    irAoEditor();
+    if (gravar(resultado.projeto, "Regra duplicada.")) setEditor({ regra: resultado.regra, nova: false });
   };
 
-  const atualizarGlobal = (
-    chave: ChaveDiretrizGlobal,
-    alteracoes: Parameters<typeof atualizarDiretrizGlobal>[2],
-    texto: string,
-  ) => {
+  const atualizarDiretriz = (chave: ChaveDiretrizGlobal, alteracoes: AlteracaoDiretrizGlobal) => {
     const resultado = atualizarDiretrizGlobal(projeto, chave, alteracoes);
     if (!resultado.ok) return recusar(resultado.motivos);
-    gravar(resultado.projeto, texto);
+    gravar(resultado.projeto);
   };
 
-  const preview = rascunho ? gerarPreviewRegra(rascunho, projeto) : "";
-  const turnoFaixaAtual =
-    projeto.calendario.turnos.find((t) => t.id === turnoFaixa) ??
-    projeto.calendario.turnos[0];
-  const regrasNoLimite = projeto.restricoes.regrasPersonalizadas.length >= 100;
-
   return (
-    <div className="mx-auto flex max-w-[1440px] flex-col gap-5 px-3 py-2 sm:px-4">
-      <CabecalhoPagina
-        titulo="Regras e diretrizes"
-        descricao="Ajuste as seis diretrizes globais e monte regras personalizadas em quatro blocos, com prévia em português antes de salvar."
-        acoes={
-          <Etiqueta variante="neutra" className="tabular-nums">
-            {projeto.restricoes.regrasPersonalizadas.length}/100 regras
-          </Etiqueta>
-        }
-      />
+    <div className="mx-auto flex max-w-[1100px] flex-col gap-5 px-3 py-2 sm:px-4">
+      <CabecalhoPagina titulo="Regras e diretrizes" />
 
       {aviso}
 
       <section aria-labelledby="titulo-diretrizes-globais" className="flex flex-col gap-3">
         <div>
-          <h2 id="titulo-diretrizes-globais" className="flex items-center gap-2 text-base font-semibold text-tinta">
-            <SlidersHorizontal aria-hidden="true" size={18} />
+          <h2 id="titulo-diretrizes-globais" className="text-base font-semibold text-tinta">
             Diretrizes globais
           </h2>
-          <p className="mt-1 text-xs text-tinta-secundaria">
-            Valem para todos os cenários deste projeto. Obrigatórias não podem ser violadas; preferenciais entram na pontuação.
+          <p className="mt-0.5 text-xs text-tinta-secundaria">
+            Obrigatória sempre vale. Preferencial pode ceder, conforme a prioridade.
           </p>
         </div>
-        <div className="grid gap-3 lg:grid-cols-2">
-          {DIRETRIZES_GLOBAIS.map((info) => {
-            const diretriz = projeto.restricoes.globais[info.chave] as RestricoesGlobais[ChaveDiretrizGlobal] & {
-              limiteJanelasPorDia?: number;
-              indiceMaximoTempo?: number;
-            };
-            return (
-              <article key={info.chave} className="rounded-lg border border-borda bg-painel p-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-semibold text-tinta">{info.titulo}</h3>
-                    <p className="mt-0.5 text-xs text-tinta-secundaria">{info.descricao}</p>
-                  </div>
-                  <Interruptor
-                    marcado={diretriz.ativa}
-                    aoMudarMarcado={(marcado) =>
-                      atualizarGlobal(
-                        info.chave,
-                        { ativa: marcado },
-                        `Diretriz “${info.titulo}” ${marcado ? "ativada" : "desativada"}.`,
-                      )
-                    }
-                    ariaLabel={`Ativar ${info.titulo}`}
-                  />
-                </div>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1">
-                    <span className="text-xs font-semibold text-tinta-secundaria">Rigor</span>
-                    <div className="flex gap-1.5" role="group" aria-label={`Rigor de ${info.titulo}`}>
-                      {(["obrigatoria", "preferencial"] as const).map((rigor) => (
-                        <button
-                          key={rigor}
-                          type="button"
-                          aria-pressed={diretriz.rigor === rigor}
-                          disabled={!diretriz.ativa}
-                          onClick={() =>
-                            atualizarGlobal(
-                              info.chave,
-                              { rigor },
-                              `Rigor de “${info.titulo}” alterado para ${rigor === "obrigatoria" ? "obrigatório" : "preferencial"}.`,
-                            )
-                          }
-                          className={
-                            diretriz.rigor === rigor
-                              ? "h-9 rounded-full border border-marca bg-marca-tinta px-3.5 text-xs font-medium text-marca-texto disabled:opacity-60 toque:h-11"
-                              : "h-9 rounded-full border border-borda-controle bg-painel px-3.5 text-xs font-medium text-tinta-secundaria hover:bg-secundaria disabled:opacity-60 toque:h-11"
-                          }
-                        >
-                          {rigor === "obrigatoria" ? "Obrigatória" : "Preferencial"}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <ControlePrioridade
-                      idBase={`global-${info.chave}`}
-                      peso={diretriz.peso}
-                      disabled={!diretriz.ativa}
-                      aoMudarPeso={(peso) =>
-                        atualizarGlobal(info.chave, { peso }, `Peso de “${info.titulo}” atualizado para ${peso}.`)
-                      }
-                    />
-                  </div>
-                </div>
-                {info.chave === "janelasProfessores" ? (
-                  <div className="mt-3">
-                    <Campo
-                      id="limite-janelas-dia"
-                      rotulo="Limite de janelas por dia (opcional)"
-                      dica="Deixe vazio para apenas penalizar janelas sem teto diário rígido."
-                    >
-                      <EntradaNumerica
-                        id="limite-janelas-dia"
-                        minimo={0}
-                        maximo={15}
-                        className="h-9 w-36 tabular-nums"
-                        valor={diretriz.limiteJanelasPorDia}
-                        aoLimpar={() =>
-                          atualizarGlobal(info.chave, { limiteJanelasPorDia: null }, "Limite diário de janelas removido.")
-                        }
-                        aoMudarValor={(valor) =>
-                          atualizarGlobal(
-                            info.chave,
-                            { limiteJanelasPorDia: valor },
-                            `Limite diário de janelas definido em ${valor}.`,
-                          )
-                        }
-                      />
-                    </Campo>
-                  </div>
-                ) : null}
-                {info.chave === "priorizarCargaCognitivaAltaInicio" ? (
-                  <div className="mt-3">
-                    <Campo
-                      id="indice-maximo-carga"
-                      rotulo="Índice máximo do tempo (0 = primeiro tempo)"
-                      dica="Aulas de alta carga cognitiva após este índice passam a penalizar."
-                    >
-                      <EntradaNumerica
-                        id="indice-maximo-carga"
-                        minimo={0}
-                        maximo={14}
-                        className="h-9 w-36 tabular-nums"
-                        valor={diretriz.indiceMaximoTempo ?? 0}
-                        aoMudarValor={(valor) =>
-                          atualizarGlobal(
-                            info.chave,
-                            { indiceMaximoTempo: valor },
-                            `Índice máximo de carga cognitiva definido em ${valor}.`,
-                          )
-                        }
-                      />
-                    </Campo>
-                  </div>
-                ) : null}
-              </article>
-            );
-          })}
-        </div>
+        <ul className="divide-y divide-borda rounded-lg border border-borda bg-painel">
+          {DIRETRIZES_GLOBAIS.map(({ chave, titulo }) => (
+            <LinhaDiretriz
+              key={chave}
+              chave={chave}
+              titulo={titulo}
+              diretriz={projeto.restricoes.globais[chave] as Diretriz}
+              aoMudar={(alteracoes) => atualizarDiretriz(chave, alteracoes)}
+            />
+          ))}
+        </ul>
       </section>
 
-      <section aria-labelledby="titulo-construtor-regras" className="grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-        <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-borda bg-painel p-3 sm:p-4">
-          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-borda pb-3">
-            <div>
-              <h2
-                id="titulo-construtor-regras"
-                ref={tituloEditorRef}
-                tabIndex={-1}
-                className="scroll-mt-[calc(var(--altura-cabecalho)+1rem)] text-base font-semibold text-tinta"
-              >
-                {idEditando ? "Editar regra personalizada" : "Nova regra personalizada"}
-              </h2>
-              <p className="mt-0.5 text-xs text-tinta-secundaria">
-                Monte a frase em quatro blocos. A prévia é atualizada a cada ajuste.
-              </p>
-            </div>
-            <Botao variante="secundario" tamanho="sm" onClick={comecarNovaRegra} disabled={regrasNoLimite}>
+      <section aria-labelledby="titulo-regras-personalizadas" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="titulo-regras-personalizadas" className="text-base font-semibold text-tinta">
+            Regras personalizadas
+          </h2>
+          {regras.length < MAXIMO_REGRAS ? (
+            <Botao
+              variante="primario"
+              tamanho="sm"
+              onClick={() =>
+                setEditor({
+                  regra: criarRegraPadrao("maximo_consecutivas", projeto, regras.map((r) => r.id)),
+                  nova: true,
+                })
+              }
+            >
               <Plus aria-hidden="true" size={15} />
               Nova regra
             </Botao>
-          </div>
-
-          {rascunho ? (
-            <>
-              <div className="grid gap-3">
-                <section aria-labelledby="bloco-1-escopo" className="rounded-md border border-borda bg-papel p-3">
-                  <h3 id="bloco-1-escopo" className="text-sm font-semibold text-tinta">
-                    1. Escopo
-                  </h3>
-                  <p className="mt-0.5 text-xs text-tinta-secundaria">Quem ou quais entidades a regra acompanha.</p>
-                  <div className="mt-3">
-                    {rascunho.tipo === "maximo_consecutivas" ? (
-                      <div className="grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)]">
-                        <Campo id="regra-tipo-alvo" rotulo="Alvo">
-                          <Seletor
-                            id="regra-tipo-alvo"
-                            valor={rascunho.tipoAlvo}
-                            aoMudarValor={(valor) =>
-                              mudarRascunho((regra) => {
-                                if (regra.tipo !== "maximo_consecutivas") return regra;
-                                return {
-                                  ...regra,
-                                  tipoAlvo: valor === "turma" ? "turma" : "professor",
-                                  idsAlvos: [],
-                                };
-                              })
-                            }
-                            opcoes={[
-                              { valor: "professor", rotulo: "Professor" },
-                              { valor: "turma", rotulo: "Turma" },
-                            ]}
-                          />
-                        </Campo>
-                        <div>
-                          <span className="mb-1 block text-xs font-semibold text-tinta-secundaria">
-                            {rascunho.tipoAlvo === "professor" ? "Professores" : "Turmas"}
-                          </span>
-                          <SeletorMultiplo
-                            id="regra-escopo-alvos"
-                            opcoes={rascunho.tipoAlvo === "professor" ? opcoesProfessores : opcoesTurmas}
-                            selecionados={rascunho.idsAlvos}
-                            aoMudarSelecionados={(ids) =>
-                              mudarRascunho((regra) =>
-                                regra.tipo === "maximo_consecutivas" ? { ...regra, idsAlvos: ids } : regra,
-                              )
-                            }
-                          />
-                        </div>
-                      </div>
-                    ) : null}
-                    {rascunho.tipo === "maximo_dias_trabalho" || rascunho.tipo === "descanso_interjornada" ? (
-                      <div>
-                        <span className="mb-1 block text-xs font-semibold text-tinta-secundaria">Professores</span>
-                        <SeletorMultiplo
-                          id="regra-escopo-professores"
-                          opcoes={opcoesProfessores}
-                          selecionados={rascunho.idsProfessores}
-                          aoMudarSelecionados={(ids) =>
-                            mudarRascunho((regra) =>
-                              regra.tipo === "maximo_dias_trabalho" || regra.tipo === "descanso_interjornada"
-                                ? { ...regra, idsProfessores: ids }
-                                : regra,
-                            )
-                          }
-                        />
-                      </div>
-                    ) : null}
-                    {rascunho.tipo === "evitar_apos_disciplina" ||
-                    rascunho.tipo === "intervalo_minimo_dias" ||
-                    rascunho.tipo === "maximo_aulas_dia_disciplina" ? (
-                      <div>
-                        <span className="mb-1 block text-xs font-semibold text-tinta-secundaria">Turmas</span>
-                        <SeletorMultiplo
-                          id="regra-escopo-turmas"
-                          opcoes={opcoesTurmas}
-                          selecionados={rascunho.idsTurmas}
-                          aoMudarSelecionados={(ids) =>
-                            mudarRascunho((regra) =>
-                              regra.tipo === "evitar_apos_disciplina" ||
-                              regra.tipo === "intervalo_minimo_dias" ||
-                              regra.tipo === "maximo_aulas_dia_disciplina"
-                                ? { ...regra, idsTurmas: ids }
-                                : regra,
-                            )
-                          }
-                        />
-                      </div>
-                    ) : null}
-                    {rascunho.tipo === "preferencia_faixa_horaria" ? (
-                      <div className="grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)]">
-                        <Campo id="regra-faixa-alvo" rotulo="Alvo">
-                          <Seletor
-                            id="regra-faixa-alvo"
-                            valor={rascunho.tipoAlvo}
-                            aoMudarValor={(valor) =>
-                              mudarRascunho((regra) => {
-                                if (regra.tipo !== "preferencia_faixa_horaria") return regra;
-                                return {
-                                  ...regra,
-                                  tipoAlvo:
-                                    valor === "turma" || valor === "disciplina" || valor === "evento"
-                                      ? valor
-                                      : "professor",
-                                  idsAlvos: [],
-                                };
-                              })
-                            }
-                            opcoes={[
-                              { valor: "professor", rotulo: "Professor" },
-                              { valor: "turma", rotulo: "Turma" },
-                              { valor: "disciplina", rotulo: "Disciplina" },
-                              { valor: "evento", rotulo: "Evento" },
-                            ]}
-                          />
-                        </Campo>
-                        <div>
-                          <span className="mb-1 block text-xs font-semibold text-tinta-secundaria">Entidades alvo</span>
-                          <SeletorMultiplo
-                            id="regra-faixa-alvos"
-                            opcoes={
-                              rascunho.tipoAlvo === "professor"
-                                ? opcoesProfessores
-                                : rascunho.tipoAlvo === "turma"
-                                  ? opcoesTurmas
-                                  : rascunho.tipoAlvo === "disciplina"
-                                    ? opcoesDisciplinas
-                                    : opcoesEventos
-                            }
-                            selecionados={rascunho.idsAlvos}
-                            aoMudarSelecionados={(ids) =>
-                              mudarRascunho((regra) =>
-                                regra.tipo === "preferencia_faixa_horaria" ? { ...regra, idsAlvos: ids } : regra,
-                              )
-                            }
-                          />
-                        </div>
-                      </div>
-                    ) : null}
-                    {rascunho.tipo === "eventos_sincronizados" ? (
-                      <p className="text-xs text-tinta-secundaria">
-                        Escopo: eventos da matriz curricular selecionados nos parâmetros abaixo (mínimo de dois).
-                      </p>
-                    ) : null}
-                  </div>
-                </section>
-
-                <section aria-labelledby="bloco-2-condicao" className="rounded-md border border-borda bg-papel p-3">
-                  <h3 id="bloco-2-condicao" className="text-sm font-semibold text-tinta">
-                    2. Condição
-                  </h3>
-                  <p className="mt-0.5 text-xs text-tinta-secundaria">Escolha um dos oito modelos de regra.</p>
-                  <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                    <Campo id="regra-tipo" rotulo="Modelo da regra" obrigatorio>
-                      <SelecaoNativa
-                        id="regra-tipo"
-                        value={rascunho.tipo}
-                        onChange={(evento) => {
-                          const tipo = evento.target.value as TipoRegraPersonalizada;
-                          setIdEditando(null);
-                          const nova = criarRegraPadrao(tipo, projeto, [rascunho.id]);
-                          setRascunho({
-                            ...nova,
-                            id: rascunho.id,
-                            ativa: rascunho.ativa,
-                            rigor: rascunho.rigor,
-                            peso: rascunho.peso,
-                            rotulo: rotuloSugeridoRegra(nova, projeto),
-                          });
-                        }}
-                      >
-                        {TIPOS_REGRA.map((tipo) => (
-                          <option key={tipo.tipo} value={tipo.tipo}>
-                            {tipo.rotulo}
-                          </option>
-                        ))}
-                      </SelecaoNativa>
-                    </Campo>
-                    <div className="flex items-end">
-                      <p className="text-xs text-tinta-secundaria">
-                        {TIPOS_REGRA.find((t) => t.tipo === rascunho.tipo)?.descricao}
-                      </p>
-                    </div>
-                  </div>
-                </section>
-
-                <section aria-labelledby="bloco-3-parametros" className="rounded-md border border-borda bg-papel p-3">
-                  <h3 id="bloco-3-parametros" className="text-sm font-semibold text-tinta">
-                    3. Parâmetros
-                  </h3>
-                  <p className="mt-0.5 text-xs text-tinta-secundaria">Valores, disciplinas, turnos e horários específicos.</p>
-                  <div className="mt-3 grid gap-3">
-                    {rascunho.tipo === "maximo_consecutivas" ? (
-                      <Campo id="regra-max-consecutivas" rotulo="Máximo de aulas consecutivas" obrigatorio>
-                        <EntradaNumerica
-                          id="regra-max-consecutivas"
-                          minimo={1}
-                          maximo={15}
-                          className="h-9 w-36 tabular-nums"
-                          valor={rascunho.maximoTempos}
-                          aoMudarValor={(valor) =>
-                            mudarRascunho((regra) =>
-                              regra.tipo === "maximo_consecutivas" ? { ...regra, maximoTempos: valor } : regra,
-                            )
-                          }
-                        />
-                      </Campo>
-                    ) : null}
-                    {rascunho.tipo === "maximo_dias_trabalho" ? (
-                      <Campo id="regra-max-dias" rotulo="Máximo de dias por semana" obrigatorio>
-                        <EntradaNumerica
-                          id="regra-max-dias"
-                          minimo={1}
-                          maximo={7}
-                          className="h-9 w-36 tabular-nums"
-                          valor={rascunho.maximoDias}
-                          aoMudarValor={(valor) =>
-                            mudarRascunho((regra) =>
-                              regra.tipo === "maximo_dias_trabalho" ? { ...regra, maximoDias: valor } : regra,
-                            )
-                          }
-                        />
-                      </Campo>
-                    ) : null}
-                    {rascunho.tipo === "evitar_apos_disciplina" ? (
-                      <>
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <Campo id="regra-disciplina-primeira" rotulo="Disciplina anterior" obrigatorio>
-                            <Seletor
-                              id="regra-disciplina-primeira"
-                              valor={rascunho.idDisciplinaPrimeira}
-                              aoMudarValor={(valor) =>
-                                mudarRascunho((regra) =>
-                                  regra.tipo === "evitar_apos_disciplina"
-                                    ? { ...regra, idDisciplinaPrimeira: valor }
-                                    : regra,
-                                )
-                              }
-                              opcoes={opcoesDisciplinas.map((d) => ({ valor: d.valor, rotulo: d.rotulo }))}
-                            />
-                          </Campo>
-                          <Campo id="regra-disciplina-segunda" rotulo="Disciplina seguinte" obrigatorio>
-                            <Seletor
-                              id="regra-disciplina-segunda"
-                              valor={rascunho.idDisciplinaSegunda}
-                              aoMudarValor={(valor) =>
-                                mudarRascunho((regra) =>
-                                  regra.tipo === "evitar_apos_disciplina"
-                                    ? { ...regra, idDisciplinaSegunda: valor }
-                                    : regra,
-                                )
-                              }
-                              opcoes={opcoesDisciplinas.map((d) => ({ valor: d.valor, rotulo: d.rotulo }))}
-                            />
-                          </Campo>
-                        </div>
-                        <label className="flex items-center gap-2 text-sm text-tinta toque:min-h-11">
-                          <input
-                            type="checkbox"
-                            checked={rascunho.ignorarSeSeparadasPorIntervalo}
-                            onChange={(evento) =>
-                              mudarRascunho((regra) =>
-                                regra.tipo === "evitar_apos_disciplina"
-                                  ? { ...regra, ignorarSeSeparadasPorIntervalo: evento.target.checked }
-                                  : regra,
-                              )
-                            }
-                            className="size-4 accent-[#008241]"
-                          />
-                          Ignorar a proibição quando houver intervalo entre as aulas
-                        </label>
-                      </>
-                    ) : null}
-                    {rascunho.tipo === "descanso_interjornada" ? (
-                      <div className="grid gap-3 md:grid-cols-2">
-                        <div className="flex flex-col gap-2">
-                          <Campo id="regra-descanso-final-turno" rotulo="Turno final da jornada">
-                            <Seletor
-                              id="regra-descanso-final-turno"
-                              valor={rascunho.idTurnoFinal}
-                              aoMudarValor={(valor) =>
-                                mudarRascunho((regra) =>
-                                  regra.tipo === "descanso_interjornada"
-                                    ? { ...regra, idTurnoFinal: valor, indicesTemposFinais: [] }
-                                    : regra,
-                                )
-                              }
-                              opcoes={projeto.calendario.turnos.map((t) => ({ valor: t.id, rotulo: t.nome }))}
-                            />
-                          </Campo>
-                          <span className="text-xs font-semibold text-tinta-secundaria">Tempos finais protegidos</span>
-                          <SeletorMultiplo
-                            id="regra-descanso-finais"
-                            opcoes={
-                              projeto.calendario.turnos
-                                .find((t) => t.id === rascunho.idTurnoFinal)
-                                ?.tempos.map((t) => ({ valor: String(t.indice), rotulo: t.rotulo })) ?? []
-                            }
-                            selecionados={rascunho.indicesTemposFinais.map(String)}
-                            aoMudarSelecionados={(ids) =>
-                              mudarRascunho((regra) =>
-                                regra.tipo === "descanso_interjornada"
-                                  ? { ...regra, indicesTemposFinais: ids.map(Number).sort((a, b) => a - b) }
-                                  : regra,
-                              )
-                            }
-                            maxAltura="max-h-28"
-                          />
-                        </div>
-                        <div className="flex flex-col gap-2">
-                          <Campo id="regra-descanso-inicial-turno" rotulo="Turno inicial seguinte">
-                            <Seletor
-                              id="regra-descanso-inicial-turno"
-                              valor={rascunho.idTurnoInicial}
-                              aoMudarValor={(valor) =>
-                                mudarRascunho((regra) =>
-                                  regra.tipo === "descanso_interjornada"
-                                    ? { ...regra, idTurnoInicial: valor, indicesTemposIniciais: [] }
-                                    : regra,
-                                )
-                              }
-                              opcoes={projeto.calendario.turnos.map((t) => ({ valor: t.id, rotulo: t.nome }))}
-                            />
-                          </Campo>
-                          <span className="text-xs font-semibold text-tinta-secundaria">Tempos iniciais protegidos</span>
-                          <SeletorMultiplo
-                            id="regra-descanso-iniciais"
-                            opcoes={
-                              projeto.calendario.turnos
-                                .find((t) => t.id === rascunho.idTurnoInicial)
-                                ?.tempos.map((t) => ({ valor: String(t.indice), rotulo: t.rotulo })) ?? []
-                            }
-                            selecionados={rascunho.indicesTemposIniciais.map(String)}
-                            aoMudarSelecionados={(ids) =>
-                              mudarRascunho((regra) =>
-                                regra.tipo === "descanso_interjornada"
-                                  ? { ...regra, indicesTemposIniciais: ids.map(Number).sort((a, b) => a - b) }
-                                  : regra,
-                              )
-                            }
-                            maxAltura="max-h-28"
-                          />
-                        </div>
-                      </div>
-                    ) : null}
-                    {rascunho.tipo === "eventos_sincronizados" ? (
-                      <div>
-                        <span className="mb-1 block text-xs font-semibold text-tinta-secundaria">
-                          Eventos a sincronizar (mínimo 2)
-                        </span>
-                        <SeletorMultiplo
-                          id="regra-eventos-sincronizados"
-                          opcoes={opcoesEventos}
-                          selecionados={rascunho.idsEventos}
-                          aoMudarSelecionados={(ids) =>
-                            mudarRascunho((regra) =>
-                              regra.tipo === "eventos_sincronizados" ? { ...regra, idsEventos: ids } : regra,
-                            )
-                          }
-                          placeholderBusca="Filtrar eventos"
-                        />
-                      </div>
-                    ) : null}
-                    {rascunho.tipo === "preferencia_faixa_horaria" ? (
-                      <>
-                        <Campo id="regra-faixa-acao" rotulo="Ação nos horários" obrigatorio>
-                          <Seletor
-                            id="regra-faixa-acao"
-                            valor={rascunho.acao}
-                            aoMudarValor={(valor) =>
-                              mudarRascunho((regra) =>
-                                regra.tipo === "preferencia_faixa_horaria"
-                                  ? {
-                                      ...regra,
-                                      acao: valor === "priorizar" || valor === "evitar" ? valor : "proibir",
-                                    }
-                                  : regra,
-                              )
-                            }
-                            opcoes={[
-                              { valor: "proibir", rotulo: "Proibir nestes horários" },
-                              { valor: "evitar", rotulo: "Evitar estes horários" },
-                              { valor: "priorizar", rotulo: "Priorizar estes horários" },
-                            ]}
-                          />
-                        </Campo>
-                        <div>
-                          <Campo id="regra-faixa-turno" rotulo="Turno da faixa">
-                            <Seletor
-                              id="regra-faixa-turno"
-                              valor={turnoFaixaAtual?.id ?? ""}
-                              aoMudarValor={setTurnoFaixa}
-                              opcoes={projeto.calendario.turnos.map((t) => ({ valor: t.id, rotulo: t.nome }))}
-                            />
-                          </Campo>
-                          <p className="mt-2 text-xs text-tinta-secundaria">
-                            Selecione as células para incluir ou remover horários. Selecionados: {rascunho.horarios.length}
-                          </p>
-                          <div className="rolagem-fina mt-2 max-h-64 overflow-auto rounded-lg border border-borda bg-painel">
-                            <table className="w-full border-collapse text-xs">
-                              <caption className="sr-only">Seleção de horários da faixa</caption>
-                              <thead>
-                                <tr>
-                                  <th scope="col" className="sticky left-0 top-0 border-b border-borda bg-papel px-2 py-1.5 text-left font-semibold text-tinta-secundaria">
-                                    Tempo
-                                  </th>
-                                  {projeto.calendario.diasLetivos.map((dia) => (
-                                    <th key={dia} scope="col" className="border-b border-l border-borda bg-papel px-2 py-1.5 text-center font-semibold text-tinta-secundaria">
-                                      {nomeDiaSemana(dia)}
-                                    </th>
-                                  ))}
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {turnoFaixaAtual?.tempos.map((tempo) => (
-                                  <tr key={tempo.indice}>
-                                    <th scope="row" className="sticky left-0 border-b border-borda bg-painel px-2 py-1 text-left font-medium text-tinta">
-                                      {tempo.rotulo}
-                                    </th>
-                                    {projeto.calendario.diasLetivos.map((dia) => {
-                                      const marcado = rascunho.horarios.some(
-                                        (h) =>
-                                          h.dia === dia &&
-                                          h.idTurno === turnoFaixaAtual.id &&
-                                          h.indiceTempo === tempo.indice,
-                                      );
-                                      return (
-                                        <td key={`${dia}-${tempo.indice}`} className="border-b border-l border-borda p-0.5 text-center">
-                                          <button
-                                            type="button"
-                                            aria-pressed={marcado}
-                                            aria-label={`${nomeDiaSemanaCompleto(dia)}, ${tempo.rotulo}`}
-                                            onClick={() =>
-                                              mudarRascunho((regra) => {
-                                                if (regra.tipo !== "preferencia_faixa_horaria") return regra;
-                                                const chave = `${dia}|${turnoFaixaAtual.id}|${tempo.indice}`;
-                                                const existe = regra.horarios.some(
-                                                  (h) => `${h.dia}|${h.idTurno}|${h.indiceTempo}` === chave,
-                                                );
-                                                const horarios = existe
-                                                  ? regra.horarios.filter(
-                                                      (h) => `${h.dia}|${h.idTurno}|${h.indiceTempo}` !== chave,
-                                                    )
-                                                  : [
-                                                      ...regra.horarios,
-                                                      { dia, idTurno: turnoFaixaAtual.id, indiceTempo: tempo.indice },
-                                                    ];
-                                                return { ...regra, horarios };
-                                              })
-                                            }
-                                            className={
-                                              marcado
-                                                ? "h-8 w-full touch-manipulation rounded-sm border border-marca toque:h-10 bg-marca-tinta text-xs font-semibold text-marca-texto focus-visible:outline-2 focus-visible:outline-foco"
-                                                : "h-8 w-full touch-manipulation rounded-sm border border-transparent toque:h-10 bg-painel text-xs text-tinta-secundaria hover:border-borda-controle hover:bg-secundaria focus-visible:outline-2 focus-visible:outline-foco"
-                                            }
-                                          >
-                                            {marcado ? "Sim" : "—"}
-                                          </button>
-                                        </td>
-                                      );
-                                    })}
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-                      </>
-                    ) : null}
-                    {rascunho.tipo === "intervalo_minimo_dias" ? (
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <Campo id="regra-intervalo-disciplina" rotulo="Disciplina" obrigatorio>
-                          <Seletor
-                            id="regra-intervalo-disciplina"
-                            valor={rascunho.idDisciplina}
-                            aoMudarValor={(valor) =>
-                              mudarRascunho((regra) =>
-                                regra.tipo === "intervalo_minimo_dias" ? { ...regra, idDisciplina: valor } : regra,
-                              )
-                            }
-                            opcoes={opcoesDisciplinas.map((d) => ({ valor: d.valor, rotulo: d.rotulo }))}
-                          />
-                        </Campo>
-                        <Campo id="regra-minimo-dias" rotulo="Intervalo mínimo em dias" obrigatorio>
-                          <EntradaNumerica
-                            id="regra-minimo-dias"
-                            minimo={1}
-                            maximo={7}
-                            className="h-9 w-36 tabular-nums"
-                            valor={rascunho.minimoDias}
-                            aoMudarValor={(valor) =>
-                              mudarRascunho((regra) =>
-                                regra.tipo === "intervalo_minimo_dias" ? { ...regra, minimoDias: valor } : regra,
-                              )
-                            }
-                          />
-                        </Campo>
-                      </div>
-                    ) : null}
-                    {rascunho.tipo === "maximo_aulas_dia_disciplina" ? (
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <Campo id="regra-max-disciplina" rotulo="Disciplina" obrigatorio>
-                          <Seletor
-                            id="regra-max-disciplina"
-                            valor={rascunho.idDisciplina}
-                            aoMudarValor={(valor) =>
-                              mudarRascunho((regra) =>
-                                regra.tipo === "maximo_aulas_dia_disciplina"
-                                  ? { ...regra, idDisciplina: valor }
-                                  : regra,
-                              )
-                            }
-                            opcoes={opcoesDisciplinas.map((d) => ({ valor: d.valor, rotulo: d.rotulo }))}
-                          />
-                        </Campo>
-                        <Campo id="regra-max-aulas-dia" rotulo="Máximo de aulas por dia" obrigatorio>
-                          <EntradaNumerica
-                            id="regra-max-aulas-dia"
-                            minimo={1}
-                            maximo={15}
-                            className="h-9 w-36 tabular-nums"
-                            valor={rascunho.maximoAulasPorDia}
-                            aoMudarValor={(valor) =>
-                              mudarRascunho((regra) =>
-                                regra.tipo === "maximo_aulas_dia_disciplina" ? { ...regra, maximoAulasPorDia: valor } : regra,
-                              )
-                            }
-                          />
-                        </Campo>
-                      </div>
-                    ) : null}
-                  </div>
-                </section>
-
-                <section aria-labelledby="bloco-4-natureza" className="rounded-md border border-borda bg-papel p-3">
-                  <h3 id="bloco-4-natureza" className="text-sm font-semibold text-tinta">
-                    4. Natureza e prioridade
-                  </h3>
-                  <p className="mt-0.5 text-xs text-tinta-secundaria">
-                    Obrigatória impede violações; preferencial entra na pontuação com o peso escolhido.
-                  </p>
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    <div className="flex flex-col gap-1">
-                      <span className="text-xs font-semibold text-tinta-secundaria">Natureza</span>
-                      <div className="flex gap-1.5" role="group" aria-label="Natureza da regra">
-                        {(["obrigatoria", "preferencial"] as const).map((rigor) => (
-                          <button
-                            key={rigor}
-                            type="button"
-                            aria-pressed={rascunho.rigor === rigor}
-                            onClick={() => mudarRascunho((regra) => ({ ...regra, rigor }))}
-                            className={
-                              rascunho.rigor === rigor
-                                ? "h-9 rounded-full border border-marca bg-marca-tinta px-3.5 text-xs font-medium text-marca-texto toque:h-11"
-                                : "h-9 rounded-full border border-borda-controle bg-painel px-3.5 text-xs font-medium text-tinta-secundaria hover:bg-secundaria toque:h-11"
-                            }
-                          >
-                            {rigor === "obrigatoria" ? "Obrigatória" : "Preferencial"}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <ControlePrioridade
-                      idBase="regra-prioridade"
-                      peso={rascunho.peso}
-                      aoMudarPeso={(peso) => mudarRascunho((regra) => ({ ...regra, peso }))}
-                    />
-                  </div>
-                  <label className="mt-3 flex items-center gap-2 text-sm text-tinta">
-                    <Interruptor
-                      marcado={rascunho.ativa}
-                      aoMudarMarcado={(ativa) => mudarRascunho((regra) => ({ ...regra, ativa }))}
-                      ariaLabel="Regra ativa"
-                    />
-                    Regra ativa neste projeto
-                  </label>
-                </section>
-              </div>
-
-              <div className="rounded-md border border-marca bg-marca-tinta p-3" aria-live="polite">
-                <p className="text-xs font-semibold text-marca-texto">Prévia da regra</p>
-                <p className="mt-1 text-sm font-medium text-marca-texto">{preview}</p>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <Botao variante="secundario" onClick={comecarNovaRegra}>
-                  Limpar formulário
-                </Botao>
-                <Botao variante="primario" onClick={salvarRascunho}>
-                  <Pencil aria-hidden="true" size={15} />
-                  {idEditando ? "Atualizar regra" : "Salvar regra"}
-                </Botao>
-              </div>
-            </>
           ) : (
-            <p className="text-sm text-tinta-secundaria">Carregando editor de regras…</p>
+            <p className="text-xs text-tinta-secundaria">Limite de {MAXIMO_REGRAS} regras atingido</p>
           )}
         </div>
 
-        <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-borda bg-painel p-3 sm:p-4">
-          <div className="flex flex-wrap items-end gap-2 border-b border-borda pb-3">
-            <div className="min-w-[10rem] flex-1">
-              <Campo id="filtro-regras-busca" rotulo="Buscar regra">
-                <Entrada
-                  id="filtro-regras-busca"
-                  type="search"
-                  value={busca}
-                  onChange={(e) => setBusca(e.target.value)}
-                  placeholder="Rótulo, tipo ou texto da prévia"
-                  className="h-9"
+        {buscavel ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <CampoBusca
+              rotulo="Buscar regra"
+              className="min-w-48 flex-1"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+            />
+            <SelecaoNativa
+              aria-label="Tipo de regra"
+              value={filtroTipo}
+              onChange={(e) => setFiltroTipo(e.target.value)}
+              className="w-auto max-w-full"
+            >
+              <option value="todos">Todos os tipos</option>
+              {TIPOS_REGRA.map((t) => (
+                <option key={t.tipo} value={t.tipo}>
+                  {t.rotulo}
+                </option>
+              ))}
+            </SelecaoNativa>
+            <SelecaoNativa
+              aria-label="Rigor"
+              value={filtroRigor}
+              onChange={(e) => setFiltroRigor(e.target.value)}
+              className="w-auto max-w-full"
+            >
+              <option value="todos">Todos os rigores</option>
+              <option value="obrigatoria">Obrigatórias</option>
+              <option value="preferencial">Preferenciais</option>
+            </SelecaoNativa>
+            {regrasVisiveis.length < regras.length ? (
+              <p role="status" className="text-xs tabular-nums text-tinta-secundaria">
+                {regrasVisiveis.length} de {contar(regras.length, "regra", "regras")}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {regras.length === 0 ? (
+          <EstadoVazio
+            titulo="Nenhuma regra personalizada"
+            descricao="Ex.: limitar aulas seguidas, sincronizar eventos ou reservar um horário."
+          />
+        ) : (
+          <ul className="divide-y divide-borda rounded-lg border border-borda bg-painel">
+            {regrasVisiveis.map((regra) => {
+              const frase = descreverCondicaoRegra(regra, projeto);
+              return (
+                <li
+                  key={regra.id}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 break-words px-3 py-2.5 sm:gap-x-4"
+                >
+                  <p
+                    className={cn(
+                      "col-span-2 text-sm sm:col-span-1",
+                      regra.ativa ? "text-tinta" : "text-tinta-auxiliar",
+                    )}
+                  >
+                    {frase}
+                  </p>
+                  <p className="text-xs text-tinta-secundaria sm:row-start-2">{descreverNaturezaRegra(regra)}</p>
+                  <div className="flex items-center gap-1 sm:col-start-2 sm:row-span-2 sm:row-start-1">
+                    <Interruptor
+                      marcado={regra.ativa}
+                      aoMudarMarcado={() => alternarRegra(regra)}
+                      ariaLabel={`Usar regra: ${frase}`}
+                    />
+                    <BotaoDaRegra rotulo={`Editar regra: ${frase}`} aoClicar={() => setEditor({ regra, nova: false })}>
+                      <Pencil aria-hidden="true" size={15} />
+                    </BotaoDaRegra>
+                    <BotaoDaRegra rotulo={`Duplicar regra: ${frase}`} aoClicar={() => duplicarRegra(regra)}>
+                      <Copy aria-hidden="true" size={15} />
+                    </BotaoDaRegra>
+                    <BotaoDaRegra
+                      rotulo={`Excluir regra: ${frase}`}
+                      aoClicar={() => excluirRegra(regra)}
+                      className="text-erro-texto hover:bg-erro-fundo hover:text-erro-texto"
+                    >
+                      <Trash2 aria-hidden="true" size={15} />
+                    </BotaoDaRegra>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {editor ? (
+        <DialogoRegra
+          projeto={projeto}
+          regraInicial={editor.regra}
+          nova={editor.nova}
+          aoFechar={() => setEditor(null)}
+          aoGravar={tentarGravar}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function BotaoDaRegra({
+  rotulo,
+  aoClicar,
+  className,
+  children,
+}: {
+  rotulo: string;
+  aoClicar: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={rotulo}
+      onClick={aoClicar}
+      className={cn(
+        "inline-flex size-9 items-center justify-center rounded-full text-tinta-secundaria hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco toque:size-11",
+        className,
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function LinhaDiretriz({
+  chave,
+  titulo,
+  diretriz,
+  aoMudar,
+}: {
+  chave: ChaveDiretrizGlobal;
+  titulo: string;
+  diretriz: Diretriz;
+  aoMudar: (alteracoes: AlteracaoDiretrizGlobal) => void;
+}) {
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-3 py-2.5 lg:min-h-15 lg:grid-cols-[minmax(0,1fr)_auto_30rem]">
+      <h3 className="text-sm font-medium text-tinta">{titulo}</h3>
+      <Interruptor marcado={diretriz.ativa} aoMudarMarcado={(ativa) => aoMudar({ ativa })} ariaLabel={titulo} />
+      {diretriz.ativa ? (
+        <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-2 lg:col-span-1">
+          <ControleRigor
+            alvo={titulo}
+            rigor={diretriz.rigor}
+            peso={diretriz.peso}
+            comPrioridade={pesoTemEfeito(diretriz)}
+            aoMudar={aoMudar}
+          />
+          {chave === "janelasProfessores" ? (
+            <label className="flex items-center gap-2 text-xs text-tinta-secundaria">
+              Máximo por dia (opcional)
+              <EntradaNumerica
+                minimo={0}
+                maximo={15}
+                className="w-16 tabular-nums"
+                valor={diretriz.limiteJanelasPorDia}
+                aoLimpar={() => aoMudar({ limiteJanelasPorDia: null })}
+                aoMudarValor={(limiteJanelasPorDia) => aoMudar({ limiteJanelasPorDia })}
+              />
+            </label>
+          ) : null}
+          {chave === "priorizarCargaCognitivaAltaInicio" ? (
+            <label className="flex items-center gap-2 text-xs text-tinta-secundaria">
+              Tempos que contam como início
+              <EntradaNumerica
+                minimo={1}
+                maximo={15}
+                className="w-16 tabular-nums"
+                valor={(diretriz.indiceMaximoTempo ?? 0) + 1}
+                aoMudarValor={(tempos) => aoMudar({ indiceMaximoTempo: tempos - 1 })}
+              />
+            </label>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+const ALVOS = [
+  { valor: "professor", rotulo: "Professores" },
+  { valor: "turma", rotulo: "Turmas" },
+  { valor: "disciplina", rotulo: "Disciplinas" },
+  { valor: "evento", rotulo: "Eventos" },
+] as const;
+
+type TipoAlvo = (typeof ALVOS)[number]["valor"];
+
+function opcoesDeAlvo(projeto: ProjetoGrade): Record<TipoAlvo, SeletorMultiploProps["opcoes"]> {
+  const { professores, turmas, disciplinas } = projeto.entidades;
+  const simples = (lista: readonly { id: string; nome: string }[]) =>
+    lista.map(({ id, nome }) => ({ valor: id, rotulo: nome }));
+  const nomes = new Map([...turmas, ...disciplinas].map(({ id, nome }) => [id, nome]));
+  return {
+    professor: simples(professores),
+    turma: simples(turmas),
+    disciplina: simples(disciplinas),
+    evento: projeto.matrizCurricular.map((evento) => ({
+      valor: evento.id,
+      rotulo: `${nomes.get(evento.idDisciplina)}, ${evento.idTurmas.map((id) => nomes.get(id)).join(" e ")}`,
+      detalhe: contar(evento.aulasSemanais, "aula", "aulas"),
+    })),
+  };
+}
+
+function DialogoRegra({
+  projeto,
+  regraInicial,
+  nova,
+  aoFechar,
+  aoGravar,
+}: {
+  projeto: ProjetoGrade;
+  regraInicial: RegraPersonalizada;
+  nova: boolean;
+  aoFechar: () => void;
+  aoGravar: (projeto: ProjetoGrade, mensagem: string) => string | null;
+}) {
+  const [regra, setRegra] = useState(regraInicial);
+  const [erro, setErro] = useState<string | null>(null);
+  const opcoes = useMemo(() => opcoesDeAlvo(projeto), [projeto]);
+  const turnos = projeto.calendario.turnos.map(({ id, nome }) => ({ valor: id, rotulo: nome }));
+
+  const mudar = <R extends RegraPersonalizada>(atual: R, alteracoes: Partial<R>) => {
+    const mudada: RegraPersonalizada = { ...atual, ...alteracoes };
+    setErro(null);
+    setRegra({ ...mudada, rotulo: rotuloSugeridoRegra(mudada, projeto) });
+  };
+
+  const trocarTipo = (tipo: TipoRegraPersonalizada) => {
+    const { id, ativa, rigor, peso } = regra;
+    mudar(criarRegraPadrao(tipo, projeto, []), { id, ativa, rigor, peso });
+  };
+
+  const salvar = () => {
+    const falta = faltaNaRegra(regra);
+    if (falta) return setErro(falta);
+    const resultado = salvarRegraPersonalizada(projeto, regra);
+    if (!resultado.ok) return setErro(resultado.motivos.join(" "));
+    const motivo = aoGravar(resultado.projeto, nova ? "Regra criada." : "Regra atualizada.");
+    if (motivo) return setErro(motivo);
+    aoFechar();
+  };
+
+  const lista = (tipo: TipoAlvo, selecionados: string[], aoMudarSelecionados: (ids: string[]) => void) => (
+    <SeletorMultiplo
+      id="regra-alvos"
+      ariaLabel={ALVOS.find((alvo) => alvo.valor === tipo)?.rotulo}
+      opcoes={opcoes[tipo]}
+      selecionados={selecionados}
+      aoMudarSelecionados={aoMudarSelecionados}
+    />
+  );
+  const grupo = (titulo: string, conteudo: ReactNode) => (
+    <fieldset className="sm:col-span-2">
+      <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">{titulo}</legend>
+      {conteudo}
+    </fieldset>
+  );
+  const numero = (rotulo: string, maximo: number, valor: number, aoMudarValor: (valor: number) => void) => (
+    <Campo id="regra-numero" rotulo={rotulo}>
+      <EntradaNumerica id="regra-numero" minimo={1} maximo={maximo} valor={valor} aoMudarValor={aoMudarValor} />
+    </Campo>
+  );
+  const disciplina = (id: string, rotulo: string, valor: string, aoMudarValor: (valor: string) => void) => (
+    <Campo id={id} rotulo={rotulo}>
+      <Seletor
+        id={id}
+        valor={valor}
+        aoMudarValor={aoMudarValor}
+        opcoes={opcoes.disciplina.map(({ valor: idDisciplina, rotulo: nome }) => ({ valor: idDisciplina, rotulo: nome }))}
+      />
+    </Campo>
+  );
+
+  return (
+    <Dialogo
+      aberto
+      aoMudarAberto={(aberto) => (aberto ? undefined : aoFechar())}
+      titulo={nova ? "Nova regra" : "Editar regra"}
+      largura="lg"
+      erro={erro}
+      rodape={
+        <>
+          <Botao variante="secundario" onClick={aoFechar}>
+            Cancelar
+          </Botao>
+          <Botao variante="primario" onClick={salvar}>
+            Salvar regra
+          </Botao>
+        </>
+      }
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Campo id="regra-tipo" rotulo="Modelo da regra" className="sm:col-span-2">
+          <SelecaoNativa
+            id="regra-tipo"
+            value={regra.tipo}
+            onChange={(evento) => trocarTipo(evento.target.value as TipoRegraPersonalizada)}
+          >
+            {TIPOS_REGRA.map(({ tipo, rotulo }) => (
+              <option key={tipo} value={tipo}>
+                {rotulo}
+              </option>
+            ))}
+          </SelecaoNativa>
+        </Campo>
+
+        {regra.tipo === "maximo_consecutivas" || regra.tipo === "preferencia_faixa_horaria" ? (
+          <>
+            <Campo id="regra-tipo-alvo" rotulo="Aplicar a">
+              <Seletor
+                id="regra-tipo-alvo"
+                valor={regra.tipoAlvo}
+                aoMudarValor={(valor) => mudar(regra, { tipoAlvo: valor as TipoAlvo, idsAlvos: [] } as Partial<typeof regra>)}
+                opcoes={regra.tipo === "maximo_consecutivas" ? ALVOS.slice(0, 2) : [...ALVOS]}
+              />
+            </Campo>
+            {regra.tipo === "maximo_consecutivas" ? (
+              numero("Máximo de aulas", 15, regra.maximoTempos, (maximoTempos) => mudar(regra, { maximoTempos }))
+            ) : (
+              <Campo id="regra-faixa-acao" rotulo="Ação">
+                <Seletor
+                  id="regra-faixa-acao"
+                  valor={regra.acao}
+                  aoMudarValor={(valor) => mudar(regra, { acao: valor as typeof regra.acao })}
+                  opcoes={Object.entries(ACOES_FAIXA).map(([valor, rotulo]) => ({ valor, rotulo }))}
                 />
               </Campo>
+            )}
+            <div className="sm:col-span-2">
+              {lista(regra.tipoAlvo, regra.idsAlvos, (idsAlvos) => mudar(regra, { idsAlvos }))}
             </div>
-            <div className="w-36">
-              <Campo id="filtro-regras-tipo" rotulo="Tipo">
-                <SelecaoNativa
-                  id="filtro-regras-tipo"
-                  value={filtroTipo}
-                  onChange={(e) => setFiltroTipo(e.target.value)}
-                  className="h-9"
-                >
-                  <option value="todos">Todos</option>
-                  {TIPOS_REGRA.map((t) => (
-                    <option key={t.tipo} value={t.tipo}>
-                      {t.rotulo}
-                    </option>
-                  ))}
-                </SelecaoNativa>
-              </Campo>
-            </div>
-            <div className="w-32">
-              <Campo id="filtro-regras-rigor" rotulo="Rigor">
-                <SelecaoNativa
-                  id="filtro-regras-rigor"
-                  value={filtroRigor}
-                  onChange={(e) => setFiltroRigor(e.target.value)}
-                  className="h-9"
-                >
-                  <option value="todos">Todos</option>
-                  <option value="obrigatoria">Obrigatória</option>
-                  <option value="preferencial">Preferencial</option>
-                </SelecaoNativa>
-              </Campo>
-            </div>
-          </div>
-          <p className="text-xs text-tinta-auxiliar tabular-nums">
-            {regrasFiltradas.length} de {projeto.restricoes.regrasPersonalizadas.length} regra(s) personalizada(s)
-          </p>
-          {regrasFiltradas.length === 0 ? (
-            <div className="rounded-md border border-dashed border-borda bg-papel px-4 py-6 text-center">
-              <p className="text-sm font-medium text-tinta">
-                {projeto.restricoes.regrasPersonalizadas.length === 0
-                  ? "Nenhuma regra personalizada ainda."
-                  : "Nenhuma regra corresponde ao filtro."}
-              </p>
-              <p className="mt-1 text-xs text-tinta-secundaria">
-                Use o editor de regras para montar uma frase estruturada e salvar.
-              </p>
-            </div>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {regrasFiltradas.map((regra) => {
-                const editando = idEditando === regra.id;
-                return (
-                  <li
-                    key={regra.id}
-                    className={
-                      editando
-                        ? "rounded-md border border-marca bg-marca-tinta p-3"
-                        : "rounded-lg border border-borda bg-painel p-3"
-                    }
-                  >
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Etiqueta variante={regra.rigor === "obrigatoria" ? "erro" : "atencao"}>
-                            {regra.rigor === "obrigatoria" ? "Obrigatória" : "Preferencial"}
-                          </Etiqueta>
-                          <Etiqueta variante="neutra" className="tabular-nums">
-                            peso {regra.peso}
-                          </Etiqueta>
-                          <Etiqueta variante={regra.ativa ? "valida" : "neutra"}>
-                            {regra.ativa ? "Ativa" : "Desativada"}
-                          </Etiqueta>
-                        </div>
-                        <p className="mt-2 text-sm text-tinta">{gerarPreviewRegra(regra, projeto)}</p>
-                        <p className="mt-1 text-[11px] text-tinta-auxiliar">{regra.id}</p>
-                      </div>
-                      <div className="flex shrink-0 items-center justify-end gap-1">
-                        <Interruptor
-                          marcado={regra.ativa}
-                          aoMudarMarcado={() => alternarRegra(regra)}
-                          ariaLabel={`Ativar ou desativar regra ${regra.rotulo}`}
-                        />
-                        <button
-                          type="button"
-                          aria-label={`Editar regra ${regra.rotulo}`}
-                          onClick={() => editarRegra(regra)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-transparent text-tinta-secundaria toque:h-11 toque:w-11 hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
-                        >
-                          <Pencil aria-hidden="true" size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Duplicar regra ${regra.rotulo}`}
-                          onClick={() => duplicarRegra(regra)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-transparent text-tinta-secundaria toque:h-11 toque:w-11 hover:bg-secundaria hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
-                        >
-                          <Copy aria-hidden="true" size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Excluir regra ${regra.rotulo}`}
-                          onClick={() => excluirRegra(regra)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-transparent text-erro-texto toque:h-11 toque:w-11 hover:bg-erro-fundo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
-                        >
-                          <Trash2 aria-hidden="true" size={15} />
-                        </button>
-                      </div>
-                    </div>
-                    <p className="mt-1 text-[11px] text-tinta-auxiliar">
-                      {descreverNaturezaRegra(regra)}
-                    </p>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          </>
+        ) : null}
+
+        {regra.tipo === "maximo_dias_trabalho" || regra.tipo === "descanso_interjornada"
+          ? grupo(
+              "Professores",
+              lista("professor", regra.idsProfessores, (idsProfessores) => mudar(regra, { idsProfessores })),
+            )
+          : null}
+        {regra.tipo === "evitar_apos_disciplina" ||
+        regra.tipo === "intervalo_minimo_dias" ||
+        regra.tipo === "maximo_aulas_dia_disciplina"
+          ? grupo("Turmas", lista("turma", regra.idsTurmas, (idsTurmas) => mudar(regra, { idsTurmas })))
+          : null}
+
+        {regra.tipo === "maximo_dias_trabalho"
+          ? numero("Máximo de dias", 7, regra.maximoDias, (maximoDias) => mudar(regra, { maximoDias }))
+          : null}
+
+        {regra.tipo === "evitar_apos_disciplina" ? (
+          <>
+            {disciplina("regra-disciplina-segunda", "Evitar", regra.idDisciplinaSegunda, (idDisciplinaSegunda) =>
+              mudar(regra, { idDisciplinaSegunda }),
+            )}
+            {disciplina("regra-disciplina-primeira", "Logo após", regra.idDisciplinaPrimeira, (idDisciplinaPrimeira) =>
+              mudar(regra, { idDisciplinaPrimeira }),
+            )}
+            <label className="flex items-center gap-2 text-sm text-tinta sm:col-span-2 toque:min-h-11">
+              <input
+                type="checkbox"
+                checked={regra.ignorarSeSeparadasPorIntervalo}
+                onChange={(evento) => mudar(regra, { ignorarSeSeparadasPorIntervalo: evento.target.checked })}
+                className="size-4 accent-[#008241]"
+              />
+              Permitir com intervalo entre elas
+            </label>
+          </>
+        ) : null}
+
+        {regra.tipo === "descanso_interjornada" ? (
+          <>
+            <TemposDoTurno
+              id="regra-descanso-final"
+              titulo="Depois de aula em"
+              projeto={projeto}
+              turnos={turnos}
+              idTurno={regra.idTurnoFinal}
+              indices={regra.indicesTemposFinais}
+              aoMudar={(idTurnoFinal, indicesTemposFinais) => mudar(regra, { idTurnoFinal, indicesTemposFinais })}
+            />
+            <TemposDoTurno
+              id="regra-descanso-inicial"
+              titulo="Deixar livre no dia seguinte"
+              projeto={projeto}
+              turnos={turnos}
+              idTurno={regra.idTurnoInicial}
+              indices={regra.indicesTemposIniciais}
+              aoMudar={(idTurnoInicial, indicesTemposIniciais) => mudar(regra, { idTurnoInicial, indicesTemposIniciais })}
+            />
+          </>
+        ) : null}
+
+        {regra.tipo === "eventos_sincronizados"
+          ? grupo(
+              "Eventos (dois ou mais)",
+              lista("evento", regra.idsEventos, (idsEventos) => mudar(regra, { idsEventos })),
+            )
+          : null}
+
+        {regra.tipo === "preferencia_faixa_horaria" ? (
+          <GradeDeHorarios
+            projeto={projeto}
+            turnos={turnos}
+            horarios={regra.horarios}
+            aoMudar={(horarios) => mudar(regra, { horarios })}
+          />
+        ) : null}
+
+        {regra.tipo === "intervalo_minimo_dias" ? (
+          <>
+            {disciplina("regra-disciplina", "Disciplina", regra.idDisciplina, (idDisciplina) => mudar(regra, { idDisciplina }))}
+            {numero("Mínimo de dias entre aulas", 7, regra.minimoDias, (minimoDias) => mudar(regra, { minimoDias }))}
+          </>
+        ) : null}
+        {regra.tipo === "maximo_aulas_dia_disciplina" ? (
+          <>
+            {disciplina("regra-disciplina", "Disciplina", regra.idDisciplina, (idDisciplina) => mudar(regra, { idDisciplina }))}
+            {numero("Máximo por dia", 15, regra.maximoAulasPorDia, (maximoAulasPorDia) => mudar(regra, { maximoAulasPorDia }))}
+          </>
+        ) : null}
+
+        <div className="sm:col-span-2">
+          <ControleRigor
+            alvo="regra"
+            rigor={regra.rigor}
+            peso={regra.peso}
+            comPrioridade={pesoTemEfeito(regra)}
+            aoMudar={(alteracoes) => mudar(regra, alteracoes)}
+          />
         </div>
-      </section>
-    </div>
+        <p aria-live="polite" className="rounded-md bg-marca-tinta p-3 text-sm text-marca-texto sm:col-span-2">
+          {descreverCondicaoRegra(regra, projeto)}.
+        </p>
+      </div>
+    </Dialogo>
+  );
+}
+
+type OpcaoTurno = { valor: string; rotulo: string };
+
+function TemposDoTurno({
+  id,
+  titulo,
+  projeto,
+  turnos,
+  idTurno,
+  indices,
+  aoMudar,
+}: {
+  id: string;
+  titulo: string;
+  projeto: ProjetoGrade;
+  turnos: OpcaoTurno[];
+  idTurno: string;
+  indices: number[];
+  aoMudar: (idTurno: string, indices: number[]) => void;
+}) {
+  const tempos = projeto.calendario.turnos.find((turno) => turno.id === idTurno)?.tempos ?? [];
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-2">
+      <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">{titulo}</legend>
+      {turnos.length > 1 ? (
+        <Seletor
+          aria-label={`Turno: ${titulo}`}
+          valor={idTurno}
+          aoMudarValor={(valor) => aoMudar(valor, [])}
+          opcoes={turnos}
+        />
+      ) : null}
+      <SeletorMultiplo
+        id={id}
+        ariaLabel={`Tempos: ${titulo}`}
+        opcoes={tempos.map((tempo) => ({ valor: String(tempo.indice), rotulo: tempo.rotulo }))}
+        selecionados={indices.map(String)}
+        aoMudarSelecionados={(ids) => aoMudar(idTurno, ids.map(Number).sort((a, b) => a - b))}
+      />
+    </fieldset>
+  );
+}
+
+type Horario = { dia: number; idTurno: string; indiceTempo: number };
+
+function GradeDeHorarios({
+  projeto,
+  turnos,
+  horarios,
+  aoMudar,
+}: {
+  projeto: ProjetoGrade;
+  turnos: OpcaoTurno[];
+  horarios: Horario[];
+  aoMudar: (horarios: Horario[]) => void;
+}) {
+  const [idTurno, setIdTurno] = useState(horarios[0]?.idTurno ?? turnos[0]?.valor ?? "");
+  const dias = projeto.calendario.diasLetivos;
+  const tempos = projeto.calendario.turnos.find((turno) => turno.id === idTurno)?.tempos ?? [];
+
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-2 sm:col-span-2">
+      <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">Horários</legend>
+      {turnos.length > 1 ? (
+        <Seletor aria-label="Turno" valor={idTurno} aoMudarValor={setIdTurno} opcoes={turnos} />
+      ) : null}
+      <div className="rolagem-fina overflow-x-auto rounded-lg border border-borda">
+        <table className="w-full border-collapse text-xs">
+          <thead>
+            <tr>
+              <td className="border-b border-borda bg-papel" />
+              {dias.map((dia) => (
+                <th
+                  key={dia}
+                  scope="col"
+                  className="border-b border-l border-borda bg-papel px-2 py-1.5 font-semibold text-tinta-secundaria"
+                >
+                  {nomeDiaSemana(dia)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {tempos.map((tempo) => (
+              <tr key={tempo.indice}>
+                <th
+                  scope="row"
+                  className="sticky left-0 border-b border-borda bg-painel px-2 py-1 text-left font-medium text-tinta"
+                >
+                  {tempo.rotulo}
+                </th>
+                {dias.map((dia) => {
+                  const ehEste = (horario: Horario) =>
+                    horario.dia === dia && horario.idTurno === idTurno && horario.indiceTempo === tempo.indice;
+                  const marcado = horarios.some(ehEste);
+                  return (
+                    <td key={dia} className="border-b border-l border-borda p-0.5">
+                      <button
+                        type="button"
+                        aria-pressed={marcado}
+                        aria-label={`${nomeDiaSemanaCompleto(dia)}, ${tempo.rotulo}`}
+                        onClick={() =>
+                          aoMudar(
+                            marcado
+                              ? horarios.filter((horario) => !ehEste(horario))
+                              : [...horarios, { dia, idTurno, indiceTempo: tempo.indice }],
+                          )
+                        }
+                        className={cn(
+                          "flex h-8 w-full touch-manipulation items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-foco toque:h-10",
+                          marcado ? "bg-marca-tinta text-marca-texto" : "bg-painel hover:bg-secundaria",
+                        )}
+                      >
+                        {marcado ? <Check aria-hidden="true" size={16} strokeWidth={3} /> : null}
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </fieldset>
   );
 }

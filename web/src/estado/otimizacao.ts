@@ -29,6 +29,10 @@ export type EstadoExecucaoOtimizacao =
   | "cancelada"
   | "erro";
 
+export function otimizacaoEmAndamento(estado: EstadoExecucaoOtimizacao): boolean {
+  return ["criando", "enfileirada", "executando", "cancelando"].includes(estado);
+}
+
 export interface PontoConvergencia {
   tempoMs: number;
   numeroSolucao: number;
@@ -104,6 +108,12 @@ function apresentarErro(erro: unknown): ErroApresentado {
     mensagem: erro instanceof Error ? erro.message : "Falha inesperada ao acompanhar a otimização.",
     problemas: [],
   };
+}
+
+/** O painel aberto já mostra a falha; o aviso na página é para quem o fechou. */
+function avisarFalha(mensagem: string): void {
+  const interfaceGrade = useInterfaceGrade.getState();
+  if (!interfaceGrade.painelOtimizadorAberto) interfaceGrade.notificar({ tipo: "erro", texto: mensagem });
 }
 
 function fecharStreamAtivo(): void {
@@ -182,11 +192,9 @@ function aplicarResultadoSePossivel(
   return {
     aplicado: true,
     mensagem:
-      resultado.status === "inviavel"
-        ? "O motor encontrou inviabilidade. O diagnóstico IIS está disponível no Conflict Debugger."
-        : resultado.status === "cancelado"
-          ? "Parada graciosa concluída: a melhor grade encontrada foi aplicada ao cenário."
-          : "Otimização concluída e aplicada ao cenário ativo.",
+      resultado.status === "cancelado"
+        ? "Otimização parada. A melhor grade encontrada foi aplicada."
+        : "Otimização concluída e aplicada.",
   };
 }
 
@@ -213,7 +221,7 @@ function registrarTerminal(
           mensagem:
             evento.evento === "tempo_esgotado"
               ? "O tempo limite foi esgotado antes de uma solução completa."
-              : "A API informou uma falha técnica durante a otimização. Tente novamente.",
+              : "O servidor falhou durante a otimização. Tente novamente.",
           problemas: [],
           ...(evento.codigoErro ? { codigo: evento.codigoErro } : {}),
         }
@@ -226,18 +234,18 @@ function registrarTerminal(
     erro: erroTerminal,
   });
   if (evento.evento === "concluido" || evento.evento === "cancelado" || evento.evento === "tempo_esgotado") {
-    if (aplicacao.aplicado) {
+    if (aplicacao.aplicado && evento.resultado?.status === "inviavel") {
+      // A própria tela da grade passa a mostrar as regras em conflito.
+      interfaceGrade.abrirPainelOtimizador(false);
+    } else if (aplicacao.aplicado) {
       interfaceGrade.notificar({ tipo: "sucesso", texto: aplicacao.mensagem });
-      if (evento.resultado?.status === "inviavel") {
-        interfaceGrade.abrirPainelOtimizador(false);
-      }
     } else if (aplicacao.mensagem) {
       interfaceGrade.notificar({ tipo: "erro", texto: aplicacao.mensagem });
     } else if (evento.evento === "cancelado") {
       interfaceGrade.notificar({ tipo: "info", texto: "Otimização cancelada sem novo resultado." });
     }
   } else if (erroTerminal) {
-    interfaceGrade.notificar({ tipo: "erro", texto: erroTerminal.mensagem });
+    avisarFalha(erroTerminal.mensagem);
   }
 }
 
@@ -313,11 +321,7 @@ export const useOtimizacao = create<EstadoOtimizacao>((set, get) => ({
 
   iniciar: async () => {
     const estadoAtual = get();
-    if (["criando", "enfileirada", "executando", "cancelando"].includes(estadoAtual.estado)) {
-      useInterfaceGrade.getState().notificar({
-        tipo: "info",
-        texto: "Já existe uma otimização em andamento. Aguarde ou solicite a parada graciosa.",
-      });
+    if (otimizacaoEmAndamento(estadoAtual.estado)) {
       useInterfaceGrade.getState().abrirPainelOtimizador(true);
       return;
     }
@@ -395,11 +399,12 @@ export const useOtimizacao = create<EstadoOtimizacao>((set, get) => ({
       void iniciarStream(referencia);
     } catch (erro) {
       const apresentado = apresentarErro(erro);
-      set({ estado: "erro", erro: apresentado, terminal: "erro" });
-      useInterfaceGrade.getState().notificar({ tipo: "erro", texto: apresentado.mensagem });
+      // A otimização não chegou a começar, então não há o que reabrir depois como “Última otimização”.
+      set({ estado: "erro", erro: apresentado, terminal: "erro", acompanhamento: null });
       if (apresentado.tipo !== "rede" && apresentado.tipo !== "limite") {
         useInterfaceGrade.getState().abrirPainelOtimizador(true);
       }
+      avisarFalha(apresentado.mensagem);
     }
   },
 
@@ -416,10 +421,6 @@ export const useOtimizacao = create<EstadoOtimizacao>((set, get) => ({
     set({ estado: "cancelando" });
     try {
       await pararOtimizacao(referencia);
-      useInterfaceGrade.getState().notificar({
-        tipo: "info",
-        texto: "Parada solicitada. A melhor grade encontrada será aplicada quando o motor encerrar.",
-      });
     } catch (erro) {
       const apresentado = apresentarErro(erro);
       set({ estado: "erro", erro: apresentado, terminal: "erro" });
@@ -427,7 +428,7 @@ export const useOtimizacao = create<EstadoOtimizacao>((set, get) => ({
         limparReferenciaOtimizacao(storage);
         fecharStreamAtivo();
       }
-      useInterfaceGrade.getState().notificar({ tipo: "erro", texto: apresentado.mensagem });
+      avisarFalha(apresentado.mensagem);
     }
   },
 

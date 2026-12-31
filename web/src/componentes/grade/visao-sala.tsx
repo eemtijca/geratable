@@ -17,7 +17,7 @@ export function VisaoSala({ idSala, ...base }: PropsVisaoBase & { idSala: string
   if (!sala || !turno) {
     return (
       <div className="rounded-lg border border-dashed border-borda bg-painel p-6 text-center text-sm text-tinta-secundaria">
-        Selecione uma sala ou espaço para visualizar a grade.
+        Nenhuma sala cadastrada.
       </div>
     );
   }
@@ -68,7 +68,7 @@ export function VisaoSala({ idSala, ...base }: PropsVisaoBase & { idSala: string
               }
             >
               {detalhe.excessoLotacao ? <AlertTriangle aria-hidden="true" size={11} /> : null}
-              {detalhe.quantidadeAlunos}/{detalhe.capacidadeSala ?? "—"}
+              {detalhe.quantidadeAlunos}
               <span className={base.compacta ? "sr-only" : undefined}>
                 {" "}
                 alunos{detalhe.excessoLotacao ? ", excesso" : ""}

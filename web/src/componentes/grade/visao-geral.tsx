@@ -2,7 +2,7 @@
 
 import { useMemo, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { contar, nomeDiaSemanaCompleto } from "../../dominio/utilidades";
+import { nomeDiaSemanaCompleto } from "../../dominio/utilidades";
 import { useTelaPequena } from "../ui/midia";
 import { CartaoAulaEstatico } from "./cartao-aula";
 import { chavePosicao, ehDestaque, type PropsVisaoBase } from "./grade-utils";
@@ -81,19 +81,16 @@ export function VisaoGeral({
   if (!turno || colunas.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-borda bg-painel p-6 text-center text-sm text-tinta-secundaria">
-        Selecione um turno com tempos cadastrados para abrir a Visão Geral.
+        Nenhum turno cadastrado.
       </div>
     );
   }
   const larguraTotal = larguraTurma + colunas.length * LARGURA_COLUNA;
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
-      <p className="px-1 text-[13px] tabular-nums text-tinta-auxiliar">
-        {turno.nome}, {contar(turmas.length, "turma", "turmas")}
-      </p>
       {turmas.length === 0 ? (
         <p className="rounded-lg border border-dashed border-borda bg-painel p-4 text-sm text-tinta-secundaria">
-          Nenhuma turma cadastrada neste turno.
+          Nenhuma turma neste turno.
         </p>
       ) : (
         <div
@@ -127,11 +124,9 @@ export function VisaoGeral({
               </div>
               <div className="flex border-b border-borda" role="row">
                 <div
-                  className="sticky left-0 z-40 border-r border-borda bg-papel px-2 py-1 text-[10px] text-tinta-auxiliar"
+                  className="sticky left-0 z-40 border-r border-borda bg-papel"
                   style={{ width: larguraTurma, minWidth: larguraTurma, height: 26 }}
-                >
-                  dia × tempo
-                </div>
+                />
                 {colunas.map((coluna) => (
                   <div
                     key={`${coluna.dia}|${coluna.indiceTempo}`}
@@ -165,9 +160,6 @@ export function VisaoGeral({
                       style={{ width: larguraTurma, minWidth: larguraTurma }}
                     >
                       <span className="truncate text-xs font-semibold text-tinta">{turma.nome}</span>
-                      <span className="truncate text-[10px] text-tinta-secundaria">
-                        {turma.quantidadeAlunos} alunos
-                      </span>
                     </div>
                     {colunas.map((coluna) => {
                       const chave = `${turma.id}|${coluna.dia}|${coluna.idTurno}|${coluna.indiceTempo}`;

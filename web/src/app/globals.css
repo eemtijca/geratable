@@ -241,12 +241,15 @@
     white-space: nowrap;
   }
 
+  /* Título na primeira linha e, embaixo, os valores corridos; as ações ocupam a direita das duas. */
   .tabela-cartoes > tbody > tr {
-    display: grid;
-    grid-template-columns: var(--colunas-cartao, repeat(auto-fill, minmax(min(9rem, 40%), 1fr)));
-    align-items: start;
-    gap: 0.625rem 0.75rem;
-    padding: 0.75rem;
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    column-gap: 0.75rem;
+    min-height: 4rem;
+    padding: 0.5rem var(--largura-acoes, 6.25rem) 0.5rem 0.75rem;
   }
 
   .tabela-cartoes > tbody > tr > :is(td, th) {
@@ -254,39 +257,45 @@
     width: auto;
     min-width: 0;
     padding: 0;
+    color: var(--cor-tinta-secundaria);
+    font-size: 0.8125rem;
     text-align: left;
   }
 
-  .tabela-cartoes > tbody > tr > [data-rotulo]::before {
-    content: attr(data-rotulo);
-    display: block;
-    margin-bottom: 0.125rem;
-    color: var(--cor-tinta-auxiliar);
-    font-size: 0.6875rem;
-    font-weight: 600;
-  }
-
-  .tabela-cartoes > tbody > tr > [data-celula="larga"] {
-    grid-column: 1 / -1;
-  }
-
-  /* Título e ações dividem a primeira linha do cartão, com as ações sempre à direita. */
   .tabela-cartoes > tbody > tr > [data-celula="titulo"] {
-    grid-row: 1;
-    grid-column: 1 / -1;
-    align-self: center;
-    padding-right: var(--largura-acoes, 6rem);
+    flex: 1 0 100%;
+    color: var(--cor-tinta);
     font-size: 0.9375rem;
   }
 
   .tabela-cartoes > tbody > tr > [data-celula="acoes"] {
-    grid-row: 1;
-    grid-column: 1 / -1;
-    justify-self: end;
+    position: absolute;
+    top: 50%;
+    right: 0.5rem;
+    translate: 0 -50%;
   }
 
-  /* Linha editável, sem título: a ação alinha com a base dos campos da última linha. */
-  .tabela-cartoes > tbody > tr > [data-celula="acoes-base"] {
-    place-self: end;
+  .tabela-cartoes > tbody > tr > [data-celula="so-tabela"] {
+    display: none;
+  }
+
+  /* Título de um grupo de linhas: ocupa o cartão inteiro. */
+  .tabela-cartoes > tbody > tr:has(> [data-celula="grupo"]) {
+    min-height: 0;
+    padding: 0;
+  }
+
+  .tabela-cartoes > tbody > tr > [data-celula="grupo"] {
+    flex: 1 0 100%;
+    color: var(--cor-tinta);
+    font-size: inherit;
+  }
+
+  /* Linha editável: os campos se distribuem em colunas próprias, sem título. */
+  .tabela-cartoes.cartoes-editaveis > tbody > tr {
+    display: grid;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem;
   }
 }

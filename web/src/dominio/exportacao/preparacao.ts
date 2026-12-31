@@ -1,10 +1,12 @@
 // Preparação pura dos modelos de exportação: blocos geminados, grades, resumos, auditoria e Base Plana.
-import type { Alocacao, ItemAuditoria } from "../../contratos/resultado";
+import type { Alocacao } from "../../contratos/resultado";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { Cenario } from "../../contratos/cenarios";
 import type { Disciplina, Sala, Turma } from "../../contratos/entidades";
 import type { EventoMatriz } from "../../contratos/matrizCurricular";
 import type { Turno } from "../../contratos/calendario";
+import { escreverProblema, lerAuditoria, nomearViolado } from "../auditoriaLegivel";
+import { ROTULOS_SITUACAO } from "../cenarios";
 import { obterBlocosDaGrade } from "../gradeBlocos";
 import { PALETA_DISCIPLINAS } from "../identidade";
 import {
@@ -22,7 +24,6 @@ import {
   type LinhaGrade,
   type LinhaResumoSala,
   type LinhaResumoDocente,
-  type LinhaViolacaoAuditoria,
   type PaginaMural,
   type PaginaProfessores,
   type PaginaQuadroMestre,
@@ -31,6 +32,7 @@ import {
   type RelatorioAuditoriaExportacao,
   type ResumoProfessorExportacao,
   type ResumoOcupacaoSala,
+  type SituacaoCarga,
   type TipoSalaExportacao,
 } from "./tipos";
 import { filtroInclui } from "./configuracao";
@@ -47,7 +49,6 @@ interface AulaDetalhada {
   nomeSala: string;
   quantidadeAlunos: number;
   capacidadeSala?: number;
-  taxaOcupacaoSala?: number;
   excessoLotacao: boolean;
   travada: boolean;
   siglaDisciplina: string;
@@ -62,6 +63,14 @@ interface BlocoBase {
   idEvento: string;
   slots: AulaDetalhada[];
   idSala?: string;
+}
+
+/** Cada grade é de uma turma, de um professor ou de uma sala, e leva esse nome no título. */
+interface DonoDaGrade {
+  tipo: "turma" | "professor" | "sala";
+  id: string;
+  /** Sala da turma, que também vai no título: a aula só diz a sala que foge dela. */
+  idSalaBase?: string | undefined;
 }
 
 interface PreparoInterno {
@@ -214,9 +223,6 @@ function prepararAulas(
       nomeSala: sala?.nome ?? "Sem sala",
       quantidadeAlunos,
       ...(capacidadeSala !== undefined ? { capacidadeSala } : {}),
-      ...(capacidadeSala
-        ? { taxaOcupacaoSala: quantidadeAlunos / capacidadeSala }
-        : {}),
       excessoLotacao: capacidadeSala !== undefined && quantidadeAlunos > capacidadeSala,
       travada: estaTravada(cenario, alocacao),
       siglaDisciplina: disciplina?.sigla ?? "?",
@@ -269,9 +275,29 @@ function prepararAulas(
   return { aulaPorAlocacao, blocosBase, alocacoesFiltradas };
 }
 
+/** O que a célula diz abaixo da disciplina: só o que nem o título da grade nem a linha de cima disseram. */
+function detalharCelula(aula: AulaDetalhada, dono: DonoDaGrade, config: ConfiguracaoExportacao): string[] {
+  const nomes = (lista: readonly { nome: string }[]) => lista.map((item) => item.nome).join(" / ");
+  const turmas = nomes(aula.turmas);
+  const professores = config.detalhes.ocultarProfessores
+    ? ""
+    : nomes(aula.professores.filter(({ id }) => dono.tipo !== "professor" || id !== dono.id));
+  const naSalaBase = dono.idSalaBase !== undefined && aula.alocacao.idSala === dono.idSalaBase;
+  const sala = config.detalhes.incluirSala && !naSalaBase ? aula.nomeSala : "";
+  const lotacao = `${aula.quantidadeAlunos}/${aula.capacidadeSala ?? "—"}${aula.excessoLotacao ? " (excesso)" : ""}`;
+  const linhas = {
+    turma: [professores, sala],
+    professor: [turmas, professores, sala],
+    sala: [`${turmas} · ${lotacao}`, professores],
+  }[dono.tipo];
+  return linhas.filter((linha, posicao) => linha !== "" && linhas.indexOf(linha) === posicao);
+}
+
 function blocoParaCelula(
   bloco: BlocoBase,
   linhaPorIndice: Map<number, number>,
+  dono: DonoDaGrade,
+  config: ConfiguracaoExportacao,
   indiceTurnoLiberado?: string,
 ): CelulaBloco | null {
   const primeiro = bloco.slots[0]!;
@@ -291,18 +317,8 @@ function blocoParaCelula(
     idDisciplina: primeiro.disciplina?.id ?? primeiro.evento.idDisciplina,
     siglaDisciplina: primeiro.siglaDisciplina,
     nomeDisciplina: primeiro.nomeDisciplina,
-    nomesTurmas: primeiro.turmas.map((t) => t.nome),
-    nomesProfessores: primeiro.professores.map((p) => p.nome),
+    detalhes: detalharCelula(primeiro, dono, config),
     iniciaisProfessores: primeiro.professores.map((p) => iniciaisNome(p.nome)).join(" / "),
-    nomeSala: primeiro.nomeSala,
-    quantidadeAlunos: primeiro.quantidadeAlunos,
-    ...(primeiro.capacidadeSala !== undefined
-      ? { capacidadeSala: primeiro.capacidadeSala }
-      : {}),
-    ...(primeiro.taxaOcupacaoSala !== undefined
-      ? { taxaOcupacaoSala: primeiro.taxaOcupacaoSala }
-      : {}),
-    excessoLotacao: primeiro.excessoLotacao,
     corFundo: primeiro.corFundo,
     corTexto: primeiro.corTexto,
     cargaCognitiva: primeiro.cargaCognitiva,
@@ -315,12 +331,16 @@ function blocosDaEntidade(
   preparo: PreparoInterno,
   turno: Turno,
   linhaPorIndice: Map<number, number>,
-  filtro: (bloco: BlocoBase) => boolean,
-  idTurno?: string,
+  dono: DonoDaGrade,
+  config: ConfiguracaoExportacao,
 ): CelulaBloco[] {
+  const doDono = ({ slots: [aula], idSala }: BlocoBase) =>
+    dono.tipo === "sala"
+      ? idSala === dono.id
+      : (dono.tipo === "turma" ? aula?.turmas : aula?.professores)?.some(({ id }) => id === dono.id);
   return preparo.blocosBase
-    .filter(filtro)
-    .map((bloco) => blocoParaCelula(bloco, linhaPorIndice, idTurno))
+    .filter(doDono)
+    .map((bloco) => blocoParaCelula(bloco, linhaPorIndice, dono, config, turno.id))
     .filter((bloco): bloco is CelulaBloco => bloco !== null)
     .sort(
       (a, b) =>
@@ -340,6 +360,7 @@ function resumirProfessor(
   idProfessor: string,
   preparo: PreparoInterno,
   turnosSelecionados: Turno[],
+  config: ConfiguracaoExportacao,
 ): ResumoProfessorExportacao {
   const professor = projeto.entidades.professores.find((p) => p.id === idProfessor);
   const aulas = preparo.alocacoesFiltradas
@@ -380,15 +401,7 @@ function resumirProfessor(
       idTurno: turno.id,
       nomeTurno: turno.nome,
       linhas,
-      blocos: blocosDaEntidade(
-        preparo,
-        turno,
-        linhaPorIndice,
-        (bloco) =>
-          bloco.slots[0]?.alocacao.idTurno === turno.id &&
-          bloco.slots[0]?.professores.some((p) => p.id === idProfessor),
-        turno.id,
-      ),
+      blocos: blocosDaEntidade(preparo, turno, linhaPorIndice, { tipo: "professor", id: idProfessor }, config),
       chavesJanela: chavesJanela.filter((chave) => chave.split("|")[1] === turno.id),
     };
   });
@@ -434,6 +447,7 @@ function resumirSala(
   preparo: PreparoInterno,
   turnosSelecionados: Turno[],
   dias: number[],
+  config: ConfiguracaoExportacao,
 ): ResumoOcupacaoSala {
   const aulas = preparo.alocacoesFiltradas
     .map((alocacao) => preparo.aulaPorAlocacao.get(alocacao.id))
@@ -450,13 +464,7 @@ function resumirSala(
       idTurno: turno.id,
       nomeTurno: turno.nome,
       linhas,
-      blocos: blocosDaEntidade(
-        preparo,
-        turno,
-        linhaPorIndice,
-        (bloco) => bloco.idSala === sala.id && bloco.slots[0]?.alocacao.idTurno === turno.id,
-        turno.id,
-      ),
+      blocos: blocosDaEntidade(preparo, turno, linhaPorIndice, { tipo: "sala", id: sala.id }, config),
       chavesJanela: [],
     };
   });
@@ -496,13 +504,7 @@ function montarQuadroCompleto(
   for (const turma of turmasDoTurno) {
     blocosDaTurma.set(
       turma.id,
-      blocosDaEntidade(
-        preparo,
-        turno,
-        linhaPorIndice,
-        (bloco) => bloco.slots[0]?.turmas.some((t) => t.id === turma.id) ?? false,
-        turno.id,
-      ),
+      blocosDaEntidade(preparo, turno, linhaPorIndice, { tipo: "turma", id: turma.id }, config),
     );
   }
   const diasQuadro = dias.map((dia) => {
@@ -520,8 +522,6 @@ function montarQuadroCompleto(
           siglaDisciplina: bloco.siglaDisciplina,
           nomeDisciplina: bloco.nomeDisciplina,
           textoProfessor: config.detalhes.ocultarProfessores ? "" : bloco.iniciaisProfessores,
-          nomesTurmas: bloco.nomesTurmas,
-          nomeSala: bloco.nomeSala,
           corFundo: bloco.corFundo,
           corTexto: bloco.corTexto,
         });
@@ -571,7 +571,7 @@ function situacaoCarga(
   alocadas: number,
   minima: number,
   maxima: number,
-): LinhaResumoDocente["situacaoCarga"] {
+): SituacaoCarga {
   if (maxima === 0 && alocadas === 0) return "sem_carga";
   if (alocadas < minima) return "abaixo";
   if (alocadas > maxima) return "acima";
@@ -633,30 +633,28 @@ export function prepararExportacao(
   const mural: PaginaMural[] = turmasSelecionadas.map((turma) => {
     const turno = turnosSelecionados.find((t) => t.id === turma.idTurno)!;
     const { linhas, linhaPorIndice } = linhasDoTurno(turno);
+    const dono: DonoDaGrade = { tipo: "turma", id: turma.id, idSalaBase: turma.idSalaBase };
+    const salaBase = config.detalhes.incluirSala
+      ? projeto.entidades.salas.find(({ id }) => id === turma.idSalaBase)?.nome
+      : undefined;
     return {
       tipo: "mural",
       idTurma: turma.id,
       nomeTurma: turma.nome,
-      nomeTurno: turno.nome,
+      complemento: `Turno: ${turno.nome}${salaBase ? ` · Sala base: ${salaBase}` : ""}`,
       dias,
       linhas,
-      blocos: blocosDaEntidade(
-        preparo,
-        turno,
-        linhaPorIndice,
-        (bloco) => bloco.slots[0]?.turmas.some((t) => t.id === turma.id) ?? false,
-        turno.id,
-      ),
+      blocos: blocosDaEntidade(preparo, turno, linhaPorIndice, dono, config),
     };
   });
 
   const resumosProfessores = professoresSelecionados.map((professor) =>
-    resumirProfessor(projeto, professor.id, preparo, turnosSelecionados),
+    resumirProfessor(projeto, professor.id, preparo, turnosSelecionados, config),
   );
   const paginasProfessores = paginarProfessores(resumosProfessores, config);
 
   const resumosSalas = salasSelecionadas.map((sala) =>
-    resumirSala(projeto, sala, preparo, turnosSelecionados, dias),
+    resumirSala(projeto, sala, preparo, turnosSelecionados, dias, config),
   );
   const paginasSalas: PaginaSala[] = resumosSalas.map((sala) => ({ tipo: "sala", sala }));
 
@@ -692,22 +690,13 @@ export function prepararExportacao(
     totalAlunosAtendidos: sala.totalAlunosAtendidos,
     excessosLotacao: sala.excessosLotacao,
   }));
-  const violacoes: LinhaViolacaoAuditoria[] = (cenario.resultado?.auditoria ?? [])
-    .filter((item: ItemAuditoria) => !item.satisfeita)
-    .map((item) => ({
-      id: item.id,
-      idRegra: item.idRegra,
-      origem: item.origem,
-      rigor: item.rigor,
-      violacoes: item.violacoes,
-      penalidade: item.penalidade,
-      descricao: item.descricao,
-    }));
+  const { problemas, violados } = lerAuditoria(projeto, cenario.id);
 
   const auditoria: RelatorioAuditoriaExportacao = {
     professores: docentesResumo,
     salas: salasResumo,
-    violacoes,
+    problemas: problemas.map(escreverProblema),
+    violados: violados.map((item) => ({ ...item, titulo: nomearViolado(item) })),
     totalAlocacoes: preparo.alocacoesFiltradas.length,
     totalTurmas: turmasSelecionadas.length,
     totalProfessores: professoresSelecionados.length,
@@ -739,6 +728,7 @@ export function prepararExportacao(
   const gradesTurmas: GradePlanilhaEntidade[] = mural.map((pagina) => ({
     id: pagina.idTurma,
     titulo: pagina.nomeTurma,
+    complemento: pagina.complemento,
     linhas: pagina.linhas,
     dias: pagina.dias,
     blocos: pagina.blocos,
@@ -778,7 +768,7 @@ export function prepararExportacao(
     config,
     cenarioId: cenario.id,
     cenarioNome: cenario.nome,
-    cenarioSituacao: cenario.situacao,
+    cenarioSituacao: ROTULOS_SITUACAO[cenario.situacao],
     temResultado: cenario.resultado !== undefined,
     geradoEm: geradoEm.toISOString(),
     dias,

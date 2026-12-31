@@ -13,6 +13,7 @@ import {
   detectarMapeamentos,
   executarDryRun,
 } from "../dominio/importacao/analise";
+import { agruparPorAba, valoresDaLinha } from "../dominio/importacao/conferencia";
 import { mapearAba } from "../dominio/importacao/sinonimos";
 import type { ArquivoImportacao } from "../dominio/importacao/tipos";
 
@@ -35,6 +36,20 @@ describe("decodificação e parsing de CSV", () => {
     expect(arquivo.codificacao).toBe("utf-8");
     expect(arquivo.separador).toBe(";");
     expect(arquivo.abas[0]?.linhas[0]?.[0]).toBe("História");
+  });
+
+  it("a lista dentro da célula não se confunde com o separador das colunas", () => {
+    const celulas = (texto: string) => csvArquivo(texto).abas[0]?.linhas[0];
+    for (const [separador, lista] of [
+      [";", "Matemática, Física, Química"],
+      [",", "Matemática; Física; Química"],
+      ["\t", "Matemática, Física; Química"],
+    ] as const) {
+      const linhas = [["Professor", "Disciplinas"], ["Pessoa Um", lista]].map((linha) => linha.join(separador));
+      expect(celulas(linhas.join("\n"))).toEqual(["Pessoa Um", lista]);
+    }
+    expect(celulas('"Nome, completo";Sigla\nHistória;HIS\n')).toEqual(["História", "HIS"]);
+    expect(celulas("Nome\nSala 1, bloco A\n")).toEqual(["Sala 1, bloco A"]);
   });
 
   it("decodifica ISO-8859-1/Windows-1252 com ponto e vírgula", () => {
@@ -162,5 +177,77 @@ describe("dry-run, ajustes por acento/caixa e mesclagem", () => {
     const dry = executarDryRun(base, arquivo);
     expect(dry.linhas[0]?.status).toBe("ajuste");
     expect(dry.linhas[0]?.ajustes.some((a) => a.tipo === "valor_automatico" || a.tipo === "nome_semelhante")).toBe(true);
+  });
+});
+
+describe("conferência das linhas", () => {
+  const base = criarModeloFundamental(dataFixa);
+  const analisar = (csv: string) => executarDryRun(base, csvArquivo(csv));
+
+  it("diz uma vez por aba o que falta em todas as linhas, e na linha só o que é dela", () => {
+    const { linhas } = analisar("Nome;Sigla\nFilosofia;FIL\nSociologia;SOC\nhistoria;HI2\n");
+    const [aba, ...outras] = agruparPorAba(linhas);
+    expect(outras).toEqual([]);
+    expect(aba!.preenchidoEmTodas).toEqual(["Carga cognitiva: média"]);
+    expect(aba!.linhas.map(({ linha }) => linha.numeroLinha)).toEqual(linhas.map(({ numeroLinha }) => numeroLinha));
+    // A cor é outra em cada linha, e a pergunta sobre o nome é só da terceira.
+    expect(aba!.linhas.map(({ ajustes }) => ajustes.map(({ tipo }) => tipo))).toEqual([
+      ["valor_automatico"],
+      ["valor_automatico"],
+      ["valor_automatico", "nome_semelhante"],
+    ]);
+    const ditos = aba!.preenchidoEmTodas.length + aba!.linhas.reduce((soma, { ajustes }) => soma + ajustes.length, 0);
+    expect(ditos).toBeLessThan(linhas.reduce((soma, { ajustes }) => soma + ajustes.length, 0));
+  });
+
+  it("o nome que não existe no projeto rende um erro só", () => {
+    const [professor] = analisar("Professor;Disciplinas\nPessoa Nova;Alquimia, Alquimia\n").linhas;
+    expect(professor!.erros).toEqual(["Disciplina habilitada inexistente: Alquimia"]);
+    const [aula] = analisar("Disciplina;Turmas;Aulas semanais\nMatemática;Turma que não existe;3\n").linhas;
+    expect(aula!.erros).toEqual(["Turma inexistente: Turma que não existe"]);
+  });
+
+  it("a linha com erro não esconde o que as outras têm em comum", () => {
+    const { linhas } = analisar("Nome;Sigla\nFilosofia;FIL\nSociologia;SOC\n");
+    const comErro = { ...linhas[0]!, numeroLinha: 9, status: "erro" as const, erros: ["Nome repetido"] };
+    const [aba] = agruparPorAba([...linhas, comErro]);
+    expect(aba!.preenchidoEmTodas).toEqual(["Carga cognitiva: média"]);
+    expect(aba!.linhas.at(-1)).toMatchObject({ ajustes: [], erros: ["Nome repetido"] });
+  });
+
+  it("com uma linha só, o que falta fica na própria linha", () => {
+    const [aba] = agruparPorAba(analisar("Nome;Sigla\nFilosofia;FIL\n").linhas);
+    expect(aba!.preenchidoEmTodas).toEqual([]);
+    expect(aba!.linhas[0]!.ajustes.map(({ campo }) => campo)).toEqual(["cargaCognitiva", "corHex"]);
+  });
+
+  it("a coluna que falta é um erro só, e não um por linha", () => {
+    const semDisciplinas = "Informe ao menos uma disciplina habilitada";
+    const { linhas } = analisar("Nome;Carga máxima\nPessoa Um;20\nPessoa Dois;abc\nPessoa Três;12\n");
+    expect(linhas.every(({ erros }) => erros.includes(semDisciplinas))).toBe(true);
+    const [aba] = agruparPorAba(linhas);
+    expect(aba!.errosEmTodas).toEqual([semDisciplinas]);
+    expect(aba!.linhas.map(({ erros }) => erros.length)).toEqual([0, 1, 0]);
+  });
+
+  it("mostra a linha como está na planilha, só com as colunas importadas", () => {
+    const { linhas, mapeamentos } = analisar("Nome;Observação;Sigla;Cor\nFilosofia;só no 9º ano;FIL;\n");
+    expect(valoresDaLinha(linhas[0]!, mapeamentos[0])).toBe("Filosofia · FIL");
+  });
+
+  it("fala de campos e valores com o nome que a tela usa", () => {
+    const planilhas = [
+      "Nome;Turno\n9º Z;Manhã\n9º Y;Manhã\n",
+      "Disciplina;Turmas;Aulas semanais\nMatemática;6º A;3\n",
+      "Professor;Disciplinas\nPessoa Nova;Matemática\n",
+      "Nome;Tipo\nSala Nova;regular\n",
+    ];
+    const mensagens = planilhas.flatMap((csv) =>
+      analisar(csv).linhas.flatMap(({ ajustes, erros }) => [...ajustes.map(({ mensagem }) => mensagem), ...erros]),
+    );
+    expect(mensagens).toContain("Série: não informada");
+    expect(mensagens).toContain("Segmento: Fundamental II");
+    expect(mensagens).toContain("Requisito de sala: sala base");
+    expect(mensagens.filter((mensagem) => /_|[a-z][A-Z]|assumid/.test(mensagem))).toEqual([]);
   });
 });

@@ -40,6 +40,8 @@ export interface TabelaSemanaProps extends PropsVisaoBase {
   turno: ProjetoGrade["calendario"]["turnos"][number];
   /** Aulas da entidade, já filtradas pelo turno. */
   aulas: readonly Alocacao[];
+  /** Sala informada fora da tabela, que os cartões não repetem. */
+  idSalaPadrao?: string;
   descreverCelula?: (slot: SlotGrade) => CelulaDaVisao;
   aposCartao?: (alocacao: Alocacao) => ReactNode;
 }
@@ -51,6 +53,7 @@ export function TabelaSemana({
   contexto,
   turno,
   aulas,
+  idSalaPadrao,
   descreverCelula,
   aposCartao,
   projeto,
@@ -199,6 +202,7 @@ export function TabelaSemana({
                                   alocacao={aloc}
                                   detalhe={detalhe}
                                   contexto={contexto}
+                                  {...(idSalaPadrao ? { idSalaPadrao } : {})}
                                   compacto={compacta}
                                   className={compacta ? "min-h-10 px-1" : undefined}
                                   travada={travadas.has(aloc.id)}

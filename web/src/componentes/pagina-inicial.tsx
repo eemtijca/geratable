@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
@@ -10,9 +10,8 @@ import {
   FileSpreadsheet,
   GraduationCap,
   Library,
-  LockKeyhole,
-  Plus,
   Trash2,
+  type LucideIcon,
 } from "lucide-react";
 import { MarcaGeraTable } from "./marca";
 import { useAviso } from "./ui/aviso";
@@ -24,6 +23,7 @@ import {
   criarModeloMedioRegular,
   criarModeloTempoIntegralEeep,
 } from "../dominio/modelos";
+import { contar } from "../dominio/utilidades";
 import { useArmazenamentoProjeto } from "../estado/armazenamento";
 import {
   abrirProjetoGradeComSeletor,
@@ -51,20 +51,37 @@ type TipoModelo = "fundamental" | "medio" | "integral";
 const MODELOS: { tipo: TipoModelo; titulo: string; descricao: string }[] = [
   {
     tipo: "fundamental",
-    titulo: "Ensino Fundamental — Manhã/Tarde",
-    descricao: "Turnos de 5 tempos de 50 min, disciplinas da BNCC e turmas iniciais.",
+    titulo: "Ensino Fundamental",
+    descricao: "Manhã e tarde, 5 tempos por turno",
   },
   {
     tipo: "medio",
-    titulo: "Ensino Médio Regular",
-    descricao: "Turnos manhã e noite, componentes da BNCC e professores habilitados.",
+    titulo: "Ensino Médio",
+    descricao: "Manhã e noite, 5 tempos por turno",
   },
   {
     tipo: "integral",
     titulo: "Tempo Integral / EEEP",
-    descricao: "9 tempos com almoço, Projeto de Vida e base técnica profissional.",
+    descricao: "9 tempos com almoço e base técnica",
   },
 ];
+
+/** De onde vêm os dados do novo projeto. */
+function Origem({ Icone, children, ...props }: { Icone: LucideIcon } & ComponentProps<"button">) {
+  return (
+    <li>
+      <button
+        type="button"
+        className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-papel focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco disabled:opacity-60"
+        {...props}
+      >
+        <Icone aria-hidden="true" size={18} className="shrink-0 text-marca-texto" />
+        <span className="min-w-0 flex-1 text-sm font-semibold text-tinta">{children}</span>
+        <ArrowRight aria-hidden="true" size={16} className="shrink-0 text-tinta-auxiliar" />
+      </button>
+    </li>
+  );
+}
 
 export function PaginaInicial() {
   const router = useRouter();
@@ -227,71 +244,45 @@ export function PaginaInicial() {
       <header className="border-b border-borda bg-painel">
         <div className="mx-auto flex h-14 max-w-[1320px] items-center justify-between gap-3 px-4">
           <MarcaGeraTable href={undefined} />
-          <div className="flex items-center gap-2">
-            <IndicadorRede />
-            <p className="hidden items-center gap-1.5 text-xs font-medium text-tinta-secundaria sm:inline-flex">
-              <LockKeyhole aria-hidden="true" size={14} />
-              Dados salvos apenas neste dispositivo
-            </p>
-          </div>
+          <IndicadorRede />
         </div>
       </header>
 
       <main id="conteudo-principal" className="mx-auto max-w-[1320px] px-4 py-6">
         <div className="mb-5">
-          <h1 className="text-xl font-semibold tracking-tight text-tinta sm:text-2xl">
-            Projetos escolares
+          <h1 id="titulo-projetos" className="text-xl font-semibold tracking-tight text-tinta sm:text-2xl">
+            Projetos
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-tinta-secundaria">
-            Organize calendário, espaços, disciplinas, turmas, professores e matriz curricular com
-            armazenamento local no navegador. Sem login e sem banco na nuvem.
+            Ficam só neste navegador. Para levar um projeto a outro computador, exporte o backup.
           </p>
         </div>
 
         {aviso}
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <section aria-labelledby="titulo-projetos" className="min-w-0">
-            <div className="mb-2 flex items-baseline justify-between gap-2">
-              <h2 id="titulo-projetos" className="text-sm font-semibold text-tinta-secundaria">
-                Seus projetos
-              </h2>
-              <span className="text-xs tabular-nums text-tinta-auxiliar">
-                {carregado ? `${projetos.length} projeto(s)` : "Carregando…"}
-              </span>
-            </div>
-
             {!carregado ? (
               <div role="status" aria-live="polite" className="rounded-lg border border-borda bg-painel p-4">
                 <div className="h-4 w-48 rounded-sm bg-secundaria" />
                 <div className="mt-2 h-4 w-72 max-w-full rounded-sm bg-secundaria" />
-                <span className="sr-only">Carregando projetos locais…</span>
+                <span className="sr-only">Carregando projetos…</span>
               </div>
             ) : projetos.length === 0 ? (
-              <EstadoVazio
-                titulo="Nenhum projeto salvo ainda"
-                descricao="Crie a partir de um modelo pronto, importe uma planilha CSV/Excel ou abra um arquivo .grade.json existente."
-                acao={
-                  <Botao variante="primario" onClick={() => setDialogoModelos(true)} disabled={ocupado}>
-                    <Plus aria-hidden="true" size={16} />
-                    Criar primeiro projeto
-                  </Botao>
-                }
-              />
+              <EstadoVazio titulo="Nenhum projeto ainda" />
             ) : (
               <ul className="divide-y divide-borda rounded-lg border border-borda bg-painel">
                 {projetos.map((projeto) => (
                   <li key={projeto.id} className="p-3 sm:p-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0">
-                        <h3 className="truncate text-sm font-semibold text-tinta">
+                        <h2 className="truncate text-sm font-semibold text-tinta">
                           {projeto.nomeEscola}
-                        </h3>
-                        <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-tinta-secundaria">
-                          <span className="tabular-nums">Ano letivo {projeto.anoLetivo}</span>
-                          <span className="tabular-nums">{projeto.turmas} turma(s)</span>
-                          <span className="tabular-nums">{projeto.professores} professor(es)</span>
-                          <span>Editado em {formatarDataHora(projeto.atualizadoEm)}</span>
+                        </h2>
+                        <p className="mt-1 text-xs tabular-nums text-tinta-secundaria">
+                          {projeto.anoLetivo}, {contar(projeto.turmas, "turma", "turmas")} e{" "}
+                          {contar(projeto.professores, "professor", "professores")}. Editado em{" "}
+                          {formatarDataHora(projeto.atualizadoEm)}
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
@@ -339,92 +330,26 @@ export function PaginaInicial() {
             )}
           </section>
 
-          <aside aria-labelledby="titulo-comecar" className="min-w-0">
-            <div className="rounded-lg border border-borda bg-painel">
-              <div className="border-b border-borda px-4 py-3">
-                <h2 id="titulo-comecar" className="text-sm font-semibold text-tinta">
-                  Começar um projeto
-                </h2>
-                <p className="mt-1 text-xs text-tinta-secundaria">
-                  Escolha a origem dos dados escolares. Tudo permanece neste dispositivo.
-                </p>
-              </div>
-              <div className="divide-y divide-borda">
-                <button
-                  type="button"
-                  onClick={() => setDialogoModelos(true)}
-                  disabled={ocupado}
-                  className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-papel focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco disabled:opacity-60"
-                >
-                  <GraduationCap aria-hidden="true" size={18} className="mt-0.5 shrink-0 text-marca-texto" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-tinta">
-                      Modelo pronto da rede pública
-                    </span>
-                    <span className="mt-0.5 block text-xs text-tinta-secundaria">
-                      Fundamental, Médio Regular ou Tempo Integral / EEEP já estruturados.
-                    </span>
-                  </span>
-                  <ArrowRight aria-hidden="true" size={16} className="mt-1 shrink-0 text-tinta-auxiliar" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => router.push("/importar")}
-                  disabled={ocupado}
-                  className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-papel focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco disabled:opacity-60"
-                >
-                  <FileSpreadsheet aria-hidden="true" size={18} className="mt-0.5 shrink-0 text-marca-texto" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-tinta">
-                      Importar planilha (CSV/Excel)
-                    </span>
-                    <span className="mt-0.5 block text-xs text-tinta-secundaria">
-                      Assistente em 4 etapas com modelo .xlsx, mapeamento e pré-validação.
-                    </span>
-                  </span>
-                  <ArrowRight aria-hidden="true" size={16} className="mt-1 shrink-0 text-tinta-auxiliar" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void solicitarAberturaArquivo()}
-                  disabled={ocupado}
-                  className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-papel focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco disabled:opacity-60"
-                >
-                  <FileJson aria-hidden="true" size={18} className="mt-0.5 shrink-0 text-marca-texto" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-tinta">
-                      Abrir arquivo local (.grade.json)
-                    </span>
-                    <span className="mt-0.5 block text-xs text-tinta-secundaria">
-                      Leia um backup portátil validado pelo contrato v1.
-                    </span>
-                  </span>
-                  <ArrowRight aria-hidden="true" size={16} className="mt-1 shrink-0 text-tinta-auxiliar" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void explorarExemplo()}
-                  disabled={ocupado}
-                  className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-papel focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco disabled:opacity-60"
-                >
-                  <Library aria-hidden="true" size={18} className="mt-0.5 shrink-0 text-marca-texto" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-tinta">
-                      Explorar escola de exemplo
-                    </span>
-                    <span className="mt-0.5 block text-xs text-tinta-secundaria">
-                      Abra uma escola sintética completa para conhecer os cadastros.
-                    </span>
-                  </span>
-                  <ArrowRight aria-hidden="true" size={16} className="mt-1 shrink-0 text-tinta-auxiliar" />
-                </button>
-              </div>
+          <section aria-labelledby="titulo-comecar" className="min-w-0">
+            <div className="overflow-hidden rounded-lg border border-borda bg-painel">
+              <h2 id="titulo-comecar" className="border-b border-borda px-4 py-3 text-sm font-semibold text-tinta">
+                Começar um projeto
+              </h2>
+              <ul className="divide-y divide-borda">
+                <Origem Icone={GraduationCap} disabled={ocupado} onClick={() => setDialogoModelos(true)}>
+                  Modelo pronto da rede pública
+                </Origem>
+                <Origem Icone={FileSpreadsheet} disabled={ocupado} onClick={() => router.push("/importar")}>
+                  Importar planilha CSV ou Excel
+                </Origem>
+                <Origem Icone={FileJson} disabled={ocupado} onClick={() => void solicitarAberturaArquivo()}>
+                  Abrir backup .grade.json
+                </Origem>
+                <Origem Icone={Library} disabled={ocupado} onClick={() => void explorarExemplo()}>
+                  Explorar escola de exemplo
+                </Origem>
+              </ul>
             </div>
-            <p className="mt-3 text-xs leading-relaxed text-tinta-auxiliar">
-              O GeraTable salva os projetos no IndexedDB deste navegador. Exporte o backup{" "}
-              <span className="font-medium text-tinta-secundaria">.grade.json</span> para levar os
-              dados a outro computador.
-            </p>
             <input
               ref={inputArquivo}
               type="file"
@@ -436,7 +361,7 @@ export function PaginaInicial() {
                 if (arquivo) void abrirArquivoSelecionado(arquivo);
               }}
             />
-          </aside>
+          </section>
         </div>
       </main>
 
@@ -444,7 +369,6 @@ export function PaginaInicial() {
         aberto={dialogoModelos}
         aoMudarAberto={setDialogoModelos}
         titulo="Modelo pronto da rede pública"
-        descricao="Escolha um ponto de partida válido pelo contrato .grade.json v1. Você poderá editar todos os cadastros depois."
         largura="md"
       >
         <div className="flex flex-col gap-2">
@@ -468,8 +392,7 @@ export function PaginaInicial() {
         aoMudarAberto={(aberto) => {
           if (!aberto) setExcluir(null);
         }}
-        titulo="Excluir projeto local"
-        descricao="Esta ação remove o projeto do IndexedDB deste dispositivo e não pode ser desfeita."
+        titulo={`Excluir ${excluir?.nome ?? "projeto"}?`}
         largura="sm"
         rodape={
           <>
@@ -482,10 +405,7 @@ export function PaginaInicial() {
           </>
         }
       >
-        <p className="text-sm text-tinta">
-          Confirmar a exclusão de <strong>{excluir?.nome}</strong>? Exporte um backup antes se
-          precisar guardar uma cópia.
-        </p>
+        <p className="text-sm text-tinta">Não dá para desfazer. Exporte o backup antes, se quiser guardar uma cópia.</p>
       </Dialogo>
     </div>
   );

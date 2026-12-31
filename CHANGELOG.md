@@ -35,6 +35,15 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 
 - **Nova linguagem visual:** botões em cápsula, cartões com cantos de 18px, etiquetas chatas e aulas em blocos com a cor da disciplina, com tempos seguidos unidos e altura proporcional à duração. O verde `#008241`, o papel mineral, a Public Sans e as superfícies sem sombra continuam.
 - **Navegação:** uma gaveta com as áreas em grupos substitui a barra inferior no celular e as etapas de cadastro em faixa; no computador, as mesmas áreas ficam em uma barra lateral. O nome da escola passa a ser editado no Início.
+- **Textos da interface:** cada informação aparece uma vez por tela, as dicas que repetiam o rótulo saíram, o que é igual em todas as linhas foi para o título do grupo, a ajuda de primeiro uso fica nas telas vazias e o detalhe de uso raro fica recolhido. As regras e as fontes estão em `docs/identidade-visual-e-ux.md`.
+- **Matriz em lista:** as aulas ficam reunidas por turma, com a carga no título do grupo; no celular, os grupos começam fechados.
+- **Regras:** o editor abre em um diálogo, a prioridade só aparece quando altera a otimização, e “Peso personalizado” passa a se chamar “Outro peso”.
+- **Regras em conflito:** é o novo nome do “Conflict Debugger” na tela, com os limites que vêm do cadastro separados das regras.
+- **Auditoria:** os números são recalculados com as regras de agora, cada causa aparece uma vez com os horários embaixo, e as mensagens citam nomes e horários da escola em vez de identificadores.
+- **Alterações:** cada linha diz de onde a aula saiu e para onde foi, com o turno e a sala só quando mudaram.
+- **Importação:** o que vale para a planilha inteira, como a coluna que falta, aparece uma vez por aba; a escolha do que fazer com os cadastros existentes só surge em projeto que já tem cadastros; o separador e a codificação do CSV continuam detectados, mas não são mais exibidos.
+- **Exportação:** a célula da grade diz só o que o título da folha não disse, com a sala base da turma no título; nome da escola, ano e vigência ficam na aba PDF, a única que os usa; no relatório de auditoria, só recebe texto de situação o docente fora da carga.
+- **Gráfico da otimização:** aparece a partir da segunda grade encontrada; antes disso, ficam só os valores.
 - **Folha da aula e destinos:** a trava vira um interruptor, as linhas de turma, professor e sala levam à grade de cada um, e os destinos vêm dos mais simples para os que trocam aulas, com os bloqueados recolhidos.
 - A coluna lateral da grade aparece a partir de 1280px; em telas menores a grade usa a largura toda.
 - O modo `proxy-host` passou a usar `GERATABLE_DOMINIO` no `Caddyfile.host`, permitindo conviver com outros sites no mesmo Caddy que usem `DOMINIO`; instalações existentes devem adicionar a nova variável ao drop-in do systemd.
@@ -60,6 +69,15 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 - **Retorno das ações:** em telas de toque, mensagens de sucesso e de erro aparecem no pé da tela, e não no topo da página, fora da vista; a falha de um diálogo aparece dentro dele; o convite de atualização pode ser adiado e não cobre botões nem avisos.
 - **Grade e comparação:** a semana no celular mostra os cinco dias úteis, o cadeado e a origem das aulas movidas; a visão da Turma exibe horários em horas, e não em minutos absolutos; saltar pelo diff fecha a gaveta e rola até a aula; o arraste é anunciado em português a leitores de tela.
 - **Exportação e importação:** o compartilhamento funciona quando gerar o arquivo consome a validade do toque e só é oferecido para os formatos que o navegador aceita; quando o navegador recusa o arquivo com o toque ainda valendo, o download começa na hora; a URL de download permanece válida até o navegador concluir a gravação; o seletor de arquivos reconhece CSV também pelos tipos MIME; as ações da revisão da importação ficam à mão em listas longas.
+- **Folhas do professor e da sala:** o PDF, a pré-visualização e o Excel dizem a turma de cada aula; antes, a folha do professor repetia o nome dele em todas as células.
+- **Relatório de auditoria em PDF:** usa a grade e as regras de agora, e não a auditoria gravada; por isso passa a listar os choques criados depois da otimização, sem identificadores internos. Os PDFs não dizem mais “Grade publicada” em cenários de rascunho.
+- **Professores ocultos:** a opção vale também para a aba “Turmas” do Excel.
+- **Auditoria sem alarme falso:** mudar o peso de uma regra, desativá-la ou escolher uma grade base não deixa mais a grade em alerta; horário preferencial não aparece como conflito; listas longas dizem quantos itens ficaram de fora.
+- **Avisos da otimização:** um resultado sem grade possível não dispara mais aviso de sucesso, e o limite de uso mostra só o contador, sem um segundo prazo parado ao lado.
+- **Importação com erros:** a coluna ausente rende um aviso, e não um por linha; um nome inexistente rende um erro só; e uma planilha sem nenhuma linha aproveitável não cria mais um projeto vazio.
+- **CSV com listas:** as vírgulas de uma célula como “Matemática, Física” não são mais tomadas pelo separador das colunas quando o arquivo usa ponto e vírgula; quem decide é o cabeçalho.
+- **Prontidão:** ter uma regra obrigatória ativa não deixa mais a etapa Matriz em alerta.
+- **Cadastros:** as turmas seguem a ordem natural, com “Manhã 2” antes de “Manhã 10”, e os campos de hora do calendário não são mais cortados em telas de 1366px.
 - **Listas suspensas sob a CSP estrita:** abrir um seletor não tenta mais injetar um `<style>` inline, que a política de produção bloqueava com erro no console; o E2E de produção passa a abrir uma lista.
 
 ### Segurança

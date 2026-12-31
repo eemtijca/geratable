@@ -1,10 +1,12 @@
 "use client";
 
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { ResultadoSlotViabilidade } from "../../dominio/viabilidade";
-import { contar, formatarMinutos, nomeDiaSemanaCompleto } from "../../dominio/utilidades";
-import { VISUAL_ESTADO } from "./grade-utils";
+import { contar, descreverHorario, formatarMinutos } from "../../dominio/utilidades";
+import { Etiqueta } from "../ui/etiqueta";
+import { Recolhido } from "../ui/recolhido";
+import { efeitoNoCusto } from "./grade-utils";
 import type { SlotGrade } from "../../dominio/tipos";
 
 export interface SeletorDestinoProps {
@@ -14,7 +16,8 @@ export interface SeletorDestinoProps {
   idSalaAlvo?: string;
   aoEscolher: (slot: SlotGrade) => void;
   aoForcar?: (slot: SlotGrade) => void;
-  textoAcao?: string;
+  /** Dito pelo leitor de tela antes do horário; na tela, o contexto já diz. */
+  acao?: string;
   /** Nome da aula que sairia do destino, nas trocas. */
   descreverAlocacao?: (idAlocacao: string) => string | null;
 }
@@ -27,10 +30,6 @@ const SIMPLICIDADE: Record<ResultadoSlotViabilidade["estado"], number> = {
   bloqueado: 3,
 };
 
-function comSinal(delta: number): string {
-  return delta > 0 ? `+${delta}` : String(delta);
-}
-
 export function SeletorDestino({
   projeto,
   mapa,
@@ -38,7 +37,7 @@ export function SeletorDestino({
   idSalaAlvo,
   aoEscolher,
   aoForcar,
-  textoAcao = "Mover para cá",
+  acao = "Mover para",
   descreverAlocacao,
 }: SeletorDestinoProps) {
   const ordemDias = new Map(projeto.calendario.diasLetivos.map((dia, indice) => [dia, indice]));
@@ -59,15 +58,23 @@ export function SeletorDestino({
         a.indiceTempo - b.indiceTempo,
     );
   const possiveis = candidatos.filter((item) => item.estado !== "bloqueado");
-  const bloqueados = candidatos.filter((item) => item.estado === "bloqueado");
+  const bloqueadosPorMotivo = new Map<string, ResultadoSlotViabilidade[]>();
+  for (const item of candidatos) {
+    if (item.estado !== "bloqueado") continue;
+    const motivo = item.motivo ?? "Bloqueado pelas restrições";
+    bloqueadosPorMotivo.set(motivo, [...(bloqueadosPorMotivo.get(motivo) ?? []), item]);
+  }
+  // O que é igual em todos os destinos não ajuda a escolher entre eles.
+  const turnos = projeto.calendario.turnos.filter(({ id }) => candidatos.some(({ idTurno }) => idTurno === id));
+  const variaSala = new Set(candidatos.map((item) => item.idSala ?? idSalaAlvo)).size > 1;
 
   const descrever = (item: ResultadoSlotViabilidade) => {
-    const turno = projeto.calendario.turnos.find((t) => t.id === item.idTurno);
-    const tempo = turno?.tempos.find((t) => t.indice === item.indiceTempo);
+    const tempo = turnos.find((t) => t.id === item.idTurno)?.tempos.find((t) => t.indice === item.indiceTempo);
     const idSala = item.idSala ?? idSalaAlvo;
-    const sala = idSala ? projeto.entidades.salas.find((s) => s.id === idSala)?.nome ?? idSala : null;
-    const nome = `${nomeDiaSemanaCompleto(item.dia)}, ${tempo?.rotulo ?? `${item.indiceTempo + 1}º tempo`}`;
-    const detalhe = [tempo ? formatarMinutos(tempo.inicioMinutos) : null, turno?.nome ?? item.idTurno, sala]
+    const detalhe = [
+      tempo ? formatarMinutos(tempo.inicioMinutos) : null,
+      variaSala && idSala ? projeto.entidades.salas.find((s) => s.id === idSala)?.nome : null,
+    ]
       .filter(Boolean)
       .join(", ");
     const destino: SlotGrade = {
@@ -76,106 +83,95 @@ export function SeletorDestino({
       indiceTempo: item.indiceTempo,
       ...(idSala ? { idSala } : {}),
     };
-    return { nome, detalhe, destino };
+    return { nome: descreverHorario(turnos, item), detalhe, destino };
   };
 
-  if (candidatos.length === 0) {
-    return (
-      <p className="rounded-md border border-dashed border-borda bg-papel px-3 py-3 text-sm text-tinta-secundaria">
-        Nenhum horário candidato para este evento.
-      </p>
-    );
-  }
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-tinta-secundaria">
-        {possiveis.length === 0
-          ? "Nenhum horário aceita esta aula sem violar uma restrição obrigatória."
-          : possiveis.length === 1
-            ? "1 destino possível."
-            : `${possiveis.length} destinos possíveis. Os mais simples vêm primeiro.`}
-      </p>
-      {possiveis.length > 0 ? (
+      {slotAtual ? (
+        <p className="text-sm text-tinta-secundaria">Horário atual: {descreverHorario(turnos, slotAtual)}</p>
+      ) : null}
+      {possiveis.length === 0 ? (
+        <p className="text-sm text-tinta-secundaria">Nenhum horário aceita esta aula.</p>
+      ) : (
         <ul className="divide-y divide-borda overflow-hidden rounded-lg border border-borda bg-painel">
           {possiveis.map((item) => {
             const { nome, detalhe, destino } = descrever(item);
-            const visual = VISUAL_ESTADO[item.estado];
             const outra =
               item.estado === "troca" && item.idAlocacaoTroca ? descreverAlocacao?.(item.idAlocacaoTroca) : null;
-            const efeito =
-              item.estado === "troca"
-                ? `Troca de lugar com ${outra ?? "a aula que está lá"}`
-                : item.estado === "aviso"
-                  ? "Permitido, com perda de pontuação"
-                  : null;
+            const custo = efeitoNoCusto(item.deltaPontuacao);
             return (
               <li key={item.chave} data-destino-estado={item.estado} data-destino-chave={item.chave}>
                 <button
                   type="button"
                   onClick={() => aoEscolher(destino)}
-                  aria-label={`${item.estado === "troca" ? "Trocar com" : textoAcao} ${nome}, ${detalhe}`}
                   className="flex min-h-[3.75rem] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-papel active:bg-secundaria focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foco"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-semibold leading-snug text-tinta">{nome}</span>
+                    <span className="block text-[15px] font-semibold leading-snug text-tinta">
+                      <span className="sr-only">{item.estado === "troca" ? "Trocar para" : acao} </span>
+                      {nome}
+                    </span>
                     <span className="block text-[13px] leading-snug text-tinta-auxiliar">{detalhe}</span>
-                    {efeito ? <span className="block text-[13px] leading-snug text-tinta-secundaria">{efeito}</span> : null}
-                  </span>
-                  <span className="flex shrink-0 flex-col items-end gap-1">
-                    <span className={`rounded-sm px-2 py-0.5 text-xs font-semibold ${visual.classe}`}>{visual.rotulo}</span>
-                    {typeof item.deltaPontuacao === "number" && item.deltaPontuacao !== 0 ? (
-                      <span className="text-xs font-medium tabular-nums text-tinta-secundaria">
-                        {comSinal(item.deltaPontuacao)} de penalidade
+                    {item.estado === "troca" ? (
+                      <span className="block text-[13px] font-medium leading-snug text-info-texto">
+                        Troca com {outra ?? "a aula que está lá"}
                       </span>
                     ) : null}
                   </span>
-                  <ChevronRight aria-hidden="true" size={16} className="text-tinta-auxiliar" />
+                  {custo ? (
+                    <Etiqueta
+                      variante={(item.deltaPontuacao ?? 0) > 0 ? "atencao" : "valida"}
+                      className="shrink-0 tabular-nums"
+                    >
+                      {custo}
+                    </Etiqueta>
+                  ) : null}
+                  <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-tinta-auxiliar" />
                 </button>
               </li>
             );
           })}
         </ul>
-      ) : null}
-      {bloqueados.length > 0 ? (
-        <details className="group overflow-hidden rounded-lg border border-borda bg-painel" open={possiveis.length === 0}>
-          <summary className="flex min-h-[3.75rem] cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 hover:bg-papel focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foco [&::-webkit-details-marker]:hidden">
-            <span className="min-w-0">
-              <span className="block text-[15px] font-semibold text-tinta">
-                {contar(bloqueados.length, "horário bloqueado", "horários bloqueados")}
-              </span>
-              <span className="block text-[13px] text-tinta-auxiliar">Ver o motivo de cada um</span>
-            </span>
-            <ChevronDown aria-hidden="true" size={18} className="text-tinta-auxiliar group-open:rotate-180" />
-          </summary>
-          <ul className="divide-y divide-borda border-t border-borda">
-            {bloqueados.map((item) => {
-              const { nome, detalhe, destino } = descrever(item);
-              return (
-                <li
-                  key={item.chave}
-                  data-destino-estado={item.estado}
-                  data-destino-chave={item.chave}
-                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"
-                >
-                  <div className="min-w-0 flex-1 basis-52">
-                    <p className="text-sm font-semibold text-tinta">{nome}</p>
-                    <p className="text-[13px] leading-snug text-erro-texto">{item.motivo ?? "Bloqueado pelas restrições."}</p>
-                  </div>
-                  {aoForcar ? (
-                    <button
-                      type="button"
-                      onClick={() => aoForcar(destino)}
-                      aria-label={`Forçar alocação em ${nome}, ${detalhe}`}
-                      className="inline-flex h-9 items-center justify-center rounded-full border border-erro-texto/50 bg-painel px-3.5 text-xs font-semibold text-erro-texto hover:bg-erro-fundo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco toque:h-11"
-                    >
-                      Forçar alocação
-                    </button>
-                  ) : null}
-                </li>
-              );
-            })}
+      )}
+      {bloqueadosPorMotivo.size > 0 ? (
+        <Recolhido
+          titulo={contar(candidatos.length - possiveis.length, "horário bloqueado", "horários bloqueados")}
+          aberto={possiveis.length === 0}
+        >
+          <ul className="divide-y divide-borda">
+            {[...bloqueadosPorMotivo].map(([motivo, itens]) => (
+              <li key={motivo} className="px-4 py-2.5">
+                <h3 className="text-[13px] font-semibold leading-snug text-erro-texto">{motivo}</h3>
+                <ul>
+                  {itens.map((item) => {
+                    const { nome, detalhe, destino } = descrever(item);
+                    return (
+                      <li
+                        key={item.chave}
+                        data-destino-estado={item.estado}
+                        data-destino-chave={item.chave}
+                        className="flex min-h-10 items-center justify-between gap-2 py-1"
+                      >
+                        <span className="min-w-0 text-sm text-tinta">{nome}</span>
+                        {aoForcar ? (
+                          <button
+                            type="button"
+                            onClick={() => aoForcar(destino)}
+                            aria-label={`Forçar alocação em ${nome}, ${detalhe}`}
+                            className="inline-flex h-8 shrink-0 items-center justify-center rounded-full border border-erro-texto/50 bg-painel px-3.5 text-xs font-semibold text-erro-texto hover:bg-erro-fundo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco toque:h-11"
+                          >
+                            Forçar
+                          </button>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            ))}
           </ul>
-        </details>
+        </Recolhido>
       ) : null}
     </div>
   );

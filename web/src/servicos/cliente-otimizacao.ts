@@ -220,7 +220,8 @@ export function criarErroHttp(
   }
   if (status === 429) {
     const retryAfterSegundos = interpretarRetryAfter(resposta.headers.get("Retry-After"));
-    const espera = retryAfterSegundos !== undefined ? ` Tente novamente em ${retryAfterSegundos} s.` : " Aguarde um pouco antes de tentar novamente.";
+    // Com o prazo informado, quem mostra o erro conta os segundos; escrito aqui, o número envelheceria.
+    const espera = retryAfterSegundos !== undefined ? "" : " Aguarde um pouco antes de tentar novamente.";
     return new ErroOtimizacao({
       tipo: "limite",
       status,
@@ -234,12 +235,11 @@ export function criarErroHttp(
     });
   }
   if (status === 400) {
-    const detalhe = corpo.problemas.length > 0 ? ` ${corpo.problemas.slice(0, 2).join("; ")}` : "";
     return new ErroOtimizacao({
       tipo: "validacao",
       status,
       ...(corpo.codigo ? { codigo: corpo.codigo } : {}),
-      mensagem: `${corpo.mensagem ?? "A API recusou a requisição por falha de validação ou limite semântico."}${detalhe}`,
+      mensagem: corpo.mensagem ?? "O servidor recusou o projeto. Revise os cadastros e as regras.",
       problemas: corpo.problemas,
     });
   }

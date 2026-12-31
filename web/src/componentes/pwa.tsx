@@ -41,11 +41,11 @@ export function IndicadorRede() {
     <span
       role="status"
       aria-live="polite"
-      title="Sem conexão: os dados locais, a edição manual e a exportação continuam disponíveis."
+      title="Só a otimização precisa de internet."
       className="inline-flex items-center gap-1.5 rounded-sm border border-atencao-texto/40 bg-atencao-fundo px-1.5 py-0.5 text-[11px] font-medium text-atencao-texto"
     >
       <WifiOff aria-hidden="true" size={13} />
-      Offline<span className="max-[22rem]:sr-only"> — dados locais</span>
+      Offline
     </span>
   );
 }

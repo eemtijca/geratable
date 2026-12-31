@@ -8,6 +8,13 @@ import { auditarGrade } from "./auditor";
 import { calcularDiferencaPerturbacao } from "./perturbacao";
 import { dataHoraIsoLocal, gerarId, nomeDiaSemana } from "./utilidades";
 
+export const ROTULOS_SITUACAO: Readonly<Record<Cenario["situacao"], string>> = {
+  rascunho: "Rascunho",
+  em_revisao: "Em revisão",
+  publicado: "Publicado",
+  arquivado: "Arquivado",
+};
+
 export interface OpcoesDuplicacaoCenario {
   manterAlocacoes: boolean;
   manterTravas: boolean;
@@ -284,6 +291,13 @@ export function compararCenarios(projeto: ProjetoGrade): LinhaComparacaoCenario[
   });
 }
 
+interface PosicaoDaAula {
+  dia: number;
+  idTurno: string;
+  indiceTempo: number;
+  idSala?: string;
+}
+
 export interface AlteracaoPerturbacaoEnriquecida {
   id: string;
   idEvento: string;
@@ -296,8 +310,8 @@ export interface AlteracaoPerturbacaoEnriquecida {
   nomesTurmas: string[];
   nomesProfessores: string[];
   severidade: "novo_dia_professor" | "mudanca_dia_turma" | "troca_horario_mesmo_dia";
-  origem: { dia: number; idTurno: string; indiceTempo: number; idSala?: string };
-  destino: { dia: number; idTurno: string; indiceTempo: number; idSala?: string };
+  origem: PosicaoDaAula;
+  destino: PosicaoDaAula;
   origemResumo: string;
   destinoResumo: string;
 }
@@ -307,18 +321,18 @@ export interface DiferencaEnriquecida {
   alteracoes: AlteracaoPerturbacaoEnriquecida[];
 }
 
-function nomesTurno(projeto: ProjetoGrade, idTurno: string): string {
-  return projeto.calendario.turnos.find((t) => t.id === idTurno)?.nome ?? idTurno;
-}
-
-function resumirPosicao(
-  projeto: ProjetoGrade,
-  posicao: { dia: number; idTurno: string; indiceTempo: number; idSala?: string },
-): string {
-  const sala = posicao.idSala
-    ? projeto.entidades.salas.find((s) => s.id === posicao.idSala)?.nome ?? posicao.idSala
-    : null;
-  return `${nomeDiaSemana(posicao.dia)}, ${posicao.indiceTempo + 1}º tempo (${nomesTurno(projeto, posicao.idTurno)})${sala ? ` · ${sala}` : ""}`;
+/** O turno e a sala só entram quando mudaram: a turma da aula já diz os de sempre. */
+function resumirPosicao(projeto: ProjetoGrade, posicao: PosicaoDaAula, outra: PosicaoDaAula): string {
+  const turno = projeto.calendario.turnos.find((t) => t.id === posicao.idTurno);
+  const sala = projeto.entidades.salas.find((s) => s.id === posicao.idSala);
+  return [
+    nomeDiaSemana(posicao.dia),
+    turno?.tempos.find((t) => t.indice === posicao.indiceTempo)?.rotulo ?? `${posicao.indiceTempo + 1}º tempo`,
+    posicao.idTurno !== outra.idTurno && turno?.nome,
+    posicao.idSala !== outra.idSala && (sala?.nome ?? posicao.idSala),
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 export function enriquecerDiferencaPerturbacao(
@@ -349,8 +363,8 @@ export function enriquecerDiferencaPerturbacao(
       severidade: alt.severidade,
       origem: alt.origem,
       destino: alt.destino,
-      origemResumo: resumirPosicao(projeto, alt.origem),
-      destinoResumo: resumirPosicao(projeto, alt.destino),
+      origemResumo: resumirPosicao(projeto, alt.origem, alt.destino),
+      destinoResumo: resumirPosicao(projeto, alt.destino, alt.origem),
     };
   });
   return { diferenca, alteracoes };

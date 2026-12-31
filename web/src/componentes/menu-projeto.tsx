@@ -87,7 +87,9 @@ function SinalProntidao({ etapa }: { etapa: EtapaProntidao | undefined }) {
   return (
     <span className="ml-auto inline-flex" title={etapa.resumo}>
       <Icone aria-hidden="true" size={16} className={bloqueia ? "text-erro-texto" : "text-atencao-texto"} />
-      <span className="sr-only">{bloqueia ? "Impede a otimização" : "Pede atenção"}</span>
+      <span className="sr-only">
+        {bloqueia ? "Impede a otimização" : "Pede atenção"}: {etapa.resumo}
+      </span>
     </span>
   );
 }
@@ -95,7 +97,7 @@ function SinalProntidao({ etapa }: { etapa: EtapaProntidao | undefined }) {
 export interface MenuProjetoProps {
   projeto: ProjetoGrade;
   nomeCenario: string | null;
-  /** Estado do salvamento local e do backup, mostrado ao pé do menu. */
+  /** Estado do salvamento e botão de backup, ao pé da gaveta; a barra larga já os mostra. */
   rodape?: ReactNode;
   aoNavegar?: () => void;
   /** Botão ao lado da marca; a gaveta usa para fechar. */

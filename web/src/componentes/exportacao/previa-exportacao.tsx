@@ -4,7 +4,9 @@ import type { CSSProperties } from "react";
 import {
   DIAS_SEMANA_COMPLETOS,
   DIAS_SEMANA_CURTOS,
+  ROTULOS_SITUACAO_CARGA,
   ROTULOS_TIPO_SALA,
+  destacarSituacaoCarga,
   type BlocoQuadroMestre,
   type CelulaBloco,
   type ConfiguracaoExportacao,
@@ -17,12 +19,13 @@ import {
   type ResumoProfessorExportacao,
   type ResumoOcupacaoSala,
 } from "../../dominio/exportacao/tipos";
+import { contar } from "../../dominio/utilidades";
 
 interface PropsPrevia {
   preparada: ExportacaoPreparada;
   urlBrasao: string | null;
   pagina: number;
-  aba: "pdf" | "excel" | "backup";
+  aba: "pdf" | "excel";
 }
 
 function disciplinaTexto(
@@ -84,7 +87,6 @@ interface PropsGrade {
   blocos: CelulaBloco[];
   config: ConfiguracaoExportacao;
   compacta?: boolean;
-  mostrarLotacao?: boolean;
   chavesJanela?: string[];
   idTurno?: string;
 }
@@ -95,7 +97,6 @@ function TabelaGrade({
   blocos,
   config,
   compacta = false,
-  mostrarLotacao = false,
   chavesJanela = [],
   idTurno,
 }: PropsGrade) {
@@ -161,19 +162,6 @@ function TabelaGrade({
                 {dias.map((dia) => {
                   const bloco = inicios.get(`${dia}|${indiceLinha}`);
                   if (bloco) {
-                    const detalhes: string[] = [];
-                    if (!config.detalhes.ocultarProfessores && bloco.nomesProfessores.length > 0) {
-                      detalhes.push(bloco.nomesProfessores.join(" / "));
-                    }
-                    if (mostrarLotacao) {
-                      detalhes.push(
-                        `${bloco.quantidadeAlunos}/${bloco.capacidadeSala ?? "—"} alunos${
-                          bloco.excessoLotacao ? " · excesso" : ""
-                        }`,
-                      );
-                    } else if (config.detalhes.incluirSala && bloco.nomeSala) {
-                      detalhes.push(bloco.nomeSala);
-                    }
                     return (
                       <td
                         key={dia}
@@ -185,7 +173,7 @@ function TabelaGrade({
                           <span className="block break-words font-bold leading-tight">
                             {disciplinaTexto(config, bloco)}
                           </span>
-                          {detalhes.map((detalhe) => (
+                          {bloco.detalhes.map((detalhe) => (
                             <span key={detalhe} className="block break-words text-[8px] leading-tight">
                               {detalhe}
                             </span>
@@ -240,7 +228,7 @@ function PreviaMural({
         preparada={preparada}
         urlBrasao={urlBrasao}
         titulo={`Mural de Turmas — ${paginaAtual.nomeTurma}`}
-        subtitulo={`Turno: ${paginaAtual.nomeTurno}`}
+        subtitulo={paginaAtual.complemento}
       />
       <TabelaGrade
         linhas={paginaAtual.linhas}
@@ -255,26 +243,16 @@ function PreviaMural({
 function PreviaProfessor({
   preparada,
   professor,
-  urlBrasao,
-  professoresNaPagina,
+  comNome,
 }: {
   preparada: ExportacaoPreparada;
   professor: ResumoProfessorExportacao;
-  urlBrasao: string | null;
-  professoresNaPagina: number;
+  comNome: boolean;
 }) {
   return (
     <div className="flex flex-col gap-2 border-b border-borda pb-3 last:border-b-0 last:pb-0">
-      {professoresNaPagina > 0 ? null : (
-        <CabecalhoPrevia
-          preparada={preparada}
-          urlBrasao={urlBrasao}
-          titulo={`Horário Individual — ${professor.nome}`}
-          subtitulo="Janelas marcadas entre aulas no mesmo dia e turno"
-        />
-      )}
       <div className="rounded-sm border border-borda bg-secundaria/60 px-2 py-1">
-        <p className="text-[11px] font-semibold text-tinta">{professor.nome}</p>
+        {comNome ? <p className="text-[11px] font-semibold text-tinta">{professor.nome}</p> : null}
         <p className="text-[9px] tabular-nums text-tinta-secundaria">
           Aulas: {professor.aulasAlocadas} · Carga: {professor.cargaMinima}–{professor.cargaMaxima} · Dias:{" "}
           {professor.diasTrabalhados} · Janelas: {professor.totalJanelas}
@@ -333,15 +311,13 @@ function PreviaProfessores({
             ? `Horário Individual — ${paginaAtual.professores[0]!.nome}`
             : `Horários Individuais (${paginaAtual.professores.length} docentes)`
         }
-        subtitulo="Células vazias entre aulas são marcadas como janela"
       />
       {paginaAtual.professores.map((professor) => (
         <PreviaProfessor
           key={professor.idProfessor}
           preparada={preparada}
           professor={professor}
-          urlBrasao={urlBrasao}
-          professoresNaPagina={1}
+          comNome={paginaAtual.professores.length > 1}
         />
       ))}
     </div>
@@ -367,7 +343,8 @@ function PreviaSala({
       />
       <p className="rounded-sm border border-borda bg-secundaria/60 px-2 py-1 text-[9px] tabular-nums text-tinta-secundaria">
         Aulas alocadas: {sala.totalAlocacoes} · Taxa de ocupação: {Math.round(sala.taxaOcupacao * 100)}% · Alunos
-        atendidos: {sala.totalAlunosAtendidos} · Excesso de lotação: {sala.excessosLotacao}
+        atendidos: {sala.totalAlunosAtendidos}
+        {sala.excessosLotacao > 0 ? ` · Acima da capacidade: ${contar(sala.excessosLotacao, "aula", "aulas")}` : null}
       </p>
       {sala.turnos.length === 0 ? (
         <p className="text-[10px] text-tinta-secundaria">Sem alocações para este espaço no filtro atual.</p>
@@ -383,7 +360,6 @@ function PreviaSala({
               blocos={turno.blocos}
               config={preparada.config}
               compacta
-              mostrarLotacao
               idTurno={turno.idTurno}
             />
           </section>
@@ -444,7 +420,6 @@ function PreviaQuadroMestre({
         titulo={`Quadro Mestre — ${paginaAtual.nomeTurno}${
           paginaAtual.totalPartes > 1 ? ` · Parte ${paginaAtual.parte} de ${paginaAtual.totalPartes}` : ""
         }`}
-        subtitulo={`${paginaAtual.colunas.length} turma(s) · formato ${a3 ? "A3" : "A4"} paisagem`}
       />
       <div className="rolagem-fina max-w-full overflow-x-auto">
         <table
@@ -575,25 +550,16 @@ function PreviaAuditoria({
   urlBrasao: string | null;
 }) {
   const relatorio = preparada.auditoria;
-  const rotuloSituacao: Record<string, string> = {
-    abaixo: "Abaixo da carga",
-    adequada: "Adequada",
-    acima: "Acima da carga",
-    sem_carga: "Sem carga",
-  };
   return (
     <div className="flex flex-col gap-2">
       <CabecalhoPrevia
         preparada={preparada}
         urlBrasao={urlBrasao}
         titulo="Relatório de Auditoria e Lotação"
-        subtitulo={`${preparada.cenarioNome} · ${
-          preparada.temResultado ? "Auditoria do cenário" : "Cenário sem resultado de otimização"
-        }`}
       />
       <p className="rounded-sm border border-borda bg-secundaria/60 px-2 py-1 text-[9px] tabular-nums text-tinta-secundaria">
         Turmas: {relatorio.totalTurmas} · Docentes: {relatorio.totalProfessores} · Salas: {relatorio.totalSalas} ·
-        Aulas: {relatorio.totalAlocacoes} · Violações: {relatorio.violacoes.length}
+        Aulas alocadas: {relatorio.totalAlocacoes} · Regras violadas: {relatorio.violados.length}
       </p>
       <section aria-label="Resumo de docentes">
         <h3 className="mb-1 text-[10px] font-semibold text-tinta">1. Resumo de docentes</h3>
@@ -618,7 +584,7 @@ function PreviaAuditoria({
                   <td className="px-1.5 py-0.5 text-center">{docente.aulasAlocadas}</td>
                   <td className="px-1.5 py-0.5 text-center">{docente.diasTrabalhados}</td>
                   <td className="px-1.5 py-0.5 text-center">{docente.totalJanelas}</td>
-                  <td className="px-1.5 py-0.5">{rotuloSituacao[docente.situacaoCarga] ?? docente.situacaoCarga}</td>
+                  <td className="px-1.5 py-0.5">{destacarSituacaoCarga(docente.situacaoCarga)}</td>
                 </tr>
               ))}
               {relatorio.professores.length === 0 ? (
@@ -633,7 +599,7 @@ function PreviaAuditoria({
         </div>
         {relatorio.professores.length > 40 ? (
           <p className="mt-0.5 text-[8px] text-tinta-secundaria">
-            Exibindo 40 de {relatorio.professores.length} docentes na pré-visualização; o PDF inclui todos.
+            40 de {relatorio.professores.length} docentes. O PDF traz todos.
           </p>
         ) : null}
       </section>
@@ -667,26 +633,26 @@ function PreviaAuditoria({
       </section>
       <section aria-label="Violações da auditoria">
         <h3 className="mb-1 text-[10px] font-semibold text-tinta">3. Violações da auditoria</h3>
-        {relatorio.violacoes.length === 0 ? (
-          <p className="rounded-sm border border-borda bg-valido-fundo px-2 py-1 text-[9px] text-valido-texto">
-            Nenhuma violação registrada no cenário.
+        {!preparada.temResultado || relatorio.problemas.length + relatorio.violados.length === 0 ? (
+          <p className="rounded-sm border border-borda px-2 py-1 text-[9px] text-tinta">
+            {preparada.temResultado ? "Nenhuma violação." : "Este cenário ainda não tem grade para auditar."}
           </p>
         ) : (
           <ul className="rolagem-fina max-h-40 divide-y divide-borda overflow-auto rounded-sm border border-borda text-[9px]">
-            {relatorio.violacoes.map((violacao) => (
-              <li key={violacao.id} className="px-2 py-1">
-                <span className="font-semibold">{violacao.idRegra}</span> · {violacao.rigor} ·{" "}
-                {violacao.penalidade.toFixed(1)} — {violacao.descricao}
+            {relatorio.problemas.map((problema) => (
+              <li key={problema} className="bg-atencao-fundo px-2 py-1">
+                {problema}
+              </li>
+            ))}
+            {relatorio.violados.map((item) => (
+              <li key={item.id} className="px-2 py-1">
+                <span className="font-semibold">{item.titulo}</span> ·{" "}
+                {contar(item.violacoes, "violação", "violações")} · custo {item.penalidade.toLocaleString("pt-BR")}
               </li>
             ))}
           </ul>
         )}
       </section>
-      {!preparada.temResultado ? (
-        <p className="rounded-sm border border-atencao-texto/40 bg-atencao-fundo px-2 py-1 text-[9px] text-atencao-texto">
-          Este cenário ainda não possui resultado de otimização; a auditoria será preenchida após a execução do motor.
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -705,12 +671,6 @@ function PreviaExcel({ preparada }: { preparada: ExportacaoPreparada }) {
   ];
   return (
     <div className="flex flex-col gap-2">
-      <CabecalhoPrevia
-        preparada={preparada}
-        urlBrasao={null}
-        titulo="Pasta de Trabalho Excel (.xlsx)"
-        subtitulo="Abas administrativas, fórmulas nativas e Base Plana normalizada"
-      />
       <div className="flex flex-wrap gap-1">
         {abas.map((aba) => (
           <span key={aba} className="max-w-full rounded-sm border border-borda bg-secundaria px-1.5 py-0.5 text-[8px] font-medium text-tinta">
@@ -741,7 +701,7 @@ function PreviaExcel({ preparada }: { preparada: ExportacaoPreparada }) {
                   <td className="px-1.5 py-0.5 text-center">{docente.aulasAlocadas}</td>
                   <td className="px-1.5 py-0.5 text-center">{docente.diasTrabalhados}</td>
                   <td className="px-1.5 py-0.5 text-center">{docente.totalJanelas}</td>
-                  <td className="px-1.5 py-0.5">{docente.situacaoCarga}</td>
+                  <td className="px-1.5 py-0.5">{ROTULOS_SITUACAO_CARGA[docente.situacaoCarga]}</td>
                 </tr>
               ))}
               {planilha.docentes.length === 0 ? (
@@ -756,9 +716,7 @@ function PreviaExcel({ preparada }: { preparada: ExportacaoPreparada }) {
         </div>
       </section>
       <section aria-label="Prévia da Base Plana">
-        <h3 className="mb-1 text-[10px] font-semibold text-tinta">
-          Base Plana (Dados) — {planilha.basePlana.length} linha(s), sem células mescladas
-        </h3>
+        <h3 className="mb-1 text-[10px] font-semibold text-tinta">Base Plana (Dados)</h3>
         <div className="rolagem-fina max-h-48 overflow-auto rounded-sm border border-borda">
           <table className="w-full border-collapse text-left text-[8px] tabular-nums">
             <thead className="sticky top-0 bg-secundaria">
@@ -792,7 +750,7 @@ function PreviaExcel({ preparada }: { preparada: ExportacaoPreparada }) {
         </div>
         {planilha.basePlana.length > 8 ? (
           <p className="mt-0.5 text-[8px] text-tinta-secundaria">
-            Exibindo as 8 primeiras de {planilha.basePlana.length} linhas; a planilha contém todas.
+            8 de {planilha.basePlana.length} linhas. A planilha traz todas.
           </p>
         ) : null}
       </section>
@@ -827,20 +785,6 @@ export function PreviaExportacao({ preparada, urlBrasao, pagina, aba }: PropsPre
       <div className="mx-auto min-w-0 w-full max-w-4xl rounded-sm border border-borda bg-painel p-3">
         {aba === "excel" ? (
           <PreviaExcel preparada={preparada} />
-        ) : aba === "backup" ? (
-          <div className="flex flex-col gap-1.5">
-            <CabecalhoPrevia
-              preparada={preparada}
-              urlBrasao={urlBrasao}
-              titulo="Backup portátil .grade.json"
-              subtitulo="Contrato v1 completo, com projetos, cenários, regras e resultados"
-            />
-            <p className="text-[10px] text-tinta-secundaria">
-              O arquivo inclui {preparada.resumo.turmas} turma(s), {preparada.resumo.professores} docente(s),{" "}
-              {preparada.resumo.salas} espaço(s) e {preparada.resumo.alocacoes} aula(s) alocadas no cenário ativo.
-              Preferências de impressão e brasão ficam somente neste dispositivo.
-            </p>
-          </div>
         ) : preparada.config.pdf.layout === "mural_turmas" ? (
           <PreviaMural preparada={preparada} pagina={pagina} urlBrasao={urlBrasao} />
         ) : preparada.config.pdf.layout === "professores" ? (

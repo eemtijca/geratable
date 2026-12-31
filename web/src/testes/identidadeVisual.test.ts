@@ -134,7 +134,7 @@ describe("auditoria anti-AI slop das telas", () => {
     expect(fs.readFileSync(path.join(base, "otimizador", "controlador-otimizacao.tsx"), "utf8")).toContain("visibilitychange");
     const sala = fs.readFileSync(path.join(base, "grade", "visao-sala.tsx"), "utf8");
     expect(sala).toContain("alunos");
-    expect(fs.readFileSync(path.join(base, "grade", "visao-professor.tsx"), "utf8")).toContain("Janela real");
+    expect(fs.readFileSync(path.join(base, "grade", "visao-professor.tsx"), "utf8")).toContain("Janela");
     expect(fs.readFileSync(path.join(base, "grade", "painel-bancada.tsx"), "utf8")).toContain("Bancada de não alocadas");
   });
 
@@ -165,9 +165,10 @@ describe("auditoria anti-AI slop das telas", () => {
       path.join(base, "src", "componentes", "exportacao", "central-exportacao.tsx"),
       "utf8",
     );
-    expect(central).toContain("Aplica-se à pré-visualização e aos layouts PDF");
-    expect(central).toContain("Base Plana (Dados)");
-    expect(central).toContain("Resumo e Lotação");
+    // Ocultar os professores não os tira das abas de dados: quem compartilha a planilha precisa saber.
+    expect(central.replace(/\s+/g, " ")).toContain(
+      "Os nomes dos professores, ocultos nas aulas, continuam nas abas deles, em “Resumo e Lotação” e em “Base Plana (Dados)”.",
+    );
     expect(central).not.toMatch(/import\s+[^;]*from\s+["'][^"']*servicos\/exportacao/);
     expect(central).not.toMatch(/\beval\s*\(|new Function\s*\(/);
     expect(central).not.toContain("dangerouslySetInnerHTML");

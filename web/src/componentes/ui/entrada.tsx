@@ -1,4 +1,5 @@
-import { cloneElement, isValidElement, type ComponentProps, type ReactNode } from "react";
+import { cloneElement, isValidElement, useState, type ComponentProps, type ReactNode } from "react";
+import { Search } from "lucide-react";
 import { cn } from "./utilitarios";
 
 const BASE_ENTRADA =
@@ -16,12 +17,35 @@ export function SelecaoNativa({ className, ...props }: ComponentProps<"select">)
   return <select className={cn(BASE_ENTRADA, "h-9 pr-8 toque:h-11", className)} {...props} />;
 }
 
+/** A partir de quantos itens uma lista ganha campo de busca. */
+const ITENS_PARA_BUSCAR = 9;
+
+/** Busca de uma lista. Sem o campo na tela, o termo digitado antes não filtra: não haveria como limpá-lo. */
+export function useBusca(totalDeItens: number) {
+  const [termo, setBusca] = useState("");
+  const buscavel = totalDeItens >= ITENS_PARA_BUSCAR;
+  return { buscavel, busca: buscavel ? termo : "", setBusca };
+}
+
+export function CampoBusca({ rotulo, className, ...props }: ComponentProps<"input"> & { rotulo: string }) {
+  return (
+    <div className={cn("relative", className)}>
+      <Search
+        aria-hidden="true"
+        size={15}
+        className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-tinta-auxiliar"
+      />
+      <Entrada type="search" aria-label={rotulo} placeholder={rotulo} className="pl-8" {...props} />
+    </div>
+  );
+}
+
 interface PropsCampo {
   id: string;
+  /** Quase todo campo é obrigatório, então só o opcional se identifica, com “(opcional)” no fim. */
   rotulo: string;
   erro?: string;
   dica?: string;
-  obrigatorio?: boolean;
   className?: string;
   children: ReactNode;
 }
@@ -31,7 +55,6 @@ export function Campo({
   rotulo,
   erro,
   dica,
-  obrigatorio,
   className,
   children,
 }: PropsCampo) {
@@ -55,7 +78,6 @@ export function Campo({
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
       <label htmlFor={id} className="text-xs font-semibold tracking-wide text-tinta-secundaria">
         {rotulo}
-        {obrigatorio ? <span aria-hidden="true"> *</span> : null}
       </label>
       {conteudo}
       {dica ? (
