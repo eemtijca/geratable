@@ -18,24 +18,18 @@ const COR_DA_MUDANCA = {
   troca_horario_mesmo_dia: "info",
 } as const;
 
-/** Leva a grade até a aula, sem sair da visão em uso quando ela pode mostrá-la. */
-function mostrarNaGrade(aula: AulaNaGrade) {
-  const { visao, irPara } = useInterfaceGrade.getState();
-  if (visao === "professor") irPara("professor", aula.professores[0]!.id, aula);
-  else if (visao === "sala" && aula.idSala) irPara("sala", aula.idSala, aula);
-  else irPara("turma", aula.turmas[0]!.id, aula);
-}
-
 /** O que mudou em relação à grade de referência. */
 export function PainelDiff({
   projeto,
   grade,
   diferenca,
+  aoEscolher,
   aoFechar,
 }: {
   projeto: ProjetoGrade;
   grade: readonly AulaNaGrade[];
   diferenca: DiferencaPerturbacao;
+  aoEscolher: (aula: AulaNaGrade) => void;
   aoFechar?: () => void;
 }) {
   const destacar = useInterfaceGrade((s) => s.destacarAlteracoes);
@@ -71,7 +65,7 @@ export function PainelDiff({
               </h3>
               <Lista>
                 {doTipo.map((aula) => (
-                  <LinhaQueAbre key={aula.id} acao="Ir para alteração de" aoAbrir={() => mostrarNaGrade(aula)}>
+                  <LinhaQueAbre key={aula.id} acao="Ir para alteração de" aoAbrir={() => aoEscolher(aula)}>
                     <SiglaDisciplina disciplina={aula.disciplina} />
                     <span className="min-w-0 flex-1 text-[13px] leading-snug text-tinta-secundaria">
                       <span className="block break-words text-sm font-semibold text-tinta">

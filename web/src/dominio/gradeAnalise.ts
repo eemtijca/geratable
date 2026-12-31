@@ -111,6 +111,14 @@ export function aulasDe<A extends DadosDaAula & { idSala?: string }>(
   });
 }
 
+/** Onde ver a aula mudando o mínimo na tela: quem já está em exibição, outro da mesma visão ou a turma dela. */
+export function ondeVer(aula: AulaNaGrade, visao: VisaoEntidade | "geral", id: string): [VisaoEntidade, string] {
+  if (visao !== "geral" && aulasDe([aula], visao, id).length > 0) return [visao, id];
+  if (visao === "professor") return [visao, aula.professores[0]!.id];
+  if (visao === "sala" && aula.idSala) return [visao, aula.idSala];
+  return ["turma", aula.turmas[0]!.id];
+}
+
 /** O que se diz de um horário do professor, além de ter aula ou não. */
 export type MarcaHorario = "indisponivel" | "preferencial" | "janela";
 

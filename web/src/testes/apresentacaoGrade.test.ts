@@ -4,7 +4,14 @@ import { projetoComResultado } from "./auxiliaresGrade";
 import { descreverSalas, primeiroNome } from "../componentes/grade/grade-utils";
 import type { Sala } from "../contratos/entidades";
 import { atendeContraste } from "../dominio/contraste";
-import { detalharBancada, detalharGrade, juntarSeguidas, marcarHorarios, recortarGrade } from "../dominio/gradeAnalise";
+import {
+  detalharBancada,
+  detalharGrade,
+  juntarSeguidas,
+  marcarHorarios,
+  ondeVer,
+  recortarGrade,
+} from "../dominio/gradeAnalise";
 import { antesDoIntervalo, chaveSlot, emSequencia, listarJanelas, obterBlocoDaAlocacao } from "../dominio/gradeBlocos";
 import { coresDisciplinaParaFundo } from "../dominio/identidade";
 import { resumirSituacaoGrade } from "../dominio/situacao";
@@ -69,6 +76,22 @@ describe("recortes da grade", () => {
     const { aulas, turnos } = recortarGrade(projeto, grade, "turma", turma.id);
     expect(aulas.length).toBeGreaterThan(0);
     expect(turnos.map(({ id }) => id).sort()).toEqual([anterior, turma.idTurno].sort());
+  });
+
+  it("para mostrar uma aula, muda o mínimo do que está na tela", () => {
+    const { projeto } = projetoComResultado(3);
+    const { turmas, professores } = projeto.entidades;
+    const daGrade = detalharGrade(projeto, projeto.cenarios[0]!).find(({ idSala }) => idSala)!;
+    const aula = { ...daGrade, turmas: turmas.slice(0, 2), professores: professores.slice(0, 2) };
+    for (const [visao, donos] of [["turma", turmas], ["professor", professores]] as const) {
+      const [primeiro, segundo, outro] = donos.map(({ id }) => id);
+      expect(ondeVer(aula, visao, segundo!)).toEqual([visao, segundo]);
+      expect(ondeVer(aula, visao, outro!)).toEqual([visao, primeiro]);
+    }
+    expect(ondeVer(aula, "sala", "outra")).toEqual(["sala", aula.idSala]);
+    // A visão que não tem como mostrá-la dá lugar à da turma.
+    expect(ondeVer({ ...aula, idSala: undefined }, "sala", "outra")).toEqual(["turma", turmas[0]!.id]);
+    expect(ondeVer(aula, "geral", aula.idTurno)).toEqual(["turma", turmas[0]!.id]);
   });
 
   it("janela é o tempo vazio entre a primeira e a última aula do dia", () => {

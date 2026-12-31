@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Activity, ArrowRightLeft, FileText, Inbox, Play, ShieldCheck, type LucideIcon } from "lucide-react";
 import type { Cenario } from "../../contratos/cenarios";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
-import { aulasDe, detalharBancada, detalharGrade } from "../../dominio/gradeAnalise";
+import { aulasDe, detalharBancada, detalharGrade, ondeVer } from "../../dominio/gradeAnalise";
 import type { SlotGrade } from "../../dominio/tipos";
 import { somar } from "../../dominio/utilidades";
 import { useArmazenamentoProjeto, useCenarioAtivo } from "../../estado/armazenamento";
@@ -242,7 +242,13 @@ function GradeInterativa({ projeto, cenario }: PropsDoCenario) {
         );
       case "alteracoes":
         return diferenca ? (
-          <PainelDiff projeto={projeto} grade={grade} diferenca={diferenca} aoFechar={aoFechar} />
+          <PainelDiff
+            projeto={projeto}
+            grade={grade}
+            diferenca={diferenca}
+            aoEscolher={(aula) => useInterfaceGrade.getState().irPara(...ondeVer(aula, visao, id), aula)}
+            aoFechar={aoFechar}
+          />
         ) : null;
       case "auditoria":
         return <PainelAuditoria projeto={projeto} idCenario={cenario.id} aoFechar={aoFechar} />;
