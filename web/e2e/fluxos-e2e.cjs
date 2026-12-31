@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { PDFDocument } = require("pdf-lib");
 const ExcelJS = require("exceljs");
+const { fluxosGuiados } = require("./guiado.cjs");
 
 const BASE = (process.env.E2E_BASE_URL ?? "http://web:4173").replace(/\/+$/, "");
 const REPO = process.env.E2E_REPO ?? "/repo";
@@ -1667,6 +1668,7 @@ async function main() {
     ["fluxo14-encaixar-toque", celularPequeno, fluxo14EncaixarNoCelular],
     ["fluxo15-filtros", celular, fluxo15FiltrosSemControle],
     ["fluxo16-importar-duas-abas", celular, fluxo16ImportarNoProjetoQueMudou],
+    ...fluxosGuiados({ BASE, desktop, celularPequeno, importarProjeto, lerCenario, lerResultado, ajustarLimite, desabilitarFileSystemAccess }),
   ];
   const filtro = process.env.E2E_FILTRO ?? "";
   const resultados = [];

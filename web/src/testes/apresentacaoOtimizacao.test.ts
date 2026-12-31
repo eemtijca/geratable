@@ -43,7 +43,7 @@ describe("acompanhamento em linguagem escolar", () => {
     const raiz = path.join(RAIZ_REPOSITORIO, "web/src/componentes");
     const guia = path.join(raiz, "guiado");
     const arquivos = ["acompanhamento.tsx", "resultado.tsx", "painel-conflito-iis.tsx"].map((nome) => path.join(raiz, "otimizador", nome));
-    if (fs.existsSync(guia)) arquivos.push(...fs.readdirSync(guia).filter((f) => f.endsWith(".tsx")).map((f) => path.join(guia, f)));
+    arquivos.push(...fs.readdirSync(guia).filter((f) => f.endsWith(".tsx")).map((f) => path.join(guia, f)));
     for (const arquivo of arquivos) {
       const fonte = fs.readFileSync(arquivo, "utf8").replace(/^import .*;|^\s*\/\/.*$/gm, "");
       expect(fonte, path.basename(arquivo)).not.toMatch(INTERNOS);

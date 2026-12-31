@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Loader2, Menu, Redo2, Save, Undo2 } from "lucide-react";
 import { contar } from "../dominio/utilidades";
+import { requisitosMinimos } from "../dominio/preparacao";
 import {
   LIMITE_EDICOES_BACKUP,
   useArmazenamentoProjeto,
@@ -15,6 +16,8 @@ import {
 } from "../estado/armazenamento";
 import { salvarBackup } from "../servicos/backup-projeto";
 import { useAcao } from "./acao";
+import { EntradaGuia } from "./guiado/entrada";
+import { ROTA_GUIA } from "./guiado/navegacao";
 import { MarcaGeraTable } from "./marca";
 import { MenuGaveta, MenuLateral, tituloDaArea } from "./menu-projeto";
 import { PainelOtimizacao } from "./otimizador/painel-otimizacao";
@@ -68,6 +71,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
   const carregado = useArmazenamentoProjeto((s) => s.carregado);
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
+  const rascunho = useArmazenamentoProjeto((s) => s.rascunhoAtivo);
   const edicoesSemBackup = useArmazenamentoProjeto((s) => s.edicoesSemBackup);
   const nomeCenario = useCenarioAtivo()?.nome ?? null;
   const podeDesfazer = usePodeDesfazer();
@@ -88,6 +92,22 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", aoEsconder);
     return () => document.removeEventListener("visibilitychange", aoEsconder);
   }, []);
+
+  if (carregado && (projeto || rascunho) && pathname.replace(/\/$/, "") === ROTA_GUIA) {
+    return <><AjustesAoAbrir />{children}</>;
+  }
+  if (carregado && rascunho) {
+    return (
+      <main id="conteudo-principal" className="mx-auto grid max-w-xl gap-4 p-5">
+        <h1 className="text-xl font-semibold">Conclua a preparação para abrir o Modo avançado</h1>
+        <ul className="list-disc pl-4 text-sm">
+          {requisitosMinimos(rascunho.dados).map((p) => <li key={p.motivo}>{p.motivo}</li>)}
+        </ul>
+        <EntradaGuia revisao />
+        <Link href="/" prefetch={false} className={classeBotao()}>Voltar aos projetos</Link>
+      </main>
+    );
+  }
 
   const botaoBackup = (className: string) => (
     <Botao
@@ -142,6 +162,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
               {projeto ? (
                 <>
                   <EstadoDoSalvamento className="hidden px-2 md:flex" />
+                  <div className="hidden sm:block"><EntradaGuia /></div>
                   <Botao
                     tamanho="icone"
                     title="Desfazer (Ctrl+Z)"
@@ -200,6 +221,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
           rodape={
             <div className="flex flex-col gap-2 pb-1 pt-2 md:hidden">
               <EstadoDoSalvamento className="flex" />
+              <div className="sm:hidden"><EntradaGuia /></div>
               {botaoBackup("w-full")}
             </div>
           }

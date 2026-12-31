@@ -13,6 +13,7 @@ export interface NavegacaoLocal {
   modo: "guiado" | "avancado";
   tela: TelaGuiada;
   idTurma?: string;
+  idProfessor?: string;
   origem?: "branco";
   ajuste?: Passo;
   parcialAceito?: string;

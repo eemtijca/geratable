@@ -15,6 +15,7 @@ import { salvarBackup } from "../servicos/backup-projeto";
 import { useAcao } from "./acao";
 import { useEdicaoNoDialogo, type EditorProps } from "./edicao";
 import { rotaDaEtapa } from "./menu-projeto";
+import { EntradaGuia } from "./guiado/entrada";
 import { Botao, classeBotao } from "./ui/botao";
 import { Dialogo } from "./ui/dialogo";
 import { Campo, Entrada } from "./ui/entrada";
@@ -206,6 +207,10 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
         </Botao>
       </div>
 
+      {situacao.estado === "sem_grade" && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-borda bg-painel p-3 text-sm">
+        <p>{etapas.length ? "Confira as pendências da escola passo a passo." : "Confira os dados da escola antes de gerar os horários."}</p>
+        <EntradaGuia revisao />
+      </div>}
       <div className="grid items-start gap-3 md:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3">
           <section

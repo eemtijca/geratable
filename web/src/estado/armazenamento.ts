@@ -7,7 +7,7 @@ import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { ResultadoOtimizacao } from "../contratos/resultado";
 import { apresentarResultado, type Encerramento, type SituacaoProposta } from "../dominio/apresentacaoOtimizacao";
 import { guardarCenario, novoCenario } from "../dominio/cenarios";
-import { conferirProjeto } from "../dominio/coerencia";
+import { conferirProjeto, podarDisponibilidade } from "../dominio/coerencia";
 import { criarRascunho, migrarRascunho, type RascunhoLocal } from "../dominio/rascunho";
 import { dataHoraIsoLocal, gerarId } from "../dominio/utilidades";
 import { esquecerArquivo } from "../servicos/arquivo-grade";
@@ -201,7 +201,8 @@ export function criarArmazenamentoProjeto(
           if (!atual || get().convertendo) return { ok: false, motivo: "Aguarde a abertura do projeto." };
           const dados = typeof edicao === "function" ? produce(atual.dados, (r) => { edicao(r); }) : edicao;
           try {
-            const rascunhoAtivo = migrarRascunho({ ...atual, revisao: atual.revisao + 1, dados: carimbarEdicao(dados) });
+            const candidato = dados.calendario === atual.dados.calendario ? dados : podarDisponibilidade(dados).projeto;
+            const rascunhoAtivo = migrarRascunho({ ...atual, revisao: atual.revisao + 1, dados: carimbarEdicao(candidato) });
             set({ rascunhoAtivo });
             agendarSalvamento();
             void naFila(gravarPendente);
