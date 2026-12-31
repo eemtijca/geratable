@@ -31,6 +31,7 @@ const numero = z.number().optional();
 
 const eventoSchema = z.object({
   evento: z.string(),
+  codigoErro: z.string().nullish(),
   posicaoFila: numero,
   tempoEstimadoEsperaSegundos: numero,
   tempoMs: numero,

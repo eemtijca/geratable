@@ -359,6 +359,32 @@ function fluxosGuiados({
     );
     assert.ok(monitor.headersSse.every((h) => h["x-token-otimizacao"]));
   };
+  // O executor só inicia o trabalhador depois deste teste. Assim não disputamos a fila com o motor.
+  if (process.env.E2E_SEM_TRABALHADOR === "1") {
+    const cancelarNaFila = async (page) => {
+      page.setDefaultTimeout(15000);
+      await importarProjeto(page, lerCenario("01_"), "fila-de-teste.grade.json");
+      await botao(page, "Revisar no Modo guiado").click();
+      await botao(page, "Próximo passo · Revisão").click();
+      for (const acao of ["Gerar horários", "Tentar de novo"]) {
+        // Aceitar o segundo pedido da mesma origem comprova a liberação da trava do primeiro.
+        const pedido = page.waitForResponse(
+          (r) => r.url().endsWith("/api/otimizacoes") && r.request().method() === "POST",
+        );
+        await botao(page, acao).click();
+        assert.equal((await pedido).status(), 202);
+        const fila = page.locator('[data-estado-otimizacao="enfileirada"]');
+        await botao(fila, "Cancelar pedido").waitFor();
+        assert.doesNotMatch(await fila.innerText(), /melhor resultado|guardar a proposta/i);
+        const parada = page.waitForResponse((r) => r.url().endsWith("/parar") && r.request().method() === "POST");
+        await botao(fila, "Cancelar pedido").click();
+        assert.equal((await parada).status(), 202);
+        await page.getByText("Pedido cancelado na fila.", { exact: true }).waitFor();
+        assert.equal(await page.evaluate(() => sessionStorage.getItem("geratable:otimizacao-ativa")), null);
+      }
+    };
+    return [["fluxo22-fila-guiado", celularPequeno, cancelarNaFila]];
+  }
   return [
     ["fluxo17-guiado", desktop, caminho],
     ["fluxo17-guiado", celularPequeno, caminho],

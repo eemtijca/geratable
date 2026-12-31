@@ -8,7 +8,7 @@ import { contar, nomeDiaSemanaCompleto } from "./utilidades";
 
 export type EstadoExecucaoOtimizacao =
   "ocioso" | "criando" | "enfileirada" | "executando" | "cancelando" | "concluida" | "cancelada" | "erro";
-export type Encerramento = "proposta" | "parada" | "tempo";
+export type Encerramento = "proposta" | "parada" | "tempo" | "cancelamentoNaFila";
 export type SituacaoProposta = "completa" | "incompleta" | "rever" | "conflito" | "ausente";
 export type FalhaGeracao =
   "conexao" | "ocupado" | "expirou" | "tamanho" | "dados" | "servico" | "tempo" | "gravar";
@@ -76,6 +76,7 @@ export function apresentarGeracao(
     descricao,
     acao,
     emCurso,
+    podeCancelar: estado === "enfileirada" && !semContato,
     podeParar,
     sucesso,
     duracao,
@@ -109,7 +110,11 @@ export function apresentarGeracao(
     case "criando":
       return mensagem("Preparando", "Enviando os dados necessários para montar os horários.", "Aguardar o pedido");
     case "enfileirada":
-      return mensagem("Aguardando a vez", "Isso pode levar alguns minutos.", "Aguardar a vez");
+      return mensagem(
+        "Aguardando a vez",
+        "O pedido está na fila. Você pode cancelá-lo e tentar mais tarde.",
+        "Cancelar pedido",
+      );
     case "executando":
       return temProposta
         ? mensagem(
@@ -130,6 +135,12 @@ export function apresentarGeracao(
       );
     case "concluida":
     case "cancelada": {
+      if (fim === "cancelamentoNaFila")
+        return mensagem(
+          "Pedido cancelado na fila.",
+          "A geração não começou. Você pode fazer outro pedido.",
+          "Tentar de novo",
+        );
       if (situacao === "conflito")
         return mensagem(
           "Não é possível montar os horários com estas condições.",

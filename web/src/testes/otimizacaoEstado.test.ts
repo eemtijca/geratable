@@ -33,10 +33,10 @@ function responder(eventos: (() => Response)[], situacao: () => Response = () =>
 }
 
 /** Segura os eventos até o teste entregá-los. */
-function prenderEventos(): (resposta: Response) => void {
+function prenderEventos(situacao = "executando"): (resposta: Response) => void {
   let soltar: (resposta: Response) => void = () => undefined;
   const presos = new Promise<Response>((pronto) => (soltar = pronto));
-  responder([]);
+  responder([], () => json({ situacao }));
   const comum = servidor.getMockImplementation()!;
   servidor.mockImplementation((url, opcoes) => (String(url).endsWith("/eventos") ? presos : comum(url, opcoes)));
   return soltar;
@@ -243,6 +243,22 @@ describe("otimização", () => {
       origem: null,
       erro: { message: expect.stringContaining("erro interno") },
     });
+  });
+
+  it("cancela na fila sem gerar horários nem deixar pedido para retomar", async () => {
+    const { useArmazenamentoProjeto, useAviso } = await modulos();
+    const antes = useArmazenamentoProjeto.getState().projetoAtivo;
+    const soltar = prenderEventos("na_fila");
+    await estado.iniciarOtimizacao();
+    await vi.waitFor(() => expect(estado.useOtimizacao.getState().estado).toBe("enfileirada"));
+    await estado.pararOtimizacao();
+    await estado.pararOtimizacao();
+    expect(servidor.mock.calls.filter(([url]) => String(url).endsWith("/parar"))).toHaveLength(1);
+    soltar(sse(evento("cancelado", { codigoErro: "cancelado_na_fila" })));
+    await depois();
+    expect(useAviso.getState().aviso?.texto).toBe("Pedido cancelado na fila.");
+    expect(guardado.getItem("geratable:otimizacao-ativa")).toBeNull();
+    expect(useArmazenamentoProjeto.getState().projetoAtivo).toBe(antes);
   });
 
   it("parada, usa a melhor grade; sem nenhuma, diz que não encontrou", async () => {

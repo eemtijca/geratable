@@ -31,7 +31,17 @@ describe("acompanhamento em linguagem escolar", () => {
     expect(relato.titulo && relato.descricao && relato.acao).toBeTruthy();
     expect(relato.duracao).toContain("3 minutos");
     expect(relato.sucesso || relato.podeParar).toBe(false);
+    expect(relato.podeCancelar).toBe(estado === "enfileirada");
     expect(JSON.stringify(relato)).not.toMatch(INTERNOS);
+  });
+
+  it("distingue cancelar na fila de guardar uma proposta", () => {
+    expect(apresentarGeracao({ estado: "enfileirada" }, 60)).toMatchObject({
+      acao: "Cancelar pedido",
+      podeCancelar: true,
+      podeParar: false,
+    });
+    expect(apresentarGeracao({ estado: "enfileirada", semContato: true }, 60).podeCancelar).toBe(false);
   });
 
   it.each(falhas)("explica a falha %s sem apresentar sucesso", (motivo) => {

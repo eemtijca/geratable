@@ -72,6 +72,11 @@ export function Acompanhamento({ espera }: { espera?: number }) {
           <p>{relato.duracao}</p>
           <TempoDecorrido desde={origem.criadoEm} />
           {erro && <p role="alert">O pedido de parada não chegou. Tente de novo.</p>}
+          {relato.podeCancelar && (
+            <Botao className="min-h-11 w-full" onClick={() => void pararOtimizacao()}>
+              {relato.acao}
+            </Botao>
+          )}
           {estado === "executando" && (
             <>
               <p id="ajuda-parada">

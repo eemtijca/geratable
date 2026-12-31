@@ -125,14 +125,15 @@ export async function iniciarOtimizacao(): Promise<void> {
 }
 
 export async function pararOtimizacao(): Promise<void> {
-  if (!emCurso) return;
+  const referencia = emCurso;
   const { estado } = useOtimizacao.getState();
+  if (!referencia || (estado !== "enfileirada" && estado !== "executando")) return;
   useOtimizacao.setState({ estado: "cancelando", erro: null });
   try {
-    await pedirParada(emCurso);
+    await pedirParada(referencia);
   } catch (erro) {
     // Ela continua no servidor: o painel volta a oferecer a parada.
-    if (emCurso) useOtimizacao.setState({ estado, erro: comoErro(erro) });
+    if (emCurso === referencia) useOtimizacao.setState({ estado, erro: comoErro(erro) });
   }
 }
 
@@ -200,7 +201,7 @@ async function registrar(referencia: ReferenciaOtimizacao, evento: EventoOtimiza
 /** Aplica a grade, se houver, ao projeto de que ela saiu, e conta como terminou. */
 async function encerrar(
   { idProjeto, idCenario }: ReferenciaOtimizacao,
-  { evento, resultado }: EventoOtimizacao,
+  { evento, resultado, codigoErro }: EventoOtimizacao,
   estado: EstadoExecucaoOtimizacao,
 ): Promise<void> {
   if (evento === "erro") {
@@ -212,7 +213,9 @@ async function encerrar(
   if (tempo && !temGrade && !inviavel) {
     return falhar(new ErroOtimizacao("O tempo terminou sem uma proposta.", { motivo: "tempo" }));
   }
-  const fim: Encerramento = tempo ? "tempo" : evento === "cancelado" || resultado?.status === "cancelado" ? "parada" : "proposta";
+  const fim: Encerramento = tempo ? "tempo"
+    : evento === "cancelado" && codigoErro === "cancelado_na_fila" && !resultado ? "cancelamentoNaFila"
+    : evento === "cancelado" || resultado?.status === "cancelado" ? "parada" : "proposta";
   let consequencia: string | null = null;
   let situacao: SituacaoProposta = "ausente";
   let idDestino: string | undefined;
