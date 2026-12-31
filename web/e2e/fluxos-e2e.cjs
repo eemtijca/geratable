@@ -1578,6 +1578,48 @@ async function fluxo15FiltrosSemControle(page) {
   await tipos.waitFor({ state: "detached", timeout: 10000 });
 }
 
+/** A conferência vale para o projeto escolhido e como ele está na hora de importar. */
+async function fluxo16ImportarNoProjetoQueMudou(page, contexto) {
+  const [integral, pequena] = [lerResultado(8, 0), lerResultado(1, 0)];
+  await importarProjeto(page, integral, "escola-integral-destino.grade.json");
+  await importarProjeto(page, pequena, "escola-pequena-destino.grade.json");
+  const linhas = ["Professor;Disciplina", `Pessoa Nova;${integral.entidades.disciplinas[0].nome}`];
+  const conferir = async (aba) => {
+    await abrirRota(aba, "/importar/");
+    await aba.locator('input[type="file"]').first().setInputFiles({
+      name: "professores.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(linhas.join("\r\n"), "utf8"),
+    });
+    await escolherDestino(aba, integral);
+  };
+  const escolherDestino = async (aba, { projeto }) => {
+    await aba.getByLabel("Projeto de destino").selectOption({ label: projeto.nomeEscola });
+    await retirar(aba, false).waitFor({ timeout: 10000 });
+  };
+  const retirar = (aba, checked) =>
+    aba.getByRole("switch", { name: "Retirar do projeto o que não está na planilha", checked });
+
+  // O que se tira de um projeto não vale para o outro.
+  await conferir(page);
+  await retirar(page, false).tap();
+  await retirar(page, true).waitFor({ timeout: 10000 });
+  await escolherDestino(page, pequena);
+  await escolherDestino(page, integral);
+
+  // Outra aba importou a mesma planilha durante a conferência desta: não resta o que gravar.
+  const outra = await contexto.newPage();
+  await conferir(outra);
+  await outra.getByRole("button", { name: "Importar", exact: true }).tap();
+  await esperarAviso(outra, "Planilha importada.");
+  await page.waitForTimeout(700);
+  const importar = page.getByRole("button", { name: "Importar", exact: true });
+  await importar.tap();
+  await esperarAviso(page, "O projeto já tem tudo o que a planilha traz.");
+  assert.equal(await importar.isDisabled(), true);
+  assert.equal(await page.getByText("Planilha importada.").count(), 0);
+}
+
 async function main() {
   fs.mkdirSync(ARTEFATOS, { recursive: true });
   const browser = await chromium.launch({
@@ -1624,6 +1666,7 @@ async function main() {
     ["fluxo14-encaixar-toque", celular, fluxo14EncaixarNoCelular],
     ["fluxo14-encaixar-toque", celularPequeno, fluxo14EncaixarNoCelular],
     ["fluxo15-filtros", celular, fluxo15FiltrosSemControle],
+    ["fluxo16-importar-duas-abas", celular, fluxo16ImportarNoProjetoQueMudou],
   ];
   const filtro = process.env.E2E_FILTRO ?? "";
   const resultados = [];

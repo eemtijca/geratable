@@ -90,9 +90,11 @@ export function AssistenteImportacao() {
     });
 
   const escolherDestino = (id: string) =>
-    executar(async () =>
-      setExistente(id === NOVO ? null : await useArmazenamentoProjeto.getState().obterProjetoLocal(id)),
-    );
+    executar(async () => {
+      setExistente(id === NOVO ? null : await useArmazenamentoProjeto.getState().obterProjetoLocal(id));
+      // O que se tira de um projeto não vale para o outro.
+      setRetirar(false);
+    });
 
   const concluir = () =>
     executar(async () => {
@@ -101,7 +103,9 @@ export function AssistenteImportacao() {
         if (!(await abrirProjeto(existente.projeto.id))) throw new Error("Não foi possível abrir o projeto.");
         // Uma grade pode ter ficado pronta durante a conferência: a planilha entra no projeto como ele está agora.
         const { projetoAtivo } = useArmazenamentoProjeto.getState();
-        const { projeto } = preverImportacao(projetoAtivo, emBranco, abas, retirar);
+        const { projeto, impedimento } = preverImportacao(projetoAtivo, emBranco, abas, retirar);
+        // O que mudou nele também pode impedir a importação: a conferência volta à tela com o motivo.
+        if (impedimento) return setExistente(projetoAtivo);
         if (!gravar(projeto, "Planilha importada.")) return;
       } else {
         const { projeto } = importacao!;
