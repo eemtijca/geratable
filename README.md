@@ -27,6 +27,18 @@ GeraTable é um gerador de horários escolares de código aberto para escolas p�
 
 O GeraTable resolve a montagem e a revisão de horários escolares sem transformar dados escolares em produto. Todo projeto fica no dispositivo de quem o utiliza, com salvamento automático no navegador e backup portátil em arquivo `.grade.json`. O servidor stateless recebe apenas o recorte do cenário ativo, processa uma otimização por vez e devolve o resultado por SSE em memória volátil.
 
+## Como montar os horários
+
+Escolha **Começar em branco** para entrar no **Modo guiado**. A preparação reúne escola e horários, turmas e salas, disciplinas e professores, aulas de cada turma, preferências e revisão. O próximo passo acompanha os dados que faltam. É possível começar pelos cadastros já disponíveis e voltar mais tarde.
+
+O rascunho fica em **Em preparação** neste navegador. Escolha **Continuar preparação** para retomá-lo. Quando os dados mínimos passam pela validação, o projeto entra na lista de projetos salvos e pode ter um backup `.grade.json`. Até lá, limpar os dados do navegador ou excluir o rascunho apaga o preenchimento.
+
+Quem usa um modelo pronto, importa dados ou abre um projeto existente começa no **Modo avançado**, com a grade interativa e todos os cadastros. Os dois modos editam o mesmo projeto e compartilham Desfazer e Refazer. A escolha do modo fica no navegador.
+
+**Gerar horários** precisa de internet. O acompanhamento explica a espera, o tempo de busca e quando há uma proposta disponível. A conferência mostra quantas aulas receberam horário, quais condições foram cumpridas e quais preferências ficaram pendentes. Uma proposta incompleta exige confirmação. Se houver condições incompatíveis, a tela indica onde corrigi-las.
+
+Ao reabrir um projeto guiado com horários prontos, use **Abrir horários** para consultar por turma, trocar duas aulas ou exportar PDF e Excel. **Preparar outra versão** mantém os horários em uso até a confirmação da substituição. Se os cadastros tiverem mudado, a consulta dos horários anteriores depende do histórico deste navegador. Exporte-os para levar uma cópia legível a outro aparelho.
+
 ## Arquitetura Local-First
 
 ```mermaid
@@ -41,7 +53,7 @@ flowchart LR
   T -->|subprocesso descartável| M[MotorCli CP-SAT]
 ```
 
-- **Sem contas e sem banco de dados:** cadastros, grades, preferências e exportações vivem no IndexedDB e em arquivos `.grade.json`.
+- **Armazenamento local**. Os cadastros e cenários validados podem sair em um backup `.grade.json`. Rascunhos, histórico de consulta, navegação, brasão e preferências de exportação ficam no aparelho.
 - **Exportação 100% local:** cinco layouts PDF vetoriais (Colorido Pastel ou Econômico P&B), planilha Excel `.xlsx` com fórmulas nativas, brasão local, File System Access (`Ctrl+S`) e Web Share API.
 - **PWA offline:** rotas, fontes, chunks dinâmicos e exportações funcionam sem rede; `/api`, `/saude`, `/metricas` e SSE nunca entram no cache.
 - **Motor verificável:** a modelagem CP-SAT é prototipada em Python, congelada em oito cenários sintéticos e portada para C# com paridade estrutural, de auditoria e de IIS.
@@ -171,6 +183,8 @@ Os pipelines em `.github/workflows/` cobrem:
 | `Infra Docker` | Hadolint, Compose/Caddy, build real das imagens, endurecimento via `docker inspect`, smoke de produção com SSE real e Zero-PII. |
 
 Localmente, `infra/scripts/ensaiar-producao.sh` executa a bateria completa (5× Cenário 05 com RAM antes/pico/depois, fila concorrente, abuso 413/400/401/429, CORS, XFF forjado, `/metricas`, Zero-PII e Zero-Disco) e `infra/scripts/executar-e2e-producao.sh` valida Playwright sob CSP estrita nos dois modos de Caddy.
+
+Para verificar o caminho guiado, rode `E2E_FILTRO=guiado bash web/e2e/executar-e2e.sh`. A bateria em Docker usa dados sintéticos, geração real e telas de 1280 e 320 px. Inclui preparação offline, troca de modo, conflito, resultado parcial, comparação e exportação.
 
 ## Documentação
 
