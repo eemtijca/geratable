@@ -90,14 +90,14 @@ Para ensaiar a stack de produção localmente, crie um `.env` a partir de `.env.
 ## Fluxo de branches e commits
 
 1. Atualize a `main` e crie uma branch `tipo/descricao-curta` (minúsculas, hífens, sem acento): `feat/`, `fix/`, `hotfix/`, `docs/`, `test/`, `refactor/`, `perf/`, `chore/`, `ci/` ou `release/`. O check `validar` recusa nomes fora do padrão, inclusive os gerados por ferramentas de IA.
-2. Faça commits atômicos em Conventional Commits em português: `tipo(escopo): descrição`.
+2. Faça commits atômicos em Conventional Commits em português, no presente do indicativo: `tipo(escopo): descrição`. Use “adiciona”, “corrige”, “implementa”, não “adicione”, “corrija”, “implemente”.
 3. Use `Assisted-by: ferramenta:modelo` quando houver geração relevante por IA.
 4. Antes de publicar, limpe o histórico com `git rebase -i --autosquash` se necessário e revise o diff (`git diff --check`).
 5. Abra um único pull request por assunto com `gh pr create`, corpo baseado em `.github/pull_request_template.md` (não use `--fill`) e etiquetas obrigatórias.
 
 ## Pull requests, etiquetas e revisão
 
-- Título em Conventional Commits; corpo com descrição, validações executadas em contêineres, riscos/migrações e checklist preenchido.
+- Título em Conventional Commits, no presente do indicativo; corpo com descrição, validações executadas em contêineres, riscos/migrações e checklist preenchido.
 - Aplique por ação humana com `gh pr create --label` ou `gh pr edit --add-label`:
   - tipo: `bug`, `enhancement`, `documentation`, `dependencies`, `refactor`, `testes`, `ci`, `desempenho` ou `manutencao`;
   - área: `area: api`, `area: web`, `area: laboratorio-python`, `area: benchmarks`, `area: infra`, `area: docs` ou `area: governanca`;

@@ -14,7 +14,7 @@ Guia técnico obrigatório para qualquer agente de IA ou pessoa que trabalhe no 
 
 ### Commits
 
-- Conventional Commits em português, no imperativo, com escopo opcional: `tipo(escopo): descrição`.
+- Conventional Commits em português, no presente do indicativo, com escopo opcional: `tipo(escopo): descrição`. Use a terceira pessoa — “adiciona”, “corrige”, “implementa” —, não o imperativo com “você” — “adicione”, “corrija”, “implemente”.
 - Tipos: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `chore`, `ci`, `build`, `revert` e `deps`.
 - Commits atômicos: uma mudança lógica completa por commit, sem trabalho em andamento nem correção de revisão no histórico publicado.
 - Antes de publicar, limpe a branch com `git rebase -i --autosquash` quando tiver usado `--fixup`.
