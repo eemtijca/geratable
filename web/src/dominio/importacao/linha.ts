@@ -16,7 +16,7 @@ export interface Citavel<T> {
   cadastra: boolean;
   achar: (nome: string) => T | undefined;
   citar: (nome: string) => T | undefined;
-  /** Se o nome está no cadastro ou aparece sozinho em alguma célula da planilha. */
+  /** Se o nome está no cadastro ou aparece sozinho em alguma coluna que entra. */
   conhece: (nome: string) => boolean;
 }
 

@@ -106,17 +106,15 @@ function abrirProjeto(
     de
       .filter(({ campos }) => campos.includes(campo))
       .flatMap(({ campos, linhas }) => linhas.map(({ celulas }) => celulas[campos.indexOf(campo)] ?? ""));
+  const sozinho = (celula: string) => celula.split(/[;,|\n]/).filter((nome) => !JUNTA_NOMES.test(nome));
   /** Os nomes que a planilha traz por inteiro ou sem outro ao lado, para saber se “A e B” são dois. */
   const sozinhos = new Set(
     abas
       .flatMap(({ campos, linhas }) =>
-        linhas.flatMap(({ celulas }) =>
-          celulas.flatMap((celula, i) =>
-            campos[i] === "nome" || campos[i] === "disciplina"
-              ? celula
-              : celula.split(/[;,|\n]/).filter((nome) => !JUNTA_NOMES.test(nome)),
-          ),
-        ),
+        campos.flatMap((campo, i) => {
+          const celulas = campo ? linhas.map((linha) => linha.celulas[i] ?? "") : [];
+          return campo === "nome" || campo === "disciplina" ? celulas : celulas.flatMap(sozinho);
+        }),
       )
       .map(chave),
   );

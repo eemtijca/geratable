@@ -233,6 +233,16 @@ describe("projeto novo", () => {
     expect(citados("6A", "Arte e Cultura, C++")[1]).toEqual(["Arte e Cultura", "C++", "Física"]);
   });
 
+  it("o que fica de fora da importação não diz o que é um nome por si", () => {
+    const professores = "Professor;Disciplinas;Observações\nPessoa Um;Arte e Cultura;Arte\nPessoa Dois;História;Cultura\n";
+    const exemplos = "Exemplo;Resposta\n1;Arte\n2;Cultura\n";
+    expect(csv(exemplos)).toMatchObject({ linhas: [{ celulas: ["1", "Arte"] }, { celulas: ["2", "Cultura"] }] });
+    expect(mapearAba(csv(exemplos)).categoria).toBeNull();
+    const { projeto, leituras } = importarCsvs(emBranco(), professores, exemplos);
+    expect(erros({ leituras })).toEqual([]);
+    expect(nomes(projeto.entidades.disciplinas)).toEqual(["Arte e Cultura", "História"]);
+  });
+
   it("quem não diz a unidade fica na que a planilha dá a todos os outros", () => {
     const { entidades } = importarCsvs(
       emBranco(),
