@@ -16,6 +16,7 @@ import {
   type ResultadoOperacaoGrade,
 } from "../dominio/grade";
 import { guardarNaLista } from "../dominio/cadastros";
+import { conferirProjeto } from "../dominio/coerencia";
 import { descreverPosicao } from "../dominio/gradeAnalise";
 import { auditGradeSeguro, sincronizarResultado } from "../dominio/gradeAuditoria";
 import { chaveSlot, listarBlocosPendentes, obterBlocosEvento } from "../dominio/gradeBlocos";
@@ -600,6 +601,24 @@ describe("regras em conflito, pelo IIS real do Cenário 06", () => {
     expect(intacta).toMatchObject({ rigor: "obrigatoria" });
     expect(projeto.cenarios[0]!.resultado).toBeUndefined();
     expect(projetoGradeSchema.safeParse(projeto).success).toBe(true);
+  });
+
+  it("a correção vale mesmo com outro cenário partindo deste", () => {
+    const { projeto, cenario } = carregar06();
+    projeto.cenarios.push(definirReferencia(novoCenario(projeto.cenarios, "Derivado"), cenario.id));
+    expect(projetoGradeSchema.safeParse(projeto).success).toBe(true);
+    const [regra] = lerConflito(projeto, cenario)!.regras;
+    for (const corrigir of [
+      (rascunho: ProjetoGrade) => relaxarRegra(rascunho, cenario.id, regra!),
+      (rascunho: ProjetoGrade) => soltarTravas(rascunho, cenario.id, []),
+    ]) {
+      const corrigido = structuredClone(projeto);
+      corrigir(corrigido);
+      const conferido = conferirProjeto(corrigido);
+      if (!conferido.ok) throw new Error(conferido.motivo);
+      expect(conferido.projeto.cenarios[1]!.perturbacao.ativa).toBe(false);
+      expect(conferido.avisos).toHaveLength(1);
+    }
   });
 
   it("leva cada limite a quem o muda, e não aponta a regra que o motor cita só como referência", () => {

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { gravar } from "../componentes/edicao";
+import type { Cenario } from "../contratos/cenarios";
 import { projetarRequisicaoOtimizacao, projetoGradeSchema, type ProjetoGrade } from "../contratos/indice";
 import { auditarGrade } from "../dominio/auditor";
 import { conferirProjeto, recuperarProjeto } from "../dominio/coerencia";
@@ -229,6 +230,24 @@ describe("conferência de cada edição antes de gravar", () => {
       }
     }
     expect(testadas).toBeGreaterThan(30);
+  });
+
+  it.each<[string, (base: Cenario) => void]>([
+    ["descartada", (base) => void delete base.resultado],
+    ["que ficou sem aulas", (base) => void (base.resultado!.alocacoes = [])],
+  ])("o cenário que partia de uma grade %s passa a gerar do zero, e o aviso diz qual", (_como, esvaziar) => {
+    const { projeto } = projetoComResultado(7, 1);
+    const derivado = projeto.cenarios[1]!;
+    const { projeto: novo, avisos } = aceitar(editar(projeto, ({ cenarios }) => esvaziar(cenarios[0]!)));
+    const { opcoesOtimizador, perturbacao, resultado } = novo.cenarios[1]!;
+    expect(opcoesOtimizador.modo).toBe("do_zero");
+    expect(perturbacao).toEqual({ ativa: false, pesos: derivado.perturbacao.pesos });
+    expect(resultado!.alocacoes).toEqual(derivado.resultado!.alocacoes);
+    // Sem referência, a distância até ela sai da medida.
+    expect(resultado!.diferencaPerturbacao).toBeUndefined();
+    expect(resultado!.auditoria).toEqual(auditarGrade(projetarRequisicaoOtimizacao(novo, derivado.id), resultado!).itens);
+    expect(resultado!.auditoria.length).toBe(derivado.resultado!.auditoria.length - 1);
+    expect(avisos).toEqual([`“${derivado.nome}” vai gerar do zero ao otimizar, porque a grade de referência não existe mais.`]);
   });
 });
 

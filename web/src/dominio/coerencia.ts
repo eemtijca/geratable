@@ -4,6 +4,7 @@ import { projetoGradeSchema, type ProjetoGrade } from "../contratos/projetoGrade
 import type { PosicaoAlocacao, ResultadoOtimizacao } from "../contratos/resultado";
 import type { RegraPersonalizada } from "../contratos/restricoes";
 import { encadearTempos, terminaDepoisDaMeiaNoite } from "./calendario";
+import { definirReferencia } from "./cenarios";
 import { sincronizarResultado } from "./gradeAuditoria";
 import { chaveSlot } from "./gradeBlocos";
 import { guardarEventoProvisorio } from "./matriz";
@@ -165,9 +166,16 @@ function diagnosticoCitaAusente(resultado: ResultadoOtimizacao, existentes: Exis
   );
 }
 
+/** Cenários que mudariam o mínimo em relação a uma grade que não existe mais. */
+function semReferencia({ cenarios }: ProjetoGrade): Cenario[] {
+  const comGrade = new Set(cenarios.filter(({ resultado }) => resultado?.alocacoes.length).map(({ id }) => id));
+  return cenarios.filter(({ perturbacao }) => perturbacao.ativa && !comGrade.has(perturbacao.idCenarioBase!));
+}
+
 /**
  * Solta da grade o que perdeu o lugar: aula em dia ou tempo que deixou de existir volta para a bancada,
- * aula de evento excluído sai e aula em sala excluída fica sem sala. As travas acompanham.
+ * aula de evento excluído sai e aula em sala excluída fica sem sala. As travas acompanham. O cenário que
+ * perdeu a grade de referência passa a gerar do zero.
  */
 function soltarDaGrade(projetoEntrada: ProjetoGrade): {
   projeto: ProjetoGrade;
@@ -191,7 +199,7 @@ function soltarDaGrade(projetoEntrada: ProjetoGrade): {
           [origem, destino].some((posicao) => semLugar({ ...posicao, idEvento }) || semSala(posicao)),
         )));
 
-  if (!projetoEntrada.cenarios.some(precisaDeAjuste)) {
+  if (!projetoEntrada.cenarios.some(precisaDeAjuste) && semReferencia(projetoEntrada).length === 0) {
     return { projeto: projetoEntrada, idsAjustados: [], avisos: [] };
   }
 
@@ -224,16 +232,15 @@ function soltarDaGrade(projetoEntrada: ProjetoGrade): {
     resultado.auditoria = resultado.auditoria.filter((item) => !itemDeRegraAusente(item));
     delete resultado.diferencaPerturbacao;
   }
-  // Sem diagnóstico não há resultado, e perturbação mínima exige uma base com resultado.
-  for (const cenario of projeto.cenarios) {
-    const { ativa, idCenarioBase, pesos } = cenario.perturbacao;
-    if (!ativa || projeto.cenarios.some((item) => item.id === idCenarioBase && item.resultado)) continue;
-    cenario.perturbacao = { ativa: false, pesos };
-    cenario.opcoesOtimizador.modo = "do_zero";
-    delete cenario.resultado?.diferencaPerturbacao;
-  }
 
   const onde = idsAjustados.length > 1 ? ` em ${idsAjustados.length} cenários` : "";
+  const soltos = semReferencia(projeto);
+  for (const cenario of soltos) {
+    Object.assign(cenario, definirReferencia(cenario, ""));
+    delete cenario.resultado?.diferencaPerturbacao;
+    idsAjustados.push(cenario.id);
+  }
+
   const avisos = [
     contagem.bancada > 0
       ? `${contar(contagem.bancada, "aula voltou", "aulas voltaram")} para a bancada${onde}.`
@@ -245,6 +252,9 @@ function soltarDaGrade(projetoEntrada: ProjetoGrade): {
       ? `${contar(contagem.semSala, "aula ficou", "aulas ficaram")} sem sala definida${onde}.`
       : null,
     contagem.diagnosticos > 0 ? "O diagnóstico de inviabilidade anterior foi descartado." : null,
+    soltos.length > 0
+      ? `${enumerar(soltos.map(({ nome }) => `“${nome}”`), 3)} ${soltos.length === 1 ? "vai" : "vão"} gerar do zero ao otimizar, porque a grade de referência não existe mais.`
+      : null,
   ].filter((aviso) => aviso !== null);
   return { projeto, idsAjustados, avisos };
 }
