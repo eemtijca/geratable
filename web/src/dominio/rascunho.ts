@@ -12,7 +12,10 @@ const dadosLocais = projetoGradeBaseSchema.extend({
     turnos: z.array(calendarioSchema.shape.turnos.element).max(6),
   }),
   entidades: entidadesSchema.extend({
-    unidades: z.array(entidadesSchema.shape.unidades.element.extend({ nome: z.string().max(120) })).min(1).max(20),
+    unidades: z
+      .array(entidadesSchema.shape.unidades.element.extend({ nome: z.string().max(120) }))
+      .min(1)
+      .max(20),
     disciplinas: z.array(entidadesSchema.shape.disciplinas.element).max(200),
     salas: z.array(entidadesSchema.shape.salas.element).max(200),
     turmas: z.array(entidadesSchema.shape.turmas.element).max(60),
@@ -20,12 +23,14 @@ const dadosLocais = projetoGradeBaseSchema.extend({
   matrizCurricular: z.array(projetoGradeBaseSchema.shape.matrizCurricular.element).max(1500),
 });
 
-const formato = z.strictObject({
-  versao: z.literal(1),
-  id: z.string().min(1),
-  revisao: z.number().int().nonnegative(),
-  dados: dadosLocais,
-}).refine((r) => r.id === r.dados.projeto.id);
+const formato = z
+  .strictObject({
+    versao: z.literal(1),
+    id: z.string().min(1),
+    revisao: z.number().int().nonnegative(),
+    dados: dadosLocais,
+  })
+  .refine((r) => r.id === r.dados.projeto.id);
 
 export type RascunhoLocal = z.infer<typeof formato>;
 
@@ -44,6 +49,7 @@ export function migrarRascunho(registro: unknown): RascunhoLocal {
     return formato.parse({ ...registro, versao: 1, revisao: 0 });
   }
   const lido = formato.safeParse(registro);
-  if (!lido.success) throw new Error("Não foi possível ler esta preparação. O original foi mantido neste aparelho.");
+  if (!lido.success)
+    throw new Error("Não foi possível ler esta preparação. O original foi mantido neste aparelho.");
   return lido.data;
 }

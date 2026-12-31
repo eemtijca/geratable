@@ -6,11 +6,20 @@ import { contar, enumerar, nomeDiaSemanaCompleto } from "./utilidades";
 
 /** Um bloqueio cobre um dia em todos os turnos ou um turno em todos os dias. */
 export function gruposDeHorarios({ diasLetivos, turnos }: Calendario) {
-  const todos = diasLetivos.flatMap((dia) => turnos.flatMap((t) => t.tempos.map((tempo) =>
-    ({ dia, idTurno: t.id, indiceTempo: tempo.indice }))));
+  const todos = diasLetivos.flatMap((dia) =>
+    turnos.flatMap((t) => t.tempos.map((tempo) => ({ dia, idTurno: t.id, indiceTempo: tempo.indice }))),
+  );
   return [
-    ...diasLetivos.map((dia) => ({ id: `dia-${dia}`, nome: nomeDiaSemanaCompleto(dia), horarios: todos.filter((h) => h.dia === dia) })),
-    ...turnos.map((t) => ({ id: `turno-${t.id}`, nome: t.nome, horarios: todos.filter((h) => h.idTurno === t.id) })),
+    ...diasLetivos.map((dia) => ({
+      id: `dia-${dia}`,
+      nome: nomeDiaSemanaCompleto(dia),
+      horarios: todos.filter((h) => h.dia === dia),
+    })),
+    ...turnos.map((t) => ({
+      id: `turno-${t.id}`,
+      nome: t.nome,
+      horarios: todos.filter((h) => h.idTurno === t.id),
+    })),
   ].filter((g) => g.horarios.length);
 }
 
@@ -21,15 +30,21 @@ export function bloqueiosInteiros(calendario: Calendario, professor: Professor) 
   const usados = new Set<string>();
   const grupos = gruposDeHorarios(calendario).filter((g) => {
     const chaves = g.horarios.map(chaveSlot);
-    if (!chaves.every((chave) => bloqueados.has(chave)) || chaves.every((chave) => usados.has(chave))) return false;
+    if (!chaves.every((chave) => bloqueados.has(chave)) || chaves.every((chave) => usados.has(chave)))
+      return false;
     chaves.forEach((chave) => usados.add(chave));
     return true;
   });
   const individuais = professor.disponibilidade.filter((d) => !usados.has(chaveSlot(d)));
-  const descricao = [
-    grupos.length ? `Não pode dar aula em ${enumerar(grupos.map((g) => g.nome))}.` : "",
-    individuais.length ? `${contar(individuais.length, "horário individual definido", "horários individuais definidos")} no Modo avançado.` : "",
-  ].filter(Boolean).join(" ") || "Pode dar aula em todos os horários.";
+  const descricao =
+    [
+      grupos.length ? `Não pode dar aula em ${enumerar(grupos.map((g) => g.nome))}.` : "",
+      individuais.length
+        ? `${contar(individuais.length, "horário individual definido", "horários individuais definidos")} no Modo avançado.`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" ") || "Pode dar aula em todos os horários.";
   return { grupos, individuais, descricao };
 }
 

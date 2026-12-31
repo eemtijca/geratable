@@ -93,7 +93,8 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("visibilitychange", aoEsconder);
   }, []);
 
-  if (carregado && (projeto || rascunho) && pathname.replace(/\/$/, "") === ROTA_GUIA) {
+  const guiado = pathname.replace(/\/$/, "") === ROTA_GUIA;
+  if (carregado && (projeto || rascunho) && guiado) {
     return <><AjustesAoAbrir />{children}</>;
   }
   if (carregado && rascunho) {
@@ -134,6 +135,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh bg-papel [--altura-cabecalho:3.5rem] tela-baixa:[--altura-cabecalho:0px]">
+      {guiado && <title>Preparação — GeraTable</title>}
       {projeto ? <MenuLateral projeto={projeto} nomeCenario={nomeCenario} /> : null}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 bg-papel tela-baixa:static">

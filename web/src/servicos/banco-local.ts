@@ -8,6 +8,7 @@ import type { BrasaoArmazenado } from "../dominio/exportacao/tipos";
 import type { Passo, TelaGuiada } from "../dominio/preparacao";
 import { validarConversao } from "../dominio/preparacao";
 import { migrarRascunho, type RascunhoLocal } from "../dominio/rascunho";
+import type { HorariosPreservados } from "../dominio/versoes";
 
 export interface NavegacaoLocal {
   modo: "guiado" | "avancado";
@@ -18,6 +19,9 @@ export interface NavegacaoLocal {
   ajuste?: Passo;
   parcialAceito?: string;
   idProposta?: string;
+  /** Consultar outro cenário no avançado não substitui a versão em uso. */
+  idEmUso?: string;
+  idConsulta?: string;
   ultimaGeracao?: { id: string; resolvidoEm: string; fim: Encerramento };
 }
 
@@ -30,6 +34,7 @@ export interface ResumoRascunho {
 interface RegistroProjetoLocal {
   id: string;
   projeto: ProjetoGrade;
+  historico?: HorariosPreservados[];
   atualizadoEm: string;
 }
 
@@ -87,6 +92,7 @@ class BancoGeratable extends Dexie {
 
 interface LeituraProjeto {
   projeto: ProjetoGrade;
+  historico?: HorariosPreservados[];
   /** Vazio quando o registro estava íntegro. */
   ajustes: string[];
 }
@@ -104,7 +110,7 @@ export interface RepositorioLocal extends RepositorioRascunhos {
   salvarNavegacao(id: string, navegacao: NavegacaoLocal): Promise<void>;
   listarResumos(): Promise<ResumoProjetoLocal[]>;
   obterProjeto(id: string): Promise<LeituraProjeto | null>;
-  salvarProjeto(projeto: ProjetoGrade): Promise<void>;
+  salvarProjeto(projeto: ProjetoGrade, historico?: HorariosPreservados[]): Promise<void>;
   excluirProjeto(id: string): Promise<void>;
   obterProjetoAtivoId(): Promise<string | null>;
   definirProjetoAtivoId(id: string | null): Promise<void>;
@@ -214,13 +220,15 @@ export function criarRepositorioLocal(nomeBanco = "geratable-local"): Repositori
       const registro = await obterBanco().projetos.get(id);
       if (!registro) return null;
       const { projeto } = registro;
-      return projetoGradeSchema.safeParse(projeto).success ? { projeto, ajustes: [] } : recuperarProjeto(projeto);
+      const leitura = projetoGradeSchema.safeParse(projeto).success ? { projeto, ajustes: [] } : recuperarProjeto(projeto);
+      return leitura && registro.historico ? { ...leitura, historico: registro.historico } : leitura;
     },
-    async salvarProjeto(projeto: ProjetoGrade) {
+    async salvarProjeto(projeto, historico) {
       const id = projeto.projeto.id;
       await obterBanco().projetos.put({
         id,
         projeto: structuredClone(projeto),
+        ...(historico?.length ? { historico } : {}),
         atualizadoEm: projeto.projeto.atualizadoEm,
       });
     },

@@ -25,7 +25,11 @@ function TempoDecorrido({ desde }: { desde: number }) {
     return () => window.clearInterval(relogio);
   }, []);
   const segundos = Math.max(0, Math.floor((agora - desde) / 1000));
-  return <p className="tabular-nums">Tempo decorrido {Math.floor(segundos / 60)}:{String(segundos % 60).padStart(2, "0")}</p>;
+  return (
+    <p className="tabular-nums">
+      Tempo decorrido {Math.floor(segundos / 60)}:{String(segundos % 60).padStart(2, "0")}
+    </p>
+  );
 }
 
 export function Acompanhamento() {
@@ -38,21 +42,31 @@ export function Acompanhamento() {
         <p className="text-lg font-semibold text-tinta">{relato.titulo}</p>
         <p className="mt-1">{relato.descricao}</p>
       </div>
-      {relato.emCurso && origem && <>
-        <p>{relato.duracao}</p>
-        <TempoDecorrido desde={origem.criadoEm} />
-        {erro && <p role="alert">O pedido de parada não chegou. Tente de novo.</p>}
-        {estado === "executando" && <>
-          <p id="ajuda-parada">{relato.podeParar
-            ? "Ao parar, você mantém a melhor proposta encontrada até agora."
-            : "Você poderá parar e guardar o resultado assim que recebermos uma proposta e houver conexão."}</p>
-          <Botao className="h-auto min-h-11 w-full py-2" aria-describedby="ajuda-parada"
-            disabled={!relato.podeParar} onClick={() => void pararOtimizacao()}>
-            <Square aria-hidden="true" size={15} className="shrink-0" />
-            {relato.podeParar ? relato.acao : "Parar a geração"}
-          </Botao>
-        </>}
-      </>}
+      {relato.emCurso && origem && (
+        <>
+          <p>{relato.duracao}</p>
+          <TempoDecorrido desde={origem.criadoEm} />
+          {erro && <p role="alert">O pedido de parada não chegou. Tente de novo.</p>}
+          {estado === "executando" && (
+            <>
+              <p id="ajuda-parada">
+                {relato.podeParar
+                  ? "Ao parar, você mantém a melhor proposta encontrada até agora."
+                  : "Você poderá parar e guardar o resultado assim que recebermos uma proposta e houver conexão."}
+              </p>
+              <Botao
+                className="h-auto min-h-11 w-full py-2"
+                aria-describedby="ajuda-parada"
+                disabled={!relato.podeParar}
+                onClick={() => void pararOtimizacao()}
+              >
+                <Square aria-hidden="true" size={15} className="shrink-0" />
+                {relato.podeParar ? relato.acao : "Parar a geração"}
+              </Botao>
+            </>
+          )}
+        </>
+      )}
     </div>
   );
 }

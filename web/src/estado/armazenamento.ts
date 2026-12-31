@@ -10,6 +10,7 @@ import { guardarCenario, novoCenario } from "../dominio/cenarios";
 import { conferirProjeto, podarDisponibilidade } from "../dominio/coerencia";
 import { criarRascunho, migrarRascunho, type RascunhoLocal } from "../dominio/rascunho";
 import { dataHoraIsoLocal, gerarId } from "../dominio/utilidades";
+import { podeUsar, preservarHorarios, type HorariosPreservados } from "../dominio/versoes";
 import { esquecerArquivo } from "../servicos/arquivo-grade";
 import { repositorioLocal, type NavegacaoLocal, type RepositorioLocal, type ResumoProjetoLocal, type ResumoRascunho } from "../servicos/banco-local";
 import { avisar } from "./aviso";
@@ -26,6 +27,7 @@ interface EstadoArmazenamento {
   rascunhoAtivo: RascunhoLocal | null;
   convertendo: boolean;
   navegacao: NavegacaoLocal;
+  historico: HorariosPreservados[];
   navegar: (mudanca: Partial<NavegacaoLocal>) => Promise<void>;
   iniciarRascunho: () => Promise<void>;
   abrirRascunho: (id: string) => Promise<void>;
@@ -69,7 +71,7 @@ interface EstadoArmazenamento {
 }
 
 /** O que vai para o banco do projeto aberto ou do que recebe uma grade sem estar aberto. */
-interface Guardado extends Pick<EstadoArmazenamento, "idCenarioAtivo" | "edicoesSemBackup" | "ultimoBackupNome"> {
+interface Guardado extends Pick<EstadoArmazenamento, "idCenarioAtivo" | "edicoesSemBackup" | "ultimoBackupNome" | "historico"> {
   projetoAtivo: ProjetoGrade;
 }
 
@@ -78,6 +80,7 @@ const SEM_PROJETO = {
   rascunhoAtivo: null,
   convertendo: false,
   navegacao: NAVEGACAO_INICIAL,
+  historico: [] as HorariosPreservados[],
   projetoAtivo: null,
   idCenarioAtivo: null,
   salvamento: "ocioso",
@@ -100,6 +103,18 @@ function carimbarEdicao(projeto: ProjetoGrade): ProjetoGrade {
 function cenarioValido(projeto: ProjetoGrade | null, idCenario: string | null): string | null {
   const cenarios = projeto?.cenarios ?? [];
   return cenarios.some((c) => c.id === idCenario) ? idCenario : cenarios[0]?.id ?? null;
+}
+
+/** A versão escolhida pela escola independe do cenário que está sendo inspecionado na grade. */
+export function idParaUso({ navegacao, projetoAtivo, idCenarioAtivo }:
+  Pick<EstadoArmazenamento, "navegacao" | "projetoAtivo" | "idCenarioAtivo">) {
+  return projetoAtivo?.cenarios.find((c) => c.id === navegacao.idEmUso)?.id ?? idCenarioAtivo;
+}
+
+export function cenarioEmUso(estado: EstadoArmazenamento) {
+  const id = idParaUso(estado);
+  return estado.historico.find((h) => h.cenario.id === id)?.cenario ??
+    estado.projetoAtivo?.cenarios.find((c) => c.id === id);
 }
 
 /** A causa mais comum tem nome. Das outras basta a primeira linha: nas seguintes, o banco local a repete. */
@@ -243,7 +258,7 @@ export function criarArmazenamentoProjeto(
         abrirProjeto: (id) =>
           naFila(async () => {
             await gravarPendente();
-            if (get().projetoAtivo?.projeto.id === id) return true;
+            if (soNaMemoria(id)) return true;
             exigirBackup();
             const aberto = await lerProjeto(id);
             if (!aberto) return false;
@@ -309,7 +324,7 @@ export function criarArmazenamentoProjeto(
             if (!projeto) return null;
             const cenario = projeto.cenarios.find(({ id }) => id === idCenario);
             if (!cenario) return { ok: false, motivo: "O cenário da otimização não existe mais neste projeto." };
-            const preservar = !!cenario.resultado?.alocacoes.length;
+            const preservar = !!cenario.resultado?.alocacoes.length || dono.historico.some((h) => h.cenario.id === idCenario);
             if (preservar && projeto.cenarios.length >= 50) {
               return { ok: false, motivo: "Já há 50 versões. Libere espaço no Modo avançado e tente de novo." };
             }
@@ -319,9 +334,10 @@ export function criarArmazenamentoProjeto(
             if (!conferido.ok) return conferido;
             const guardado = conferido.projeto.cenarios.find((c) => c.id === destino.id)!;
             const { situacao } = apresentarResultado(conferido.projeto, guardado, fim);
-            const separada = destino.id !== dono.idCenarioAtivo;
+            const separada = destino.id !== idParaUso(dono);
             const navegacao: NavegacaoLocal = {
               ...dono.navegacao,
+              idEmUso: !separada && situacao === "completa" ? destino.id : separada ? idParaUso(dono) ?? undefined : dono.navegacao.idEmUso,
               idProposta: separada ? destino.id : undefined,
               ultimaGeracao: { id: destino.id, resolvidoEm: resultado.resolvidoEm, fim },
             };
@@ -342,8 +358,14 @@ export function criarArmazenamentoProjeto(
           }).catch((erro) => ({ ok: false, motivo: `O navegador não salvou a grade (${causaDe(erro)}).` })),
 
         definirCenarioAtivo: (idCenario) => {
-          const { projetoAtivo } = get();
+          const { projetoAtivo, navegar, navegacao, idCenarioAtivo } = get();
           if (!projetoAtivo?.cenarios.some((c) => c.id === idCenario)) return;
+          const anterior = cenarioEmUso(get());
+          if (anterior?.resultado?.alocacoes.length && !projetoAtivo.cenarios.some((c) => c.id === navegacao.idEmUso) &&
+            (get().historico.some((h) => h.cenario.id === idCenarioAtivo) ||
+              podeUsar(apresentarResultado(projetoAtivo, anterior), navegacao.parcialAceito))) {
+            void navegar({ idEmUso: anterior.id });
+          }
           set({ idCenarioAtivo: idCenario });
           void repositorio.definirCenarioAtivoId(projetoAtivo.projeto.id, idCenario);
         },
@@ -355,7 +377,7 @@ export function criarArmazenamentoProjeto(
       }),
       {
         limit: 60,
-        partialize: (estado) => ({ projetoAtivo: estado.projetoAtivo }),
+        partialize: (estado) => ({ projetoAtivo: estado.projetoAtivo, historico: estado.historico }),
         equality: (anterior, atual) => anterior.projetoAtivo === atual.projetoAtivo,
       },
     ),
@@ -385,6 +407,7 @@ export function criarArmazenamentoProjeto(
     return {
       ...SEM_PROJETO,
       projetoAtivo: lido.projeto,
+      historico: lido.historico ?? [],
       navegacao: await repositorio.obterNavegacao(id) ?? NAVEGACAO_INICIAL,
       idCenarioAtivo: cenarioValido(lido.projeto, await repositorio.obterCenarioAtivoId(id)),
       salvamento: "salvo" as const,
@@ -396,16 +419,20 @@ export function criarArmazenamentoProjeto(
 
   /** Só o que pode ser lido de volta é gravado: a edição que quebraria o projeto é recusada com o motivo. */
   function gravarEdicao(candidato: ProjetoGrade): ResultadoEdicao {
-    if (!store.getState().projetoAtivo) return { ok: false, motivo: "Abra um projeto antes de editar." };
+    const estado = store.getState();
+    if (!estado.projetoAtivo) return { ok: false, motivo: "Abra um projeto antes de editar." };
     const conferido = conferirProjeto(carimbarEdicao(candidato));
     if (!conferido.ok) return conferido;
-    aplicarEdicao(conferido.projeto);
+    const historico = preservarHorarios(estado.projetoAtivo, conferido.projeto, estado.historico,
+      idParaUso(estado), estado.navegacao.parcialAceito);
+    aplicarEdicao(conferido.projeto, historico);
     return { ok: true, aviso: conferido.avisos.join(" ") || null };
   }
 
-  function aplicarEdicao(projetoAtivo: ProjetoGrade | null): void {
+  function aplicarEdicao(projetoAtivo: ProjetoGrade | null, historico = store.getState().historico): void {
     store.setState(({ idCenarioAtivo, edicoesSemBackup }) => ({
       projetoAtivo,
+      historico,
       idCenarioAtivo: cenarioValido(projetoAtivo, idCenarioAtivo),
       edicoesSemBackup: edicoesSemBackup + 1,
     }));
@@ -432,7 +459,7 @@ export function criarArmazenamentoProjeto(
   async function escrever(guardado: Guardado): Promise<void> {
     const { projetoAtivo, idCenarioAtivo } = guardado;
     await Promise.all([
-      repositorio.salvarProjeto(projetoAtivo),
+      repositorio.salvarProjeto(projetoAtivo, guardado.historico),
       repositorio.definirCenarioAtivoId(projetoAtivo.projeto.id, idCenarioAtivo),
       anotarBackup(guardado),
     ]);

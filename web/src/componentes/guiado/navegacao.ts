@@ -2,7 +2,8 @@
 
 import type { TelaGuiada } from "../../dominio/preparacao";
 import { apresentarResultado } from "../../dominio/apresentacaoOtimizacao";
-import { useArmazenamentoProjeto } from "../../estado/armazenamento";
+import { dadosParaConsulta, podeUsar } from "../../dominio/versoes";
+import { cenarioEmUso, useArmazenamentoProjeto } from "../../estado/armazenamento";
 import { otimizacaoEmAndamento, useOtimizacao } from "../../estado/otimizacao";
 
 export const ROTA_GUIA = "/projeto/preparacao";
@@ -28,14 +29,29 @@ export const ROTAS_AVANCADAS: Record<TelaGuiada, string> = {
 };
 
 export function entradaGuiada(retomar = false): TelaGuiada {
-  const { projetoAtivo, navegacao, idCenarioAtivo } = useArmazenamentoProjeto.getState();
-  const ativo = projetoAtivo?.cenarios.find((c) => c.id === idCenarioAtivo);
+  const estado = useArmazenamentoProjeto.getState();
+  const { projetoAtivo, navegacao, historico } = estado;
+  const ativo = cenarioEmUso(estado);
   if (!projetoAtivo || !ativo) return "preparacao";
   const execucao = useOtimizacao.getState();
-  if (execucao.origem?.idProjeto === projetoAtivo.projeto.id && otimizacaoEmAndamento(execucao.estado)) return "geracao";
-  if (retomar && !["geracao", "preparacao", "avancado"].includes(navegacao.tela)) return navegacao.tela;
+  if (execucao.origem?.idProjeto === projetoAtivo.projeto.id && otimizacaoEmAndamento(execucao.estado))
+    return "geracao";
+  if (
+    retomar &&
+    !["geracao", "preparacao", "avancado"].includes(navegacao.tela) &&
+    (!ativo.resultado ||
+      navegacao.ajuste ||
+      ["uso", "horarios", "exportar", "ajustar", "versoes", "resultado"].includes(navegacao.tela))
+  )
+    return navegacao.tela;
   if (!ativo.resultado) return "preparacao";
-  const leitura = apresentarResultado(projetoAtivo, ativo);
-  if (leitura.situacao === "completa" || (leitura.situacao === "incompleta" && !leitura.condicoes.length && leitura.chave === navegacao.parcialAceito)) return "uso";
+  const leitura = apresentarResultado(
+    dadosParaConsulta(
+      projetoAtivo,
+      historico.find((h) => h.cenario.id === ativo.id),
+    ),
+    ativo,
+  );
+  if (podeUsar(leitura, navegacao.parcialAceito)) return "uso";
   return "resultado";
 }

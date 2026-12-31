@@ -84,7 +84,7 @@ export function AvisoDoAplicativo() {
       role={tipo === "erro" ? "alert" : "status"}
       className={cn(
         "fixed inset-x-3 bottom-2 z-30 flex items-start gap-2 rounded-md border px-3 py-2 text-[13px] md:left-auto md:w-96",
-        pagina === "/projeto/preparacao" && "bottom-[calc(5rem+env(safe-area-inset-bottom))] tela-baixa:bottom-2",
+        pagina?.replace(/\/$/, "") === "/projeto/preparacao" && "bottom-[calc(5rem+env(safe-area-inset-bottom))] tela-baixa:bottom-2",
         CORES[tipo],
       )}
     >

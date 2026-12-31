@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import { useArmazenamentoProjeto } from "../../estado/armazenamento";
+import { idParaUso, useArmazenamentoProjeto } from "../../estado/armazenamento";
 import { useInterfaceGrade } from "../../estado/interface-grade";
 import { iniciarOtimizacao, otimizacaoEmAndamento, useOtimizacao } from "../../estado/otimizacao";
 import type { EventoOtimizacao } from "../../servicos/cliente-otimizacao";
@@ -26,8 +26,10 @@ function temLimite(evento: EventoOtimizacao): evento is EventoOtimizacao & Ponto
 function DetalhesCalculo() {
   const { eventos, erro, idDestino, origem } = useOtimizacao();
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
-  const resultado = projeto?.projeto.id === origem?.idProjeto
-    ? projeto?.cenarios.find((c) => c.id === idDestino)?.resultado : undefined;
+  const resultado =
+    projeto?.projeto.id === origem?.idProjeto
+      ? projeto?.cenarios.find((c) => c.id === idDestino)?.resultado
+      : undefined;
   const [aberto, setAberto] = useState(false);
   const pontos = eventos.filter(temLimite);
   const melhor = eventos.filter((e) => e.numeroSolucao !== undefined).at(-1);
@@ -35,19 +37,47 @@ function DetalhesCalculo() {
   const diagnostico = resultado?.diagnosticoInviabilidade;
 
   return (
-    <details className="border-t border-borda text-[13px] text-tinta-secundaria" onToggle={(e) => setAberto(e.currentTarget.open)}>
+    <details
+      className="border-t border-borda text-[13px] text-tinta-secundaria"
+      onToggle={(e) => setAberto(e.currentTarget.open)}
+    >
       <summary className="cursor-pointer py-3 font-semibold">Detalhes do cálculo</summary>
-      {aberto && <div className="grid gap-2 break-words tabular-nums">
-        {fila && <p>Posição na fila {fila.posicaoFila} · espera estimada de {fila.tempoEstimadoEsperaSegundos} s</p>}
-        {melhor && <p>Propostas {melhor.numeroSolucao} · custo {melhor.objetivo}
-          {melhor.janelasTotais !== undefined && ` · janelas ${melhor.janelasTotais}`}
-          {melhor.estagioPerturbacao && ` · etapa ${melhor.estagioPerturbacao} de 2`}</p>}
-        {pontos.length > 0 && <GraficoConvergencia pontos={pontos} />}
-        {resultado && <p>Montagem {resultado.metricas.tempoMontagemMs} ms · busca {resultado.metricas.tempoBuscaMs} ms</p>}
-        {diagnostico && <p>{diagnostico.resumo} Diagnóstico em {diagnostico.tempoCalculoMs} ms.</p>}
-        {erro && <><p>{erro.message}</p>{erro.problemas.map((item, i) => <p key={i}>{item}</p>)}</>}
-        {!melhor && !fila && !erro && !resultado && <p>Aguardando informações do servidor.</p>}
-      </div>}
+      {aberto && (
+        <div className="grid gap-2 break-words tabular-nums">
+          {fila && (
+            <p>
+              Posição na fila {fila.posicaoFila} · espera estimada de {fila.tempoEstimadoEsperaSegundos} s
+            </p>
+          )}
+          {melhor && (
+            <p>
+              Propostas {melhor.numeroSolucao} · custo {melhor.objetivo}
+              {melhor.janelasTotais !== undefined && ` · janelas ${melhor.janelasTotais}`}
+              {melhor.estagioPerturbacao && ` · etapa ${melhor.estagioPerturbacao} de 2`}
+            </p>
+          )}
+          {pontos.length > 0 && <GraficoConvergencia pontos={pontos} />}
+          {resultado && (
+            <p>
+              Montagem {resultado.metricas.tempoMontagemMs} ms · busca {resultado.metricas.tempoBuscaMs} ms
+            </p>
+          )}
+          {diagnostico && (
+            <p>
+              {diagnostico.resumo} Diagnóstico em {diagnostico.tempoCalculoMs} ms.
+            </p>
+          )}
+          {erro && (
+            <>
+              <p>{erro.message}</p>
+              {erro.problemas.map((item, i) => (
+                <p key={i}>{item}</p>
+              ))}
+            </>
+          )}
+          {!melhor && !fila && !erro && !resultado && <p>Aguardando informações do servidor.</p>}
+        </div>
+      )}
     </details>
   );
 }
@@ -56,22 +86,35 @@ export function PainelOtimizacao() {
   const aberto = useInterfaceGrade((s) => s.painelOtimizadorAberto);
   const { estado, origem, eventos, idDestino } = useOtimizacao();
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
-  const ativo = useArmazenamentoProjeto((s) => s.idCenarioAtivo);
+  const ativo = useArmazenamentoProjeto(idParaUso);
   const doProjeto = origem?.idProjeto === projeto?.projeto.id;
   const destino = doProjeto ? projeto?.cenarios.find((c) => c.id === idDestino) : undefined;
   const fechar = () => useInterfaceGrade.setState({ painelOtimizadorAberto: false });
   return (
-    <Gaveta aberto={aberto && estado !== "ocioso"} aoFechar={fechar}
+    <Gaveta
+      aberto={aberto && estado !== "ocioso"}
+      aoFechar={fechar}
       titulo={otimizacaoEmAndamento(estado) ? "Gerando horários" : "Geração de horários"}
-      descricao={doProjeto ? destino?.nome ?? origem?.nomeCenario : origem?.nomeEscola}>
-      <div className="flex flex-col gap-4" data-estado-otimizacao={estado} data-pontos={eventos.filter(temLimite).length}>
+      descricao={doProjeto ? (destino?.nome ?? origem?.nomeCenario) : origem?.nomeEscola}
+    >
+      <div
+        className="flex flex-col gap-4"
+        data-estado-otimizacao={estado}
+        data-pontos={eventos.filter(temLimite).length}
+      >
         <Acompanhamento />
-        {projeto && destino && <>
-          {ativo !== destino.id && <p className="text-sm">A versão em uso foi mantida. Confira a nova proposta antes de adotá-la.</p>}
-          {destino.resultado?.status === "inviavel"
-            ? <PainelConflitoIis projeto={projeto} cenario={destino} />
-            : <ResumoDaProposta projeto={projeto} cenario={destino} aoAdotar={fechar} />}
-        </>}
+        {projeto && destino && (
+          <>
+            {ativo !== destino.id && (
+              <p className="text-sm">A versão em uso foi mantida. Confira a nova proposta antes de adotá-la.</p>
+            )}
+            {destino.resultado?.status === "inviavel" ? (
+              <PainelConflitoIis projeto={projeto} cenario={destino} />
+            ) : (
+              <ResumoDaProposta projeto={projeto} cenario={destino} aoAdotar={fechar} />
+            )}
+          </>
+        )}
         {estado === "erro" && projeto && <Botao onClick={() => void iniciarOtimizacao()}>Tentar de novo</Botao>}
         <DetalhesCalculo />
       </div>

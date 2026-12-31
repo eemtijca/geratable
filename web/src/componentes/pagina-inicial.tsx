@@ -126,7 +126,7 @@ export function PaginaInicial() {
     exigirLeitura(await useArmazenamentoProjeto.getState().abrirProjeto(id));
     const { navegacao, navegar } = useArmazenamentoProjeto.getState();
     if (navegacao.modo === "guiado") {
-      await navegar({ tela: entradaGuiada(), ajuste: undefined });
+      await navegar({ tela: entradaGuiada(), ajuste: undefined, idConsulta: undefined, idTurma: undefined, idProfessor: undefined });
       return router.push(ROTA_GUIA);
     }
     router.push("/projeto");

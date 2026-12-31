@@ -94,9 +94,13 @@ function falhar(erro: ErroOtimizacao): void {
 }
 
 export async function iniciarOtimizacao(): Promise<void> {
-  const { projetoAtivo: projeto, idCenarioAtivo } = useArmazenamentoProjeto.getState();
+  const { projetoAtivo: projeto, idCenarioAtivo, historico } = useArmazenamentoProjeto.getState();
   const cenario = projeto?.cenarios.find(({ id }) => id === idCenarioAtivo);
   if (!projeto || !cenario) return;
+  if (projeto.cenarios.length >= 50 && (cenario.resultado?.alocacoes.length || historico.some((h) => h.cenario.id === cenario.id))) {
+    avisar({ tipo: "atencao", texto: "Há 50 versões. Remova uma versão que não usa mais no Modo avançado antes de gerar horários." });
+    return;
+  }
   useInterfaceGrade.setState({ painelOtimizadorAberto: true });
   if (otimizacaoEmAndamento(useOtimizacao.getState().estado)) return;
 

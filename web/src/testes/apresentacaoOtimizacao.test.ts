@@ -2,14 +2,27 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  apresentarGeracao, apresentarResultado, type EstadoExecucaoOtimizacao, type FalhaGeracao,
+  apresentarGeracao,
+  apresentarResultado,
+  type EstadoExecucaoOtimizacao,
+  type FalhaGeracao,
 } from "../dominio/apresentacaoOtimizacao";
 import { compararHorarios } from "../dominio/versoes";
 import { RAIZ_REPOSITORIO } from "./auxiliares";
 import { projetoComResultado } from "./auxiliaresGrade";
 
-const INTERNOS = /\b(iis|objetivo|limite inferior|folga|perturbação|sse|penalidade|custo|pontuação|convergência|ms)\b/i;
-const estados: EstadoExecucaoOtimizacao[] = ["ocioso", "criando", "enfileirada", "executando", "cancelando", "concluida", "cancelada", "erro"];
+const INTERNOS =
+  /\b(iis|objetivo|limite inferior|folga|perturbação|sse|penalidade|custo|pontuação|convergência|ms)\b/i;
+const estados: EstadoExecucaoOtimizacao[] = [
+  "ocioso",
+  "criando",
+  "enfileirada",
+  "executando",
+  "cancelando",
+  "concluida",
+  "cancelada",
+  "erro",
+];
 const falhas: FalhaGeracao[] = ["conexao", "ocupado", "expirou", "tamanho", "dados", "servico", "tempo", "gravar"];
 
 describe("acompanhamento em linguagem escolar", () => {
@@ -22,7 +35,10 @@ describe("acompanhamento em linguagem escolar", () => {
   });
 
   it.each(falhas)("explica a falha %s sem apresentar sucesso", (motivo) => {
-    const relato = apresentarGeracao({ estado: "erro", erro: { motivo, esperaSegundos: motivo === "ocupado" ? 65 : undefined } }, 90);
+    const relato = apresentarGeracao(
+      { estado: "erro", erro: { motivo, esperaSegundos: motivo === "ocupado" ? 65 : undefined } },
+      90,
+    );
     expect(relato.sucesso).toBe(false);
     expect(relato.acao && relato.descricao).toBeTruthy();
     if (motivo === "ocupado") expect(relato.descricao).toContain("1 minuto e 5 segundos");
@@ -42,8 +58,15 @@ describe("acompanhamento em linguagem escolar", () => {
   it("mantém o vocabulário técnico fora da apresentação principal do guiado", () => {
     const raiz = path.join(RAIZ_REPOSITORIO, "web/src/componentes");
     const guia = path.join(raiz, "guiado");
-    const arquivos = ["acompanhamento.tsx", "resultado.tsx", "painel-conflito-iis.tsx"].map((nome) => path.join(raiz, "otimizador", nome));
-    arquivos.push(...fs.readdirSync(guia).filter((f) => f.endsWith(".tsx")).map((f) => path.join(guia, f)));
+    const arquivos = ["acompanhamento.tsx", "resultado.tsx", "painel-conflito-iis.tsx"].map((nome) =>
+      path.join(raiz, "otimizador", nome),
+    );
+    arquivos.push(
+      ...fs
+        .readdirSync(guia)
+        .filter((f) => f.endsWith(".tsx"))
+        .map((f) => path.join(guia, f)),
+    );
     for (const arquivo of arquivos) {
       const fonte = fs.readFileSync(arquivo, "utf8").replace(/^import .*;|^\s*\/\/.*$/gm, "");
       expect(fonte, path.basename(arquivo)).not.toMatch(INTERNOS);

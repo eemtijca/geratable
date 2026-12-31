@@ -5,7 +5,7 @@ import type { Cenario } from "../../contratos/cenarios";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import { apresentarResultado } from "../../dominio/apresentacaoOtimizacao";
 import { compararHorarios } from "../../dominio/versoes";
-import { useArmazenamentoProjeto, useCenarioAtivo } from "../../estado/armazenamento";
+import { cenarioEmUso, useArmazenamentoProjeto } from "../../estado/armazenamento";
 import { Botao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
 
@@ -19,14 +19,20 @@ export function Conferencia({ leitura }: { leitura: Leitura }) {
       <p>{conferencia}</p>
       {!!condicoes.length && (
         <ul className="list-disc space-y-1 pl-5 text-erro-texto">
-          {condicoes.map((item, i) => <li key={i}>{item}</li>)}
+          {condicoes.map((item, i) => (
+            <li key={i}>{item}</li>
+          ))}
         </ul>
       )}
       {!!preferencias.length && (
         <details className="rounded-md border border-borda bg-painel px-3">
-          <summary className="cursor-pointer py-3 font-semibold text-atencao-texto">Preferências ainda não atendidas</summary>
+          <summary className="cursor-pointer py-3 font-semibold text-atencao-texto">
+            Preferências ainda não atendidas
+          </summary>
           <ul className="list-disc space-y-1 pb-3 pl-5">
-            {preferencias.map((item, i) => <li key={i}>{item}</li>)}
+            {preferencias.map((item, i) => (
+              <li key={i}>{item}</li>
+            ))}
           </ul>
         </details>
       )}
@@ -36,12 +42,16 @@ export function Conferencia({ leitura }: { leitura: Leitura }) {
 }
 
 /** Adoção e reconhecimento de um resultado incompleto são decisões explícitas em ambos os modos. */
-export function EscolherVersao({ proposta, leitura, aoAdotar }: {
+export function EscolherVersao({
+  proposta,
+  leitura,
+  aoAdotar,
+}: {
   proposta: Cenario;
   leitura: Leitura;
   aoAdotar: () => void;
 }) {
-  const atual = useCenarioAtivo();
+  const atual = useArmazenamentoProjeto(cenarioEmUso);
   const [confirmando, setConfirmando] = useState(false);
   const parcial = leitura.situacao === "incompleta";
   if (!atual || leitura.condicoes.length || (!parcial && leitura.situacao !== "completa")) return null;
@@ -51,34 +61,63 @@ export function EscolherVersao({ proposta, leitura, aoAdotar }: {
   const adotar = () => {
     const { definirCenarioAtivo, navegar } = useArmazenamentoProjeto.getState();
     if (outra) definirCenarioAtivo(proposta.id);
-    void navegar({ parcialAceito: parcial ? leitura.chave : undefined, idProposta: undefined, ajuste: undefined });
+    void navegar({
+      idEmUso: proposta.id,
+      parcialAceito: parcial ? leitura.chave : undefined,
+      idProposta: undefined,
+      ajuste: undefined,
+    });
     setConfirmando(false);
     aoAdotar();
   };
   return (
     <div className="grid gap-3 text-sm">
       {resumo && <p>{resumo}</p>}
-      <Botao variante={parcial ? "secundario" : "primario"} className="h-auto min-h-11 py-2" onClick={() => setConfirmando(true)}>{acao}</Botao>
+      <Botao
+        variante={parcial ? "secundario" : "primario"}
+        className="h-auto min-h-11 py-2"
+        onClick={() => setConfirmando(true)}
+      >
+        {acao}
+      </Botao>
       {confirmando && (
-        <Dialogo titulo={parcial ? "Continuar com horários incompletos?" : "Substituir os horários em uso?"}
-          confirmar={acao} aoConfirmar={adotar} aoFechar={() => setConfirmando(false)}>
-          <p className="text-sm">{parcial && leitura.cobertura} {outra ? "A versão anterior continuará disponível para consulta." : "A versão continuará identificada como incompleta."}</p>
+        <Dialogo
+          titulo={parcial ? "Continuar com horários incompletos?" : "Substituir os horários em uso?"}
+          confirmar={acao}
+          aoConfirmar={adotar}
+          aoFechar={() => setConfirmando(false)}
+        >
+          <p className="text-sm">
+            {parcial && leitura.cobertura}{" "}
+            {outra
+              ? "A versão anterior continuará disponível para consulta."
+              : "A versão continuará identificada como incompleta."}
+          </p>
         </Dialogo>
       )}
     </div>
   );
 }
 
-export function ResumoDaProposta({ projeto, cenario, aoAdotar }: {
-  projeto: ProjetoGrade; cenario: Cenario; aoAdotar: () => void;
+export function ResumoDaProposta({
+  projeto,
+  cenario,
+  aoAdotar,
+}: {
+  projeto: ProjetoGrade;
+  cenario: Cenario;
+  aoAdotar: () => void;
 }) {
-  const ativo = useCenarioAtivo();
+  const ativo = useArmazenamentoProjeto(cenarioEmUso);
   const ultima = useArmazenamentoProjeto((s) => s.navegacao.ultimaGeracao);
   const leitura = apresentarResultado(projeto, cenario, ultima?.id === cenario.id ? ultima.fim : undefined);
   if (!leitura.aulasNaGrade) return null;
-  return <>
-    <Conferencia leitura={leitura} />
-    {(ativo?.id !== cenario.id || leitura.situacao === "incompleta") &&
-      <EscolherVersao leitura={leitura} proposta={cenario} aoAdotar={aoAdotar} />}
-  </>;
+  return (
+    <>
+      <Conferencia leitura={leitura} />
+      {(ativo?.id !== cenario.id || leitura.situacao === "incompleta") && (
+        <EscolherVersao leitura={leitura} proposta={cenario} aoAdotar={aoAdotar} />
+      )}
+    </>
+  );
 }
