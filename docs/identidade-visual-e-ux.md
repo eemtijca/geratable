@@ -138,7 +138,7 @@ Simples é o que pede só o que a pessoa precisa decidir. O que o aplicativo sab
 | A saída fica ao lado do problema | Cada pendência, conflito e limite leva à tela em que se resolve | COGA |
 | No código, o que se deriva não se guarda | Prontidão, situação, custo e comparação são calculados do projeto; há um lugar só para gravar, conferir, avisar e gerar arquivos | Moseley e Marks |
 
-- **O que é essencial fica:** toda opção do contrato que muda a grade ou a impressão continua ao alcance. As que poucos usam ficam a um toque a mais, no bloco recolhido do mesmo lugar.
+- **O que é essencial fica:** toda opção do contrato que muda a grade ou a impressão continua ao alcance, com uma exceção, o peso das regras, que se escolhe por nível de importância e não por número. As que poucos usam ficam a um toque a mais, no bloco recolhido do mesmo lugar.
 - **O valor do arquivo é respeitado:** quando a tela mostra menos do que o contrato guarda, como o peso exato de uma regra, o valor original só muda se alguém escolher outro.
 - **Limite da evidência:** os guias são recomendações de quem projeta, e não experimentos com esta aplicação. No código, as métricas de complexidade servem de indício de onde olhar: num estudo com 27 programadores, elas [se afastaram bastante da dificuldade percebida](https://doi.org/10.3389/fnins.2022.1065366).
 
