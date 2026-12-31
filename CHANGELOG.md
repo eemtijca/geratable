@@ -67,6 +67,9 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 
 ### Corrigido
 
+- **Cancelar pedido** libera a fila para uma nova solicitação antes de a geração começar.
+- **Cenários** distingue a versão em consulta da que a escola adotou. Copiar um cenário e exportar PDF ou Excel usam a versão adotada por padrão.
+- **Horários anteriores aos ajustes** ficam disponíveis para consulta e exportação. O Modo guiado explica quando é preciso gerar outra versão para trocar aulas e avisa ao salvar o backup que o histórico fica no navegador.
 - **Turma com duas aulas no mesmo horário:** trocar a turma de uma aula com a grade pronta podia deixar duas no mesmo tempo, e a auditoria continuava “Válida”. Agora os auditores em TypeScript, Python e C# apontam a turma e o horário.
 - **Bancada com várias aulas:** com mais de um bloco fora da grade, nenhum podia ser recolocado, porque a operação exigia a grade completa; agora cada aula volta quando o horário dela permite, e um evento de blocos rígidos pode ser encaixado e movido por partes.
 - **Destino de aula fora da grade:** o primeiro tempo do primeiro dia não aparece mais como livre para uma aula da bancada quando o professor, a turma ou a sala não podem usá-lo.
