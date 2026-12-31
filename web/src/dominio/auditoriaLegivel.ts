@@ -126,6 +126,9 @@ const SEM_COMPARACAO = "perturbação ativa sem diferencaPerturbacao";
 /** A grade base mudou depois da comparação, e cada alteração que ficou para trás rende um erro. */
 const COMPARACAO_ANTIGA = /^(?:alteração |diferencaPerturbacao\.)/;
 
+/** Estes só fecham quando as duas grades têm as mesmas aulas. */
+const TOTAIS_DA_COMPARACAO = /^diferencaPerturbacao\.(?:totais|percentual)/;
+
 /** Resultado sem grade possível que mesmo assim traz aulas ou números. */
 const INVIAVEL_COM_DADOS = /^resultado inviavel /;
 
@@ -202,10 +205,21 @@ function tituloItemAuditoria(
   return nomearRegra(projeto, item) ?? ITENS_DO_AUDITOR[item.idRegra] ?? item.descricao;
 }
 
+/** Com aula na bancada, de um lado ou do outro, a comparação não cobre a grade toda, e isso não a torna antiga. */
+function temAsAulasDaBase({ cenarios }: ProjetoGrade, idCenario: string): boolean {
+  const aulasDe = (procurado: string | undefined) =>
+    cenarios.find(({ id }) => id === procurado)?.resultado?.alocacoes.map(({ idEvento }) => idEvento).sort().join();
+  return aulasDe(idCenario) === aulasDe(cenarios.find(({ id }) => id === idCenario)?.perturbacao.idCenarioBase);
+}
+
 export function lerAuditoria(projeto: ProjetoGrade, idCenario: string): AuditoriaLegivel {
   const auditoria = auditGradeSeguro(projeto, idCenario);
   const semComparacao = auditoria.erros.includes(SEM_COMPARACAO);
-  const erros = auditoria.erros.filter((erro) => erro !== SEM_COMPARACAO && !NUMEROS_GRAVADOS.test(erro));
+  const comparavel = temAsAulasDaBase(projeto, idCenario);
+  const erros = auditoria.erros.filter(
+    (erro) =>
+      erro !== SEM_COMPARACAO && !NUMEROS_GRAVADOS.test(erro) && (comparavel || !TOTAIS_DA_COMPARACAO.test(erro)),
+  );
   let foraDaGrade = 0;
   const problemas = new Map<string, Set<string>>();
   for (const erro of erros) {
