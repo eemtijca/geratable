@@ -62,7 +62,11 @@ beforeEach(async () => {
   useArmazenamentoProjeto.setState({ projetoAtivo: semGrade, idCenarioAtivo: semGrade.cenarios[0]!.id });
   estado = await import("../estado/otimizacao");
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(async () => {
+  // O salvamento que este teste deixou agendado não pode cair no meio do seguinte, que usa o mesmo banco.
+  await (await modulos()).useArmazenamentoProjeto.getState().salvarAgora();
+  vi.unstubAllGlobals();
+});
 
 describe("otimização", () => {
   it("volta do último evento quando a conexão cai, e aplica a grade no fim", async () => {
