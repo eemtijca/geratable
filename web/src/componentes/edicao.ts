@@ -34,7 +34,14 @@ function tentarGravar(edicao: Edicao, mensagem?: string): string | null {
   if (typeof edicao === "object" && "ok" in edicao) {
     return edicao.ok ? tentarGravar(edicao.projeto, edicao.descricao) : edicao.motivo;
   }
-  const { alterarProjeto, substituirProjeto } = useArmazenamentoProjeto.getState();
+  const { alterarProjeto, substituirProjeto, rascunhoAtivo, editarRascunho } = useArmazenamentoProjeto.getState();
+  if (rascunhoAtivo) {
+    const edicaoLocal = editarRascunho(edicao);
+    if (!edicaoLocal.ok) return edicaoLocal.motivo;
+    if (mensagem) avisar({ tipo: "sucesso", texto: mensagem });
+    else limparAviso();
+    return null;
+  }
   const resultado = typeof edicao === "function" ? alterarProjeto(edicao) : substituirProjeto(edicao);
   if (!resultado.ok) return resultado.motivo;
   const texto = [mensagem, resultado.aviso].filter(Boolean).join(" ");

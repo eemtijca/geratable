@@ -81,7 +81,7 @@ A forma diz o que fazer com cada elemento, e a mesma regra vale em todas as tela
 
 - **Cápsula ou círculo com contorno é para tocar.** Botões, seletores da grade e alternâncias têm cantos totalmente redondos; numa alternância, a opção em uso é a cápsula branca sobre o fundo cinza.
 - **Etiqueta chata, sem contorno, só informa.** Estados, contagens e categorias não têm aparência de botão.
-- **Verde cheio é a ação principal**, uma por grupo de ações: “Otimizar” na grade, “Mover ou trocar de horário” na folha da aula.
+- **Verde cheio é a ação principal** de cada grupo de ações, como “Gerar horários” na grade e “Mover ou trocar de horário” na folha da aula.
 - **Linha com seta abre alguma coisa:** outra tela ou o editor do item. Listas ficam em cartões com divisórias de 1px, e a linha inteira é a área de toque.
 - **Raios:** 6px em etiquetas, 8px nos blocos de aula, 12px em campos e avisos, 18px em cartões e 22px em diálogos, gavetas e folhas (`--radius-sm`, `--radius-bloco`, `--radius-md`, `--radius-lg` e `--radius-xl`).
 - **Títulos em caixa normal**, sem letras maiúsculas espaçadas.
@@ -142,6 +142,31 @@ Simples é o que pede só o que a pessoa precisa decidir. O que o aplicativo sab
 - **O valor do arquivo é respeitado:** quando a tela mostra menos do que o contrato guarda, como o peso exato de uma regra, o valor original só muda se alguém escolher outro.
 - **Limite da evidência:** os guias são recomendações de quem projeta, e não experimentos com esta aplicação. No código, as métricas de complexidade servem de indício de onde olhar: num estudo com 27 programadores, elas [se afastaram bastante da dificuldade percebida](https://doi.org/10.3389/fnins.2022.1065366).
 
+### 4.4 Preparação guiada e uso dos horários
+
+Na página de projetos, **Começar em branco** é a primeira opção de criação. Modelos, planilhas, backups e escola de exemplo continuam acessíveis. Os rascunhos aparecem em **Em preparação** com ações para continuar ou excluir. A exclusão explica que o preenchimento ainda não tem backup portátil. A validação dos dados mínimos transforma o rascunho em projeto.
+
+O **Modo guiado** usa uma coluna de leitura. O cabeçalho mostra projeto, modo, salvamento local e saída. **Voltar** preserva o que foi salvo e avisa sobre campos ainda em edição. O título da aba identifica a tela e o título principal recebe foco a cada transição. No celular a ação principal tem pelo menos 44 px de altura e respeita a área segura. O teclado alcança o resumo de erros, os campos e as regiões com rolagem própria.
+
+**Preparação** mostra seis fases em lista ordenada. Cada fase exibe seu estado por escrito e a atual tem `aria-current="step"`. O próximo passo leva à primeira pendência acessível. É possível rever qualquer fase liberada e ler o motivo quando uma fase depende de outra. Os estados acompanham os dados, inclusive após desfazer.
+
+| Fase | Decisões que a escola pode conferir e editar |
+| :--- | :--- |
+| Escola e horários | Nome, ano letivo, dias, turnos e sequência de aulas e intervalos. A identificação pode ficar para depois. |
+| Turmas e salas | Criação individual ou em lote. Salas próprias exigem escolha explícita. A revisão de espaços aparece conforme os vínculos e a origem dos dados. |
+| Disciplinas e professores | Catálogo sem itens selecionados, sigla, cor, concentração, disciplinas por pessoa, limites e bloqueios de dias ou turnos. |
+| Aulas de cada turma | Aulas semanais, professor, sala, disciplinas que ficam de fora e prévia da cópia de outra turma. A tela mostra o total, os horários livres e a carga dos professores. |
+| Preferências | Quatro escolhas reversíveis e perfil recomendado. A tela identifica condições do avançado e preserva regras personalizadas. |
+| Revisão e geração | Decisões agrupadas com acesso à edição. Bloqueios e avisos ficam separados. A geração exige conexão. |
+
+O **Modo avançado** abre a área correspondente à tarefa e mantém a grade completa, as regras e a edição detalhada. Ao voltar ao guiado, o mesmo projeto mantém as edições e o histórico de Desfazer. Projetos existentes, modelos e importações podem usar a preparação para rever somente o que falta.
+
+Quando há horários prontos, o guiado exibe a versão em uso, a data da última geração e as ações **Abrir horários**, **Exportar**, **Ajustar** e **Salvar backup**. A consulta começa por turma e oferece PDF ou Excel. Antes de confirmar uma troca, a escola vê as consequências ou o motivo da recusa. Uma troca aceita pode ser desfeita. A correção de nomes dispensa uma nova geração.
+
+**Preparar outra versão** conserva a atual. A comparação informa quantas aulas mudaram e quantas permaneceram no mesmo horário. Em **Cenários**, abrir uma proposta na grade coloca a versão **Em consulta**. A etiqueta **Em uso** só muda depois da confirmação de adoção. Por padrão, um novo cenário copia a versão em uso e a Central de Exportação a seleciona para PDF e Excel. Escolher outra versão para exportar mantém a decisão da escola.
+
+Quando os horários em uso dependem de cadastros anteriores aos ajustes, a consulta local preserva os vínculos antigos e oferece exportação. A grade e a tabela de comparação em **Cenários** usam os cadastros atuais. A tela identifica as versões preservadas e leva à **Central de Exportação** para consultar os horários anteriores. Nesse caso, um novo cenário começa sem grade e a troca de aulas depende da adoção de uma nova versão. A ação de backup avisa que o histórico fica no navegador e o arquivo guarda o projeto atual.
+
 ## 5. Modern Web Guidance aplicado
 
 | Diretriz | Aplicação concreta no GeraTable |
@@ -162,7 +187,7 @@ Simples é o que pede só o que a pessoa precisa decidir. O que o aplicativo sab
 - **Formulários:** coluna única no mobile; campos com rótulo persistente, dica e erro imediatamente abaixo do campo; “Salvar” à direita e “Excluir” à esquerda, no rodapé do editor, sempre à vista.
 - **Densidade:** linhas compactas no desktop (`~36–40px`), alvos de toque confortáveis no mobile (`≥ 40–44px`); a largura inteira do celular fica para o conteúdo, sem barra fixa no pé da tela.
 - **Navegação:** uma barra de 56px traz o nome da área, desfazer e refazer. As áreas ficam em dois grupos, Horários e Escola, numa barra lateral a partir de 64rem e, abaixo disso, numa gaveta aberta pelo botão redondo da barra. Só as etapas com pendência levam sinal. O item em uso é marcado com `aria-current="page"`.
-- **Início (`/projeto`):** diz quanto da matriz já tem horário, aponta o próximo passo, lista as pendências e mostra as turmas com o que falta em cada uma. O lápis ao lado do nome da escola edita o nome e o ano letivo. “Hoje não” esconde as pendências até o dia seguinte; a escolha fica só no dispositivo, fora do projeto.
+- **Início (`/projeto`):** mostra a situação e o próximo passo da versão em uso, mesmo quando outra proposta está aberta na grade. Antes da adoção, usa o cenário selecionado. Os atalhos para a bancada e as turmas abrem a versão resumida. Se ela depende de cadastros anteriores aos ajustes, os atalhos levam à consulta somente para leitura. As pendências de cadastro e o backup continuam ligados ao projeto atual. O lápis ao lado do nome da escola edita o nome e o ano letivo. “Hoje não” esconde as pendências até o dia seguinte. Essa escolha fica no dispositivo.
 - **Calendário:** os dias letivos se marcam em cápsulas, e os horários de cada turno se mudam na própria página. Mudar um horário empurra os seguintes, e as pausas entre os tempos aparecem sozinhas. O turno novo já vem com o período do dia ainda livre e os tempos que cabem nele. Os nomes do turno e dos tempos, e a exclusão, ficam no editor.
 - **Disponibilidade docente:** grade pintável com três pincéis (Disponível, Indisponível, Preferencial), pintura contínua com o mouse ou segurando e arrastando o dedo e toque simples para uma célula. O nome do dia ou do turno pinta todos os horários dele. Só as exceções são gravadas, e a linha de saldo fica vermelha no instante em que os horários livres ficam abaixo das aulas atribuídas.
 - **Matriz curricular:** a partir de 48rem, uma planilha com as turmas nas linhas e as disciplinas nas colunas; em telas menores, uma linha por turma, que se abre nas aulas dela. As duas abrem o mesmo editor, e a célula vazia propõe a aula já preenchida. Quem é escolhido sem a habilitação passa a dar a disciplina, e o aviso diz isso. Cada aula mostra só o que foge do comum: “2 duplas”, “até 3 por dia”, a sala diferente da base. Uma faixa no pé da tela aparece quando há professor sobrecarregado.
@@ -189,6 +214,7 @@ Todas as rotas são estáticas fixas, compatíveis com `output: "export"` e com 
 - `/`
 - `/importar`
 - `/projeto` (Início do projeto ativo)
+- `/projeto/preparacao` (Modo guiado, da preparação à consulta dos horários)
 - `/projeto/cadastros`
 - `/projeto/cadastros/espacos`
 - `/projeto/cadastros/disciplinas`
@@ -225,7 +251,7 @@ As telas de grade, regras e cenários mantêm a mesma linguagem editorial: papel
 
 ### 9.1 Workspace da grade
 
-- **Barra:** a visão, o que ela mostra (a turma, o professor, a sala ou o turno) e “Otimizar”, que vira “Acompanhar” enquanto a otimização roda. A escolha do cenário só existe quando há mais de um.
+- A **barra da grade** reúne a visão, o que ela mostra (turma, professor, sala ou turno) e “Gerar horários” ou “Gerar outra versão”. A ação passa a “Acompanhar” durante a geração. O seletor de cenário aparece a partir da segunda versão.
 - **Proporção desktop:** a partir de 80rem, uma coluna de 256px (300px a partir de 90rem) reúne bancada de não alocadas, alterações e auditoria, com rolagem própria, e a grade fica com o resto. Abaixo de 80rem a grade usa a largura toda e esses painéis abrem por botões; no celular a bancada vem logo abaixo da grade, e o “Encaixar” do Início leva até ela.
 - **Blocos de aula:** a cor da disciplina preenche o bloco inteiro. Nas cores da paleta o texto usa a tinta auditada no item 2.2; em uma cor escolhida pela escola, a tinta da interface, branco ou preto, o primeiro com contraste de 4,5:1. A altura da linha segue a duração do tempo, com um mínimo para o texto e o toque, e aulas seguidas formam um bloco só quando a matriz as junta: o que se vê emendado sai do lugar junto. Um intervalo as separa; a mudança de sala, não, e a aula que muda diz a dela. O cadeado fica no canto inferior direito, e “travada” entra no nome acessível. O bloco é um botão: clique, toque ou Enter abrem a inspeção, sem exigir arraste.
 - **Horário livre:** contorno tracejado. Com aulas da entidade na bancada, ele vira o botão “Ver o que cabe”, que lista primeiro as que entram ali e depois o motivo de cada uma das outras.
@@ -244,7 +270,8 @@ As telas de grade, regras e cenários mantêm a mesma linguagem editorial: papel
 ### 9.2 Regras e otimização
 
 - **Diretrizes globais:** cada uma é uma linha com um seletor só, que vai de “Desligada” a “Obrigatória” passando por quatro prioridades (baixa 25, média 100, alta 500 e crítica 2000). O contrato continua guardando `ativa`, `rigor` e `peso`; um peso entre os degraus, vindo de um arquivo, é lido como o grau mais próximo e só muda quando alguém escolhe outro. As janelas têm ainda um máximo opcional por dia, que vale sempre, e a carga alta, os tempos que contam como início do turno.
-- **Acompanhamento da otimização:** um painel com a situação, o que já se encontrou e “Parar e Usar Melhor Grade”. Quando a otimização termina, ele sai da frente da grade e o aviso diz como acabou, o que não coube mais nela e, com outro projeto aberto, de qual ela é; só uma falha o mantém aberto. O gráfico daquela rodada fica em “Última otimização”. Sem rede, o painel avisa e segue tentando enquanto o servidor guarda o resultado (15 minutos), inclusive depois de recarregar a página.
+- **Acompanhamento da geração** nos dois modos com fila, busca, tempo decorrido e limite real. Na fila, **Cancelar pedido** libera a vez para outro pedido. Durante a busca, **Parar e usar o melhor resultado até aqui** fica disponível quando existe uma proposta e há conexão. Na reconexão, a tela preserva o andamento recebido e informa a tentativa de retomada. O servidor guarda o resultado por até 15 minutos.
+- **Linguagem escolar** na apresentação principal. A conferência explica aulas colocadas e pendentes, condições obrigatórias e preferências. A pessoa pode reconhecer uma versão parcial que não viole uma condição obrigatória. A ausência de solução leva à correção. Métricas e gráfico ficam recolhidos em “Detalhes do cálculo” no avançado.
 - **Regras personalizadas:** a linha mostra a frase da regra, que abre o editor, e o mesmo seletor das diretrizes. O editor cobre os oito templates polimórficos, exibe uma **prévia viva** em português natural em região `aria-live="polite"`, com reticências no que falta escolher, e é onde a regra é excluída. A regra nova já traz os números e os tempos comuns, mas nenhum professor, turma ou disciplina. A mesma frase identifica a regra na lista, na auditoria e nos conflitos. A partir de nove regras, a lista ganha uma busca, que também encontra pelo modelo e pela prioridade. Toda edição é desfazível por `Ctrl+Z`.
 - **Gráfico de convergência:** componente SVG vetorial puro, carregado sob demanda somente no painel do otimizador, com `aria-label` que descreve o resultado, linhas em `#2C5875` (custo) e `#0B6E4F` tracejada (limite inferior), legenda que já traz os valores de agora e uma tabela alternativa em `<details>`. Cada eixo escreve só o menor e o maior valor. Com uma grade só não há curva, e ficam apenas os valores. Não foi usado Recharts: o SVG nativo evita dependências transitivas, tem *peer* limpo com React 19 e atende leitores de tela e teclado sem custo de bundle.
 - **Regras em conflito (IIS):** quando nenhuma grade é possível, o painel lista o conjunto mínimo que o motor devolve em `diagnosticoInviabilidade`, e cada item traz a própria saída. A regra tem “Passar para prioridade média”; o limite que vem do cadastro leva à página em que se muda, já no professor certo; a trava se solta ali mesmo. Mudar um deles apaga o diagnóstico, que deixou de valer. O cenário que tinha como referência a grade perdida no conflito passa a gerar do zero, e o aviso diz qual. O título muda para “Nenhuma grade possível” quando não há regra envolvida.

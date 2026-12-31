@@ -14,10 +14,11 @@ import {
 import { prepararExportacao } from "../../dominio/exportacao/preparacao";
 import { ROTULOS_LAYOUT, type BrasaoArmazenado } from "../../dominio/exportacao/tipos";
 import { contar } from "../../dominio/utilidades";
-import { useArmazenamentoProjeto, useCenarioAtivo } from "../../estado/armazenamento";
+import { dadosParaConsulta } from "../../dominio/versoes";
+import { useArmazenamentoProjeto, useVersaoEmUso } from "../../estado/armazenamento";
 import { avisar } from "../../estado/aviso";
 import { suportaFileSystemAccess } from "../../servicos/arquivo-grade";
-import { salvarBackup } from "../../servicos/backup-projeto";
+import { AVISO_HISTORICO, salvarBackup } from "../../servicos/backup-projeto";
 import { repositorioLocal } from "../../servicos/banco-local";
 import { normalizarBrasao } from "../../servicos/brasao-local";
 import { baixarArquivoParaDispositivo, compartilharOuBaixar } from "../../servicos/compartilhamento";
@@ -89,9 +90,15 @@ export function CentralExportacao() {
   );
 }
 
-function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guardado }) {
-  const idCenario = useCenarioAtivo()?.id ?? projeto.cenarios[0]!.id;
-  const [config, setConfig] = useState(() => resolverConfiguracao(projeto, guardado.preferencias));
+function Central({ projeto: atual, guardado }: { projeto: ProjetoGrade; guardado: Guardado }) {
+  const { emUso, adotado, historico } = useVersaoEmUso();
+  const [escolha, escolher] = useState<string>();
+  const selecionado = atual.cenarios.find((c) => c.id === escolha) ?? emUso ?? atual.cenarios[0]!;
+  const idCenario = selecionado.id;
+  const preservada = historico.find((h) => h.cenario.id === idCenario);
+  const projeto = useMemo(() => dadosParaConsulta(atual, preservada), [atual, preservada]);
+  const [preferencias, setConfig] = useState(guardado.preferencias);
+  const config = useMemo(() => resolverConfiguracao(projeto, preferencias), [projeto, preferencias]);
   const [brasao, setBrasao] = useState(guardado.brasao);
   const [formato, setFormato] = useState<FormatoArquivo>("pdf");
   const { ocupado, emCurso, executar: agir } = useAcao();
@@ -116,7 +123,8 @@ function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guard
     void repositorioLocal.salvarPreferenciasExportacao(guardado.idProjeto, nova).catch(() => undefined);
   };
 
-  const gerar = () => gerarArquivo(formato, { projeto, idCenario, config, brasao });
+  // O histórico serve apenas para consulta e impressão. O backup portátil sempre usa os cadastros atuais.
+  const gerar = () => gerarArquivo(formato, { projeto: formato === "backup" ? atual : projeto, idCenario, config, brasao });
 
   const baixar = () =>
     executar(async () => {
@@ -186,6 +194,28 @@ function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guard
           </AbasLista>
 
           <PainelAba value={formato} className="mt-4 flex flex-col gap-4">
+            {formato !== "backup" && (
+              <Campo
+                id="exportacao-versao"
+                rotulo="Versão para exportar"
+                dica={preservada ? "Estes horários usam os cadastros anteriores aos ajustes."
+                  : adotado && idCenario !== adotado.id ? "Você está exportando uma versão que a escola não adotou." : undefined}
+              >
+                <Seletor
+                  id="exportacao-versao"
+                  valor={idCenario}
+                  disabled={ocupado}
+                  aoMudarValor={(id) => {
+                    setPronto(null);
+                    escolher(id);
+                  }}
+                  opcoes={atual.cenarios.map(({ id, nome }) => ({
+                    valor: id,
+                    rotulo: id === adotado?.id ? `${nome} · Em uso` : nome,
+                  }))}
+                />
+              </Campo>
+            )}
             {formato === "pdf" ? (
               <Campo id="exportacao-layout-pdf" rotulo="Layout">
                 <Seletor
@@ -346,11 +376,13 @@ function Central({ projeto, guardado }: { projeto: ProjetoGrade; guardado: Guard
 }
 
 function SituacaoDoBackup() {
+  const temHistorico = useArmazenamentoProjeto((s) => s.historico.length > 0);
   const edicoes = useArmazenamentoProjeto((s) => s.edicoesSemBackup);
   const ultimo = useArmazenamentoProjeto((s) => s.ultimoBackupNome);
   return (
     <div className="flex flex-col gap-1.5 text-sm text-tinta-secundaria">
-      <p>Leva cadastros, regras, cenários e grades. O brasão e as opções de impressão ficam neste dispositivo.</p>
+      <p>Leva cadastros, regras, cenários e grades do projeto atual. O brasão e as opções de impressão ficam neste dispositivo.</p>
+      {temHistorico && <p className="text-atencao-texto">{AVISO_HISTORICO}</p>}
       <p className="break-words tabular-nums">
         {edicoes > 0 ? contar(edicoes, "alteração", "alterações") : "Nenhuma alteração"} desde{" "}
         {ultimo ? <span className="font-medium text-tinta">{ultimo}</span> : "o último backup"}.

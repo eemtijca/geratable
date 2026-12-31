@@ -68,6 +68,12 @@ describe("pedidos", () => {
     for (const { cabecalhos } of pedidos()) expect(cabecalhos["X-Token-Otimizacao"]).toBe(REFERENCIA.tokenAcesso);
   });
 
+  it("retoma a primeira proposta e a parada solicitada pela situação atual", async () => {
+    servidor.mockResolvedValue(json({ situacao: "executando", paradaSolicitada: true,
+      ultimoProgresso: { evento: "progresso", numeroSolucao: 1, objetivo: 23 } }));
+    expect(await consultarOtimizacao(REFERENCIA, signal)).toEqual({ evento: "parando", numeroSolucao: 1, objetivo: 23 });
+  });
+
   it("conta a situação de agora como um evento", async () => {
     const resultado = lerResultadoMotor(1);
     servidor.mockResolvedValue(json({ idOtimizacao: "abc", situacao: "concluido", paradaSolicitada: false, resultado }));

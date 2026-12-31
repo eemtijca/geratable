@@ -56,7 +56,7 @@ function indexarExistentes(projeto: ProjetoGrade): Existentes {
 }
 
 /** Tira da disponibilidade dos professores os horários que saíram do calendário. */
-function podarDisponibilidade(projeto: ProjetoGrade): { projeto: ProjetoGrade; avisos: string[] } {
+export function podarDisponibilidade(projeto: ProjetoGrade): { projeto: ProjetoGrade; avisos: string[] } {
   const { slots } = indexarExistentes(projeto);
   let ajustados = 0;
   const professores = projeto.entidades.professores.map((professor) => {

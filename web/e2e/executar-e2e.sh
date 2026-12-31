@@ -10,6 +10,7 @@ REDE="geratable-e2e-rede-$SUFIXO"
 REDIS="geratable-e2e-redis-$SUFIXO"
 API="geratable-e2e-api-$SUFIXO"
 WORKER="geratable-e2e-worker-$SUFIXO"
+NAVEGADOR="geratable-e2e-navegador-$SUFIXO"
 WEB="geratable-e2e-web-$SUFIXO"
 SENHA="senha_e2e_geratable_nao_real"
 PORTA_WEB=${E2E_PORTA_WEB:-$((20000 + ($$ % 20000)))}
@@ -41,7 +42,7 @@ limpar() {
   else
     rm -rf "$ARTEFATOS"
   fi
-  docker rm -f "$WEB" "$API" "$WORKER" "$REDIS" >/dev/null 2>&1 || true
+  docker rm -f "$NAVEGADOR" "$WEB" "$API" "$WORKER" "$REDIS" >/dev/null 2>&1 || true
   docker network rm "$REDE" >/dev/null 2>&1 || true
   rm -rf "$PUB"
   exit "$status"
@@ -89,7 +90,7 @@ docker run -d --name "$API" --network "$REDE" --network-alias api \
   -e GERATABLE_Sse__RetryMs=500 \
   mcr.microsoft.com/dotnet/aspnet:10.0 dotnet /pub/api/ApiWeb.dll >/dev/null
 
-docker run -d --name "$WORKER" --network "$REDE" --network-alias worker \
+docker create --name "$WORKER" --network "$REDE" --network-alias worker \
   -v "$PUB:/pub:ro" \
   -e GERATABLE_Redis__Host=redis \
   -e GERATABLE_Redis__Porta=6379 \
@@ -138,17 +139,28 @@ docker run --rm --network host -e PORTA_WEB="$PORTA_WEB" node:24-bookworm-slim n
 '
 
 echo "Executando Playwright em 1280×800, 360×800 e aparelhos de toque emulados..."
-docker run --rm --network host \
+docker run -d --init --name "$NAVEGADOR" --network host \
   -v "$REPO:/repo:ro" -v "$ARTEFATOS:/artefatos" \
   -e E2E_BASE_URL="http://localhost:$PORTA_WEB" \
   -e E2E_REPO=/repo \
   -e ARTEFATOS_E2E=/artefatos \
   -e E2E_FILTRO="${E2E_FILTRO:-}" \
   -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
-  "$IMAGEM_PLAYWRIGHT" sh -c "
+  -e NODE_PATH=/tmp/pw/node_modules \
+  "$IMAGEM_PLAYWRIGHT" tail -f /dev/null >/dev/null
+docker exec "$NAVEGADOR" sh -c "
     set -eu
     mkdir -p /tmp/pw
     cd /tmp/pw
     PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-save --no-audit --no-fund @playwright/test@$VERSAO_PLAYWRIGHT pdf-lib@1.17.1 exceljs@4.4.0 >/dev/null
-    NODE_PATH=/tmp/pw/node_modules node /repo/web/e2e/fluxos-e2e.cjs
   "
+
+# Com a API e o Redis reais, mantenha o pedido na fila até o navegador cancelá-lo.
+case fluxo22-fila-guiado in
+  *"${E2E_FILTRO:-}"*)
+    docker exec -e E2E_SEM_TRABALHADOR=1 -e E2E_FILTRO=fluxo22-fila-guiado \
+      -e ARTEFATOS_E2E=/artefatos/fila "$NAVEGADOR" node /repo/web/e2e/fluxos-e2e.cjs
+    ;;
+esac
+docker start "$WORKER" >/dev/null
+docker exec "$NAVEGADOR" node /repo/web/e2e/fluxos-e2e.cjs

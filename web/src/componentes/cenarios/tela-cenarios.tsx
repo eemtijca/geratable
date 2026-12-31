@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, Plus } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
+import { ResumoDaProposta } from "../otimizador/resultado";
 import { useEdicaoNoDialogo, type EditorProps } from "../edicao";
 import { Botao, classeBotao } from "../ui/botao";
 import { Dialogo } from "../ui/dialogo";
@@ -28,10 +29,11 @@ import {
 } from "../../dominio/cenarios";
 import { MUDANCAS } from "../../dominio/perturbacao";
 import { contar, enumerar } from "../../dominio/utilidades";
-import { useArmazenamentoProjeto, useCenarioAtivo } from "../../estado/armazenamento";
+import { useArmazenamentoProjeto, useCenarioAtivo, useVersaoEmUso } from "../../estado/armazenamento";
+import { avisar } from "../../estado/aviso";
 
 const RESULTADOS: Record<ResultadoOtimizacao["status"], string> = {
-  otimo: "Ótimo",
+  otimo: "Horários encontrados",
   viavel: "Viável",
   inviavel: "Inviável",
   tempo_esgotado_sem_solucao: "Tempo esgotado",
@@ -48,12 +50,18 @@ const COR_SITUACAO: Record<Cenario["situacao"], EtiquetaProps["variante"]> = {
 export function TelaCenarios() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
   const ativo = useCenarioAtivo();
+  const { emUso, adotado, historico } = useVersaoEmUso();
+  const focarResumo = useRef(false);
   const definirCenarioAtivo = useArmazenamentoProjeto((s) => s.definirCenarioAtivo);
   /** O cenário em edição. Um novo só entra no projeto ao ser salvo. */
   const [aberto, setAberto] = useState<Cenario | null>(null);
 
-  if (!projeto || !ativo) return null;
+  if (!projeto || !ativo || !emUso) return null;
   const { cenarios } = projeto;
+  const preservado = historico.some((h) => h.cenario.id === emUso.id);
+  const origem = preservado ? undefined : emUso;
+  const consultar = ativo.id !== adotado?.id && !!ativo.resultado?.alocacoes.length &&
+    !historico.some((h) => h.cenario.id === ativo.id);
 
   return (
     <div className="mx-auto flex max-w-[1440px] flex-col gap-5 px-3 py-2 sm:px-4">
@@ -62,7 +70,7 @@ export function TelaCenarios() {
         acoes={
           <Botao
             variante="primario"
-            onClick={() => setAberto(novoCenario(cenarios, `Cenário ${cenarios.length + 1}`, ativo))}
+            onClick={() => setAberto(novoCenario(cenarios, `Cenário ${cenarios.length + 1}`, origem))}
           >
             <Plus aria-hidden="true" size={16} />
             Novo cenário
@@ -70,9 +78,48 @@ export function TelaCenarios() {
         }
       />
 
+      {consultar && (
+        <section key={ativo.id} className="grid gap-3 rounded-lg border border-borda bg-painel p-4">
+          <h2
+            tabIndex={-1}
+            ref={(titulo) => {
+              if (titulo && focarResumo.current) {
+                titulo.focus();
+                focarResumo.current = false;
+              }
+            }}
+            className="break-words text-base font-semibold"
+          >
+            Conferir {ativo.nome}
+          </h2>
+          {adotado && <p className="break-words text-sm">A escola continua usando {adotado.nome} até você confirmar a troca.</p>}
+          <ResumoDaProposta
+            projeto={projeto}
+            cenario={ativo}
+            aoAdotar={() => avisar({ tipo: "sucesso", texto: `“${ativo.nome}” agora está em uso.` })}
+          />
+        </section>
+      )}
+
+      {!!historico.length && (
+        <p className="text-sm text-tinta-secundaria">
+          A grade e a comparação usam os cadastros atuais. Para consultar os horários anteriores aos ajustes,
+          escolha a versão na{" "}
+          <Link
+            href="/projeto/exportar"
+            prefetch={false}
+            className="font-semibold text-marca-texto underline underline-offset-2"
+          >
+            Central de Exportação
+          </Link>
+          .
+        </p>
+      )}
+
       <Lista rotulo="Cenários do projeto">
         {cenarios.map((cenario) => {
           const { id, nome, situacao, resultado, travas } = cenario;
+          const temHistorico = historico.some((h) => h.cenario.id === id);
           return (
             <LinhaQueAbre
               key={id}
@@ -80,27 +127,43 @@ export function TelaCenarios() {
               atual={id === ativo.id}
               aoAbrir={() => setAberto(cenario)}
               extra={
-                <Link
-                  href="/projeto/grade"
-                  prefetch={false}
-                  aria-label={`Abrir na grade: ${nome}`}
-                  onClick={() => definirCenarioAtivo(id)}
-                  className={classeBotao("secundario", "sm")}
-                >
-                  Abrir na grade
-                </Link>
+                <>
+                  {id !== ativo.id && id !== emUso.id && !!resultado?.alocacoes.length && !temHistorico && (
+                    <Botao
+                      tamanho="sm"
+                      aria-label={`Conferir ${nome}`}
+                      onClick={() => {
+                        focarResumo.current = true;
+                        definirCenarioAtivo(id);
+                      }}
+                    >
+                      Conferir
+                    </Botao>
+                  )}
+                  <Link
+                    href="/projeto/grade"
+                    prefetch={false}
+                    aria-label={`Abrir na grade: ${nome}`}
+                    onClick={() => definirCenarioAtivo(id)}
+                    className={classeBotao("secundario", "sm")}
+                  >
+                    Abrir na grade
+                  </Link>
+                </>
               }
             >
               <span className="min-w-40 flex-1 break-words font-semibold">{nome}</span>
               <span className="flex flex-wrap gap-1.5">
-                {id === ativo.id ? <Etiqueta variante="marca" className="bg-painel">Em uso</Etiqueta> : null}
+                {id === adotado?.id && <Etiqueta variante="marca" className="bg-painel">Em uso</Etiqueta>}
+                {id === ativo.id && id !== adotado?.id && <Etiqueta variante="info">Em consulta</Etiqueta>}
+                {temHistorico && <Etiqueta>Horários anteriores aos ajustes</Etiqueta>}
                 <Etiqueta variante={COR_SITUACAO[situacao]}>{ROTULOS_SITUACAO[situacao]}</Etiqueta>
                 {resultado ? (
                   <Etiqueta variante={resultado.status === "inviavel" ? "erro" : "valida"}>
                     {RESULTADOS[resultado.status]}
                   </Etiqueta>
                 ) : (
-                  <Etiqueta>Sem grade</Etiqueta>
+                  <Etiqueta>{temHistorico ? "Sem grade nos cadastros atuais" : "Sem grade"}</Etiqueta>
                 )}
                 {travas.length > 0 ? <Etiqueta>{contar(travas.length, "trava", "travas")}</Etiqueta> : null}
               </span>
@@ -116,7 +179,8 @@ export function TelaCenarios() {
           projeto={projeto}
           aoFechar={() => setAberto(null)}
           inicial={aberto}
-          idEmUso={ativo.id}
+          idEmUso={adotado?.id}
+          origem={origem}
         />
       ) : null}
     </div>
@@ -129,9 +193,10 @@ function DialogoCenario({
   aoFechar,
   inicial,
   idEmUso,
-}: EditorProps & { inicial: Cenario; idEmUso: string }) {
+  origem,
+}: EditorProps & { inicial: Cenario; idEmUso?: string; origem?: Cenario }) {
   const [cenario, setCenario] = useState(inicial);
-  const [idCopiado, setIdCopiado] = useState(idEmUso);
+  const [idCopiado, setIdCopiado] = useState(origem?.id ?? "");
   const { erro, setErro, concluir } = useEdicaoNoDialogo(aoFechar);
   const outros = projeto.cenarios.filter(({ id }) => id !== inicial.id);
   const novo = outros.length === projeto.cenarios.length;
@@ -159,6 +224,9 @@ function DialogoCenario({
   };
 
   const excluir = () => {
+    if (inicial.id === idEmUso) {
+      return setErro("Adote outra versão antes de excluir os horários em uso.");
+    }
     const dependentes = outros.filter((outro) => outro.perturbacao.idCenarioBase === inicial.id);
     if (dependentes.length > 0) {
       const nomes = enumerar(dependentes.map(({ nome }) => `“${nome}”`));
@@ -187,6 +255,11 @@ function DialogoCenario({
             onChange={(evento) => mudar({ nome: evento.target.value })}
           />
         </Campo>
+        {novo && !origem && (
+          <p className="text-sm text-tinta-secundaria">
+            Os horários em uso são anteriores aos ajustes. O novo cenário começa sem grade, com os cadastros atuais.
+          </p>
+        )}
         {!novo ? (
           <Campo id="cenario-situacao" rotulo="Situação">
             <Seletor
@@ -224,7 +297,7 @@ function DialogoCenario({
         ) : null}
         <Recolhido
           titulo={perturbacao.ativa ? "Tempo, precisão e pesos" : "Tempo e precisão"}
-          resumo={`Até ${opcoesOtimizador.limiteTempoSegundos} s ou ${folga}% do ótimo`}
+          resumo={`Até ${opcoesOtimizador.limiteTempoSegundos} s`}
         >
           <div className="grid gap-3 p-3">
             <Campo id="cenario-limite-tempo" rotulo="Tempo máximo (1 a 180 s)">
@@ -284,7 +357,6 @@ const MEDIDAS: readonly {
   { chave: "totalJanelas", rotulo: "Janelas de professores" },
   { chave: "diasTrabalhoDocente", rotulo: "Dias de trabalho dos professores" },
   { chave: "percentualPreservado", rotulo: "Grade preservada", melhor: "maior", sufixo: "%" },
-  { chave: "custoTotal", rotulo: "Custo total" },
 ];
 
 const NUMERO = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
@@ -363,6 +435,11 @@ function Comparacao({ projeto }: { projeto: ProjetoGrade }) {
           </tbody>
         </table>
       </Rolagem>
+      <Recolhido titulo="Detalhes do cálculo">
+        <ul className="p-3 text-sm">
+          {cenarios.map((c) => <li key={c.id}>{c.nome} · custo total {NUMERO.format(c.custoTotal)}</li>)}
+        </ul>
+      </Recolhido>
     </section>
   );
 }

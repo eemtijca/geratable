@@ -36,8 +36,14 @@ export function Avisos() {
 /** Enquanto o navegador não consegue salvar, isso fica à vista: fechar a página perderia as alterações. */
 function useNaoSalvo(): Aviso | null {
   const falha = useArmazenamentoProjeto((s) => s.falhaAoSalvar);
+  const rascunho = useArmazenamentoProjeto((s) => !!s.rascunhoAtivo);
   const { executar } = useAcao();
   if (falha === null) return null;
+  if (rascunho) return {
+    tipo: "erro",
+    texto: `O navegador não salvou a preparação (${falha}). Mantenha esta página aberta.`,
+    acao: { rotulo: "Tentar salvar de novo", aoTocar: () => void executar(useArmazenamentoProjeto.getState().salvarAgora) },
+  };
   return {
     tipo: "erro",
     texto: `O navegador não está salvando as alterações (${falha}). Só o backup as guarda.`,
@@ -78,6 +84,7 @@ export function AvisoDoAplicativo() {
       role={tipo === "erro" ? "alert" : "status"}
       className={cn(
         "fixed inset-x-3 bottom-2 z-30 flex items-start gap-2 rounded-md border px-3 py-2 text-[13px] md:left-auto md:w-96",
+        pagina?.replace(/\/$/, "") === "/projeto/preparacao" && "bottom-[calc(5rem+env(safe-area-inset-bottom))] tela-baixa:bottom-2",
         CORES[tipo],
       )}
     >
