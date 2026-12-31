@@ -39,7 +39,7 @@ jobs:
               npx --yes pnpm@12.11.2 build
               test -f out/index.html
               test -f out/404.html
-              for rota in importar projeto/cadastros projeto/cadastros/espacos projeto/cadastros/disciplinas projeto/cadastros/turmas projeto/cadastros/professores projeto/cadastros/matriz projeto/regras projeto/grade projeto/cenarios projeto/exportar; do
+              for rota in importar projeto/preparacao projeto/cadastros projeto/cadastros/espacos projeto/cadastros/disciplinas projeto/cadastros/turmas projeto/cadastros/professores projeto/cadastros/matriz projeto/regras projeto/grade projeto/cenarios projeto/exportar; do
                 test -f "out/$rota/index.html"
               done
               test -f out/manifest.webmanifest
@@ -53,6 +53,7 @@ jobs:
               grep -q "#008241" out/manifest.webmanifest
               grep -q "\"display\": \"standalone\"" out/manifest.webmanifest
               grep -q "const PRECACHE" out/sw.js
+              grep -q "\"/projeto/preparacao/\"" out/sw.js
               if grep -RIlE "fonts\.googleapis|fonts\.gstatic|cdn\." out --include="*.html" --include="*.css" --include="*.js" --include="*.webmanifest"; then
                 echo "Referência externa de fonte/CDN encontrada na saída estática" >&2
                 exit 1

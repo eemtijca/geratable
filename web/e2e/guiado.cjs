@@ -10,6 +10,7 @@ async function tela(page, nome, fase) {
   const titulo = page.getByRole("heading", { level: 1, name: nome, exact: true });
   await titulo.waitFor();
   await page.waitForFunction(() => document.activeElement?.matches("h1"));
+  await page.waitForFunction(() => document.title.endsWith(" — GeraTable"));
   const principal = page.getByRole("main");
   const fases = principal.getByRole("list", { name: "Fases da preparação" });
   if (fase) {
@@ -19,7 +20,10 @@ async function tela(page, nome, fase) {
   }
   const largura = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(largura <= 1, `Há ${largura} px de rolagem lateral em ${nome}`);
-  assert.doesNotMatch(await principal.innerText(), /\b(?:IIS|SSE|JSON Schema|custo|limite inferior|folga relativa|perturbação|convergência|penalidade|solver|otimizador|milissegundos|CP-SAT|Redis)\b|\d+\s?ms\b|iis_restricao|capacidade_sala/i);
+  assert.doesNotMatch(
+    await principal.innerText(),
+    /\b(?:IIS|SSE|JSON Schema|custo|limite inferior|folga relativa|perturbação|convergência|penalidade|solver|otimizador|milissegundos|CP-SAT|Redis)\b|\d+\s?ms\b|iis_restricao|capacidade_sala/i,
+  );
 }
 
 async function entrarNoGuia(page) {
@@ -133,6 +137,13 @@ async function uso(page) {
   const opcoes = page.locator("#primeira option");
   const antes = await opcoes.allTextContents();
   await page.locator("#primeira").selectOption({ index: 1 });
+  const repetida = (await page.locator("#segunda option").allTextContents()).findIndex(
+    (opcao, i) => i > 0 && opcao.startsWith(antes[1].split(" · ")[0]),
+  );
+  await page.locator("#segunda").selectOption({ index: repetida });
+  await page.getByText(/Escolha outra combinação/).waitFor();
+  assert.equal(await botao(page, "Confirmar troca").count(), 0);
+  assert.deepEqual(await opcoes.allTextContents(), antes);
   const outra = (await page.locator("#segunda option").allTextContents()).findIndex(
     (opcao, i) => i > 0 && !opcao.startsWith(antes[1].split(" · ")[0]),
   );
@@ -148,7 +159,10 @@ async function uso(page) {
   await page.locator("#formato").selectOption("excel");
   assert.equal((await baixar(page, "Baixar Excel")).toString("ascii", 0, 2), "PK");
   await botao(page, "Projetos").click();
-  await page.getByRole("button", { name: /^Abrir\b/ }).first().click();
+  await page
+    .getByRole("button", { name: /^Abrir\b/ })
+    .first()
+    .click();
   await tela(page, "Horários da escola");
   assert.equal(await page.getByRole("list", { name: "Fases da preparação" }).count(), 0);
   assert.equal(await botao(page, "Abrir horários").count(), 1);
@@ -172,9 +186,85 @@ async function uso(page) {
   await dialogo.getByRole("button", { name: adotar }).click();
   await tela(page, "Horários da escola");
   await page.getByText(/Última geração desta versão · Versão 2/).waitFor();
+  await botao(page, "Ajustar").click();
+  await abrir(page, "Corrigir nomes da escola ou dos professores");
+  await page.locator("#escola").fill("Escola de teste revisada");
+  await botao(page, "Salvar nomes").click();
+  await tela(page, "Horários da escola");
+  const renomeado = await backup();
+  assert.equal(renomeado.projeto.nomeEscola, "Escola de teste revisada");
+  assert.deepEqual(renomeado.cenarios, segunda.cenarios);
+
+  // Mudar um dia com aulas não pode apagar a grade em uso, mesmo depois de reabrir o projeto.
+  const dia = segunda.cenarios[1].resultado.alocacoes[0].dia;
+  await botao(page, "Ajustar").click();
+  await botao(page, "Dias e turnos").click();
+  const dias = page.getByRole("group", { name: "Dias letivos" }).getByRole("checkbox");
+  await dias.nth(dia - 1).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Retirar dia" }).click();
+  await botao(page, "Projetos").click();
+  await page
+    .getByRole("button", { name: /^Abrir\b/ })
+    .first()
+    .click();
+  await tela(page, "Horários da escola");
+  await botao(page, "Abrir horários").click();
+  await tela(page, "Horários por turma");
+  await page.getByText(/Consulta dos horários anteriores/).waitFor();
+  assert.equal(
+    (await page.getByRole("columnheader").count()) === 6 ||
+      (await page.getByRole("heading", { level: 2, name: /Manhã/ }).count()) === 5,
+    true,
+  );
 }
 
-function fluxosGuiados({ BASE, desktop, celularPequeno, importarProjeto, lerCenario, ajustarLimite, desabilitarFileSystemAccess }) {
+async function salasERascunho(page, base) {
+  page.setDefaultTimeout(10000);
+  await page.goto(base);
+  await botao(page, "Começar em branco").tap();
+  await botao(page, "Continuar para dias e horários").tap();
+  await page.getByText("Confira estes campos").waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === "escola");
+  await botao(page, "Informar depois").tap();
+  await marcar(page, "Segunda-feira");
+  await botao(page, "Tarde").tap();
+  await botao(page, "Adicionar turno").tap();
+  await botao(page, "Continuar para turmas").tap();
+  await page.locator("#turma").fill("Turma de teste");
+  await botao(page, "Voltar").tap();
+  await botao(page.getByRole("dialog"), "Cancelar").tap();
+  assert.equal(await page.locator("#turma").inputValue(), "Turma de teste");
+  await page.locator("#alunos").fill("20");
+  await botao(page, "Adicionar turma").tap();
+  await botao(page, "Continuar para salas").tap();
+  await tela(page, "Salas e outros espaços", 2);
+  await page.locator("#sala").fill("Sala de teste");
+  await page.locator("#capacidade").fill("25");
+  await botao(page, "Adicionar espaço").tap();
+  await page.locator('select[id^="sala-"]').selectOption({ index: 1 });
+  await botao(page, "Voltar à preparação").tap();
+  await tela(page, "Preparação");
+  await botao(page, "Projetos").tap();
+  await botao(page, "Excluir").tap();
+  const janela = page.getByRole("dialog");
+  assert.match(await janela.innerText(), /ainda não tem backup portátil/);
+  await botao(janela, "Excluir rascunho").tap();
+  await janela.waitFor({ state: "hidden" });
+  await page.reload();
+  await page.getByRole("button", { name: "Começar em branco", disabled: false }).waitFor();
+  assert.equal(await botao(page, "Continuar preparação").count(), 0);
+}
+
+function fluxosGuiados({
+  BASE,
+  desktop,
+  celularPequeno,
+  importarProjeto,
+  lerCenario,
+  lerResultado,
+  ajustarLimite,
+  desabilitarFileSystemAccess,
+}) {
   const caminho = async (page, contexto, monitor) => {
     page.setDefaultTimeout(10000);
     await desabilitarFileSystemAccess(page);
@@ -199,10 +289,45 @@ function fluxosGuiados({ BASE, desktop, celularPequeno, importarProjeto, lerCena
     assert.equal(await erro.count(), 0);
     assert.ok(monitor.headersSse.length >= 2);
   };
+  const parcial = async (page, _contexto, monitor) => {
+    page.setDefaultTimeout(10000);
+    const projeto = lerResultado(1);
+    // Deixe uma aula sem horário, sem criar conflito de carga mínima ou quebrar uma aula dupla.
+    for (const p of projeto.entidades.professores) p.cargaSemanalMinima = 0;
+    const cenario = projeto.cenarios[0];
+    const evento = projeto.matrizCurricular.find((a) => a.modoGeminacao === "livre");
+    const i = cenario.resultado.alocacoes.findIndex((a) => a.idEvento === evento.id);
+    assert.ok(i >= 0);
+    cenario.resultado.alocacoes.splice(i, 1);
+    await importarProjeto(page, projeto, "parcial-de-teste.grade.json");
+    await entrarNoGuia(page);
+    await tela(page, "Resultado da geração");
+    await page.getByText(/Ficou 1 aula sem horário/).waitFor();
+    assert.equal(await botao(page, "Abrir horários").count(), 0);
+    const aceitar = "Usar horários incompletos";
+    // A retirada abriu um intervalo que excede o máximo da escola. Uma confirmação não pode liberá-lo.
+    await page.getByText("Há condições obrigatórias a rever.").waitFor();
+    assert.equal(await botao(page, aceitar).count(), 0);
+    projeto.restricoes.globais.janelasProfessores.rigor = "preferencial";
+    delete projeto.restricoes.globais.janelasProfessores.limiteJanelasPorDia;
+    await importarProjeto(page, projeto, "parcial-sem-conflito.grade.json");
+    await entrarNoGuia(page);
+    await tela(page, "Resultado da geração");
+    await botao(page, aceitar).click();
+    await botao(page.getByRole("dialog"), aceitar).click();
+    await tela(page, "Horários da escola");
+    await page.getByRole("heading", { name: "Horários incompletos" }).waitFor();
+    await botao(page, "Abrir horários").click();
+    await tela(page, "Horários por turma");
+    await page.getByText(/Horários incompletos ·/).waitFor();
+    assert.ok(!monitor.requisicoes.some((r) => r.url.includes("/api/otimizacoes")));
+  };
   return [
     ["fluxo17-guiado", desktop, caminho],
     ["fluxo17-guiado", celularPequeno, caminho],
     ["fluxo18-conflito-guiado", celularPequeno, conflito],
+    ["fluxo19-salas-guiado", celularPequeno, (page) => salasERascunho(page, BASE)],
+    ["fluxo20-parcial-guiado", celularPequeno, parcial],
   ];
 }
 
