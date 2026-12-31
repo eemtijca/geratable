@@ -1,158 +1,92 @@
 // Módulo isolado de ExcelJS: leitura e geração de .xlsx. Importar apenas dinamicamente na UI.
 import ExcelJS from "exceljs";
-import type { AbaPlanilha, ArquivoImportacao } from "./tipos";
+import { montarAba, type AbaPlanilha, type LinhaPlanilha } from "./codificacao";
+import { CAMPOS_POR_CATEGORIA, CATEGORIAS, type CategoriaImportacao } from "./sinonimos";
 
-const ABAS_MODELO: { nome: string; cabecalhos: string[]; linhas: string[][]; larguras: number[] }[] = [
-  {
-    nome: "Disciplinas",
-    cabecalhos: ["Nome", "Sigla", "Carga cognitiva", "Cor"],
-    linhas: [
-      ["Língua Portuguesa", "LP", "alta", "#FDE8E4"],
-      ["Matemática", "MAT", "alta", "#E6EEFB"],
-    ],
-    larguras: [32, 12, 18, 14],
-  },
-  {
-    nome: "Salas",
-    cabecalhos: ["Nome", "Tipo", "Capacidade", "Unidade", "Disciplinas exclusivas"],
-    linhas: [
-      ["Sala 101", "regular", "30", "Unidade Principal", ""],
-      ["Laboratório de Ciências", "laboratorio", "32", "Unidade Principal", "Ciências"],
-    ],
-    larguras: [30, 16, 14, 24, 34],
-  },
-  {
-    nome: "Turmas",
-    cabecalhos: ["Nome", "Série", "Segmento", "Turno", "Unidade", "Quantidade de alunos", "Sala base", "Turma pai"],
-    linhas: [
-      ["6º Ano A", "6º ano", "fundamental_2", "Manhã", "Unidade Principal", "30", "Sala 101", ""],
-    ],
-    larguras: [20, 14, 18, 14, 24, 20, 18, 18],
-  },
-  {
-    nome: "Professores",
-    cabecalhos: [
-      "Nome",
-      "Disciplinas habilitadas",
-      "Carga semanal mínima",
-      "Carga semanal máxima",
-      "Máximo de aulas diárias",
-      "Máximo de aulas consecutivas",
-      "Máximo dias de trabalho",
-    ],
-    linhas: [
-      ["Ana Souza", "Língua Portuguesa; Matemática", "0", "30", "5", "5", "5"],
-      ["Bruno Lima", "Matemática; Ciências", "0", "24", "5", "3", "5"],
-    ],
-    larguras: [26, 36, 20, 20, 22, 26, 22],
-  },
-  {
-    nome: "Matriz",
-    cabecalhos: [
-      "Disciplina",
-      "Turmas",
-      "Professores",
-      "Aulas semanais",
-      "Padrão de blocos",
-      "Modo de geminação",
-      "Permite dividir no intervalo",
-      "Máximo de aulas por dia",
-      "Requisito de sala",
-      "Sala",
-      "Grupo de recursos",
-    ],
-    linhas: [
-      ["Língua Portuguesa", "6º Ano A", "Ana Souza", "3", "1;1;1", "livre", "nao", "2", "sala_base", "Sala 101", ""],
-      ["Matemática", "6º Ano A", "Ana Souza", "3", "1;1;1", "livre", "nao", "2", "sala_base", "Sala 101", ""],
-    ],
-    larguras: [28, 20, 24, 16, 18, 20, 26, 22, 20, 18, 24],
-  },
-  {
-    nome: "Exemplos",
-    cabecalhos: ["Aba", "Campo", "Exemplo", "Observação"],
-    linhas: [
-      ["Disciplinas", "Cor", "#E6EEFB", "Use cores pastel claras; a paleta do GeraTable sugere automaticamente."],
-      ["Turmas", "Segmento", "fundamental_2", "Valores: fundamental_1, fundamental_2, medio, medio_integral, eja."],
-      ["Turmas", "Turno", "Manhã", "O nome ou identificador deve existir no calendário do projeto."],
-      ["Professores", "Disciplinas habilitadas", "Língua Portuguesa; Matemática", "Separe múltiplos valores por ponto e vírgula."],
-      ["Matriz", "Padrão de blocos", "2;2;1", "A soma dos blocos deve ser igual a aulas semanais."],
-      ["Matriz", "Requisito de sala", "sala_base", "Valores: sala_base, sala_especifica, grupo_recursos, qualquer."],
-    ],
-    larguras: [18, 28, 36, 70],
-  },
+/** Uma escola pequena, com os campos na ordem em que o cadastro os apresenta. */
+const LINHAS_DO_MODELO: Record<CategoriaImportacao, string[][]> = {
+  Disciplinas: [
+    ["Língua Portuguesa", "LP", "Alta", "#FDE8E4"],
+    ["Matemática", "MAT", "Alta", "#E6EEFB"],
+    ["Ciências", "CIE", "Média", "#E3F3E8"],
+  ],
+  Salas: [
+    ["Sala 101", "Sala regular", "30", "Unidade Principal"],
+    ["Laboratório de Ciências", "Laboratório", "32", "Unidade Principal"],
+  ],
+  Turmas: [["6º Ano A", "6º ano", "Fundamental II", "Manhã", "Unidade Principal", "30", "Sala 101", ""]],
+  Professores: [
+    ["Ana Souza", "Língua Portuguesa; Matemática", "0", "30", "5", "5", "5"],
+    ["Bruno Lima", "Matemática; Ciências", "0", "24", "5", "3", "5"],
+  ],
+  Matriz: [
+    ["Língua Portuguesa", "6º Ano A", "Ana Souza", "5", "Sala base", "Se possível", "2;2;1", "Não", "2"],
+    ["Matemática", "6º Ano A", "Ana Souza", "5", "Sala base", "Se possível", "2;2;1", "Não", "2"],
+    ["Ciências", "6º Ano A", "Bruno Lima", "3", "Laboratório de Ciências", "Tanto faz", "", "", "1"],
+  ],
+};
+
+const INSTRUCOES = [
+  ["Aba", "Campo", "Exemplo", "Observação"],
+  ["Matriz", "", "", "Em um projeto novo, basta ela: as abas que faltarem são preenchidas com o que ela cita."],
+  ["Disciplinas", "Cor", "#E6EEFB", "Em branco, a próxima cor da paleta."],
+  ["Turmas", "Segmento", "Fundamental II", "Fundamental I, Fundamental II, Ensino Médio, Médio Integral ou EJA."],
+  ["Turmas", "Turno", "Manhã", "Em um projeto que já existe, precisa estar no calendário."],
+  ["Professores", "Disciplinas", "Língua Portuguesa; Matemática", "Separe os itens de uma lista por ponto e vírgula."],
+  ["Matriz", "Turmas", "6º Ano A; 6º Ano B", "Turmas na mesma linha têm a aula juntas."],
+  ["Matriz", "Sala", "Laboratório de Ciências", "Sala base, Qualquer sala, o nome de uma sala ou o de um grupo já cadastrado."],
+  ["Matriz", "Aulas geminadas", "Se possível", "Tanto faz, Se possível, Sempre ou Nunca."],
+  ["Matriz", "Blocos", "2;2;1", "A soma precisa dar as aulas por semana."],
 ];
 
-export async function gerarPlanilhaModeloXlsx(): Promise<Uint8Array> {
+export async function gerarPlanilhaModeloXlsx(): Promise<Uint8Array<ArrayBuffer>> {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "GeraTable";
   workbook.title = "Planilha modelo de importação";
-  workbook.created = new Date();
-  workbook.modified = new Date();
-  for (const definicao of ABAS_MODELO) {
-    const sheet = workbook.addWorksheet(definicao.nome, {
-      views: [{ state: "frozen", ySplit: 1 }],
+  const abas = CATEGORIAS.map((categoria): [nome: string, linhas: string[][]] => {
+    const linhas = LINHAS_DO_MODELO[categoria];
+    const campos = CAMPOS_POR_CATEGORIA[categoria].slice(0, linhas[0]!.length);
+    return [categoria, [campos.map(({ rotulo }) => rotulo), ...linhas]];
+  });
+  for (const [nome, linhas] of [...abas, ["Exemplos", INSTRUCOES] as const]) {
+    const sheet = workbook.addWorksheet(nome, { views: [{ state: "frozen", ySplit: 1 }] });
+    sheet.addRows(linhas);
+    sheet.columns.forEach((coluna, i) => {
+      coluna.width = Math.min(70, Math.max(...linhas.map((linha) => linha[i]!.length)) + 4);
+      coluna.alignment = { vertical: "top", wrapText: true };
     });
-    sheet.columns = definicao.cabecalhos.map((cabecalho, i) => ({
-      header: cabecalho,
-      key: `c${i}`,
-      width: definicao.larguras[i] ?? 20,
-    }));
-    for (const linha of definicao.linhas) {
-      sheet.addRow(Object.fromEntries(linha.map((valor, i) => [`c${i}`, valor])));
-    }
     const cabecalho = sheet.getRow(1);
     cabecalho.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    cabecalho.fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: "FF008241" },
-    };
+    cabecalho.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF008241" } };
     cabecalho.alignment = { vertical: "middle", horizontal: "left" };
     cabecalho.height = 24;
-    sheet.autoFilter = {
-      from: { row: 1, column: 1 },
-      to: { row: 1, column: definicao.cabecalhos.length },
-    };
-    for (let rowIndex = 2; rowIndex <= sheet.rowCount; rowIndex++) {
-      sheet.getRow(rowIndex).alignment = { vertical: "top", wrapText: true };
-    }
+    sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: linhas[0]!.length } };
   }
-  const buffer = (await workbook.xlsx.writeBuffer()) as unknown;
-  if (buffer instanceof Uint8Array) {
-    const copia = new Uint8Array(buffer.byteLength);
-    copia.set(buffer);
-    return copia;
-  }
-  return new Uint8Array(buffer as ArrayBuffer);
+  return new Uint8Array(await workbook.xlsx.writeBuffer());
 }
 
-export async function lerXlsx(bytes: Uint8Array, nomeArquivo: string): Promise<ArquivoImportacao> {
+/** O texto do que a célula guarda. De uma fórmula, o resultado; de um erro como “#REF!”, nada. */
+function escrever(valor: ExcelJS.CellValue): string {
+  if (valor === null || valor === undefined) return "";
+  if (typeof valor !== "object" || valor instanceof Date) return String(valor);
+  if ("richText" in valor) return valor.richText.map(({ text }) => text).join("");
+  if ("result" in valor) return escrever(valor.result);
+  return "text" in valor ? escrever(valor.text) : "";
+}
+
+export async function lerXlsx(bytes: Uint8Array): Promise<AbaPlanilha[]> {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(bytes as unknown as ArrayBuffer);
-  const abas: AbaPlanilha[] = [];
-  for (const sheet of workbook.worksheets) {
-    const linhaCabecalho = sheet.getRow(1);
-    let maxColunas = Math.max(sheet.columnCount, linhaCabecalho.cellCount);
-    if (maxColunas === 0) maxColunas = 1;
-    const cabecalhos: string[] = [];
-    for (let c = 1; c <= maxColunas; c++) {
-      cabecalhos.push(linhaCabecalho.getCell(c).text.trim());
-    }
-    while (cabecalhos.length > 0 && cabecalhos[cabecalhos.length - 1] === "") cabecalhos.pop();
-    if (cabecalhos.length === 0) continue;
-    const linhas: string[][] = [];
-    for (let r = 2; r <= sheet.rowCount; r++) {
-      const row = sheet.getRow(r);
-      const valores: string[] = [];
-      let temConteudo = false;
-      for (let c = 1; c <= cabecalhos.length; c++) {
-        const valor = row.getCell(c).text.trim();
-        if (valor) temConteudo = true;
-        valores.push(valor);
-      }
-      if (temConteudo) linhas.push(valores);
-    }
-    abas.push({ nome: sheet.name, cabecalhos, linhas });
-  }
-  return { nome: nomeArquivo, tipo: "xlsx", abas };
+  return workbook.worksheets.map((sheet) => {
+    const linhas: LinhaPlanilha[] = [];
+    sheet.eachRow((linha, numero) => {
+      const celulas: string[] = [];
+      linha.eachCell((celula, coluna) => {
+        // O `value` de uma fórmula esquece o resultado quando ele é zero.
+        celulas[coluna - 1] = escrever(celula.result ?? celula.value);
+      });
+      linhas.push({ numero, celulas: Array.from(celulas, (texto) => texto ?? "") });
+    });
+    return montarAba(sheet.name, linhas);
+  });
 }

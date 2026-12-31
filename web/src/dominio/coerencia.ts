@@ -4,11 +4,13 @@ import { projetoGradeSchema, type ProjetoGrade } from "../contratos/projetoGrade
 import type { PosicaoAlocacao, ResultadoOtimizacao } from "../contratos/resultado";
 import type { RegraPersonalizada } from "../contratos/restricoes";
 import { encadearTempos, terminaDepoisDaMeiaNoite } from "./calendario";
-import { sincronizarResultado } from "./grade";
+import { definirReferencia } from "./cenarios";
+import { sincronizarResultado } from "./gradeAuditoria";
 import { chaveSlot } from "./gradeBlocos";
-import { contar, gerarId } from "./utilidades";
+import { guardarEventoProvisorio } from "./matriz";
+import { contar, enumerar } from "./utilidades";
 
-export type ResultadoConferencia =
+type ResultadoConferencia =
   | { ok: true; projeto: ProjetoGrade; avisos: string[] }
   | { ok: false; motivo: string };
 
@@ -50,6 +52,23 @@ function indexarExistentes(projeto: ProjetoGrade): Existentes {
     ]),
     slots: new Set(calendario.diasLetivos.flatMap((dia) => tempos.map((tempo) => chaveSlot({ dia, ...tempo })))),
     tempos: new Set(tempos.map((tempo) => `${tempo.idTurno}|${tempo.indiceTempo}`)),
+  };
+}
+
+/** Tira da disponibilidade dos professores os horários que saíram do calendário. */
+function podarDisponibilidade(projeto: ProjetoGrade): { projeto: ProjetoGrade; avisos: string[] } {
+  const { slots } = indexarExistentes(projeto);
+  let ajustados = 0;
+  const professores = projeto.entidades.professores.map((professor) => {
+    const disponibilidade = professor.disponibilidade.filter((item) => slots.has(chaveSlot(item)));
+    if (disponibilidade.length === professor.disponibilidade.length) return professor;
+    ajustados++;
+    return { ...professor, disponibilidade };
+  });
+  if (ajustados === 0) return { projeto, avisos: [] };
+  return {
+    projeto: { ...projeto, entidades: { ...projeto.entidades, professores } },
+    avisos: [`A disponibilidade de ${contar(ajustados, "professor", "professores")} perdeu os horários retirados.`],
   };
 }
 
@@ -103,9 +122,7 @@ function podarRegra(regra: RegraPersonalizada, existentes: Existentes): RegraPer
 
 /** Frase sobre uma ou várias regras, com os nomes delas: “A regra X foi ajustada”. */
 function sobreRegras(regras: readonly RegraPersonalizada[], singular: string, plural: string): string {
-  const nomes = regras.slice(0, 3).map((regra) => `“${regra.rotulo}”`);
-  if (regras.length > nomes.length) nomes.push(`mais ${regras.length - nomes.length}`);
-  const lista = nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0];
+  const lista = enumerar(regras.map((regra) => `“${regra.rotulo}”`), 3);
   return regras.length === 1 ? `A regra ${lista} ${singular}` : `As regras ${lista} ${plural}`;
 }
 
@@ -149,9 +166,16 @@ function diagnosticoCitaAusente(resultado: ResultadoOtimizacao, existentes: Exis
   );
 }
 
+/** Cenários que mudariam o mínimo em relação a uma grade que não existe mais. */
+function semReferencia({ cenarios }: ProjetoGrade): Cenario[] {
+  const comGrade = new Set(cenarios.filter(({ resultado }) => resultado?.alocacoes.length).map(({ id }) => id));
+  return cenarios.filter(({ perturbacao }) => perturbacao.ativa && !comGrade.has(perturbacao.idCenarioBase!));
+}
+
 /**
  * Solta da grade o que perdeu o lugar: aula em dia ou tempo que deixou de existir volta para a bancada,
- * aula de evento excluído sai e aula em sala excluída fica sem sala. As travas acompanham.
+ * aula de evento excluído sai e aula em sala excluída fica sem sala. As travas acompanham. O cenário que
+ * perdeu a grade de referência passa a gerar do zero.
  */
 function soltarDaGrade(projetoEntrada: ProjetoGrade): {
   projeto: ProjetoGrade;
@@ -175,7 +199,7 @@ function soltarDaGrade(projetoEntrada: ProjetoGrade): {
           [origem, destino].some((posicao) => semLugar({ ...posicao, idEvento }) || semSala(posicao)),
         )));
 
-  if (!projetoEntrada.cenarios.some(precisaDeAjuste)) {
+  if (!projetoEntrada.cenarios.some(precisaDeAjuste) && semReferencia(projetoEntrada).length === 0) {
     return { projeto: projetoEntrada, idsAjustados: [], avisos: [] };
   }
 
@@ -208,16 +232,15 @@ function soltarDaGrade(projetoEntrada: ProjetoGrade): {
     resultado.auditoria = resultado.auditoria.filter((item) => !itemDeRegraAusente(item));
     delete resultado.diferencaPerturbacao;
   }
-  // Sem diagnóstico não há resultado, e perturbação mínima exige uma base com resultado.
-  for (const cenario of projeto.cenarios) {
-    const { ativa, idCenarioBase, pesos } = cenario.perturbacao;
-    if (!ativa || projeto.cenarios.some((item) => item.id === idCenarioBase && item.resultado)) continue;
-    cenario.perturbacao = { ativa: false, pesos };
-    cenario.opcoesOtimizador.modo = "do_zero";
-    delete cenario.resultado?.diferencaPerturbacao;
-  }
 
   const onde = idsAjustados.length > 1 ? ` em ${idsAjustados.length} cenários` : "";
+  const soltos = semReferencia(projeto);
+  for (const cenario of soltos) {
+    Object.assign(cenario, definirReferencia(cenario, ""));
+    delete cenario.resultado?.diferencaPerturbacao;
+    idsAjustados.push(cenario.id);
+  }
+
   const avisos = [
     contagem.bancada > 0
       ? `${contar(contagem.bancada, "aula voltou", "aulas voltaram")} para a bancada${onde}.`
@@ -229,6 +252,9 @@ function soltarDaGrade(projetoEntrada: ProjetoGrade): {
       ? `${contar(contagem.semSala, "aula ficou", "aulas ficaram")} sem sala definida${onde}.`
       : null,
     contagem.diagnosticos > 0 ? "O diagnóstico de inviabilidade anterior foi descartado." : null,
+    soltos.length > 0
+      ? `${enumerar(soltos.map(({ nome }) => `“${nome}”`), 3)} ${soltos.length === 1 ? "vai" : "vão"} gerar do zero ao otimizar, porque a grade de referência não existe mais.`
+      : null,
   ].filter((aviso) => aviso !== null);
   return { projeto, idsAjustados, avisos };
 }
@@ -236,10 +262,19 @@ function soltarDaGrade(projetoEntrada: ProjetoGrade): {
 /** Motivos que a interface alcança, ditos com os nomes da escola em vez dos caminhos do contrato. */
 function motivoDeRecusa(projeto: ProjetoGrade): string | null {
   const { calendario, entidades, matrizCurricular } = projeto;
-  if (calendario.turnos.length > 6) return "O calendário aceita até 6 turnos.";
   if (matrizCurricular.length === 0) return "A matriz curricular precisa manter ao menos um evento.";
-  if (matrizCurricular.length > 1500) return "A matriz curricular aceita até 1.500 eventos.";
-  if (entidades.professores.length > 150) return "O cadastro aceita até 150 professores.";
+  const limites: [lista: readonly unknown[], maximo: number, itens: string][] = [
+    [calendario.turnos, 6, "turnos"],
+    [entidades.disciplinas, 200, "disciplinas"],
+    [entidades.turmas, 60, "turmas"],
+    [entidades.salas, 200, "salas"],
+    [entidades.gruposRecursos, 100, "grupos de salas"],
+    [entidades.professores, 150, "professores"],
+    [matrizCurricular, 1500, "eventos na matriz"],
+    [projeto.cenarios, 50, "cenários"],
+  ];
+  const excedido = limites.find(([lista, maximo]) => lista.length > maximo);
+  if (excedido) return `O projeto aceita até ${excedido[1].toLocaleString("pt-BR")} ${excedido[2]}.`;
 
   const salas = new Map(entidades.salas.map((sala) => [sala.id, sala]));
   for (const turma of entidades.turmas) {
@@ -278,7 +313,8 @@ function motivoDeRecusa(projeto: ProjetoGrade): string | null {
  * projeto incoerente não reabre, e no celular a aba descartada em segundo plano recarrega sozinha.
  */
 export function conferirProjeto(candidato: ProjetoGrade): ResultadoConferencia {
-  const regras = podarRegras(candidato);
+  const disponibilidade = podarDisponibilidade(candidato);
+  const regras = podarRegras(disponibilidade.projeto);
   if (regras.semSentido.length > 0) {
     return {
       ok: false,
@@ -290,6 +326,7 @@ export function conferirProjeto(candidato: ProjetoGrade): ResultadoConferencia {
     };
   }
   const { projeto: solto, idsAjustados, avisos } = soltarDaGrade(regras.projeto);
+  avisos.push(...disponibilidade.avisos);
   const regraMudou = regras.ajustadas.length > 0;
   // Uma regra ajustada muda a auditoria de todos os cenários; a cópia preserva o projeto recebido.
   const projeto = regraMudou ? { ...solto, cenarios: structuredClone(solto.cenarios) } : solto;
@@ -301,10 +338,8 @@ export function conferirProjeto(candidato: ProjetoGrade): ResultadoConferencia {
     const detalhe = problema ? [problema.path.join("."), problema.message].filter(Boolean).join(": ") : "contrato v1";
     return { ok: false, motivo: `A alteração não foi aplicada porque deixaria o projeto inválido (${detalhe}).` };
   }
-  for (const cenario of projeto.cenarios) {
-    if ((regraMudou || idsAjustados.includes(cenario.id)) && cenario.resultado?.status !== "inviavel") {
-      sincronizarResultado(projeto, cenario);
-    }
+  for (const { id } of projeto.cenarios) {
+    if (regraMudou || idsAjustados.includes(id)) sincronizarResultado(projeto, id);
   }
   if (regraMudou) {
     avisos.push(sobreRegras(regras.ajustadas, "foi ajustada.", "foram ajustadas."));
@@ -343,13 +378,6 @@ export function recuperarProjeto(gravado: ProjetoGrade): { projeto: ProjetoGrade
       else if (renumerados > 0) ajustes.push(`Os tempos do turno ${turno.nome} foram renumerados.`);
     }
 
-    const existentes = indexarExistentes(projeto);
-    for (const professor of entidades.professores) {
-      const validos = professor.disponibilidade.filter((item) => existentes.slots.has(chaveSlot(item)));
-      if (validos.length === professor.disponibilidade.length) continue;
-      professor.disponibilidade = validos;
-      ajustes.push(`A disponibilidade de ${professor.nome} perdeu os horários que não existem mais.`);
-    }
     for (const turma of entidades.turmas) {
       if (turma.idSalaBase === undefined) continue;
       const sala = entidades.salas.find((item) => item.id === turma.idSalaBase);
@@ -383,22 +411,7 @@ export function recuperarProjeto(gravado: ProjetoGrade): { projeto: ProjetoGrade
       );
     }
     if (matrizCurricular.length === 0) {
-      const professor = entidades.professores[0];
-      const idDisciplina = professor?.disciplinasHabilitadas[0];
-      const turma = entidades.turmas[0];
-      if (!professor || !idDisciplina || !turma) return null;
-      matrizCurricular.push({
-        id: gerarId(`ev_${turma.id}_${idDisciplina}`, []),
-        idDisciplina,
-        idTurmas: [turma.id],
-        idProfessores: [professor.id],
-        aulasSemanais: 1,
-        padraoBlocos: [1],
-        modoGeminacao: "livre",
-        permiteDividirNoIntervalo: false,
-        maximoAulasPorDia: 1,
-        requisitoSala: { modo: "qualquer" },
-      });
+      guardarEventoProvisorio(projeto);
       ajustes.push("A matriz curricular estava vazia e recebeu um evento provisório.");
     }
 

@@ -3,120 +3,114 @@
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
-import { Botao } from "../ui/botao";
-import { useInterfaceGrade } from "../../estado/interface-grade";
-import { aplicarNaGrade } from "../edicao";
+import type { Cenario } from "../../contratos/cenarios";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
-import {
-  aplicarAcaoCorretiva,
-  derivarAcoesCorretivas,
-  lerImpedimentos,
-  type AcaoCorretivaDerivada,
-  type ImpedimentosDaGrade,
-} from "../../dominio/iis";
+import { lerConflito, relaxarRegra, soltarTravas, type Conflito, type LimiteEmConflito } from "../../dominio/iis";
+import { contar } from "../../dominio/utilidades";
+import { useInterfaceGrade } from "../../estado/interface-grade";
+import { gravar } from "../edicao";
+import { Botao } from "../ui/botao";
+import { LinhaQueAbre, Lista } from "../ui/lista";
 
-function explicar({ regras, limites, umaBasta }: ImpedimentosDaGrade): string {
-  if (regras.length > 1) {
-    return `Estas regras não podem ser cumpridas juntas.${umaBasta ? " Mudar qualquer uma já resolve." : ""}`;
-  }
+const CLASSE_LINHA = "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2 text-sm text-tinta";
+
+function explicar({ regras, umaBasta }: Conflito): string {
+  if (regras.length === 0) return "O cadastro não comporta todas as aulas.";
   if (regras.length === 1) return "Esta regra não cabe nos limites do cadastro.";
-  return limites.length > 0
-    ? "O cadastro não comporta todas as aulas."
-    : "Reveja a capacidade das salas, a disponibilidade dos professores e as travas.";
+  return `Estas regras não podem ser cumpridas juntas.${umaBasta ? " Mudar qualquer uma já resolve." : ""}`;
 }
 
-/** Por que nenhuma grade é possível e o que mexer: cada regra em conflito ao lado das próprias correções. */
-export function PainelConflitoIis({ projeto, idCenario }: { projeto: ProjetoGrade; idCenario: string }) {
+function LinhaLimite({ limite, aoSoltar }: { limite: LimiteEmConflito; aoSoltar: (travas: readonly string[]) => void }) {
   const router = useRouter();
-  const [impedimentos, acoes] = useMemo(
-    () => [lerImpedimentos(projeto, idCenario), derivarAcoesCorretivas(projeto, idCenario)] as const,
-    [projeto, idCenario],
-  );
-  const { regras, limites } = impedimentos;
-  const acoesDoCadastro = acoes.filter((acao) => acao.idRegra === undefined);
-
-  const executar = (acao: AcaoCorretivaDerivada) => {
-    const resultado = aplicarAcaoCorretiva(projeto, idCenario, acao);
-    if (!resultado.ok) {
-      useInterfaceGrade.getState().notificar({ tipo: "erro", texto: resultado.motivo });
-    } else if (resultado.navegacao) {
-      if (resultado.navegacao.idProfessor) {
-        useInterfaceGrade.getState().definirProfessorDestaqueDisponibilidade(resultado.navegacao.idProfessor);
-      }
-      router.push(resultado.navegacao.rota);
-    } else if (resultado.projeto) {
-      aplicarNaGrade({ ok: true, projeto: resultado.projeto, descricao: resultado.descricao });
-    }
-  };
-
+  if ("travas" in limite) {
+    return (
+      <li className={CLASSE_LINHA}>
+        <span className="min-w-0 break-words">{limite.texto}</span>
+        <Botao tamanho="sm" aria-label={`Destravar ${limite.texto}`} onClick={() => aoSoltar(limite.travas)}>
+          Destravar
+        </Botao>
+      </li>
+    );
+  }
   return (
-    <section
-      aria-labelledby="titulo-regras-em-conflito"
-      className="mx-auto max-w-3xl rounded-lg border border-borda bg-painel"
+    <LinhaQueAbre
+      acao="Rever"
+      aoAbrir={() => {
+        if (limite.idProfessor) useInterfaceGrade.setState({ idProfessorPedido: limite.idProfessor });
+        router.push(`/projeto/cadastros/${limite.pagina}`);
+      }}
     >
-      <div className="border-b border-borda px-4 py-3">
-        <h2 id="titulo-regras-em-conflito" className="flex items-center gap-2 text-[17px] font-semibold text-tinta">
+      <span className="min-w-0 break-words">{limite.texto}</span>
+    </LinhaQueAbre>
+  );
+}
+
+/** Por que nenhuma grade é possível: cada regra ou limite do conflito ao lado do que fazer com ele. */
+export function PainelConflitoIis({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenario }) {
+  const conflito = useMemo(() => lerConflito(projeto, cenario), [projeto, cenario]);
+  if (!conflito) return null;
+  const { regras, limites } = conflito;
+  return (
+    <section aria-labelledby="titulo-conflito" className="mx-auto flex max-w-3xl flex-col gap-4">
+      <div>
+        <h2 id="titulo-conflito" className="flex items-center gap-2 text-[17px] font-semibold text-tinta">
           <ShieldAlert aria-hidden="true" size={18} className="shrink-0 text-erro-texto" />
           {regras.length > 0 ? "Regras em conflito" : "Nenhuma grade possível"}
         </h2>
         <p role="status" className="mt-0.5 text-sm text-tinta-secundaria">
-          {explicar(impedimentos)}
+          {explicar(conflito)}
         </p>
       </div>
-      <ul className="divide-y divide-borda">
-        {regras.map((regra) => {
-          const daRegra = acoes.filter((acao) => acao.idRegra === regra.idRegra);
-          const disponiveis = daRegra.filter((acao) => acao.disponivel);
-          const idTitulo = `conflito-${regra.idRegra}`;
-          return (
-            <li key={regra.idRegra} className="flex flex-col gap-2 px-4 py-3">
-              <p id={idTitulo} className="break-words text-sm font-medium text-tinta">
-                {regra.titulo}
-              </p>
-              {disponiveis.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {disponiveis.map((acao) => (
-                    <Botao
-                      key={acao.id}
-                      tamanho="sm"
-                      variante={acao.tipo === "relaxar_regra" ? "primario" : "secundario"}
-                      aria-describedby={idTitulo}
-                      onClick={() => executar(acao)}
-                    >
-                      {acao.rotulo}
-                    </Botao>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-[13px] text-tinta-auxiliar">{daRegra[0]?.motivoIndisponivel}</p>
-              )}
-            </li>
-          );
-        })}
-        {limites.length > 0 || acoesDoCadastro.length > 0 ? (
-          <li className="flex flex-col gap-2 px-4 py-3">
-            <h3 className="text-[13px] font-semibold text-tinta-secundaria">Limites do cadastro</h3>
-            {limites.length > 0 ? (
-              <ul className="list-inside list-disc text-sm text-tinta">
-                {limites.map((limite) => (
-                  <li key={limite} className="break-words">
-                    {limite}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {acoesDoCadastro.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
-                {acoesDoCadastro.map((acao) => (
-                  <Botao key={acao.id} tamanho="sm" onClick={() => executar(acao)}>
-                    {acao.rotulo}
+      {regras.length > 0 ? (
+        <Lista rotulo="Regras em conflito">
+          {regras.map((regra) => {
+            const idTitulo = `conflito-${regra.idRegra}`;
+            return (
+              <li key={regra.idRegra} className={CLASSE_LINHA}>
+                <p id={idTitulo} className="min-w-52 flex-1 break-words font-medium">
+                  {regra.titulo}
+                </p>
+                {regra.nivel.nivel === "obrigatoria" ? (
+                  <Botao
+                    tamanho="sm"
+                    variante="primario"
+                    aria-describedby={idTitulo}
+                    onClick={() =>
+                      gravar(
+                        (rascunho) => relaxarRegra(rascunho, cenario.id, regra),
+                        "A regra passou para prioridade média.",
+                      )
+                    }
+                  >
+                    Passar para prioridade média
                   </Botao>
-                ))}
-              </div>
-            ) : null}
-          </li>
-        ) : null}
-      </ul>
+                ) : (
+                  <span className="text-[13px] text-tinta-auxiliar">{regra.nivel.rotulo}</span>
+                )}
+              </li>
+            );
+          })}
+        </Lista>
+      ) : null}
+      {limites.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold text-tinta">Limites do cadastro</h3>
+          <Lista>
+            {limites.map((limite) => (
+              <LinhaLimite
+                key={limite.id}
+                limite={limite}
+                aoSoltar={(travas) =>
+                  gravar(
+                    (rascunho) => soltarTravas(rascunho, cenario.id, travas),
+                    `${contar(travas.length, "aula destravada", "aulas destravadas")}.`,
+                  )
+                }
+              />
+            ))}
+          </Lista>
+        </div>
+      ) : null}
     </section>
   );
 }

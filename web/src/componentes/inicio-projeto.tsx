@@ -1,28 +1,30 @@
 "use client";
 
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight, GitCompareArrows, Pencil } from "lucide-react";
+import type { Cenario } from "../contratos/cenarios";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
+import { detalharBancada } from "../dominio/gradeAnalise";
 import { calcularProntidao } from "../dominio/prontidao";
-import { resumirSituacaoGrade, type EstadoSituacao, type SituacaoGrade } from "../dominio/situacao";
-import { contar } from "../dominio/utilidades";
-import { LIMITE_EDICOES_BACKUP, useArmazenamentoProjeto } from "../estado/armazenamento";
+import { resumirSituacaoGrade, type EstadoSituacao } from "../dominio/situacao";
+import { contar, enumerar } from "../dominio/utilidades";
+import { LIMITE_EDICOES_BACKUP, useArmazenamentoProjeto, useCenarioAtivo } from "../estado/armazenamento";
 import { useInterfaceGrade } from "../estado/interface-grade";
-import { salvarBackupProjetoAtivo } from "../servicos/backup-projeto";
+import { salvarBackup } from "../servicos/backup-projeto";
+import { useAcao } from "./acao";
+import { useEdicaoNoDialogo, type EditorProps } from "./edicao";
 import { rotaDaEtapa } from "./menu-projeto";
-import { useAviso } from "./ui/aviso";
-import { Botao } from "./ui/botao";
+import { Botao, classeBotao } from "./ui/botao";
 import { Dialogo } from "./ui/dialogo";
 import { Campo, Entrada } from "./ui/entrada";
+import { EntradaNumerica } from "./ui/entrada-numerica";
 import { Etiqueta } from "./ui/etiqueta";
-import { useMidia } from "./ui/midia";
 import { cn } from "./ui/utilitarios";
 
 const CHAVE_ADIADAS = "geratable:pendencias-adiadas";
 
 const ROTULO_ESTADO: Record<EstadoSituacao, string> = {
-  sem_matriz: "Cadastros em preparo",
   sem_grade: "Pronta para otimizar",
   inviavel: "Cenário inviável",
   em_montagem: "Em montagem",
@@ -31,9 +33,6 @@ const ROTULO_ESTADO: Record<EstadoSituacao, string> = {
 
 const CLASSE_LINHA =
   "flex w-full items-center gap-3 px-4 text-left hover:bg-papel active:bg-secundaria focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foco";
-
-const CLASSE_CAPSULA =
-  "inline-flex h-10 items-center gap-1.5 rounded-full bg-secundaria px-4 text-sm font-semibold text-tinta hover:bg-borda focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco toque:h-11";
 
 function hoje(): string {
   return new Date().toLocaleDateString("sv-SE");
@@ -80,14 +79,14 @@ function Anel({ percentual }: { percentual: number }) {
       className="relative grid size-[78px] shrink-0 place-items-center text-marca-texto"
     >
       <svg viewBox="0 0 78 78" className="absolute inset-0 size-full -rotate-90" aria-hidden="true">
-        <circle cx="39" cy="39" r={raio} fill="none" stroke="var(--cor-secundaria)" strokeWidth="4" />
+        <circle cx="39" cy="39" r={raio} fill="none" stroke="var(--color-secundaria)" strokeWidth="4" />
         {percentual > 0 ? (
           <circle
             cx="39"
             cy="39"
             r={raio}
             fill="none"
-            stroke="var(--cor-marca)"
+            stroke="var(--color-marca)"
             strokeWidth="4"
             strokeLinecap="round"
             strokeDasharray={`${(volta * percentual) / 100} ${volta}`}
@@ -101,16 +100,10 @@ function Anel({ percentual }: { percentual: number }) {
   );
 }
 
-function descreverPendentes(projeto: ProjetoGrade, situacao: SituacaoGrade): string {
-  const todas = situacao.pendentes.map((pendente) => {
-    const evento = projeto.matrizCurricular.find((e) => e.id === pendente.idEvento);
-    const disciplina = projeto.entidades.disciplinas.find((d) => d.id === evento?.idDisciplina)?.nome ?? "Aula";
-    const turma = projeto.entidades.turmas.find((t) => t.id === evento?.idTurmas[0])?.nome;
-    return turma ? `${disciplina} no ${turma}` : disciplina;
-  });
-  const descricoes = [...new Set(todas)];
-  if (descricoes.length <= 3) return new Intl.ListFormat("pt-BR").format(descricoes);
-  return `${descricoes.slice(0, 2).join(", ")} e mais ${descricoes.length - 2}`;
+function descreverPendentes(projeto: ProjetoGrade, cenario: Cenario): string {
+  const nomes = detalharBancada(projeto, cenario).map(({ disciplina, turmas }) => `${disciplina.nome} no ${turmas[0]!.nome}`);
+  const descricoes = [...new Set(nomes)];
+  return enumerar(descricoes, descricoes.length > 3 ? 2 : 3);
 }
 
 interface Proximo {
@@ -123,33 +116,31 @@ interface Proximo {
 
 export function InicioProjeto() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
-  if (!projeto) return null;
-  return <Conteudo key={projeto.projeto.id} projeto={projeto} />;
+  const cenario = useCenarioAtivo();
+  if (!projeto || !cenario) return null;
+  return <Conteudo key={projeto.projeto.id} projeto={projeto} cenario={cenario} />;
 }
 
-function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
-  const idCenarioAtivo = useArmazenamentoProjeto((s) => s.idCenarioAtivo);
+function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenario }) {
   const edicoesSemBackup = useArmazenamentoProjeto((s) => s.edicoesSemBackup);
-  const bancadaVisivelNaGrade = useMidia("(width >= 80rem)");
   const [adiadas, setAdiadas] = useState(() => lerAdiadas(projeto.projeto.id));
-  const [nomeEditado, setNomeEditado] = useState<string | null>(null);
-  const { aviso, avisar } = useAviso();
+  const [editando, setEditando] = useState(false);
+  const { executar } = useAcao();
 
-  const cenario = projeto.cenarios.find((c) => c.id === idCenarioAtivo) ?? projeto.cenarios[0];
-  const situacao = useMemo(() => resumirSituacaoGrade(projeto, cenario?.id ?? null), [projeto, cenario]);
+  const situacao = useMemo(() => resumirSituacaoGrade(projeto, cenario), [projeto, cenario]);
   const etapas = useMemo(
     () => calcularProntidao(projeto).etapas.filter((etapa) => etapa.estado !== "verde"),
     [projeto],
   );
   const bloqueio = etapas.find((etapa) => etapa.estado === "vermelho");
+  const emPreparo = situacao.estado === "sem_grade" && bloqueio !== undefined;
 
   const proximo: Proximo = (() => {
-    if (situacao.estado === "sem_matriz" || (situacao.estado === "sem_grade" && bloqueio)) {
-      const etapa = bloqueio ?? etapas[0];
+    if (emPreparo) {
       return {
-        nome: etapa ? `Completar ${etapa.titulo.toLocaleLowerCase("pt-BR")}` : "Montar a matriz curricular",
-        detalhe: etapa?.resumo ?? "Defina quantas aulas cada turma tem por semana",
-        href: etapa ? rotaDaEtapa(etapa.chave) : rotaDaEtapa("matriz"),
+        nome: `Completar ${bloqueio.titulo.toLocaleLowerCase("pt-BR")}`,
+        detalhe: bloqueio.resumo,
+        href: rotaDaEtapa(bloqueio.chave),
       };
     }
     if (situacao.estado === "sem_grade") {
@@ -169,11 +160,9 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
       return {
         nome: `Encaixar ${contar(situacao.faltam, "aula", "aulas")}`,
         etiqueta: "na bancada",
-        detalhe: descreverPendentes(projeto, situacao),
+        detalhe: descreverPendentes(projeto, cenario),
         href: "/projeto/grade",
-        aoAbrir: () => {
-          if (!bancadaVisivelNaGrade) useInterfaceGrade.getState().abrirBancada(true);
-        },
+        aoAbrir: () => useInterfaceGrade.setState({ painelAberto: "bancada" }),
       };
     }
     return {
@@ -182,32 +171,18 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
     };
   })();
 
-  const salvarBackup = async () => {
-    const resultado = await salvarBackupProjetoAtivo();
-    if (resultado.tipo === "erro") avisar("erro", resultado.mensagem);
-    else if (resultado.tipo === "salvo") avisar("sucesso", `Backup salvo: ${resultado.nomeArquivo}`);
-  };
-
   const pendencias: { chave: string; nome: string; detalhe: string; href?: string; aoTocar?: () => void }[] = [];
   if (edicoesSemBackup >= LIMITE_EDICOES_BACKUP) {
     pendencias.push({
       chave: "backup",
       nome: "Salvar o backup",
       detalhe: `${contar(edicoesSemBackup, "alteração existe", "alterações existem")} só neste aparelho`,
-      aoTocar: () => void salvarBackup(),
+      aoTocar: () => void executar(salvarBackup),
     });
   }
   for (const etapa of etapas) {
     pendencias.push({ chave: etapa.chave, nome: etapa.titulo, detalhe: etapa.resumo, href: rotaDaEtapa(etapa.chave) });
   }
-
-  const confirmarNome = (evento: FormEvent) => {
-    evento.preventDefault();
-    const limpo = nomeEditado?.trim();
-    if (!limpo) return;
-    if (limpo !== projeto.projeto.nomeEscola) useArmazenamentoProjeto.getState().renomearProjeto(limpo);
-    setNomeEditado(null);
-  };
 
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-3 px-3 pt-1 sm:px-4">
@@ -223,15 +198,13 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
         </div>
         <Botao
           tamanho="icone"
-          aria-label="Renomear projeto"
-          title="Renomear projeto"
-          onClick={() => setNomeEditado(projeto.projeto.nomeEscola)}
+          aria-label="Editar projeto"
+          title="Editar projeto"
+          onClick={() => setEditando(true)}
         >
           <Pencil aria-hidden="true" size={16} />
         </Botao>
       </div>
-
-      {aviso}
 
       <div className="grid items-start gap-3 md:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3">
@@ -254,18 +227,16 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
                       situacao.estado === "inviavel" ? "bg-erro-texto ring-erro-fundo" : "bg-marca ring-marca-tinta",
                     )}
                   />
-                  {ROTULO_ESTADO[situacao.estado]}
+                  {emPreparo ? "Cadastros em preparo" : ROTULO_ESTADO[situacao.estado]}
                 </span>
                 <span className="text-[1.45rem] font-bold leading-tight tracking-tight tabular-nums text-tinta">
                   {situacao.estado === "completa" ? null : `${situacao.aulasNaGrade} de `}
                   {contar(situacao.aulasPrevistas, "aula", "aulas")}
                 </span>
-                {cenario ? (
-                  <span className="flex max-w-full items-center gap-1.5 text-sm text-tinta-secundaria">
-                    <GitCompareArrows aria-hidden="true" size={16} />
-                    <span className="min-w-0 truncate">{cenario.nome}</span>
-                  </span>
-                ) : null}
+                <span className="flex max-w-full items-center gap-1.5 text-sm text-tinta-secundaria">
+                  <GitCompareArrows aria-hidden="true" size={16} />
+                  <span className="min-w-0 truncate">{cenario.nome}</span>
+                </span>
               </div>
               <Anel percentual={situacao.percentual} />
             </div>
@@ -299,17 +270,16 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
               className="overflow-hidden rounded-lg border border-borda bg-painel"
             >
               <TopoCartao id="titulo-pendencias" titulo="Pendências">
-                <button
-                  type="button"
+                <Botao
+                  tamanho="sm"
+                  aria-label="Hoje não: esconder as pendências até amanhã"
                   onClick={() => {
                     gravarAdiadas(projeto.projeto.id);
                     setAdiadas(true);
                   }}
-                  aria-label="Hoje não: esconder as pendências até amanhã"
-                  className={CLASSE_CAPSULA}
                 >
                   Hoje não
-                </button>
+                </Botao>
               </TopoCartao>
               <ul className="divide-y divide-borda">
                 {pendencias.map((pendencia) => {
@@ -347,82 +317,77 @@ function Conteudo({ projeto }: { projeto: ProjetoGrade }) {
 
         <section aria-labelledby="titulo-turmas" className="overflow-hidden rounded-lg border border-borda bg-painel">
           <TopoCartao id="titulo-turmas" titulo="Turmas">
-            <Link href="/projeto/grade" prefetch={false} className={CLASSE_CAPSULA}>
+            <Link href="/projeto/grade" prefetch={false} className={classeBotao("secundario", "sm")}>
               Ver a grade
               <ChevronRight aria-hidden="true" size={16} />
             </Link>
           </TopoCartao>
-          {situacao.turmas.length === 0 ? (
-            <p className="p-4 text-sm text-tinta-secundaria">
-              Nenhuma turma cadastrada.{" "}
-              <Link href={rotaDaEtapa("turmas")} prefetch={false} className="font-semibold text-marca-texto underline">
-                Cadastrar turmas
-              </Link>
-            </p>
-          ) : (
-            <ul className="grid grid-cols-2 gap-px bg-borda">
-              {situacao.turmas.map((turma, indice) => (
-                <li
-                  key={turma.idTurma}
-                  className={cn(
-                    "flex bg-painel",
-                    indice === situacao.turmas.length - 1 && situacao.turmas.length % 2 === 1 && "col-span-2",
-                  )}
+          <ul className="grid grid-cols-2 gap-px bg-borda">
+            {situacao.turmas.map((turma, indice) => (
+              <li
+                key={turma.idTurma}
+                className={cn(
+                  "flex bg-painel",
+                  indice === situacao.turmas.length - 1 && situacao.turmas.length % 2 === 1 && "col-span-2",
+                )}
+              >
+                <Link
+                  href="/projeto/grade"
+                  prefetch={false}
+                  onClick={() => useInterfaceGrade.getState().irPara("turma", turma.idTurma)}
+                  className={cn(CLASSE_LINHA, "min-h-12 flex-wrap justify-between gap-x-2 gap-y-1 py-2 pr-3")}
                 >
-                  <Link
-                    href="/projeto/grade"
-                    prefetch={false}
-                    onClick={() => useInterfaceGrade.getState().irPara({ visao: "turma", idTurma: turma.idTurma })}
-                    className={cn(CLASSE_LINHA, "min-h-12 flex-wrap justify-between gap-x-2 gap-y-1 py-2 pr-3")}
-                  >
-                    <span className="min-w-0 break-words text-[15px] font-semibold leading-snug text-tinta">
-                      {turma.nome}
-                    </span>
-                    {turma.aulasPrevistas === 0 && situacao.estado !== "sem_matriz" ? (
-                      <Etiqueta variante="atencao">sem aulas</Etiqueta>
-                    ) : situacao.estado === "em_montagem" && turma.faltam > 0 ? (
-                      <Etiqueta variante="atencao" className="shrink-0 tabular-nums">
-                        {turma.faltam === 1 ? "falta 1" : `faltam ${turma.faltam}`}
-                      </Etiqueta>
-                    ) : null}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+                  <span className="min-w-0 break-words text-[15px] font-semibold leading-snug text-tinta">
+                    {turma.nome}
+                  </span>
+                  {turma.aulasPrevistas === 0 ? (
+                    <Etiqueta variante="atencao">sem aulas</Etiqueta>
+                  ) : situacao.estado === "em_montagem" && turma.faltam > 0 ? (
+                    <Etiqueta variante="atencao" className="shrink-0 tabular-nums">
+                      {turma.faltam === 1 ? "falta 1" : `faltam ${turma.faltam}`}
+                    </Etiqueta>
+                  ) : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </section>
       </div>
 
-      <Dialogo
-        aberto={nomeEditado !== null}
-        aoMudarAberto={(aberto) => {
-          if (!aberto) setNomeEditado(null);
-        }}
-        titulo="Renomear projeto"
-        largura="sm"
-        rodape={
-          <>
-            <Botao variante="secundario" onClick={() => setNomeEditado(null)}>
-              Cancelar
-            </Botao>
-            <Botao variante="primario" type="submit" form="form-nome-projeto" disabled={!nomeEditado?.trim()}>
-              Salvar
-            </Botao>
-          </>
-        }
-      >
-        <form id="form-nome-projeto" onSubmit={confirmarNome}>
-          <Campo id="nome-projeto-ativo" rotulo="Nome da escola ou do projeto">
-            <Entrada
-              id="nome-projeto-ativo"
-              value={nomeEditado ?? ""}
-              maxLength={160}
-              onChange={(evento) => setNomeEditado(evento.target.value)}
-            />
-          </Campo>
-        </form>
-      </Dialogo>
+      {editando ? (
+        <DialogoProjeto projeto={projeto} aoFechar={() => setEditando(false)} />
+      ) : null}
     </div>
+  );
+}
+
+function DialogoProjeto({ projeto, aoFechar }: EditorProps) {
+  const [nome, setNome] = useState(projeto.projeto.nomeEscola);
+  const [ano, setAno] = useState(projeto.projeto.anoLetivo);
+  const { erro, concluir } = useEdicaoNoDialogo(aoFechar);
+  return (
+    <Dialogo
+      aoFechar={aoFechar}
+      titulo="Editar projeto"
+      largura="sm"
+      erro={erro}
+      bloqueado={!nome.trim()}
+      aoConfirmar={() =>
+        concluir((rascunho) => {
+          rascunho.projeto.nomeEscola = nome.trim();
+          rascunho.projeto.anoLetivo = ano;
+        })
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <Campo id="projeto-nome" rotulo="Nome da escola">
+          <Entrada id="projeto-nome" value={nome} maxLength={160} onChange={(evento) => setNome(evento.target.value)} />
+        </Campo>
+        <Campo id="projeto-ano" rotulo="Ano letivo">
+          <EntradaNumerica id="projeto-ano" minimo={2000} maximo={2100} valor={ano} aoMudarValor={setAno} />
+        </Campo>
+      </div>
+    </Dialogo>
   );
 }
 

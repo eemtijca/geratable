@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ARQUIVOS_CENARIOS, RAIZ_REPOSITORIO, lerProjetoCenario } from "./auxiliares";
-import { auditarGrade, idAuditoriaSeguro } from "../dominio/auditor";
+import { auditarGrade } from "../dominio/auditor";
 import { projetarRequisicaoOtimizacao, resultadoOtimizacaoSchema } from "../contratos/indice";
 import { idSeguro } from "../dominio/hash";
 
@@ -40,7 +40,6 @@ describe("paridade do auditor TypeScript com o auditor C#", () => {
   it("reproduz idSeguro com SHA-1", () => {
     expect(idSeguro("aud_global_", "chave")).toBe("aud_global_chave");
     expect(idSeguro("aud_regra_", "a".repeat(100))).toBe("aud_regra__7f900025");
-    expect(idAuditoriaSeguro("aud_regra_", "a".repeat(100))).toBe("aud_regra__7f900025");
   });
 
   it.each(ARQUIVOS_CENARIOS.map((arquivo, i) => [arquivo, i] as const))(

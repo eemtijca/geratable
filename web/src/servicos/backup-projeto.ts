@@ -1,33 +1,15 @@
-// Salva o backup .grade.json do projeto ativo e atualiza o indicador local de backup pendente.
-import { ErroSalvamentoArquivo, salvarProjetoGradeInteligente } from "./arquivo-grade";
+// Backup .grade.json do projeto aberto, a pedido de qualquer tela.
 import { useArmazenamentoProjeto } from "../estado/armazenamento";
+import { avisar } from "../estado/aviso";
+import { salvarProjetoGrade } from "./arquivo-grade";
 
-export type ResultadoBackupProjeto =
-  | { tipo: "salvo"; modo: "handle" | "download"; nomeArquivo: string }
-  | { tipo: "cancelado" }
-  | { tipo: "erro"; mensagem: string };
-
-export async function salvarBackupProjetoAtivo(
-  projetoId?: string,
-): Promise<ResultadoBackupProjeto> {
-  const estado = useArmazenamentoProjeto.getState();
-  const projeto = estado.projetoAtivo;
-  if (!projeto) return { tipo: "erro", mensagem: "Nenhum projeto ativo para salvar." };
-  if (projetoId && projeto.projeto.id !== projetoId) {
-    return { tipo: "erro", mensagem: "O projeto ativo mudou durante o salvamento." };
-  }
-  try {
-    const resultado = await salvarProjetoGradeInteligente(projeto);
-    if (resultado.modo === "cancelado") return { tipo: "cancelado" };
-    await estado.marcarBackupRealizado(resultado.nomeArquivo);
-    return { tipo: "salvo", modo: resultado.modo, nomeArquivo: resultado.nomeArquivo };
-  } catch (erro) {
-    return {
-      tipo: "erro",
-      mensagem:
-        erro instanceof ErroSalvamentoArquivo || erro instanceof Error
-          ? erro.message
-          : "Não foi possível salvar o backup .grade.json.",
-    };
-  }
+/** Salva o backup e zera a contagem de alterações pendentes. Desistir de escolher o arquivo não muda nada. */
+export async function salvarBackup(opcoes?: { copia?: boolean }): Promise<void> {
+  const { projetoAtivo, marcarBackupRealizado } = useArmazenamentoProjeto.getState();
+  if (!projetoAtivo) return;
+  const resultado = await salvarProjetoGrade(projetoAtivo, opcoes);
+  if (resultado.modo === "cancelado") return;
+  const { modo, nomeArquivo } = resultado;
+  await marcarBackupRealizado(nomeArquivo);
+  avisar({ tipo: "sucesso", texto: modo === "handle" ? `Salvo em ${nomeArquivo}` : `Backup baixado: ${nomeArquivo}` });
 }

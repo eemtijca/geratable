@@ -1,20 +1,19 @@
 // Web Share API com fallback transparente para download local, sem alerta em cancelamento do usuário.
 export interface NavegadorCompartilhamento {
-  share?: (dados: { files: File[]; title?: string; text?: string }) => Promise<void>;
+  share?: (dados: { files: File[]; title?: string }) => Promise<void>;
   canShare?: (dados: { files?: File[] }) => boolean;
   userActivation?: { isActive: boolean };
 }
 
-export interface OpcoesCompartilhamento {
+interface OpcoesCompartilhamento {
   titulo?: string;
-  texto?: string;
   navegador?: NavegadorCompartilhamento;
   baixar?: (arquivo: File) => void;
   /** Quando a geração do arquivo consome a validade do toque, pede um novo em vez de baixar. */
   permiteNovoToque?: boolean;
 }
 
-export type ResultadoCompartilhamento =
+type ResultadoCompartilhamento =
   | { modo: "compartilhado" }
   | { modo: "download"; motivo: "nao_suportado" | "falha" }
   | { modo: "aguarda_toque" }
@@ -96,7 +95,6 @@ export async function compartilharOuBaixar(
     await navegador.share!({
       files: [arquivo],
       ...(opcoes.titulo ? { title: opcoes.titulo } : {}),
-      ...(opcoes.texto ? { text: opcoes.texto } : {}),
     });
     return { modo: "compartilhado" };
   } catch (erro) {

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { cn } from "./ui/utilitarios";
 
-export function Monograma({ className }: { className?: string }) {
+function Monograma({ className }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 28 28"
@@ -10,9 +10,9 @@ export function Monograma({ className }: { className?: string }) {
       aria-hidden="true"
       className={cn("shrink-0", className)}
     >
-      <rect x="1.5" y="1.5" width="25" height="25" rx="6" fill="var(--cor-painel)" stroke="var(--cor-marca)" strokeWidth="2" />
-      <path d="M9.5 2v24M18.5 2v24M2 9.5h24M2 18.5h24" stroke="var(--cor-borda-controle)" strokeWidth="1" />
-      <rect x="10.5" y="10.5" width="7" height="7" fill="var(--cor-marca)" />
+      <rect x="1.5" y="1.5" width="25" height="25" rx="6" fill="var(--color-painel)" stroke="var(--color-marca)" strokeWidth="2" />
+      <path d="M9.5 2v24M18.5 2v24M2 9.5h24M2 18.5h24" stroke="var(--color-borda-controle)" strokeWidth="1" />
+      <rect x="10.5" y="10.5" width="7" height="7" fill="var(--color-marca)" />
     </svg>
   );
 }

@@ -2,9 +2,10 @@
 import Dexie, { type Table } from "dexie";
 import { projetoGradeSchema, type ProjetoGrade } from "../contratos/projetoGrade";
 import { recuperarProjeto } from "../dominio/coerencia";
-import type { BrasaoArmazenado, ConfiguracaoExportacao } from "../dominio/exportacao/tipos";
+import type { ConfiguracaoExportacao } from "../dominio/exportacao/configuracao";
+import type { BrasaoArmazenado } from "../dominio/exportacao/tipos";
 
-export interface RegistroProjetoLocal {
+interface RegistroProjetoLocal {
   id: string;
   projeto: ProjetoGrade;
   atualizadoEm: string;
@@ -24,16 +25,15 @@ interface RegistroMeta {
   valor: string;
 }
 
-export interface RegistroPreferenciasExportacao {
+interface RegistroPreferenciasExportacao {
   idProjeto: string;
   configuracao: ConfiguracaoExportacao;
   atualizadoEm: string;
 }
 
-export interface EstadoBackupLocal {
+interface EstadoBackupLocal {
   idProjeto: string;
   edicoesDesdeBackup: number;
-  ultimoBackupEm: string | null;
   nomeArquivo: string | null;
 }
 
@@ -60,7 +60,7 @@ class BancoGeratable extends Dexie {
   }
 }
 
-export interface LeituraProjeto {
+interface LeituraProjeto {
   projeto: ProjetoGrade;
   /** Vazio quando o registro estava íntegro. */
   ajustes: string[];
@@ -204,3 +204,6 @@ export function criarRepositorioLocal(nomeBanco = "geratable-local"): Repositori
     },
   };
 }
+
+/** O banco da aplicação. Abre só no primeiro uso. */
+export const repositorioLocal = criarRepositorioLocal();

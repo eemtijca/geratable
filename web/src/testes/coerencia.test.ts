@@ -3,14 +3,16 @@ import "fake-indexeddb/auto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { gravar } from "../componentes/edicao";
+import type { Cenario } from "../contratos/cenarios";
 import { projetarRequisicaoOtimizacao, projetoGradeSchema, type ProjetoGrade } from "../contratos/indice";
 import { auditarGrade } from "../dominio/auditor";
-import { alterarTempo } from "../dominio/calendario";
 import { conferirProjeto, recuperarProjeto } from "../dominio/coerencia";
-import { sincronizarResultado } from "../dominio/grade";
-import { excluirRegraPersonalizada } from "../dominio/regras";
+import { sincronizarResultado } from "../dominio/gradeAuditoria";
+import { excluirRegra } from "../dominio/regras";
 import { dataHoraIsoLocal } from "../dominio/utilidades";
-import { criarArmazenamentoProjeto, descreverEdicao } from "../estado/armazenamento";
+import { criarArmazenamentoProjeto, useArmazenamentoProjeto } from "../estado/armazenamento";
+import { useAviso } from "../estado/aviso";
 import { criarRepositorioLocal } from "../servicos/banco-local";
 import { RAIZ_REPOSITORIO } from "./auxiliares";
 import { projetoComResultado } from "./auxiliaresGrade";
@@ -68,15 +70,14 @@ describe("conferência de cada edição antes de gravar", () => {
     const { projeto: novo, avisos } = aceitar(
       editar(projeto, (rascunho) => {
         rascunho.calendario.diasLetivos = rascunho.calendario.diasLetivos.filter((dia) => dia !== 3);
-        for (const professor of rascunho.entidades.professores) {
-          professor.disponibilidade = professor.disponibilidade.filter((item) => item.dia !== 3);
-        }
       }),
     );
     expect(naQuarta.length).toBeGreaterThan(1);
     expect(aulasNaGrade(novo)).toBe(aulasNaGrade(projeto) - naQuarta.length);
     expect(novo.cenarios[0]!.travas.map((trava) => trava.id)).toEqual(["trava_1"]);
     expect(avisos[0]).toBe(`${naQuarta.length} aulas voltaram para a bancada.`);
+    const naoSobrou = novo.entidades.professores.every(({ disponibilidade }) => disponibilidade.every(({ dia }) => dia !== 3));
+    expect(naoSobrou).toBe(true);
     // A auditoria gravada é a da grade nova, não a que veio do otimizador.
     const resultado = novo.cenarios[0]!.resultado!;
     const refeita = auditarGrade(projetarRequisicaoOtimizacao(novo, novo.cenarios[0]!.id), resultado);
@@ -165,7 +166,7 @@ describe("conferência de cada edição antes de gravar", () => {
     ].map(recusar);
     expect(motivos[0]).toContain(`${sala.nome} é a sala base de ${turma.nome}`);
     expect(motivos[1]).toContain(`${professor.nome} dá ${disciplina.nome} na matriz`);
-    expect(motivos[2]).toBe("O calendário aceita até 6 turnos.");
+    expect(motivos[2]).toBe("O projeto aceita até 6 turnos.");
     for (const motivo of motivos) expect(motivo).not.toMatch(/entidades\.|calendario\.|\.\d+\./);
   });
 
@@ -174,19 +175,9 @@ describe("conferência de cada edição antes de gravar", () => {
     const conflitantes = resultado.diagnosticoInviabilidade!.regrasConflitantes.map((regra) => regra.idRegra);
     expect(conflitantes).toHaveLength(3);
     for (const id of conflitantes) {
-      const excluida = excluirRegraPersonalizada(projeto, id);
-      if (!excluida.ok) throw new Error(`${id}: ${excluida.motivos.join("; ")}`);
-      const gravada = aceitar(excluida.projeto);
+      const gravada = aceitar(editar(projeto, (r) => excluirRegra(r, id)));
       expect(gravada.projeto.cenarios[0]!.resultado).toBeUndefined();
       expect(gravada.avisos).toEqual(["O diagnóstico de inviabilidade anterior foi descartado."]);
-
-      const direta = aceitar(
-        editar(projeto, (r) => {
-          r.restricoes.regrasPersonalizadas = r.restricoes.regrasPersonalizadas.filter((regra) => regra.id !== id);
-        }),
-      );
-      expect(direta.projeto.cenarios[0]!.resultado).toBeUndefined();
-      expect(direta.avisos).toEqual(["O diagnóstico de inviabilidade anterior foi descartado."]);
     }
   });
 
@@ -208,7 +199,7 @@ describe("conferência de cada edição antes de gravar", () => {
       ];
       const cenario = r.cenarios[0]!;
       cenario.resultado!.auditoria = cenario.resultado!.auditoria.filter((item) => item.origem !== "personalizada");
-      sincronizarResultado(r, cenario);
+      sincronizarResultado(r, cenario.id);
       r.cenarios.push({ ...structuredClone(cenario), id: "copia", nome: "Cópia" });
     });
     const semEvento = editar(projeto, (r) => {
@@ -232,15 +223,31 @@ describe("conferência de cada edição antes de gravar", () => {
     for (const numero of [2, 3, 5, 8]) {
       const { projeto } = projetoComResultado(numero);
       for (const regra of projeto.restricoes.regrasPersonalizadas) {
-        const excluida = excluirRegraPersonalizada(projeto, regra.id);
-        if (!excluida.ok) throw new Error(`${regra.id}: ${excluida.motivos.join("; ")}`);
-        const { projeto: novo } = aceitar(excluida.projeto);
+        const { projeto: novo } = aceitar(editar(projeto, (r) => excluirRegra(r, regra.id)));
         const citadas = novo.cenarios.flatMap((c) => c.resultado?.auditoria.map((item) => item.idRegra) ?? []);
         expect(citadas).not.toContain(regra.id);
         testadas++;
       }
     }
     expect(testadas).toBeGreaterThan(30);
+  });
+
+  it.each<[string, (base: Cenario) => void]>([
+    ["descartada", (base) => void delete base.resultado],
+    ["que ficou sem aulas", (base) => void (base.resultado!.alocacoes = [])],
+  ])("o cenário que partia de uma grade %s passa a gerar do zero, e o aviso diz qual", (_como, esvaziar) => {
+    const { projeto } = projetoComResultado(7, 1);
+    const derivado = projeto.cenarios[1]!;
+    const { projeto: novo, avisos } = aceitar(editar(projeto, ({ cenarios }) => esvaziar(cenarios[0]!)));
+    const { opcoesOtimizador, perturbacao, resultado } = novo.cenarios[1]!;
+    expect(opcoesOtimizador.modo).toBe("do_zero");
+    expect(perturbacao).toEqual({ ativa: false, pesos: derivado.perturbacao.pesos });
+    expect(resultado!.alocacoes).toEqual(derivado.resultado!.alocacoes);
+    // Sem referência, a distância até ela sai da medida.
+    expect(resultado!.diferencaPerturbacao).toBeUndefined();
+    expect(resultado!.auditoria).toEqual(auditarGrade(projetarRequisicaoOtimizacao(novo, derivado.id), resultado!).itens);
+    expect(resultado!.auditoria.length).toBe(derivado.resultado!.auditoria.length - 1);
+    expect(avisos).toEqual([`“${derivado.nome}” vai gerar do zero ao otimizar, porque a grade de referência não existe mais.`]);
   });
 });
 
@@ -252,51 +259,41 @@ describe("resposta de cada edição", () => {
       .filter((nome) => /\.tsx?$/.test(nome))
       .filter((nome) => /\b(?:substituirProjeto|alterarProjeto)\(/.test(fs.readFileSync(path.join(componentes, nome), "utf8")))
       .map((nome) => nome.split(path.sep).join("/"));
-    expect(gravam.sort()).toEqual(["edicao.ts", "importacao/assistente-importacao.tsx"]);
-  });
-});
-
-describe("linha do tempo de um turno", () => {
-  const tempos = [
-    { indice: 0, rotulo: "1º tempo", inicioMinutos: 420, fimMinutos: 470, intervaloAposMinutos: 0 },
-    { indice: 1, rotulo: "2º tempo", inicioMinutos: 470, fimMinutos: 520, intervaloAposMinutos: 15 },
-    { indice: 2, rotulo: "3º tempo", inicioMinutos: 535, fimMinutos: 585, intervaloAposMinutos: 0 },
-  ];
-  const horarios = (resultado: ReturnType<typeof alterarTempo>) =>
-    resultado.ok ? resultado.tempos.map((tempo) => [tempo.inicioMinutos, tempo.fimMinutos]) : resultado.motivo;
-
-  it("adia os tempos seguintes quando um fim ou um intervalo cresce, sem mudar a duração deles", () => {
-    expect(horarios(alterarTempo(tempos, { ...tempos[0]!, fimMinutos: 480 }))).toEqual([
-      [420, 480],
-      [480, 530],
-      [545, 595],
-    ]);
-    const intervalo = alterarTempo(tempos, { ...tempos[1]!, intervaloAposMinutos: 30 });
-    expect(horarios(intervalo)).toEqual([
-      [420, 470],
-      [470, 520],
-      [550, 600],
-    ]);
-    expect(intervalo).toMatchObject({ aviso: "1 tempo seguinte foi adiado para não sobrepor." });
+    expect(gravam).toEqual(["edicao.ts"]);
   });
 
-  it("não mexe nos seguintes quando sobra espaço", () => {
-    expect(alterarTempo(tempos, { ...tempos[1]!, intervaloAposMinutos: 5 })).toMatchObject({ aviso: null });
-    expect(horarios(alterarTempo(tempos, { ...tempos[2]!, inicioMinutos: 540 }))).toEqual([
-      [420, 470],
-      [470, 520],
-      [540, 585],
-    ]);
-  });
+  it("o que mudou vai para o aviso, com um Desfazer que só vale para aquela edição", async () => {
+    await useArmazenamentoProjeto.getState().criarProjeto(projetoComResultado(8).projeto);
+    const projeto = () => useArmazenamentoProjeto.getState().projetoAtivo!;
+    const aviso = () => useAviso.getState().aviso!;
+    const renomear = (nome: string) => gravar((rascunho) => void (rascunho.projeto.nomeEscola = nome), "Projeto renomeado.");
+    const total = aulasNaGrade(projeto());
+    const idEvento = eventoLivre(projeto());
 
-  it("recusa com o motivo o que não tem como ser resolvido adiando", () => {
-    expect(horarios(alterarTempo(tempos, { ...tempos[2]!, inicioMinutos: 500 }))).toBe(
-      "3º tempo não pode começar às 08:20: 2º tempo termina às 08:40 e tem 15 min de intervalo.",
-    );
-    expect(horarios(alterarTempo(tempos, { ...tempos[0]!, fimMinutos: 400 }))).toMatch(/o fim vem depois do início/);
-    expect(horarios(alterarTempo(tempos, { ...tempos[0]!, fimMinutos: 1400 }))).toMatch(/passaria de 24:00/);
-    expect(horarios(alterarTempo(tempos, { ...tempos[0]!, intervaloAposMinutos: 241 }))).toMatch(/0 a 240/);
-    expect(tempos[2]!.inicioMinutos).toBe(535);
+    const recusada = gravar((rascunho) => {
+      rascunho.restricoes.regrasPersonalizadas = [];
+      rascunho.matrizCurricular = [];
+    }, "Feito.");
+    expect(recusada).toBe(false);
+    expect(aviso()).toEqual({ tipo: "erro", texto: "A matriz curricular precisa manter ao menos um evento." });
+
+    const aceita = gravar((rascunho) => {
+      rascunho.matrizCurricular = rascunho.matrizCurricular.filter(({ id }) => id !== idEvento);
+    }, "Evento removido.");
+    expect(aceita).toBe(true);
+    expect(aulasNaGrade(projeto())).toBeLessThan(total);
+    expect(aviso()).toMatchObject({ tipo: "atencao", texto: expect.stringMatching(/^Evento removido\. .+ da grade\.$/) });
+    aviso().acao!.aoTocar();
+    expect(aulasNaGrade(projeto())).toBe(total);
+    expect(aviso()).toEqual({ tipo: "sucesso", texto: "Operação desfeita." });
+
+    expect(renomear("Primeira")).toBe(true);
+    expect(aviso()).toMatchObject({ tipo: "sucesso", texto: "Projeto renomeado." });
+    const desfazerPrimeira = aviso().acao!.aoTocar;
+    renomear("Segunda");
+    desfazerPrimeira();
+    expect(aviso()).toMatchObject({ tipo: "erro", texto: expect.stringContaining("Houve outra edição") });
+    expect(projeto().projeto.nomeEscola).toBe("Segunda");
   });
 });
 
@@ -401,10 +398,6 @@ describe("armazenamento local", () => {
       rascunho.matrizCurricular = [];
     });
     expect(resultado).toEqual({ ok: false, motivo: "A matriz curricular precisa manter ao menos um evento." });
-    expect(descreverEdicao(resultado, "Feito.")).toEqual({
-      tipo: "erro",
-      texto: "A matriz curricular precisa manter ao menos um evento.",
-    });
     expect(store.getState().projetoAtivo).toBe(antes);
     expect(store.temporal.getState().pastStates).toHaveLength(0);
     expect(store.getState().edicoesSemBackup).toBe(0);
@@ -419,8 +412,7 @@ describe("armazenamento local", () => {
       const idEvento = eventoLivre(rascunho);
       rascunho.matrizCurricular = rascunho.matrizCurricular.filter((evento) => evento.id !== idEvento);
     });
-    expect(resultado.ok && resultado.aviso).toMatch(/da grade\. Use Desfazer para voltar atrás\.$/);
-    expect(descreverEdicao(resultado, "Evento removido.").tipo).toBe("atencao");
+    expect(resultado.ok && resultado.aviso).toMatch(/da grade\.$/);
     expect(aulasNaGrade(store.getState().projetoAtivo!)).toBeLessThan(total);
 
     await store.getState().salvarAgora();
@@ -431,6 +423,72 @@ describe("armazenamento local", () => {
 
     store.getState().desfazer();
     expect(aulasNaGrade(store.getState().projetoAtivo!)).toBe(total);
+    repositorio.fechar();
+  });
+
+  it("guarda por que o navegador não salvou, e a edição seguinte tenta de novo", async () => {
+    const { store, repositorio } = await abrirArmazenamento();
+    const renomear = (nome: string) => store.getState().alterarProjeto((r) => void (r.projeto.nomeEscola = nome));
+    await store.getState().criarProjeto(projetoComResultado(8).projeto);
+    vi.spyOn(repositorio, "salvarProjeto")
+      .mockRejectedValueOnce(new Error("The quota has been exceeded.\nQuotaExceededError"))
+      .mockRejectedValueOnce(new Error("Conexão perdida\nInvalidStateError: Conexão perdida"));
+
+    renomear("Não coube");
+    await store.getState().salvarAgora();
+    expect(store.getState()).toMatchObject({ salvamento: "ocioso", falhaAoSalvar: "falta espaço no aparelho" });
+    renomear("Ainda não");
+    expect(store.getState()).toMatchObject({ salvamento: "salvando", falhaAoSalvar: "falta espaço no aparelho" });
+    await store.getState().salvarAgora();
+    expect(store.getState()).toMatchObject({ salvamento: "ocioso", falhaAoSalvar: "Conexão perdida" });
+    renomear("Coube");
+    await store.getState().salvarAgora();
+    expect(store.getState()).toMatchObject({ salvamento: "salvo", falhaAoSalvar: null });
+    repositorio.fechar();
+  });
+
+  it("diz por que a cópia de um projeto não foi salva", async () => {
+    const { store, repositorio } = await abrirArmazenamento();
+    const id = await store.getState().criarProjeto(projetoComResultado(8).projeto);
+    vi.spyOn(repositorio, "salvarProjeto").mockRejectedValueOnce(new DOMException("", "QuotaExceededError"));
+    await expect(store.getState().duplicarProjeto(id)).rejects.toThrow(
+      "O navegador não salvou a cópia (falta espaço no aparelho).",
+    );
+    expect(store.getState().projetos).toHaveLength(1);
+    repositorio.fechar();
+  });
+
+  it("não deixa a troca de projeto perder o que o navegador não salvou", async () => {
+    const { store, repositorio } = await abrirArmazenamento();
+    const { criarProjeto, abrirProjeto, obterProjetoLocal, marcarBackupRealizado } = store.getState();
+    const outro = await criarProjeto(projetoComResultado(8).projeto);
+    const aberto = await criarProjeto(projetoComResultado(8).projeto);
+    const salvar = vi.spyOn(repositorio, "salvarProjeto").mockRejectedValue(new Error("Sem espaço"));
+    store.getState().alterarProjeto((rascunho) => void (rascunho.projeto.nomeEscola = "Só na memória"));
+
+    await expect(abrirProjeto(outro)).rejects.toThrow("Salve antes o backup de Só na memória");
+    await expect(criarProjeto(projetoComResultado(8).projeto)).rejects.toThrow("Salve antes o backup");
+    expect(await abrirProjeto(aberto)).toBe(true);
+    expect(store.getState().projetoAtivo!.projeto.nomeEscola).toBe("Só na memória");
+    expect((await obterProjetoLocal(aberto))!.projeto.nomeEscola).toBe("Só na memória");
+
+    await marcarBackupRealizado("copia.grade.json");
+    expect(await abrirProjeto(outro)).toBe(true);
+    expect(store.getState()).toMatchObject({ falhaAoSalvar: null, projetoAtivo: { projeto: { id: outro } } });
+    salvar.mockRestore();
+    repositorio.fechar();
+  });
+
+  it("salva o projeto aberto quando a exclusão de outro abre espaço", async () => {
+    const { store, repositorio } = await abrirArmazenamento();
+    const outro = await store.getState().criarProjeto(projetoComResultado(8).projeto);
+    const aberto = await store.getState().criarProjeto(projetoComResultado(8).projeto);
+    vi.spyOn(repositorio, "salvarProjeto").mockRejectedValueOnce(new Error("Sem espaço"));
+    store.getState().alterarProjeto((rascunho) => void (rascunho.projeto.nomeEscola = "Coube depois"));
+    await store.getState().salvarAgora();
+    await store.getState().excluirProjeto(outro);
+    expect(store.getState().falhaAoSalvar).toBeNull();
+    expect((await repositorio.obterProjeto(aberto))!.projeto.projeto.nomeEscola).toBe("Coube depois");
     repositorio.fechar();
   });
 
@@ -459,7 +517,9 @@ describe("armazenamento local", () => {
     const projeto = projetoComResultado(8).projeto;
     projeto.projeto.criadoEm = projeto.projeto.atualizadoEm = "2099-01-01T08:00:00-03:00";
     await store.getState().criarProjeto(projeto);
-    store.getState().renomearProjeto("Escola do futuro");
+    store.getState().alterarProjeto((rascunho) => {
+      rascunho.projeto.nomeEscola = "Escola do futuro";
+    });
     const { criadoEm, atualizadoEm } = store.getState().projetoAtivo!.projeto;
     expect(Date.parse(atualizadoEm)).toBeGreaterThanOrEqual(Date.parse(criadoEm));
     repositorio.fechar();

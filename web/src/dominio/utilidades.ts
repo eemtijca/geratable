@@ -1,11 +1,33 @@
 // Utilitários puros para identificadores, tempo e normalização textual.
+/** Texto para comparar e buscar: sem acento, em minúsculas e com “6° ano”, do sinal de grau, igual a “6º ano”. */
 export function normalizarTexto(texto: string): string {
   return texto
+    .replace(/°/g, "º")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim()
     .replace(/\s+/g, " ");
+}
+
+/**
+ * Nome de um cadastro para comparar com outro. Além do que `normalizarTexto` ignora, “6ºA”, “6o A” e “6 A” são a
+ * mesma turma. Os outros sinais contam: “C” não é “C++”.
+ */
+export function chaveDeNome(nome: string): string {
+  return normalizarTexto(
+    normalizarTexto(nome)
+      .replace(/(\d) ?(?:[ºª]|o\b|a(?= serie))/g, "$1 ")
+      .replace(/\d(?=[a-z])|[a-z](?=\d)/g, "$& "),
+  );
+}
+
+/** Começo de um nome de arquivo: minúsculas sem acento, separadas por hífen. */
+export function nomeParaArquivo(texto: string): string {
+  const nome = normalizarTexto(texto)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return nome.slice(0, 60) || "escola";
 }
 
 export function gerarId(preferido: string, existentes: Iterable<string>): string {
@@ -20,6 +42,28 @@ export function gerarId(preferido: string, existentes: Iterable<string>): string
   let indice = 2;
   while (usados.has(`${base}_${indice}`)) indice++;
   return `${base}_${indice}`;
+}
+
+export function indexarPorId<T extends { id: string }>(itens: Iterable<T>): Map<string, T> {
+  return new Map(Array.from(itens, (item) => [item.id, item]));
+}
+
+/** Os itens separados pela chave, cada grupo na ordem em que eles chegam. */
+export function agruparPor<T, K>(itens: Iterable<T>, chaveDe: (item: T) => K): Map<K, T[]> {
+  const grupos = new Map<K, T[]>();
+  for (const item of itens) {
+    const chave = chaveDe(item);
+    const grupo = grupos.get(chave);
+    if (grupo) grupo.push(item);
+    else grupos.set(chave, [item]);
+  }
+  return grupos;
+}
+
+export function somar<T>(itens: Iterable<T>, valorDe: (item: T) => number): number {
+  let total = 0;
+  for (const item of itens) total += valorDe(item);
+  return total;
 }
 
 export function formatarMinutos(minutos: number): string {
@@ -37,10 +81,6 @@ export function converterHoraParaMinutos(hora: string): number | null {
     return null;
   }
   return h * 60 + m;
-}
-
-export function clonar<T>(valor: T): T {
-  return structuredClone(valor);
 }
 
 export function dataHoraIsoLocal(data = new Date()): string {
@@ -99,11 +139,23 @@ export function descreverHorario(
   return partes.filter(Boolean).join(", ");
 }
 
-/** “2 duplas e 1 tripla”, ou nada quando todas as aulas são avulsas. */
-export function descreverBlocos(blocos: readonly number[]): string {
-  const quantos = (tamanho: number) => blocos.filter((bloco) => bloco === tamanho).length;
-  return new Intl.ListFormat("pt-BR").format([
-    ...(quantos(2) > 0 ? [contar(quantos(2), "dupla", "duplas")] : []),
-    ...(quantos(3) > 0 ? [contar(quantos(3), "tripla", "triplas")] : []),
+const LISTA = new Intl.ListFormat("pt-BR");
+
+/** “um, dois e três” ou, com mais que `maximo` itens, “um, dois e mais 4”. */
+export function enumerar(itens: readonly string[], maximo = Infinity): string {
+  if (itens.length <= maximo) return LISTA.format(itens);
+  return `${itens.slice(0, maximo).join(", ")} e mais ${itens.length - maximo}`;
+}
+
+/** “2 duplas e 1 tripla”, ou nada quando todas as aulas são avulsas. Estas só entram na conta se pedido. */
+export function descreverBlocos(blocos: readonly number[], comAvulsas = false): string {
+  const quantos = (tamanho: number, singular: string, plural: string) => {
+    const quantidade = blocos.filter((bloco) => bloco === tamanho).length;
+    return quantidade > 0 ? [contar(quantidade, singular, plural)] : [];
+  };
+  return enumerar([
+    ...quantos(2, "dupla", "duplas"),
+    ...quantos(3, "tripla", "triplas"),
+    ...(comAvulsas ? quantos(1, "avulsa", "avulsas") : []),
   ]);
 }

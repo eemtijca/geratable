@@ -26,6 +26,7 @@ import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { calcularProntidao } from "../dominio/prontidao";
 import type { EtapaProntidao } from "../dominio/tipos";
 import { MarcaGeraTable } from "./marca";
+import { classeBotao } from "./ui/botao";
 import { useTelaEstreita } from "./ui/midia";
 import { cn } from "./ui/utilitarios";
 
@@ -43,6 +44,7 @@ const GRUPOS: { nome: string; itens: ItemMenu[] }[] = [
     itens: [
       { href: "/projeto", rotulo: "Início", Icone: House },
       { href: "/projeto/grade", rotulo: "Grade", Icone: CalendarRange },
+      { href: "/projeto/regras", rotulo: "Regras", Icone: SlidersHorizontal },
       { href: "/projeto/cenarios", rotulo: "Cenários", Icone: GitCompareArrows },
       { href: "/projeto/exportar", rotulo: "Exportar", Icone: FileText },
     ],
@@ -57,10 +59,6 @@ const GRUPOS: { nome: string; itens: ItemMenu[] }[] = [
       { href: "/projeto/cadastros", rotulo: "Calendário e turnos", Icone: CalendarDays, etapa: "calendario" },
       { href: "/projeto/cadastros/matriz", rotulo: "Matriz curricular", Icone: LayoutGrid, etapa: "matriz" },
     ],
-  },
-  {
-    nome: "Otimizador",
-    itens: [{ href: "/projeto/regras", rotulo: "Regras", Icone: SlidersHorizontal }],
   },
 ];
 
@@ -94,7 +92,7 @@ function SinalProntidao({ etapa }: { etapa: EtapaProntidao | undefined }) {
   );
 }
 
-export interface MenuProjetoProps {
+interface MenuProjetoProps {
   projeto: ProjetoGrade;
   nomeCenario: string | null;
   /** Estado do salvamento e botão de backup, ao pé da gaveta; a barra larga já os mostra. */
@@ -203,7 +201,7 @@ export function MenuGaveta({
                 acaoTopo={
                   <Drawer.Close
                     aria-label="Fechar menu"
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-secundaria text-tinta-secundaria hover:bg-borda hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco"
+                    className={classeBotao("secundario", "icone")}
                   >
                     <X aria-hidden="true" size={18} />
                   </Drawer.Close>

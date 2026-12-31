@@ -34,24 +34,24 @@ function Total({ rotulo, valor }: { rotulo: string; valor: number }) {
 export function PainelAuditoria({
   projeto,
   idCenario,
-  emGaveta = false,
+  aoFechar,
 }: {
   projeto: ProjetoGrade;
   idCenario: string;
-  emGaveta?: boolean;
+  aoFechar?: () => void;
 }) {
   const auditoria = useMemo(() => lerAuditoria(projeto, idCenario), [projeto, idCenario]);
   return (
     <PainelDaGrade
       titulo="Auditoria"
-      emGaveta={emGaveta}
+      aoFechar={aoFechar}
       resumo={
         <Etiqueta variante={auditoria.valida ? "valida" : "erro"} className="w-fit">
           {auditoria.valida ? "Válida" : "Com alertas"}
         </Etiqueta>
       }
     >
-      <div className={cn("flex flex-col gap-4", !emGaveta && "p-4")}>
+      <div className={cn("flex flex-col gap-4", !aoFechar && "p-4")}>
         {auditoria.problemas.length > 0 ? (
           <ListaCurta
             itens={auditoria.problemas}

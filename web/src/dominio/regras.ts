@@ -1,30 +1,38 @@
 // Descrições em português natural, prioridades humanas e modelos dos 8 templates de regras.
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { RegraPersonalizada, RestricoesGlobais } from "../contratos/restricoes";
-import { regraPersonalizadaSchema } from "../contratos/restricoes";
-import { projetoGradeSchema } from "../contratos/indice";
-import { contar, gerarId, nomeDiaSemana, normalizarTexto } from "./utilidades";
+import { contar, enumerar, gerarId, nomeDiaSemana, normalizarTexto } from "./utilidades";
 
 export type ChaveDiretrizGlobal = keyof RestricoesGlobais;
 export type TipoRegraPersonalizada = RegraPersonalizada["tipo"];
 
-export interface NivelPrioridade {
-  chave: "baixa" | "media" | "alta" | "critica" | "personalizada";
-  rotulo: string;
-  peso?: number;
+type Importancia = Pick<RegraPersonalizada, "ativa" | "rigor" | "peso">;
+
+const comPeso = (peso: number) => ({ ativa: true, rigor: "preferencial", peso }) as const;
+
+/**
+ * Quanto a regra vale, numa escolha só; o contrato a guarda em `ativa`, `rigor` e `peso`. Um arquivo pode
+ * trazer pesos entre os degraus: `ate` é o maior peso que ainda se lê como aquele grau, na metade da razão
+ * para o seguinte, e o peso do arquivo só muda quando alguém escolhe outro grau.
+ */
+export const NIVEIS_REGRA = [
+  { nivel: "desligada", rotulo: "Desligada", ajustes: { ativa: false } },
+  { nivel: "baixa", rotulo: "Prioridade baixa", ate: 50, ajustes: comPeso(25) },
+  { nivel: "media", rotulo: "Prioridade média", ate: 223, ajustes: comPeso(100) },
+  { nivel: "alta", rotulo: "Prioridade alta", ate: 1000, ajustes: comPeso(500) },
+  { nivel: "critica", rotulo: "Prioridade crítica", ate: Infinity, ajustes: comPeso(2000) },
+  { nivel: "obrigatoria", rotulo: "Obrigatória", ajustes: { ativa: true, rigor: "obrigatoria" } },
+] as const satisfies readonly { nivel: string; rotulo: string; ate?: number; ajustes: Partial<Importancia> }[];
+
+export function nivelDaRegra({ ativa, rigor, peso }: Importancia): (typeof NIVEIS_REGRA)[number] {
+  const extremo = !ativa ? "desligada" : rigor === "obrigatoria" ? rigor : null;
+  return NIVEIS_REGRA.find((grau) => (extremo ? grau.nivel === extremo : "ate" in grau && peso <= grau.ate))!;
 }
 
-export const NIVEIS_PRIORIDADE: readonly NivelPrioridade[] = [
-  { chave: "baixa", rotulo: "Prioridade baixa", peso: 25 },
-  { chave: "media", rotulo: "Prioridade média", peso: 100 },
-  { chave: "alta", rotulo: "Prioridade alta", peso: 500 },
-  { chave: "critica", rotulo: "Prioridade crítica", peso: 2000 },
-  { chave: "personalizada", rotulo: "Outro peso" },
-] as const;
+export type NivelRegra = (typeof NIVEIS_REGRA)[number]["nivel"];
 
-export function nivelPorPeso(peso: number): NivelPrioridade {
-  return NIVEIS_PRIORIDADE.find((nivel) => nivel.chave !== "personalizada" && nivel.peso === peso)
-    ?? NIVEIS_PRIORIDADE[NIVEIS_PRIORIDADE.length - 1]!;
+export function ajustesDoNivel(nivel: NivelRegra): Partial<Importancia> {
+  return NIVEIS_REGRA.find((grau) => grau.nivel === nivel)!.ajustes;
 }
 
 /** Títulos completos: quem lê a diretriz não precisa de uma segunda frase para saber o que ela faz. */
@@ -53,14 +61,13 @@ export const ACOES_FAIXA = { proibir: "Proibir", evitar: "Evitar", priorizar: "P
 /** Acima disso a frase cita os primeiros nomes e conta os demais. */
 const NOMES_NA_FRASE = 5;
 
-function enumerar(nomes: readonly string[], maximo: number): string {
-  if (nomes.length === 0) return "…";
-  if (nomes.length > maximo) return `${nomes.slice(0, maximo).join(", ")} e mais ${nomes.length - maximo}`;
-  return nomes.length === 1 ? nomes[0]! : `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}`;
+/** Enquanto nada foi escolhido, a frase da regra mostra reticências no lugar dos nomes. */
+function citar(nomes: readonly string[], maximo?: number): string {
+  return enumerar(nomes, maximo) || "…";
 }
 
 function nomeDisciplina(projeto: ProjetoGrade, id: string): string {
-  return projeto.entidades.disciplinas.find((d) => d.id === id)?.nome ?? id;
+  return projeto.entidades.disciplinas.find((d) => d.id === id)?.nome ?? (id || "…");
 }
 
 function nomeTurma(projeto: ProjetoGrade, id: string): string {
@@ -74,7 +81,7 @@ function nomeProfessor(projeto: ProjetoGrade, id: string): string {
 export function nomeEvento(projeto: ProjetoGrade, id: string): string {
   const evento = projeto.matrizCurricular.find((e) => e.id === id);
   if (!evento) return id;
-  const turmas = enumerar(evento.idTurmas.map((idTurma) => nomeTurma(projeto, idTurma)), Infinity);
+  const turmas = citar(evento.idTurmas.map((idTurma) => nomeTurma(projeto, idTurma)));
   return `${nomeDisciplina(projeto, evento.idDisciplina)} (${turmas})`;
 }
 
@@ -96,12 +103,12 @@ export function descreverCondicaoRegra(
   maximoNomes = NOMES_NA_FRASE,
 ): string {
   const professores = (ids: readonly string[]) =>
-    enumerar(ids.map((id) => nomeProfessor(projeto, id)), maximoNomes);
+    citar(ids.map((id) => nomeProfessor(projeto, id)), maximoNomes);
   const asTurmas = (ids: readonly string[]) =>
-    `${ids.length > 1 ? "as turmas" : "a turma"} ${enumerar(ids.map((id) => nomeTurma(projeto, id)), maximoNomes)}`;
+    `${ids.length > 1 ? "as turmas" : "a turma"} ${citar(ids.map((id) => nomeTurma(projeto, id)), maximoNomes)}`;
   const nasTurmas = (ids: readonly string[]) => `n${asTurmas(ids)}`;
   const tempos = (idTurno: string, indices: readonly number[]) =>
-    `${enumerar(indices.map((indice) => nomeTempo(projeto, idTurno, indice)), Infinity)}${nomeTurno(projeto, idTurno)}`;
+    `${citar(indices.map((indice) => nomeTempo(projeto, idTurno, indice)))}${nomeTurno(projeto, idTurno)}`;
 
   switch (regra.tipo) {
     case "maximo_consecutivas": {
@@ -122,13 +129,13 @@ export function descreverCondicaoRegra(
         `${tempos(regra.idTurnoInicial, regra.indicesTemposIniciais)} do dia seguinte para ${professores(regra.idsProfessores)}`
       );
     case "eventos_sincronizados":
-      return `Manter no mesmo horário ${enumerar(regra.idsEventos.map((id) => nomeEvento(projeto, id)), maximoNomes)}`;
+      return `Manter no mesmo horário ${citar(regra.idsEventos.map((id) => nomeEvento(projeto, id)), maximoNomes)}`;
     case "preferencia_faixa_horaria": {
       const alvos = {
         professor: () => professores(regra.idsAlvos),
         turma: () => asTurmas(regra.idsAlvos),
-        disciplina: () => enumerar(regra.idsAlvos.map((id) => nomeDisciplina(projeto, id)), maximoNomes),
-        evento: () => enumerar(regra.idsAlvos.map((id) => nomeEvento(projeto, id)), maximoNomes),
+        disciplina: () => citar(regra.idsAlvos.map((id) => nomeDisciplina(projeto, id)), maximoNomes),
+        evento: () => citar(regra.idsAlvos.map((id) => nomeEvento(projeto, id)), maximoNomes),
       }[regra.tipoAlvo]();
       const [primeiro, ...outros] = regra.horarios;
       const noMesmoTurno = primeiro !== undefined && outros.every((h) => h.idTurno === primeiro.idTurno);
@@ -137,7 +144,7 @@ export function descreverCondicaoRegra(
           `${nomeDiaSemana(h.dia)} ${nomeTempo(projeto, h.idTurno, h.indiceTempo)}${noMesmoTurno ? "" : nomeTurno(projeto, h.idTurno)}`,
       );
       const turno = noMesmoTurno ? nomeTurno(projeto, primeiro.idTurno) : "";
-      return `${ACOES_FAIXA[regra.acao]} ${alvos} em ${enumerar(horarios, maximoNomes)}${turno}`;
+      return `${ACOES_FAIXA[regra.acao]} ${alvos} em ${citar(horarios, maximoNomes)}${turno}`;
     }
     case "intervalo_minimo_dias":
       return `Manter ao menos ${contar(regra.minimoDias, "dia", "dias")} de intervalo entre aulas de ${nomeDisciplina(projeto, regra.idDisciplina)} ${nasTurmas(regra.idsTurmas)}`;
@@ -146,21 +153,24 @@ export function descreverCondicaoRegra(
   }
 }
 
+/** Como o resultado do motor cita uma regra: pelo id da personalizada ou pela chave da diretriz global. */
+interface RegraCitada {
+  origem: string;
+  idRegra: string;
+}
+
+export function acharRegra({ restricoes }: ProjetoGrade, { origem, idRegra }: RegraCitada): Importancia | undefined {
+  const diretrizes: Partial<Record<string, Importancia>> = restricoes.globais;
+  return origem === "personalizada"
+    ? restricoes.regrasPersonalizadas.find(({ id }) => id === idRegra)
+    : diretrizes[idRegra];
+}
+
 /** A regra citada fora da tela de Regras, com a mesma frase de lá. */
-export function nomearRegra(
-  projeto: ProjetoGrade,
-  { origem, idRegra }: { origem: string; idRegra: string },
-): string | undefined {
+export function nomearRegra(projeto: ProjetoGrade, { origem, idRegra }: RegraCitada): string | undefined {
   if (origem !== "personalizada") return DIRETRIZES_GLOBAIS.find(({ chave }) => chave === idRegra)?.titulo;
   const regra = projeto.restricoes.regrasPersonalizadas.find(({ id }) => id === idRegra);
   return regra && descreverCondicaoRegra(regra, projeto);
-}
-
-/** O peso só aparece onde conta: a regra obrigatória é cumprida sempre, seja ele qual for. */
-export function descreverNaturezaRegra(regra: Pick<RegraPersonalizada, "rigor" | "peso">): string {
-  if (regra.rigor === "obrigatoria") return "Obrigatória";
-  const nivel = nivelPorPeso(regra.peso);
-  return `Preferencial, ${nivel.chave === "personalizada" ? `peso ${regra.peso}` : nivel.rotulo.toLowerCase()}`;
 }
 
 /** O que ainda falta escolher na regra; `null` quando ela está completa. */
@@ -168,9 +178,14 @@ export function faltaNaRegra(regra: RegraPersonalizada): string | null {
   if ("idsAlvos" in regra && regra.idsAlvos.length === 0) return "Escolha a quem a regra se aplica.";
   if ("idsProfessores" in regra && regra.idsProfessores.length === 0) return "Escolha ao menos um professor.";
   if ("idsTurmas" in regra && regra.idsTurmas.length === 0) return "Escolha ao menos uma turma.";
+  if ("idDisciplina" in regra && !regra.idDisciplina) return "Escolha a disciplina.";
   switch (regra.tipo) {
     case "evitar_apos_disciplina":
-      return regra.idDisciplinaPrimeira === regra.idDisciplinaSegunda ? "Escolha duas disciplinas diferentes." : null;
+      return !regra.idDisciplinaPrimeira ||
+        !regra.idDisciplinaSegunda ||
+        regra.idDisciplinaPrimeira === regra.idDisciplinaSegunda
+        ? "Escolha duas disciplinas diferentes."
+        : null;
     case "descanso_interjornada":
       return regra.indicesTemposFinais.length === 0 || regra.indicesTemposIniciais.length === 0
         ? "Escolha os tempos dos dois dias."
@@ -184,238 +199,62 @@ export function faltaNaRegra(regra: RegraPersonalizada): string | null {
   }
 }
 
-/**
- * Na diretriz obrigatória o peso não tem efeito, salvo nas janelas com teto diário: o teto é o que obriga,
- * e as janelas dentro dele continuam sendo reduzidas pelo peso.
- */
-export function pesoTemEfeito(diretriz: { rigor: RegraPersonalizada["rigor"]; limiteJanelasPorDia?: number }): boolean {
-  return diretriz.rigor === "preferencial" || diretriz.limiteJanelasPorDia !== undefined;
-}
-
 export function rotuloSugeridoRegra(regra: RegraPersonalizada, projeto: ProjetoGrade): string {
   const texto = descreverCondicaoRegra(regra, projeto);
   return texto.length > 160 ? `${texto.slice(0, 159)}…` : texto;
 }
 
+type SoDoTipo<T extends TipoRegraPersonalizada> = Omit<
+  Extract<RegraPersonalizada, { tipo: T }>,
+  "id" | "tipo" | "ativa" | "rigor" | "peso" | "rotulo"
+>;
+
+/** Regra nova: os números e os tempos já vêm com o valor comum; a quem ela se aplica, só quem a cria sabe. */
 export function criarRegraPadrao(
   tipo: TipoRegraPersonalizada,
   projeto: ProjetoGrade,
   existentes: Iterable<string>,
 ): RegraPersonalizada {
-  const id = gerarId(`regra_${tipo}`, existentes);
-  const primeiraTurma = projeto.entidades.turmas[0]?.id ?? "turma_1";
-  const primeiroProfessor = projeto.entidades.professores[0]?.id ?? "professor_1";
-  const primeiraDisciplina = projeto.entidades.disciplinas[0]?.id ?? "disciplina_1";
-  const segundaDisciplina = projeto.entidades.disciplinas[1]?.id ?? primeiraDisciplina;
-  const primeiroEvento = projeto.matrizCurricular[0]?.id ?? "evento_1";
-  const segundoEvento = projeto.matrizCurricular[1]?.id ?? primeiroEvento;
-  const primeiroTurno = projeto.calendario.turnos[0];
-  const idTurno = primeiroTurno?.id ?? "turno_1";
-  const ultimoTempo = Math.max(0, (primeiroTurno?.tempos.length ?? 1) - 1);
-  const base = {
-    id,
-    ativa: true,
-    rigor: "preferencial" as const,
-    peso: 100,
-    rotulo: TIPOS_REGRA.find((t) => t.tipo === tipo)?.rotulo ?? "Nova regra",
+  const { diasLetivos, turnos } = projeto.calendario;
+  const ultimoTurno = turnos.at(-1)!;
+  const campos: { [T in TipoRegraPersonalizada]: SoDoTipo<T> } = {
+    maximo_consecutivas: { tipoAlvo: "professor", idsAlvos: [], maximoTempos: 3 },
+    maximo_dias_trabalho: { idsProfessores: [], maximoDias: Math.max(1, diasLetivos.length - 1) },
+    evitar_apos_disciplina: {
+      idsTurmas: [],
+      idDisciplinaPrimeira: "",
+      idDisciplinaSegunda: "",
+      ignorarSeSeparadasPorIntervalo: true,
+    },
+    descanso_interjornada: {
+      idsProfessores: [],
+      idTurnoFinal: ultimoTurno.id,
+      indicesTemposFinais: [ultimoTurno.tempos.length - 1],
+      idTurnoInicial: turnos[0]!.id,
+      indicesTemposIniciais: [0],
+    },
+    eventos_sincronizados: { idsEventos: [] },
+    preferencia_faixa_horaria: { tipoAlvo: "professor", idsAlvos: [], acao: "proibir", horarios: [] },
+    intervalo_minimo_dias: { idsTurmas: [], idDisciplina: "", minimoDias: 2 },
+    maximo_aulas_dia_disciplina: { idsTurmas: [], idDisciplina: "", maximoAulasPorDia: 2 },
   };
-  let regra: RegraPersonalizada;
-  switch (tipo) {
-    case "maximo_consecutivas":
-      regra = { ...base, tipo, tipoAlvo: "professor", idsAlvos: [primeiroProfessor], maximoTempos: 3 };
-      break;
-    case "maximo_dias_trabalho":
-      regra = { ...base, tipo, idsProfessores: [primeiroProfessor], maximoDias: 5 };
-      break;
-    case "evitar_apos_disciplina":
-      regra = {
-        ...base,
-        tipo,
-        idsTurmas: [primeiraTurma],
-        idDisciplinaPrimeira: primeiraDisciplina,
-        idDisciplinaSegunda: segundaDisciplina,
-        ignorarSeSeparadasPorIntervalo: true,
-      };
-      break;
-    case "descanso_interjornada":
-      regra = {
-        ...base,
-        tipo,
-        idsProfessores: [primeiroProfessor],
-        idTurnoFinal: idTurno,
-        indicesTemposFinais: [ultimoTempo],
-        idTurnoInicial: idTurno,
-        indicesTemposIniciais: [0],
-      };
-      break;
-    case "eventos_sincronizados":
-      regra = { ...base, tipo, idsEventos: [primeiroEvento, segundoEvento] };
-      break;
-    case "preferencia_faixa_horaria":
-      regra = {
-        ...base,
-        tipo,
-        tipoAlvo: "professor",
-        idsAlvos: [primeiroProfessor],
-        acao: "proibir",
-        horarios: [{ dia: projeto.calendario.diasLetivos[0] ?? 1, idTurno, indiceTempo: ultimoTempo }],
-      };
-      break;
-    case "intervalo_minimo_dias":
-      regra = { ...base, tipo, idsTurmas: [primeiraTurma], idDisciplina: primeiraDisciplina, minimoDias: 2 };
-      break;
-    case "maximo_aulas_dia_disciplina":
-      regra = { ...base, tipo, idsTurmas: [primeiraTurma], idDisciplina: primeiraDisciplina, maximoAulasPorDia: 2 };
-      break;
-  }
-  return regra;
+  const regra = {
+    id: gerarId(`regra_${tipo}`, existentes),
+    tipo,
+    rotulo: "",
+    ...comPeso(100),
+    ...campos[tipo],
+  } as RegraPersonalizada;
+  return { ...regra, rotulo: rotuloSugeridoRegra(regra, projeto) };
 }
 
-export function normalizarRegraParaSalvar(
-  regra: RegraPersonalizada,
-  projeto: ProjetoGrade,
-): { ok: true; regra: RegraPersonalizada } | { ok: false; motivos: string[] } {
-  const comRotulo: RegraPersonalizada = {
-    ...regra,
-    rotulo: regra.rotulo.trim() || rotuloSugeridoRegra(regra, projeto),
-  };
-  const validada = regraPersonalizadaSchema.safeParse(comRotulo);
-  if (!validada.success) {
-    return {
-      ok: false,
-      motivos: validada.error.issues.map((i) => `${i.path.join(".") || "regra"}: ${i.message}`),
-    };
-  }
-  return { ok: true, regra: validada.data };
-}
-
-export function idRegraNormalizado(projeto: ProjetoGrade, id: string): string {
-  return gerarId(id || "regra", projeto.restricoes.regrasPersonalizadas.map((r) => r.id));
-}
-
+/** A busca cobre também o modelo e a prioridade, no lugar de um filtro para cada um. */
 export function regraCombinaBusca(regra: RegraPersonalizada, projeto: ProjetoGrade, busca: string): boolean {
-  const alvo = normalizarTexto(busca);
-  if (!alvo) return true;
-  return (
-    normalizarTexto(regra.rotulo).includes(alvo) ||
-    normalizarTexto(`${descreverCondicaoRegra(regra, projeto, Infinity)} ${descreverNaturezaRegra(regra)}`).includes(alvo)
-  );
+  const modelo = TIPOS_REGRA.find(({ tipo }) => tipo === regra.tipo)?.rotulo;
+  const frase = descreverCondicaoRegra(regra, projeto, Infinity);
+  return normalizarTexto(`${regra.rotulo} ${modelo} ${frase} ${nivelDaRegra(regra).rotulo}`).includes(normalizarTexto(busca));
 }
 
-export interface AlteracaoDiretrizGlobal {
-  ativa?: boolean;
-  rigor?: "obrigatoria" | "preferencial";
-  peso?: number;
-  limiteJanelasPorDia?: number | null;
-  indiceMaximoTempo?: number;
-}
-
-export function atualizarDiretrizGlobal(
-  projetoEntrada: ProjetoGrade,
-  chave: ChaveDiretrizGlobal,
-  alteracoes: AlteracaoDiretrizGlobal,
-): { ok: true; projeto: ProjetoGrade } | { ok: false; motivos: string[] } {
-  const projeto = structuredClone(projetoEntrada);
-  const diretriz = projeto.restricoes.globais[chave] as RestricoesGlobais[ChaveDiretrizGlobal] & {
-    limiteJanelasPorDia?: number;
-    indiceMaximoTempo?: number;
-  };
-  if (alteracoes.ativa !== undefined) diretriz.ativa = alteracoes.ativa;
-  if (alteracoes.rigor !== undefined) diretriz.rigor = alteracoes.rigor;
-  if (alteracoes.peso !== undefined) diretriz.peso = alteracoes.peso;
-  if (chave === "janelasProfessores" && "limiteJanelasPorDia" in alteracoes) {
-    if (alteracoes.limiteJanelasPorDia === null || alteracoes.limiteJanelasPorDia === undefined) {
-      delete diretriz.limiteJanelasPorDia;
-    } else {
-      diretriz.limiteJanelasPorDia = alteracoes.limiteJanelasPorDia;
-    }
-  }
-  if (chave === "priorizarCargaCognitivaAltaInicio" && alteracoes.indiceMaximoTempo !== undefined) {
-    diretriz.indiceMaximoTempo = alteracoes.indiceMaximoTempo;
-  }
-  const validado = projetoGradeSchema.safeParse(projeto);
-  if (!validado.success) {
-    return {
-      ok: false,
-      motivos: validado.error.issues.slice(0, 4).map((i) => `${i.path.join(".")}: ${i.message}`),
-    };
-  }
-  return { ok: true, projeto };
-}
-
-export function salvarRegraPersonalizada(
-  projetoEntrada: ProjetoGrade,
-  regraEntrada: RegraPersonalizada,
-): { ok: true; projeto: ProjetoGrade; regra: RegraPersonalizada } | { ok: false; motivos: string[] } {
-  const regraNormalizada = normalizarRegraParaSalvar(regraEntrada, projetoEntrada);
-  if (!regraNormalizada.ok) return regraNormalizada;
-  const regra = regraNormalizada.regra;
-  const projeto = structuredClone(projetoEntrada);
-  const indice = projeto.restricoes.regrasPersonalizadas.findIndex((r) => r.id === regra.id);
-  if (indice >= 0) {
-    projeto.restricoes.regrasPersonalizadas[indice] = regra;
-  } else {
-    if (projeto.restricoes.regrasPersonalizadas.length >= 100) {
-      return { ok: false, motivos: ["O limite de 100 regras personalizadas foi atingido."] };
-    }
-    if (projeto.restricoes.regrasPersonalizadas.some((r) => r.id === regra.id)) {
-      return { ok: false, motivos: ["Já existe uma regra com este identificador."] };
-    }
-    projeto.restricoes.regrasPersonalizadas.push(regra);
-  }
-  const validado = projetoGradeSchema.safeParse(projeto);
-  if (!validado.success) {
-    return {
-      ok: false,
-      motivos: validado.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`),
-    };
-  }
-  return { ok: true, projeto, regra };
-}
-
-/** A grade acompanha a exclusão quando ela é gravada: conferir aqui esconderia os avisos do que mudou. */
-export function excluirRegraPersonalizada(
-  projetoEntrada: ProjetoGrade,
-  idRegra: string,
-): { ok: true; projeto: ProjetoGrade } | { ok: false; motivos: string[] } {
-  if (!projetoEntrada.restricoes.regrasPersonalizadas.some((r) => r.id === idRegra)) {
-    return { ok: false, motivos: ["Regra não encontrada."] };
-  }
-  const projeto = structuredClone(projetoEntrada);
-  projeto.restricoes.regrasPersonalizadas = projeto.restricoes.regrasPersonalizadas.filter((r) => r.id !== idRegra);
-  return { ok: true, projeto };
-}
-
-export function alternarAtivacaoRegraPersonalizada(
-  projetoEntrada: ProjetoGrade,
-  idRegra: string,
-  ativa: boolean,
-): { ok: true; projeto: ProjetoGrade } | { ok: false; motivos: string[] } {
-  const projeto = structuredClone(projetoEntrada);
-  const regra = projeto.restricoes.regrasPersonalizadas.find((r) => r.id === idRegra);
-  if (!regra) return { ok: false, motivos: ["Regra não encontrada."] };
-  regra.ativa = ativa;
-  const validado = projetoGradeSchema.safeParse(projeto);
-  if (!validado.success) {
-    return {
-      ok: false,
-      motivos: validado.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`),
-    };
-  }
-  return { ok: true, projeto };
-}
-
-export function duplicarRegraPersonalizada(
-  projetoEntrada: ProjetoGrade,
-  idRegra: string,
-): { ok: true; projeto: ProjetoGrade; regra: RegraPersonalizada } | { ok: false; motivos: string[] } {
-  const original = projetoEntrada.restricoes.regrasPersonalizadas.find((r) => r.id === idRegra);
-  if (!original) return { ok: false, motivos: ["Regra não encontrada."] };
-  if (projetoEntrada.restricoes.regrasPersonalizadas.length >= 100) {
-    return { ok: false, motivos: ["O limite de 100 regras personalizadas foi atingido."] };
-  }
-  const copia = structuredClone(original);
-  copia.id = idRegraNormalizado(projetoEntrada, `${idRegra}_copia`);
-  copia.rotulo = `${original.rotulo} (cópia)`.slice(0, 160);
-  return salvarRegraPersonalizada(projetoEntrada, copia);
+export function excluirRegra({ restricoes }: ProjetoGrade, idRegra: string): void {
+  restricoes.regrasPersonalizadas = restricoes.regrasPersonalizadas.filter(({ id }) => id !== idRegra);
 }

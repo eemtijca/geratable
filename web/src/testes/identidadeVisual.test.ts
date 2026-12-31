@@ -4,48 +4,50 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { RAIZ_REPOSITORIO } from "./auxiliares";
 import { razaoContraste } from "../dominio/contraste";
-import { PALETA_DISCIPLINAS, TOKENS_IDENTIDADE } from "../dominio/identidade";
+import { PALETA_DISCIPLINAS } from "../dominio/identidade";
+
+const CSS = fs.readFileSync(path.join(RAIZ_REPOSITORIO, "web", "src", "app", "globals.css"), "utf8");
+
+/** A cor que a interface usa de fato, lida do CSS. */
+function cor(nome: string): string {
+  const valor = new RegExp(`--color-${nome}: (#[0-9a-f]{6});`).exec(CSS)?.[1];
+  expect(valor, `cor ausente no CSS: ${nome}`).toBeDefined();
+  return valor!;
+}
 
 describe("identidade visual e contraste WCAG AA", () => {
-  it("ancora a marca em #008241 e valida contraste dos tokens principais", () => {
-    const t = TOKENS_IDENTIDADE;
-    expect(t.marca.principal).toBe("#008241");
-    expect(razaoContraste("#FFFFFF", t.marca.principal)).toBeGreaterThanOrEqual(4.5);
-    expect(razaoContraste(t.superficies.papel, t.marca.texto)).toBeGreaterThanOrEqual(4.5);
-    expect(razaoContraste(t.superficies.papel, t.texto.principal)).toBeGreaterThanOrEqual(7);
-    expect(razaoContraste(t.superficies.papel, t.texto.secundaria)).toBeGreaterThanOrEqual(4.5);
-    expect(razaoContraste(t.superficies.papel, t.texto.auxiliar)).toBeGreaterThanOrEqual(4.5);
-    expect(razaoContraste("#FFFFFF", t.superficies.bordaControle)).toBeGreaterThanOrEqual(3);
-    expect(razaoContraste(t.superficies.papel, t.superficies.bordaControle)).toBeGreaterThanOrEqual(3);
-    expect(razaoContraste("#FFFFFF", t.marca.foco)).toBeGreaterThanOrEqual(3);
-  });
-
   it.each([
-    ["valido", TOKENS_IDENTIDADE.semantico.valido],
-    ["atencao", TOKENS_IDENTIDADE.semantico.atencao],
-    ["erro", TOKENS_IDENTIDADE.semantico.erro],
-    ["informativo", TOKENS_IDENTIDADE.semantico.informativo],
-  ])("estado semântico %s atinge 4,5:1", (_, par) => {
-    expect(razaoContraste(par.fundo, par.texto)).toBeGreaterThanOrEqual(4.5);
+    ["marca", "white", 4.5],
+    ["marca-hover", "white", 4.5],
+    ["marca-texto", "papel", 4.5],
+    ["tinta", "papel", 7],
+    ["tinta-secundaria", "papel", 4.5],
+    ["tinta-auxiliar", "papel", 4.5],
+    ["valido-texto", "valido-fundo", 4.5],
+    ["atencao-texto", "atencao-fundo", 4.5],
+    ["erro-texto", "erro-fundo", 4.5],
+    ["info-texto", "info-fundo", 4.5],
+    // Contorno de controle e de foco: 3:1.
+    ["borda-controle", "painel", 3],
+    ["borda-controle", "papel", 3],
+    ["foco", "painel", 3],
+  ])("%s sobre %s atinge %d:1", (texto, fundo, minimo) => {
+    expect(razaoContraste(cor(fundo), cor(texto))).toBeGreaterThanOrEqual(minimo);
   });
 
-  it("paleta de 12 disciplinas tem contraste mínimo AA e pares únicos", () => {
-    expect(PALETA_DISCIPLINAS).toHaveLength(12);
-    expect(new Set(PALETA_DISCIPLINAS.map((p) => p.corHex)).size).toBe(12);
-    for (const par of PALETA_DISCIPLINAS) {
-      expect(razaoContraste(par.corHex, par.corTexto), par.nome).toBeGreaterThanOrEqual(4.5);
+  it("a paleta tem doze disciplinas distintas, todas com contraste AA", () => {
+    expect(new Set(PALETA_DISCIPLINAS.map(({ corHex }) => corHex)).size).toBe(12);
+    for (const { corHex, corTexto } of PALETA_DISCIPLINAS) {
+      expect(razaoContraste(corHex, corTexto), corHex).toBeGreaterThanOrEqual(4.5);
     }
   });
 
   it("CSS global não usa gradientes decorativos, glassmorphism ou emojis", () => {
-    const caminho = path.join(RAIZ_REPOSITORIO, "web", "src", "app", "globals.css");
-    if (!fs.existsSync(caminho)) return;
-    const css = fs.readFileSync(caminho, "utf8");
-    expect(css).not.toMatch(/gradient\(/i);
-    expect(css).not.toMatch(/backdrop-filter/i);
-    expect(css).not.toMatch(/#(7c3aed|6366f1|8b5cf6)/i);
-    expect(css).not.toMatch(/[😀-🙏🚀✨🔥]/u);
-    expect(css).toContain("#008241");
+    expect(CSS).not.toMatch(/gradient\(/i);
+    expect(CSS).not.toMatch(/backdrop-filter/i);
+    expect(CSS).not.toMatch(/#(7c3aed|6366f1|8b5cf6)/i);
+    expect(CSS).not.toMatch(/[😀-🙏🚀✨🔥]/u);
+    expect(cor("marca")).toBe("#008241");
   });
 });
 
@@ -125,16 +127,15 @@ describe("auditoria anti-AI slop das telas", () => {
     const inspecao = fs.readFileSync(path.join(base, "grade", "painel-inspecao.tsx"), "utf8");
     expect(inspecao).toContain("Mover ou trocar de horário");
     expect(inspecao).toContain("Travas em lote");
-    const workspace = fs.readFileSync(path.join(base, "grade", "workspace-grade.tsx"), "utf8");
-    expect(workspace).not.toContain("onPointerMove");
-    expect(workspace).not.toContain("onDragMove");
+    const arraste = fs.readFileSync(path.join(base, "grade", "arraste.tsx"), "utf8");
+    expect(arraste).not.toContain("onPointerMove");
+    expect(arraste).not.toContain("onDragMove");
     const identificadores = fs.readFileSync(path.join(base, "grade", "seletor-destino.tsx"), "utf8");
     expect(identificadores).toContain("Forçar alocação");
     expect(identificadores).toContain("data-destino-estado");
-    expect(fs.readFileSync(path.join(base, "otimizador", "controlador-otimizacao.tsx"), "utf8")).toContain("visibilitychange");
-    const sala = fs.readFileSync(path.join(base, "grade", "visao-sala.tsx"), "utf8");
-    expect(sala).toContain("alunos");
-    expect(fs.readFileSync(path.join(base, "grade", "visao-professor.tsx"), "utf8")).toContain("Janela");
+    expect(fs.readFileSync(path.join(base, "otimizador", "painel-otimizacao.tsx"), "utf8")).toContain("visibilitychange");
+    expect(fs.readFileSync(path.join(base, "grade", "grade-utils.ts"), "utf8")).toContain("acima da lotação");
+    expect(fs.readFileSync(path.join(base, "grade", "marca-horario.tsx"), "utf8")).toContain("Janela");
     expect(fs.readFileSync(path.join(base, "grade", "painel-bancada.tsx"), "utf8")).toContain("Bancada de não alocadas");
   });
 
@@ -144,6 +145,7 @@ describe("auditoria anti-AI slop das telas", () => {
       "src/app/projeto/exportar/page.tsx",
       "src/componentes/exportacao/central-exportacao.tsx",
       "src/componentes/exportacao/previa-exportacao.tsx",
+      "src/servicos/exportacao/arquivo.ts",
       "src/servicos/exportacao/pdf.ts",
       "src/servicos/exportacao/planilha.ts",
       "src/servicos/pwa.ts",
@@ -169,9 +171,6 @@ describe("auditoria anti-AI slop das telas", () => {
     expect(central.replace(/\s+/g, " ")).toContain(
       "Os nomes dos professores, ocultos nas aulas, continuam nas abas deles, em “Resumo e Lotação” e em “Base Plana (Dados)”.",
     );
-    expect(central).not.toMatch(/import\s+[^;]*from\s+["'][^"']*servicos\/exportacao/);
-    expect(central).not.toMatch(/\beval\s*\(|new Function\s*\(/);
-    expect(central).not.toContain("dangerouslySetInnerHTML");
     const pdf = fs.readFileSync(path.join(base, "src", "servicos", "exportacao", "pdf.ts"), "utf8");
     expect(pdf).toContain("embedFont");
     expect(pdf).toContain("registerFontkit");
@@ -180,17 +179,15 @@ describe("auditoria anti-AI slop das telas", () => {
       path.join(base, "src", "servicos", "exportacao", "planilha.ts"),
       "utf8",
     );
-    expect(xlsx).toContain("COUNTIF");
+    expect(xlsx).toContain("SUM(");
+    expect(xlsx).toContain("MAX(");
     expect(xlsx).toContain("fullCalcOnLoad = true");
-    expect(xlsx).toContain('const ABA_BASE = "Base Plana (Dados)"');
-    expect(xlsx).toContain("'${ABA_BASE}'!");
-    const brasao = fs.readFileSync(
-      path.join(base, "src", "servicos", "brasao-local.ts"),
-      "utf8",
-    );
+    expect(xlsx).toContain('"Base Plana (Dados)"');
+    const brasao = fs.readFileSync(path.join(base, "src", "servicos", "brasao-local.ts"), "utf8");
     expect(brasao).toContain("2 * 1024 * 1024");
-    expect(brasao).toContain("BRASAO_DIMENSAO_MAXIMA_PNG = 512");
-    expect(brasao).toContain("URL.revokeObjectURL");
+    expect(brasao).toContain("LADO_MAXIMO = 512");
+    const imagem = fs.readFileSync(path.join(base, "src", "componentes", "exportacao", "brasao.tsx"), "utf8");
+    expect(imagem).toContain("return () => URL.revokeObjectURL(url)");
     const shell = fs.readFileSync(
       path.join(base, "src", "componentes", "shell-projeto.tsx"),
       "utf8",
@@ -209,21 +206,22 @@ describe("auditoria anti-AI slop das telas", () => {
     expect(manifest.background_color).toBe("#F7F8F6");
   });
 
-  it("isola o ExcelJS em importação dinâmica fora da home e dos cadastros", () => {
+  it("ExcelJS e pdf-lib só chegam por importação dinâmica, e nenhum código roda por texto", () => {
     const base = path.join(RAIZ_REPOSITORIO, "web", "src");
-    const assistente = fs.readFileSync(
-      path.join(base, "componentes", "importacao", "assistente-importacao.tsx"),
-      "utf8",
-    );
-    expect(assistente).toContain('await import("../../dominio/importacao/planilha")');
-    expect(assistente).not.toMatch(/import\s+[^;]*from\s+["'][^"']*planilha["']/);
-    for (const arquivo of listarFontesUi(path.join(base, "componentes", "cadastros"))) {
+    const pesados = /(?:exportacao\/pdf|\/planilha|^exceljs|^pdf-lib|^@pdf-lib\/fontkit)$/;
+    const donos = ["dominio/importacao/planilha.ts", "servicos/exportacao/pdf.ts", "servicos/exportacao/planilha.ts"];
+    const dinamicas: string[] = [];
+    for (const arquivo of listarFontesUi(base)) {
+      const relativo = path.relative(base, arquivo).split(path.sep).join("/");
+      if (relativo.startsWith("testes/")) continue;
       const texto = fs.readFileSync(arquivo, "utf8");
-      expect(texto).not.toMatch(/from\s+["'][^"']*planilha["']/);
-      expect(texto).not.toMatch(/import\s*\(\s*["'][^"']*planilha["']/);
+      expect(texto, relativo).not.toMatch(/\beval\s*\(|new Function\s*\(|dangerouslySetInnerHTML/);
+      for (const [, tipo, origem] of texto.matchAll(/^import\s+(type\s)?[^;]*?from\s+["']([^"']+)["']/gm)) {
+        const caminho = origem!.replace(/^\.\//, `${path.posix.dirname(relativo)}/`);
+        if (!tipo && pesados.test(caminho)) expect(donos, `${relativo} importa ${origem}`).toContain(relativo);
+      }
+      if (/\bimport\(\s*["'][^"']*(?:planilha|pdf)["']/.test(texto)) dinamicas.push(relativo);
     }
-    const home = fs.readFileSync(path.join(base, "componentes", "pagina-inicial.tsx"), "utf8");
-    expect(home).not.toMatch(/from\s+["'][^"']*planilha["']/);
-    expect(home).not.toMatch(/import\s*\(\s*["'][^"']*planilha["']/);
+    expect(dinamicas.sort()).toEqual(["componentes/importacao/assistente-importacao.tsx", "servicos/exportacao/arquivo.ts"]);
   });
 });

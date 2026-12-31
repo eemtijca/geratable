@@ -32,7 +32,7 @@ function rotacionarEsquerda(valor: number, bits: number): number {
   return ((valor << bits) | (valor >>> (32 - bits))) >>> 0;
 }
 
-export function sha1Hex(texto: string): string {
+function sha1Hex(texto: string): string {
   const mensagem = bytesUtf8(texto);
   const tamanhoBits = mensagem.length * 8;
   mensagem.push(0x80);

@@ -2,42 +2,18 @@
 import type { BrasaoArmazenado } from "../dominio/exportacao/tipos";
 
 export const BRASAO_TAMANHO_MAX_BYTES = 2 * 1024 * 1024;
-export const BRASAO_DIMENSAO_MAXIMA_ORIGEM = 4096;
-export const BRASAO_DIMENSAO_MAXIMA_PNG = 512;
 export const BRASAO_TIPOS_ACEITOS = ["image/png", "image/jpeg", "image/webp"] as const;
+const LADO_MAXIMO_DA_ORIGEM = 4096;
+const LADO_MAXIMO = 512;
 
-export type TipoImagemBrasao = "image/png" | "image/jpeg" | "image/webp";
+type TipoImagemBrasao = (typeof BRASAO_TIPOS_ACEITOS)[number];
 
-export interface BrasaoNormalizado {
-  nomeArquivo: string;
-  tipoMime: "image/png";
-  largura: number;
-  altura: number;
-  bytes: ArrayBuffer;
-}
-
+/** O tipo que o conteúdo mostra, seja qual for a extensão do arquivo. */
 export function detectarTipoImagemBrasao(bytes: Uint8Array): TipoImagemBrasao | null {
-  if (bytes.length >= 8) {
-    const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-    if (png.every((valor, indice) => bytes[indice] === valor)) return "image/png";
-  }
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return "image/jpeg";
-  }
-  if (
-    bytes.length >= 12 &&
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
-    return "image/webp";
-  }
-  return null;
+  const inicio = String.fromCharCode(...bytes.subarray(0, 12));
+  if (inicio.startsWith("\x89PNG\r\n\x1a\n")) return "image/png";
+  if (inicio.startsWith("\xff\xd8\xff")) return "image/jpeg";
+  return inicio.startsWith("RIFF") && inicio.endsWith("WEBP") ? "image/webp" : null;
 }
 
 export function validarArquivoBrasao(arquivo: Pick<File, "size" | "type" | "name">): void {
@@ -55,117 +31,37 @@ function nomeLimpo(nome: string): string {
   return `${base}.png`;
 }
 
-async function carregarImagem(
-  blob: Blob,
-): Promise<{ largura: number; altura: number; desenhar: (contexto: CanvasRenderingContext2D, largura: number, altura: number) => void; liberar: () => void }> {
-  if (typeof createImageBitmap === "function") {
-    const bitmap = await createImageBitmap(blob);
-    return {
-      largura: bitmap.width,
-      altura: bitmap.height,
-      desenhar: (contexto, largura, altura) => contexto.drawImage(bitmap, 0, 0, largura, altura),
-      liberar: () => bitmap.close(),
-    };
-  }
-  if (typeof document === "undefined") {
-    throw new Error("Este navegador não suporta a leitura de imagens para o brasão.");
-  }
-  const url = URL.createObjectURL(blob);
-  try {
-    const imagem = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const elemento = new Image();
-      elemento.onload = () => resolve(elemento);
-      elemento.onerror = () => reject(new Error("Não foi possível decodificar a imagem do brasão."));
-      elemento.src = url;
-    });
-    return {
-      largura: imagem.naturalWidth || imagem.width,
-      altura: imagem.naturalHeight || imagem.height,
-      desenhar: (contexto, largura, altura) => contexto.drawImage(imagem, 0, 0, largura, altura),
-      liberar: () => URL.revokeObjectURL(url),
-    };
-  } catch (erro) {
-    URL.revokeObjectURL(url);
-    throw erro;
-  }
-}
-
-/** Decodifica, valida dimensões e reencoda o brasão como PNG de até 512 px. */
-export async function normalizarBrasao(arquivo: File): Promise<BrasaoNormalizado> {
+/** Decodifica, confere as dimensões e regrava o brasão como PNG de até 512 px por lado. */
+export async function normalizarBrasao(idProjeto: string, arquivo: File): Promise<BrasaoArmazenado> {
   validarArquivoBrasao(arquivo);
-  const bytesOriginais = new Uint8Array(await arquivo.arrayBuffer());
-  const tipoDetectado = detectarTipoImagemBrasao(bytesOriginais);
-  if (!tipoDetectado) {
-    throw new Error("O conteúdo do arquivo não é um PNG, JPEG ou WebP válido.");
-  }
-  const blobOriginal = new Blob([bytesOriginais], { type: tipoDetectado });
-  let imagem: Awaited<ReturnType<typeof carregarImagem>>;
-  try {
-    imagem = await carregarImagem(blobOriginal);
-  } catch {
+  const original = await arquivo.arrayBuffer();
+  const tipo = detectarTipoImagemBrasao(new Uint8Array(original));
+  if (!tipo) throw new Error("O conteúdo do arquivo não é um PNG, JPEG ou WebP válido.");
+  const imagem = await createImageBitmap(new Blob([original], { type: tipo })).catch(() => {
     throw new Error("Não foi possível decodificar a imagem do brasão.");
-  }
+  });
   try {
-    if (imagem.largura <= 0 || imagem.altura <= 0) {
-      throw new Error("A imagem do brasão não possui dimensões válidas.");
-    }
-    if (
-      imagem.largura > BRASAO_DIMENSAO_MAXIMA_ORIGEM ||
-      imagem.altura > BRASAO_DIMENSAO_MAXIMA_ORIGEM
-    ) {
+    const lado = Math.max(imagem.width, imagem.height);
+    if (lado > LADO_MAXIMO_DA_ORIGEM) {
       throw new Error("O brasão excede o limite seguro de 4096 pixels por lado.");
     }
-    const escala = Math.min(1, BRASAO_DIMENSAO_MAXIMA_PNG / Math.max(imagem.largura, imagem.altura));
-    const largura = Math.max(1, Math.round(imagem.largura * escala));
-    const altura = Math.max(1, Math.round(imagem.altura * escala));
-    if (typeof document === "undefined") {
-      throw new Error("A normalização de brasão exige um navegador com canvas.");
-    }
-    const canvas = document.createElement("canvas");
-    canvas.width = largura;
-    canvas.height = altura;
-    const contexto = canvas.getContext("2d");
-    if (!contexto) throw new Error("Não foi possível preparar o canvas do brasão.");
-    imagem.desenhar(contexto, largura, altura);
-    const blobPng = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((blob) => {
-        if (blob) resolve(blob);
-        else reject(new Error("Não foi possível converter o brasão para PNG."));
-      }, "image/png");
-    });
-    const bytes = new Uint8Array(await blobPng.arrayBuffer());
-    if (detectarTipoImagemBrasao(bytes) !== "image/png") {
-      throw new Error("A conversão do brasão não produziu um PNG válido.");
-    }
+    const escala = Math.min(1, LADO_MAXIMO / lado);
+    const tela = document.createElement("canvas");
+    tela.width = Math.max(1, Math.round(imagem.width * escala));
+    tela.height = Math.max(1, Math.round(imagem.height * escala));
+    tela.getContext("2d")!.drawImage(imagem, 0, 0, tela.width, tela.height);
+    const png = await new Promise<Blob | null>((resolver) => tela.toBlob(resolver, "image/png"));
+    if (!png) throw new Error("Não foi possível converter o brasão para PNG.");
     return {
+      idProjeto,
       nomeArquivo: nomeLimpo(arquivo.name),
       tipoMime: "image/png",
-      largura,
-      altura,
-      bytes: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
+      largura: tela.width,
+      altura: tela.height,
+      bytes: await png.arrayBuffer(),
+      atualizadoEm: new Date().toISOString(),
     };
   } finally {
-    imagem.liberar();
+    imagem.close();
   }
-}
-
-export function brasaoParaRegistro(
-  idProjeto: string,
-  normalizado: BrasaoNormalizado,
-  atualizadoEm = new Date().toISOString(),
-): BrasaoArmazenado {
-  return {
-    idProjeto,
-    nomeArquivo: normalizado.nomeArquivo,
-    tipoMime: normalizado.tipoMime,
-    largura: normalizado.largura,
-    altura: normalizado.altura,
-    bytes: normalizado.bytes,
-    atualizadoEm,
-  };
-}
-
-/** Cria uma URL de pré-visualização; o chamador deve revogar ao desmontar/trocar o brasão. */
-export function criarUrlBrasao(bytes: ArrayBuffer): string {
-  return URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
 }

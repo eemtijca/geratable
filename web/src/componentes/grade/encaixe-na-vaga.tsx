@@ -1,106 +1,76 @@
 "use client";
 
 import { useMemo } from "react";
-import { ChevronRight } from "lucide-react";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
-import { calcularMapaViabilidadePendente } from "../../dominio/grade";
-import type { BlocoPendente } from "../../dominio/gradeBlocos";
+import { listarDestinosDoPendente } from "../../dominio/grade";
+import type { AulaNaBancada } from "../../dominio/gradeAnalise";
+import { chaveSlot } from "../../dominio/gradeBlocos";
 import type { SlotGrade } from "../../dominio/tipos";
 import type { ResultadoSlotViabilidade } from "../../dominio/viabilidade";
 import { Etiqueta } from "../ui/etiqueta";
-import { chavePosicao, efeitoNoCusto, rotuloDeBloco } from "./grade-utils";
-import { descreverPendente } from "./painel-bancada";
-import { SiglaDisciplina } from "./sigla-disciplina";
+import { LinhaQueAbre, Lista } from "../ui/lista";
+import { efeitoNoCusto } from "./grade-utils";
+import { DadosDaAula } from "./painel-bancada";
 
 /** As aulas da bancada diante de um horário livre: primeiro as que cabem, depois o motivo das outras. */
 export function EncaixeNaVaga({
   projeto,
   idCenario,
   slot,
-  pendentes,
-  idSalaAlvo,
+  bancada,
+  idSala,
   aoEscolher,
 }: {
   projeto: ProjetoGrade;
   idCenario: string;
   slot: SlotGrade;
-  pendentes: readonly BlocoPendente[];
-  idSalaAlvo?: string;
-  aoEscolher: (pendente: BlocoPendente, destino: SlotGrade) => void;
+  bancada: readonly AulaNaBancada[];
+  idSala: string | undefined;
+  aoEscolher: (pendente: AulaNaBancada, destino: ResultadoSlotViabilidade) => void;
 }) {
-  const { cabem, naoCabem } = useMemo(() => {
-    const chave = chavePosicao(slot);
-    const cabem: { pendente: BlocoPendente; avaliacao: ResultadoSlotViabilidade }[] = [];
-    const naoCabem: { pendente: BlocoPendente; motivo: string }[] = [];
-    for (const pendente of pendentes) {
-      const calculado = calcularMapaViabilidadePendente(
-        projeto,
-        idCenario,
-        pendente.idEvento,
-        pendente.tamanho,
-        idSalaAlvo,
-      );
-      const avaliacao = calculado.ok ? calculado.mapa.find((item) => item.chave === chave) : undefined;
-      if (avaliacao && avaliacao.estado !== "bloqueado") cabem.push({ pendente, avaliacao });
-      else {
-        naoCabem.push({
-          pendente,
-          motivo:
-            avaliacao?.motivo ?? (calculado.ok ? "O bloco não cabe a partir deste horário." : calculado.motivo),
-        });
-      }
-    }
-    return { cabem, naoCabem };
-  }, [projeto, idCenario, slot, pendentes, idSalaAlvo]);
+  const avaliadas = useMemo(
+    () =>
+      bancada.map((pendente) => ({
+        pendente,
+        destino: listarDestinosDoPendente(projeto, idCenario, pendente, idSala).find(
+          ({ chave }) => chave === chaveSlot(slot),
+        ),
+      })),
+    [projeto, idCenario, slot, bancada, idSala],
+  );
+  const cabem = avaliadas.filter(({ destino }) => destino && destino.estado !== "bloqueado");
+  const naoCabem = avaliadas.filter((avaliada) => !cabem.includes(avaliada));
 
   return (
     <div className="flex flex-col gap-3">
       {cabem.length === 0 ? (
         <p className="text-sm text-tinta-secundaria">Nenhuma aula da bancada cabe neste horário.</p>
       ) : (
-        <ul className="divide-y divide-borda overflow-hidden rounded-lg border border-borda bg-painel">
-          {cabem.map(({ pendente, avaliacao }) => {
-            const info = descreverPendente(projeto, pendente.idEvento);
-            const idSala = avaliacao.idSala ?? idSalaAlvo;
-            return (
-              <li key={pendente.id}>
-                <button
-                  type="button"
-                  onClick={() => aoEscolher(pendente, { ...slot, ...(idSala ? { idSala } : {}) })}
-                  className="flex min-h-[3.75rem] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-papel active:bg-secundaria focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foco"
-                >
-                  <SiglaDisciplina sigla={info.sigla} fundo={info.cores.fundo} texto={info.cores.texto} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words text-[15px] font-semibold leading-snug text-tinta">{info.nome}</span>
-                    <span className="block break-words text-[13px] leading-snug text-tinta-auxiliar">{info.detalhe}</span>
-                    {pendente.tamanho > 1 ? <Etiqueta className="mt-1">{rotuloDeBloco(pendente.tamanho)}</Etiqueta> : null}
-                  </span>
-                  <Etiqueta variante={avaliacao.estado === "aviso" ? "atencao" : "valida"} className="shrink-0">
-                    {["Cabe", efeitoNoCusto(avaliacao.deltaPontuacao)].filter(Boolean).join(", ")}
-                  </Etiqueta>
-                  <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-tinta-auxiliar" />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <Lista>
+          {cabem.map(({ pendente, destino }) => (
+            <LinhaQueAbre key={pendente.id} acao="Encaixar" aoAbrir={() => aoEscolher(pendente, destino!)}>
+              <DadosDaAula aula={pendente} />
+              <Etiqueta variante={destino!.estado === "aviso" ? "atencao" : "valida"}>
+                {["Cabe", efeitoNoCusto(destino!.deltaPontuacao)].filter(Boolean).join(", ")}
+              </Etiqueta>
+            </LinhaQueAbre>
+          ))}
+        </Lista>
       )}
       {naoCabem.length > 0 ? (
-        <div>
-          <h3 className="px-1 text-[13px] font-semibold text-tinta-secundaria">Não cabem aqui</h3>
-          <ul className="mt-1.5 divide-y divide-borda overflow-hidden rounded-lg border border-borda bg-painel">
-            {naoCabem.map(({ pendente, motivo }) => {
-              const info = descreverPendente(projeto, pendente.idEvento);
-              return (
-                <li key={pendente.id} className="px-4 py-2.5">
-                  <p className="break-words text-sm font-semibold text-tinta">{info.nome}</p>
-                  <p className="text-[13px] leading-snug text-tinta-auxiliar">{info.detalhe}</p>
-                  <p className="text-[13px] leading-snug text-erro-texto">{motivo}</p>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+        <section aria-label="Não cabem aqui">
+          <h3 className="mb-1.5 px-1 text-[13px] font-semibold text-tinta-secundaria">Não cabem aqui</h3>
+          <Lista>
+            {naoCabem.map(({ pendente, destino }) => (
+              <li key={pendente.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm text-tinta">
+                <DadosDaAula aula={pendente} />
+                <span className="w-full text-[13px] leading-snug text-erro-texto">
+                  {destino?.motivo ?? "As turmas dela são de outro turno"}
+                </span>
+              </li>
+            ))}
+          </Lista>
+        </section>
       ) : null}
     </div>
   );

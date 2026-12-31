@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
-import { Provedores } from "../componentes/provedores";
+import { Avisos } from "../componentes/avisos";
 
 const publicSans = localFont({
   src: "../fontes/public-sans-latin-wght-normal.woff2",
@@ -51,7 +51,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         >
           Pular para o conteúdo principal
         </a>
-        <Provedores>{children}</Provedores>
+        {children}
+        <Avisos />
       </body>
     </html>
   );

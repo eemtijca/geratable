@@ -134,25 +134,16 @@ async function fecharPainelSeAberto(page) {
   }
 }
 
-async function estadoOtimizacao(page) {
-  return page.locator("[data-estado-otimizacao]").first().getAttribute("data-estado-otimizacao");
-}
-
-async function esperarEstadoOtimizacao(page, estados, timeout = 60000) {
-  const lista = Array.isArray(estados) ? estados : [estados];
-  await page.waitForFunction(
-    (aceitos) => {
-      const el = document.querySelector("[data-estado-otimizacao]");
-      return el && aceitos.includes(el.getAttribute("data-estado-otimizacao"));
-    },
-    lista,
-    { timeout },
-  );
-}
-
 async function iniciarOtimizacao(page) {
   await page.getByRole("button", { name: /^Otimizar( agora)?$/ }).click();
   await page.locator("[data-estado-otimizacao]").first().waitFor({ state: "visible", timeout: 15000 });
+}
+
+/** No fim, o aviso diz como a otimização terminou e o painel sai da frente da grade. */
+async function esperarGradeOtimizada(page, timeout) {
+  await page.getByText(/Otimização concluída e aplicada|Otimização parada/).first().waitFor({ timeout });
+  await page.locator("[data-estado-otimizacao]").waitFor({ state: "hidden", timeout: 5000 });
+  await esperarCardsDaGrade(page, 30000);
 }
 
 function prepararMonitoramento(contexto, page, nomeFluxo) {
@@ -252,8 +243,11 @@ async function fluxo01EdicaoRegras(page, _contexto, monitor) {
   await page.getByRole("button", { name: "Nova regra", exact: true }).click();
   const editor = page.getByRole("dialog");
   await editor.getByLabel("Modelo da regra").selectOption("evitar_apos_disciplina");
-  await editor.getByText(/Proibir .+ logo após /).first().waitFor({ timeout: 10000 });
-  await editor.getByRole("button", { name: "Salvar regra", exact: true }).click();
+  await editor.getByText("Proibir … logo após … na turma …").waitFor({ timeout: 10000 });
+  await editor.getByRole("checkbox").first().check();
+  await editor.getByLabel("Evitar", { exact: true }).selectOption({ index: 1 });
+  await editor.getByLabel("Logo após", { exact: true }).selectOption({ index: 2 });
+  await editor.getByRole("button", { name: "Salvar", exact: true }).click();
   await editor.waitFor({ state: "detached", timeout: 10000 });
   await page.getByText("Regra criada.").first().waitFor({ timeout: 10000 });
   await page.locator("li").filter({ hasText: /Proibir .+ logo após / }).first().waitFor({ timeout: 10000 });
@@ -423,7 +417,6 @@ async function fluxo02SseParada(page, _contexto, monitor) {
   // Sem resultado, o workspace mostra o estado vazio com botão Otimizar.
   await page.getByRole("button", { name: "Otimizar agora", exact: true }).waitFor({ timeout: 15000 });
   await iniciarOtimizacao(page);
-  await esperarEstadoOtimizacao(page, ["enfileirada", "executando", "concluida"], 30000);
   await page.waitForFunction(
     () => Number(document.querySelector("[data-estado-otimizacao]")?.getAttribute("data-pontos") ?? "0") > 0,
     null,
@@ -441,11 +434,7 @@ async function fluxo02SseParada(page, _contexto, monitor) {
   const botaoParar = page.getByRole("button", { name: "Parar e Usar Melhor Grade", exact: true });
   await botaoParar.click();
   await parada;
-  await esperarEstadoOtimizacao(page, ["cancelada", "concluida", "erro"], 60000);
-  const estadoFinal = await estadoOtimizacao(page);
-  assert.ok(["cancelada", "concluida"].includes(estadoFinal), `Estado final inesperado: ${estadoFinal}`);
-  await fecharPainelSeAberto(page);
-  await esperarCardsDaGrade(page, 30000);
+  await esperarGradeOtimizada(page, 60000);
 }
 
 async function fluxo03IisCorrecao(page, _contexto, _monitor) {
@@ -459,16 +448,11 @@ async function fluxo03IisCorrecao(page, _contexto, _monitor) {
   // A regra aparece com a frase da tela de Regras, e nunca com o identificador.
   await page.locator("li").filter({ hasText: /Ciências/ }).first().waitFor({ timeout: 10000 });
   assert.equal(await page.getByText(/iis_restricao|capacidade_sala/).count(), 0, "Identificador interno na tela");
-  const relaxar = page.getByRole("button", { name: "Relaxar para preferencial", exact: true });
+  const relaxar = page.getByRole("button", { name: "Passar para prioridade média", exact: true });
   assert.ok((await relaxar.count()) >= 3);
   await relaxar.first().click();
-  const otimizar = page.getByRole("button", { name: "Otimizar agora", exact: true });
-  await otimizar.waitFor({ timeout: 15000 });
-  await otimizar.click();
-  await page.locator("[data-estado-otimizacao]").first().waitFor({ state: "visible", timeout: 15000 });
-  await esperarEstadoOtimizacao(page, ["concluida", "cancelada", "erro"], 90000);
-  await fecharPainelSeAberto(page);
-  await esperarCardsDaGrade(page, 30000);
+  await iniciarOtimizacao(page);
+  await esperarGradeOtimizada(page, 90000);
   assert.equal(await conflito.count(), 0);
 }
 
@@ -477,10 +461,7 @@ async function fluxo04Perturbacao(page, _contexto, _monitor) {
   await importarProjeto(page, projeto, "escola-perturbacao.grade.json");
   await page.goto(`${BASE}/projeto/cenarios`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { level: 1, name: "Cenários", exact: true }).waitFor({ timeout: 15000 });
-  const cartaoPerturbacao = page.locator("li").filter({ hasText: "Perturbação mínima — abril" }).first();
-  await cartaoPerturbacao.getByRole("button", { name: "Usar cenário", exact: true }).click();
-  await page.getByText(/agora está ativo/).first().waitFor({ timeout: 10000 });
-  await page.getByRole("link", { name: "Abrir na grade", exact: true }).click();
+  await page.getByRole("link", { name: "Abrir na grade: Perturbação mínima — abril", exact: true }).click();
   await esperarCardsDaGrade(page);
   if (await page.getByRole("button", { name: "Alterações", exact: true }).isVisible().catch(() => false)) {
     await page.getByRole("button", { name: "Alterações", exact: true }).click();
@@ -503,16 +484,16 @@ async function fluxo05VisaoGeralVirtualizada(page) {
   await abrirGrade(page);
   await esperarCardsDaGrade(page);
   await page.getByRole("button", { name: "Visão geral", exact: true }).click();
-  const regiao = page.getByRole("region", { name: /Visão geral virtualizada/ });
-  await regiao.locator('[role="gridcell"]').first().waitFor({ timeout: 20000 });
+  const turno = projeto.calendario.turnos.find(({ id }) => projeto.entidades.turmas.some((t) => t.idTurno === id));
+  const ultimaTurma = projeto.entidades.turmas.filter((t) => t.idTurno === turno.id).at(-1);
+  const regiao = page.getByRole("region", { name: `Visão geral do turno ${turno.nome}`, exact: true });
+  await regiao.getByRole("cell").first().waitFor({ timeout: 20000 });
   const metricas = await regiao.evaluate((el) => {
-    const celulas = el.querySelectorAll('[role="gridcell"]').length;
-    const linhas = el.querySelectorAll('[role="row"]').length;
+    const celulas = el.querySelectorAll("tbody td").length;
     el.scrollTop = el.scrollHeight;
     el.scrollLeft = el.scrollWidth;
     return {
       celulas,
-      linhas,
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
       scrollWidth: el.scrollWidth,
@@ -524,13 +505,9 @@ async function fluxo05VisaoGeralVirtualizada(page) {
   assert.ok(metricas.scrollWidth > metricas.clientWidth, "Visão geral deve ter rolagem horizontal interna");
   assert.ok(metricas.celulas < 36 * 45, `Virtualização deve limitar células renderizadas (recebido ${metricas.celulas})`);
   assert.ok(metricas.bodyOverflow <= 2, `Página não deve estourar horizontalmente (overflow ${metricas.bodyOverflow})`);
-  await page.waitForTimeout(300);
-  const depois = await regiao.evaluate((el) => ({
-    scrollTop: el.scrollTop,
-    bodyOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  }));
-  assert.ok(depois.scrollTop > 0, "Rolagem virtualizada deve avançar");
-  assert.ok(depois.bodyOverflow <= 2, "Rolagem não pode causar overflow horizontal da página");
+  await regiao.getByRole("rowheader", { name: ultimaTurma.nome, exact: true }).waitFor({ timeout: 5000 });
+  const estouro = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(estouro <= 2, "Rolagem não pode causar overflow horizontal da página");
 }
 
 async function fluxo06RetomadaMobile(page, _contexto, _monitor) {
@@ -586,8 +563,7 @@ async function fluxo06RetomadaMobile(page, _contexto, _monitor) {
   });
   const respostaSnapshot = await snapshot;
   assert.equal(respostaSnapshot.status(), 200);
-  await esperarCardsDaGrade(page, 30000);
-  await page.getByText(/Otimização concluída e aplicada|Otimização parada/).first().waitFor({ timeout: 15000 });
+  await esperarGradeOtimizada(page, 30000);
   const referencia = await page.evaluate(() => window.sessionStorage.getItem("geratable:otimizacao-ativa"));
   assert.equal(referencia, null, "Referência efêmera deve ser removida após aplicar resultado");
   const tentativasSse = await page.evaluate(() => window.__tentativasSse ?? 0);
@@ -695,8 +671,7 @@ async function aguardarPreviaLayout(page, layout) {
 }
 
 async function selecionarLayoutPdf(page, rotulo, layout) {
-  await page.locator("#exportacao-layout-pdf").click();
-  await page.getByRole("option", { name: rotulo, exact: true }).click();
+  await page.locator("#exportacao-layout-pdf").selectOption({ label: rotulo });
   await aguardarPreviaLayout(page, layout);
 }
 
@@ -892,9 +867,9 @@ async function fluxo07ExportacaoLocal(page, _contexto, monitor) {
   } else {
     await page.getByRole("tab", { name: "PDF", exact: true }).click();
     await page.getByText("Cabeçalho, brasão e rodapé", { exact: true }).click();
-    await page.locator("#exportacao-nome-escola").waitFor({ state: "visible" });
+    await page.locator("#exportacao-vigencia").waitFor({ state: "visible" });
     // Ctrl+S deve salvar no handle via File System Access e impedir o salvamento nativo da página.
-    await page.locator("#exportacao-nome-escola").focus();
+    await page.locator("#exportacao-vigencia").focus();
     await page.keyboard.press("Control+s");
     await page.waitForFunction(() => (window.__arquivosSalvos?.length ?? 0) >= 1, null, {
       timeout: 15000,
@@ -1091,13 +1066,9 @@ async function fluxo08ModoAviaoOffline(page, contexto, monitor) {
   await esperarCardsDaGrade(page, 30000);
   await page.getByRole("button", { name: "Otimizar", exact: true }).click();
   await page
-    .getByText("A otimização automática precisa de conexão com o servidor.", { exact: false })
+    .getByText(/precisa de conexão com o servidor\. Sem ela, a grade ainda pode ser editada à mão e exportada\./)
     .first()
     .waitFor({ state: "visible", timeout: 15000 });
-  await page
-    .getByText(/continuar editando manualmente, desfazendo alterações e exportando PDF, Excel e backup localmente/)
-    .first()
-    .waitFor({ state: "visible", timeout: 10000 });
   assert.equal(
     monitor.requisicoes.some((req) => new URL(req.url).pathname.startsWith("/api")),
     false,
@@ -1215,7 +1186,7 @@ async function fluxo09LayoutNoToque(page) {
   await importarProjeto(page, lerResultado(1, 0), "escola-pequena-toque.grade.json");
   await medirTodasAsTelas(page);
 
-  // Cada etapa da importação abre do começo, e avançar não exige rolar a lista inteira de linhas.
+  // O botão que importa aparece junto do que a planilha traz, sem rolar a lista de linhas.
   await abrirRota(page, "/importar/");
   const linhas = Array.from({ length: 30 }, (_, i) => `${6 + (i % 4)}º Ano A;Matemática;Docente ${i + 1};4`);
   await page.locator('input[type="file"]').first().setInputFiles({
@@ -1223,12 +1194,14 @@ async function fluxo09LayoutNoToque(page) {
     mimeType: "text/csv",
     buffer: Buffer.from(["Turma;Disciplina;Professor;Aulas", ...linhas].join("\r\n"), "utf8"),
   });
-  await page.getByRole("button", { name: "Próxima etapa" }).tap();
-  await esperarDentroDaTela(page, page.locator("#titulo-etapa2"), "Título da etapa 2");
-  await page.getByRole("button", { name: "Próxima etapa" }).tap();
-  await esperarDentroDaTela(page, page.locator("#titulo-etapa3"), "Título da etapa 3");
-  await esperarDentroDaTela(page, page.getByRole("button", { name: "Próxima etapa" }), "Avançar da etapa 3");
-  assert.deepEqual(await medirLayoutDeToque(page), LAYOUT_ESPERADO, "Layout de toque na etapa 3 da importação");
+  await esperarDentroDaTela(page, page.getByRole("button", { name: "Importar", exact: true }), "Botão de importar");
+  assert.deepEqual(await medirLayoutDeToque(page), LAYOUT_ESPERADO, "Layout de toque da importação");
+  await page.getByRole("button", { name: "Conferir as colunas da aba matriz-toque" }).tap();
+  await esperarDentroDaTela(page, page.getByRole("dialog"), "Colunas da aba");
+  assert.deepEqual(await medirLayoutDeToque(page), LAYOUT_ESPERADO, "Layout de toque das colunas da aba");
+  await page.getByRole("button", { name: "Cancelar", exact: true }).tap();
+  await page.getByRole("button", { name: "Importar", exact: true }).tap();
+  await page.getByText("4 turmas e 30 professores").waitFor({ state: "visible", timeout: 10000 });
 
   await abrirRota(page, "/projeto/cadastros/professores/");
   await page.getByRole("button", { name: "Novo professor", exact: true }).tap();
@@ -1239,8 +1212,12 @@ async function fluxo09LayoutNoToque(page) {
   await page.getByRole("button", { name: "Nova regra", exact: true }).tap();
   await esperarDentroDaTela(page, page.getByRole("dialog"), "Diálogo de nova regra");
   assert.deepEqual(await medirLayoutDeToque(page), LAYOUT_ESPERADO, "Layout de toque do editor de regra");
-  const salvar = page.getByRole("button", { name: "Salvar regra", exact: true });
+  const salvar = page.getByRole("button", { name: "Salvar", exact: true });
   await salvar.scrollIntoViewIfNeeded();
+  await salvar.tap();
+  // Ninguém vem escolhido: a regra só vale para quem a pessoa marcar.
+  await esperarDentroDaTela(page, page.getByText("Escolha a quem a regra se aplica."), "Aviso do que falta na regra");
+  await page.getByRole("dialog").getByRole("checkbox").first().tap();
   await salvar.tap();
   const aviso = page.locator('[role="status"]').filter({ hasText: "Regra criada." }).first();
   await esperarDentroDaTela(page, aviso, "Aviso de regra criada");
@@ -1372,6 +1349,10 @@ async function fluxo11ArrastarAulaNoToque(page, contexto) {
   await page.getByText(/Aula movida: .+-feira, \dº tempo\./).first().waitFor({ timeout: 10000 });
 }
 
+function formatarHora(minutos) {
+  return [Math.floor(minutos / 60), minutos % 60].map((parte) => String(parte).padStart(2, "0")).join(":");
+}
+
 async function esperarAviso(page, texto) {
   const aviso = page.locator('[role="status"], [role="alert"]').filter({ hasText: texto }).first();
   await esperarDentroDaTela(page, aviso, `Aviso ${texto}`);
@@ -1392,14 +1373,15 @@ async function fluxo12EdicaoERecarga(page) {
 
   // Edições que mexem no que a grade usa: o que perde o lugar volta para a bancada, e o projeto reabre.
   await abrirRota(page, "/projeto/cadastros/");
-  const intervalo = page.locator('input[id^="tempo-"][id$="-0-intervalo"]').first();
-  await intervalo.fill("40");
-  await intervalo.blur();
-  await esperarAviso(page, /adiados? para não sobrepor/);
+  const [primeiro, segundo] = projeto.calendario.turnos[0].tempos;
+  const inicioDoSegundo = page.getByLabel(`Início do ${segundo.rotulo}`, { exact: true }).first();
+  await page.getByLabel(`Fim do ${primeiro.rotulo}`, { exact: true }).first().fill(formatarHora(primeiro.fimMinutos + 10));
+  await inicioDoSegundo.focus();
+  assert.equal(await inicioDoSegundo.inputValue(), formatarHora(segundo.inicioMinutos + 10), "O tempo seguinte acompanha");
   await recarregarComProjeto(page);
-  assert.equal(await intervalo.inputValue(), "40");
+  assert.equal(await inicioDoSegundo.inputValue(), formatarHora(segundo.inicioMinutos + 10));
   await page.getByRole("checkbox", { name: "Qua" }).tap();
-  await esperarAviso(page, /\d+ aulas voltaram para a bancada\..* Use Desfazer/);
+  await esperarAviso(page, /\d+ aulas voltaram para a bancada\./);
   await recarregarComProjeto(page);
   const naQuarta = (salvo) => salvo.cenarios[0].resultado.alocacoes.filter((aula) => aula.dia === 3).length;
   assert.ok(naQuarta(projeto) > 0, "O cenário do teste precisa ter aulas na quarta-feira");
@@ -1409,7 +1391,7 @@ async function fluxo12EdicaoERecarga(page) {
   const turma = projeto.entidades.turmas.find((item) => item.idSalaBase);
   const sala = projeto.entidades.salas.find((item) => item.id === turma.idSalaBase);
   await abrirRota(page, "/projeto/cadastros/espacos/");
-  await page.getByRole("button", { name: `Editar sala ${sala.nome}`, exact: true }).tap();
+  await page.getByRole("button", { name: `Editar sala ${sala.nome}` }).first().tap();
   const dialogo = page.getByRole("dialog");
   await dialogo.locator("#sala-capacidade").fill("5");
   await dialogo.getByRole("button", { name: /^Salvar/ }).tap();
@@ -1417,9 +1399,35 @@ async function fluxo12EdicaoERecarga(page) {
   assert.equal(await dialogo.locator("#sala-capacidade").inputValue(), "5", "O que foi digitado não pode se perder");
   await dialogo.getByRole("button", { name: "Cancelar" }).tap();
 
+  // Aula com dois professores: acrescentar um guarda os dois, e tirar um deixa o outro.
+  await abrirRota(page, "/projeto/cadastros/matriz/");
+  const comDois = async () => {
+    await page.waitForTimeout(700);
+    return (await lerProjetoSalvo(page)).matrizCurricular.filter((evento) => evento.idProfessores.length === 2).length;
+  };
+  const antes = await comDois();
+  await page.locator("main summary").first().tap();
+  const aula = page.getByRole("button", { name: /^Editar/ }).first();
+  await aula.tap();
+  await dialogo.getByLabel("Acrescentar professor").selectOption({ index: 1 });
+  await dialogo.getByRole("button", { name: "Salvar", exact: true }).tap();
+  await dialogo.waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await comDois(), antes + 1, "Os dois professores precisam ficar gravados");
+  await aula.tap();
+  await dialogo.getByRole("button", { name: /^Tirar/ }).first().tap();
+  await dialogo.getByRole("button", { name: "Salvar", exact: true }).tap();
+  await dialogo.waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await comDois(), antes, "Tirar um professor precisa deixar o outro");
+
   // Campo numérico: apagar antes de digitar funciona, e o valor fora da faixa vira o limite.
   await abrirRota(page, "/projeto/cenarios/");
   const limite = page.locator("#cenario-limite-tempo");
+  const abrirLimites = async () => {
+    await page.getByRole("button", { name: /^Editar cenário/ }).first().tap();
+    await page.getByText(/^Tempo e precisão/).tap();
+    await limite.waitFor({ state: "visible", timeout: 5000 });
+  };
+  await abrirLimites();
   await limite.tap();
   await page.keyboard.press("Control+A");
   await page.keyboard.press("Backspace");
@@ -1430,9 +1438,10 @@ async function fluxo12EdicaoERecarga(page) {
   await page.keyboard.type("300");
   await limite.blur();
   assert.equal(await limite.inputValue(), "180", "Fora da faixa vale o limite mais próximo");
-  await page.getByRole("button", { name: "Salvar configurações" }).tap();
-  await esperarAviso(page, "Configurações salvas.");
+  await dialogo.getByRole("button", { name: "Salvar", exact: true }).tap();
+  await dialogo.waitFor({ state: "detached", timeout: 5000 });
   await recarregarComProjeto(page);
+  await abrirLimites();
   assert.equal(await limite.inputValue(), "180");
 
   // Projeto que já estava gravado com inconsistência: abre ajustado, conta o que mudou e só então regrava.
@@ -1458,13 +1467,14 @@ async function fluxo13GirarTablet(page, contexto) {
   await abrirRota(page, "/projeto/cadastros/professores/");
   await page.locator("ul li button").first().tap();
   await page.getByRole("button", { name: "Fechar painel" }).waitFor({ state: "visible", timeout: 10000 });
-  const nome = page.locator("#prof-nome");
+  await page.getByRole("button", { name: /^Editar professor/ }).tap();
+  const nome = page.locator("#professor-nome");
   await nome.fill("Docente em edição");
   await page.setViewportSize(deitado);
   await page.getByRole("button", { name: "Fechar painel" }).waitFor({ state: "detached", timeout: 10000 });
   assert.equal(await nome.inputValue(), "Docente em edição", "Girar o tablet não pode descartar o que foi digitado");
-  await page.getByRole("button", { name: "Salvar parâmetros" }).tap();
-  await esperarAviso(page, /Parâmetros do professor atualizados/);
+  await page.getByRole("dialog").getByRole("button", { name: "Salvar", exact: true }).tap();
+  await page.getByRole("button", { name: "Editar professor Docente em edição" }).waitFor({ timeout: 10000 });
   const preferenciais = () =>
     page.locator('[data-celula-disponibilidade][aria-label*=": Preferencial. Pincel"]').count();
   await page.getByRole("button", { name: /^Preferencial/ }).first().tap();
@@ -1493,14 +1503,15 @@ async function fluxo14EncaixarNoCelular(page) {
     .filter((aula) => aula.idEvento === daTurma[0].id)
     .sort((a, b) => a.dia - b.dia || a.indiceTempo - b.indiceTempo);
   const minutos = tempos[origem.indiceTempo].inicioMinutos;
-  const hora = `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
+  const hora = formatarHora(minutos);
   resultado.alocacoes = resultado.alocacoes.filter((aula) => !daTurma.some((evento) => evento.id === aula.idEvento));
   const faltam = total - resultado.alocacoes.length;
   await importarProjeto(page, projeto, "escola-pequena-bancada.grade.json");
 
   await page.getByRole("link", { name: new RegExp(`Encaixar ${faltam} aulas`) }).tap();
-  await page.getByRole("dialog").getByText(`${faltam} aulas para encaixar`).waitFor({ timeout: 15000 });
-  await page.getByRole("button", { name: "Fechar painel" }).first().tap();
+  const bancada = page.getByRole("region", { name: "Bancada de não alocadas" });
+  await esperarDentroDaTela(page, bancada.getByText(`${faltam} aulas para encaixar`), "Bancada pedida no Início");
+  assert.equal(await page.getByRole("dialog").count(), 0, "A bancada da página não abre outra por cima");
 
   const dias = page.getByRole("group", { name: "Dia exibido" }).getByRole("button");
   await dias.nth(projeto.calendario.diasLetivos.indexOf(origem.dia)).tap();
@@ -1508,7 +1519,6 @@ async function fluxo14EncaixarNoCelular(page) {
   const folha = page.getByRole("dialog");
   await folha.getByRole("button", { name: /Cabe/ }).first().tap();
   await folha.waitFor({ state: "detached", timeout: 10000 });
-  const bancada = page.getByRole("region", { name: "Bancada de não alocadas" });
   assert.equal(await bancada.getByText(`${faltam} aulas para encaixar`).count(), 0, "A aula encaixada sai da bancada");
   await page.getByRole("status").getByRole("button", { name: "Desfazer", exact: true }).tap();
   await bancada.getByText(`${faltam} aulas para encaixar`).waitFor({ timeout: 10000 });
@@ -1532,9 +1542,10 @@ async function fluxo15FiltrosSemControle(page) {
   await abrirRota(page, "/projeto/cadastros/espacos/");
   const buscaSala = page.getByRole("searchbox", { name: "Buscar sala" });
   await buscaSala.fill("Reserva 9");
-  await page.getByRole("button", { name: "Excluir sala Reserva 9", exact: true }).tap();
+  await page.getByRole("button", { name: "Editar sala Reserva 9" }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Excluir", exact: true }).tap();
   await buscaSala.waitFor({ state: "detached", timeout: 10000 });
-  await page.getByRole("button", { name: `Editar sala ${modelo.nome}`, exact: true }).waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: `Editar sala ${modelo.nome}` }).first().waitFor({ timeout: 10000 });
   assert.equal(await page.getByText("Nenhuma sala encontrada").count(), 0);
 
   // Trocar o alvo da regra por uma lista curta não herda o termo digitado na lista longa.
@@ -1544,8 +1555,7 @@ async function fluxo15FiltrosSemControle(page) {
   await editor.getByLabel("Modelo da regra").selectOption("maximo_consecutivas");
   await editor.getByRole("searchbox").fill("ninguém com este nome");
   await editor.getByText("Nenhuma opção encontrada.").waitFor({ timeout: 10000 });
-  await editor.getByLabel("Aplicar a").click();
-  await page.getByRole("option", { name: "Turmas", exact: true }).click();
+  await editor.getByLabel("Aplicar a").selectOption({ label: "Turmas" });
   await editor.getByRole("checkbox", { name: projeto.entidades.turmas[0].nome }).first().waitFor({ timeout: 10000 });
   assert.equal(await editor.getByRole("searchbox").count(), 0);
   await page.keyboard.press("Escape");
@@ -1566,6 +1576,48 @@ async function fluxo15FiltrosSemControle(page) {
   await tipos.getByRole("button", { name: "Marcar tudo" }).tap();
   await page.getByText("Filtros", { exact: true }).waitFor({ timeout: 10000 });
   await tipos.waitFor({ state: "detached", timeout: 10000 });
+}
+
+/** A conferência vale para o projeto escolhido e como ele está na hora de importar. */
+async function fluxo16ImportarNoProjetoQueMudou(page, contexto) {
+  const [integral, pequena] = [lerResultado(8, 0), lerResultado(1, 0)];
+  await importarProjeto(page, integral, "escola-integral-destino.grade.json");
+  await importarProjeto(page, pequena, "escola-pequena-destino.grade.json");
+  const linhas = ["Professor;Disciplina", `Pessoa Nova;${integral.entidades.disciplinas[0].nome}`];
+  const conferir = async (aba) => {
+    await abrirRota(aba, "/importar/");
+    await aba.locator('input[type="file"]').first().setInputFiles({
+      name: "professores.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(linhas.join("\r\n"), "utf8"),
+    });
+    await escolherDestino(aba, integral);
+  };
+  const escolherDestino = async (aba, { projeto }) => {
+    await aba.getByLabel("Projeto de destino").selectOption({ label: projeto.nomeEscola });
+    await retirar(aba, false).waitFor({ timeout: 10000 });
+  };
+  const retirar = (aba, checked) =>
+    aba.getByRole("switch", { name: "Retirar do projeto o que não está na planilha", checked });
+
+  // O que se tira de um projeto não vale para o outro.
+  await conferir(page);
+  await retirar(page, false).tap();
+  await retirar(page, true).waitFor({ timeout: 10000 });
+  await escolherDestino(page, pequena);
+  await escolherDestino(page, integral);
+
+  // Outra aba importou a mesma planilha durante a conferência desta: não resta o que gravar.
+  const outra = await contexto.newPage();
+  await conferir(outra);
+  await outra.getByRole("button", { name: "Importar", exact: true }).tap();
+  await esperarAviso(outra, "Planilha importada.");
+  await page.waitForTimeout(700);
+  const importar = page.getByRole("button", { name: "Importar", exact: true });
+  await importar.tap();
+  await esperarAviso(page, "O projeto já tem tudo o que a planilha traz.");
+  assert.equal(await importar.isDisabled(), true);
+  assert.equal(await page.getByText("Planilha importada.").count(), 0);
 }
 
 async function main() {
@@ -1614,6 +1666,7 @@ async function main() {
     ["fluxo14-encaixar-toque", celular, fluxo14EncaixarNoCelular],
     ["fluxo14-encaixar-toque", celularPequeno, fluxo14EncaixarNoCelular],
     ["fluxo15-filtros", celular, fluxo15FiltrosSemControle],
+    ["fluxo16-importar-duas-abas", celular, fluxo16ImportarNoProjetoQueMudou],
   ];
   const filtro = process.env.E2E_FILTRO ?? "";
   const resultados = [];

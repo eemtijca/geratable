@@ -2,11 +2,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { projetoGradeSchema } from "../contratos/projetoGrade";
 import { RAIZ_REPOSITORIO } from "./auxiliares";
 import { projetoComResultado } from "./auxiliaresGrade";
 import { PROBLEMA_DESCONHECIDO, escreverProblema, lerAuditoria } from "../dominio/auditoriaLegivel";
-import { auditGradeSeguro } from "../dominio/gradeAuditoria";
-import { atualizarDiretrizGlobal, descreverCondicaoRegra } from "../dominio/regras";
+import { auditGradeSeguro, sincronizarResultado } from "../dominio/gradeAuditoria";
+import { descreverCondicaoRegra } from "../dominio/regras";
 import { descreverHorario } from "../dominio/utilidades";
 
 const lerProblemas = (...argumentos: Parameters<typeof lerAuditoria>) =>
@@ -130,9 +131,8 @@ describe("auditoria em português da escola", () => {
 
   it("mudar uma regra depois de gerar a grade recalcula o custo sem alarme", () => {
     const { projeto, resultado } = projetoComResultado(5);
-    const alterado = atualizarDiretrizGlobal(projeto, "janelasProfessores", { peso: 777 });
-    if (!alterado.ok) throw new Error(alterado.motivos.join());
-    const auditoria = lerAuditoria(alterado.projeto, projeto.cenarios[0]!.id);
+    projeto.restricoes.globais.janelasProfessores.peso = 777;
+    const auditoria = lerAuditoria(projeto, projeto.cenarios[0]!.id);
     expect(auditoria.custoTotal).toBeGreaterThan(resultado.metricas.custoTotal);
     expect(auditoria.valida).toBe(true);
     expect(auditoria.problemas).toEqual([]);
@@ -225,6 +225,25 @@ describe("auditoria em português da escola", () => {
     }
     expect(base!.id).toBe(antiga.cenarios[0]!.id);
     expect(lerProblemas(antiga, cenario!.id)).toEqual(["A comparação com a grade base está desatualizada"]);
+
+    // Uma aula na bancada, de um lado ou do outro, não envelhece a comparação, que acaba de ser refeita.
+    for (const [i, problemas] of [[], ["1 aula fora da grade"]].entries()) {
+      const semUmaAula = structuredClone(projeto);
+      semUmaAula.cenarios[i]!.resultado!.alocacoes.pop();
+      sincronizarResultado(semUmaAula, semUmaAula.cenarios[i]!.id);
+      expect(lerProblemas(semUmaAula, cenario!.id)).toEqual(problemas);
+
+      // Os totais trocados por fora, que o contrato aceita quando o percentual acompanha, continuam apontados.
+      const diferenca = semUmaAula.cenarios[1]!.resultado!.diferencaPerturbacao!;
+      diferenca.totaisPreservados -= 10;
+      diferenca.percentualPreservado =
+        (diferenca.totaisPreservados * 100) / (diferenca.totaisPreservados + diferenca.totaisAlterados);
+      expect(projetoGradeSchema.safeParse(semUmaAula).success).toBe(true);
+      expect(lerProblemas(semUmaAula, cenario!.id)).toEqual([
+        ...problemas,
+        "A comparação com a grade base está desatualizada",
+      ]);
+    }
 
     const semComparacao = structuredClone(projeto);
     delete semComparacao.cenarios[1]!.resultado!.diferencaPerturbacao;

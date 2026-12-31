@@ -1,609 +1,226 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { flexRender } from "@tanstack/react-table";
-import {
-  getCoreRowModel,
-  useLegacyTable,
-  type LegacyColumnDef,
-} from "@tanstack/react-table/legacy";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Plus } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
-import { useEdicao } from "../edicao";
+import { gravar, useEdicaoNoDialogo, type EditorProps } from "../edicao";
 import { Botao } from "../ui/botao";
-import { BotaoDica } from "../ui/dica";
 import { Dialogo } from "../ui/dialogo";
-import { Campo, CampoBusca, Entrada, descricaoCampo, useBusca } from "../ui/entrada";
-import { Seletor } from "../ui/seletor";
-import { Aba, Abas, AbasLista, PainelAba } from "../ui/abas";
-import {
-  CabecalhoTabela,
-  CelulaCabecalho,
-  CelulaCabecalhoLinha,
-  CelulaTabela,
-  ContainerTabela,
-  EstadoVazio,
-  LinhaTabela,
-} from "../ui/tabela";
+import { Campo, CampoBusca, Entrada, useBusca } from "../ui/entrada";
+import { EntradaNumerica } from "../ui/entrada-numerica";
+import { Etiqueta } from "../ui/etiqueta";
+import { EstadoVazio, LinhaQueAbre, Lista } from "../ui/lista";
+import { Seletor, opcoesDe } from "../ui/seletor";
+import { SeletorMultiplo } from "../ui/seletor-multiplo";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
-import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { GrupoRecursos, Sala } from "../../contratos/entidades";
+import {
+  ROTULOS_TIPO_SALA,
+  criarSalasBase,
+  guardarNaLista,
+  novaSala,
+  turmasSemSalaBaseValida,
+} from "../../dominio/cadastros";
 import { contar, gerarId, normalizarTexto } from "../../dominio/utilidades";
-import { gerarSalasBaseParaTurmasSemSala, turmasSemSalaBaseValida } from "../../dominio/operacoes";
 
-const TIPOS: { valor: Sala["tipo"]; rotulo: string }[] = [
-  { valor: "regular", rotulo: "Sala regular" },
-  { valor: "laboratorio", rotulo: "Laboratório" },
-  { valor: "quadra", rotulo: "Quadra" },
-  { valor: "auditorio", rotulo: "Auditório" },
-  { valor: "outro", rotulo: "Outro" },
-];
-
-/** Como cada coluna aparece quando a linha vira cartão no celular. No cartão, sala regular é o caso comum. */
-function celulaNoCartao(coluna: string, sala: Sala): string | undefined {
-  if (coluna === "nome") return "titulo";
-  if (coluna === "acoes") return "acoes";
-  if (coluna === "tipo" && sala.tipo === "regular") return "so-tabela";
-  if (coluna === "exclusivas" && sala.disciplinasExclusivas.length === 0) return "so-tabela";
-  return undefined;
-}
-
-interface FormSala {
-  id?: string;
-  nome: string;
-  tipo: Sala["tipo"];
-  capacidade: string;
-  idUnidade: string;
-  disciplinasExclusivas: string[];
-}
-
-function DialogoSala({
-  aberto,
-  aoMudarAberto,
-  salaInicial,
-  projeto,
-  aoConcluir,
-}: {
-  aberto: boolean;
-  aoMudarAberto: (aberto: boolean) => void;
-  salaInicial: Sala | null;
-  projeto: ProjetoGrade;
-  aoConcluir: (projetoNovo: ProjetoGrade) => string | null;
-}) {
-  const primeiro = projeto.entidades.unidades[0];
-  const [form, setForm] = useState<FormSala>(() =>
-    salaInicial
-      ? {
-          id: salaInicial.id,
-          nome: salaInicial.nome,
-          tipo: salaInicial.tipo,
-          capacidade: String(salaInicial.capacidade),
-          idUnidade: salaInicial.idUnidade,
-          disciplinasExclusivas: [...salaInicial.disciplinasExclusivas],
-        }
-      : {
-          nome: "",
-          tipo: "regular",
-          capacidade: "30",
-          idUnidade: primeiro?.id ?? "",
-          disciplinasExclusivas: [],
-        },
-  );
-  const [erro, setErro] = useState<string | null>(null);
-
-  const salvar = () => {
-    const nome = form.nome.trim();
-    const capacidade = Number(form.capacidade);
-    if (!nome) return setErro("Informe o nome da sala.");
-    if (!Number.isInteger(capacidade) || capacidade < 1 || capacidade > 1000) {
-      return setErro("Capacidade deve ser um inteiro entre 1 e 1000.");
-    }
-    if (!projeto.entidades.unidades.some((u) => u.id === form.idUnidade)) {
-      return setErro("Selecione uma unidade válida.");
-    }
-    const copia = structuredClone(projeto);
-    if (form.id) {
-      const alvo = copia.entidades.salas.find((s) => s.id === form.id);
-      if (!alvo) return setErro("Sala inexistente.");
-      Object.assign(alvo, {
-        nome,
-        tipo: form.tipo,
-        capacidade,
-        idUnidade: form.idUnidade,
-        disciplinasExclusivas: form.disciplinasExclusivas,
-      });
-    } else {
-      if (copia.entidades.salas.length >= 200) return setErro("Máximo de 200 salas atingido.");
-      const id = gerarId(`sala_${nome}`, copia.entidades.salas.map((s) => s.id));
-      copia.entidades.salas.push({
-        id,
-        nome,
-        tipo: form.tipo,
-        capacidade,
-        idUnidade: form.idUnidade,
-        disciplinasExclusivas: form.disciplinasExclusivas,
-      });
-    }
-    const motivo = aoConcluir(copia);
-    if (motivo) return setErro(motivo);
-    aoMudarAberto(false);
-  };
-
-  return (
-    <Dialogo
-      aberto={aberto}
-      aoMudarAberto={aoMudarAberto}
-      titulo={salaInicial ? "Editar sala" : "Nova sala"}
-      erro={erro}
-      rodape={
-        <>
-          <Botao variante="secundario" onClick={() => aoMudarAberto(false)}>
-            Cancelar
-          </Botao>
-          <Botao variante="primario" onClick={salvar}>
-            Salvar sala
-          </Botao>
-        </>
-      }
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Campo id="sala-nome" rotulo="Nome" className="sm:col-span-2">
-          <Entrada
-            id="sala-nome"
-            value={form.nome}
-            maxLength={120}
-            onChange={(e) => setForm({ ...form, nome: e.target.value })}
-            aria-invalid={Boolean(erro && !form.nome.trim()) || undefined}
-            aria-describedby={erro ? descricaoCampo("sala-nome", erro) : undefined}
-          />
-        </Campo>
-        <Campo id="sala-tipo" rotulo="Tipo">
-          <Seletor
-            id="sala-tipo"
-            valor={form.tipo}
-            aoMudarValor={(valor) => setForm({ ...form, tipo: valor as Sala["tipo"] })}
-            opcoes={TIPOS.map((t) => ({ valor: t.valor, rotulo: t.rotulo }))}
-          />
-        </Campo>
-        <Campo id="sala-capacidade" rotulo="Capacidade (alunos)">
-          <Entrada
-            id="sala-capacidade"
-            type="number"
-            min={1}
-            max={1000}
-            value={form.capacidade}
-            onChange={(e) => setForm({ ...form, capacidade: e.target.value })}
-          />
-        </Campo>
-        {projeto.entidades.unidades.length > 1 ? (
-          <Campo id="sala-unidade" rotulo="Unidade" className="sm:col-span-2">
-            <Seletor
-              id="sala-unidade"
-              valor={form.idUnidade}
-              aoMudarValor={(valor) => setForm({ ...form, idUnidade: valor })}
-              opcoes={projeto.entidades.unidades.map((u) => ({ valor: u.id, rotulo: u.nome }))}
-            />
-          </Campo>
-        ) : null}
-        <fieldset className="sm:col-span-2">
-          <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">
-            Disciplinas exclusivas (opcional)
-          </legend>
-          <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-            {projeto.entidades.disciplinas.map((disciplina) => (
-              <label key={disciplina.id} className="inline-flex min-h-8 items-center gap-1.5 text-sm text-tinta toque:min-h-11">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-[#008241]"
-                  checked={form.disciplinasExclusivas.includes(disciplina.id)}
-                  onChange={(e) => {
-                    setForm({
-                      ...form,
-                      disciplinasExclusivas: e.target.checked
-                        ? [...form.disciplinasExclusivas, disciplina.id]
-                        : form.disciplinasExclusivas.filter((id) => id !== disciplina.id),
-                    });
-                  }}
-                />
-                {disciplina.nome}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      </div>
-    </Dialogo>
-  );
-}
-
-function DialogoGrupo({
-  aberto,
-  aoMudarAberto,
-  grupoInicial,
-  projeto,
-  aoConcluir,
-}: {
-  aberto: boolean;
-  aoMudarAberto: (aberto: boolean) => void;
-  grupoInicial: GrupoRecursos | null;
-  projeto: ProjetoGrade;
-  aoConcluir: (projetoNovo: ProjetoGrade) => string | null;
-}) {
-  const [nome, setNome] = useState(grupoInicial?.nome ?? "");
-  const [idsSalas, setIdsSalas] = useState<string[]>(grupoInicial?.idsSalas ?? []);
-  const [erro, setErro] = useState<string | null>(null);
-
-  const salvar = () => {
-    if (!nome.trim()) return setErro("Informe o nome do grupo.");
-    if (idsSalas.length === 0) return setErro("Selecione ao menos uma sala para o grupo.");
-    const copia = structuredClone(projeto);
-    if (grupoInicial) {
-      const alvo = copia.entidades.gruposRecursos.find((g) => g.id === grupoInicial.id);
-      if (alvo) {
-        alvo.nome = nome.trim();
-        alvo.idsSalas = idsSalas;
-      }
-    } else {
-      if (copia.entidades.gruposRecursos.length >= 100) return setErro("Máximo de 100 grupos atingido.");
-      const id = gerarId(`grupo_${nome}`, copia.entidades.gruposRecursos.map((g) => g.id));
-      copia.entidades.gruposRecursos.push({ id, nome: nome.trim(), idsSalas });
-    }
-    const motivo = aoConcluir(copia);
-    if (motivo) return setErro(motivo);
-    aoMudarAberto(false);
-  };
-
-  return (
-    <Dialogo
-      aberto={aberto}
-      aoMudarAberto={aoMudarAberto}
-      titulo={grupoInicial ? "Editar grupo de recursos" : "Novo grupo de recursos"}
-      erro={erro}
-      rodape={
-        <>
-          <Botao variante="secundario" onClick={() => aoMudarAberto(false)}>
-            Cancelar
-          </Botao>
-          <Botao variante="primario" onClick={salvar}>
-            Salvar grupo
-          </Botao>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <Campo id="grupo-nome" rotulo="Nome">
-          <Entrada
-            id="grupo-nome"
-            value={nome}
-            maxLength={120}
-            onChange={(e) => setNome(e.target.value)}
-            aria-invalid={Boolean(erro && !nome.trim()) || undefined}
-            aria-describedby={erro ? descricaoCampo("grupo-nome", erro) : undefined}
-          />
-        </Campo>
-        <fieldset>
-          <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">
-            Salas
-          </legend>
-          <div className="rolagem-fina grid max-h-56 gap-1 overflow-y-auto rounded-md border border-borda p-2 sm:grid-cols-2">
-            {projeto.entidades.salas.map((sala) => (
-              <label key={sala.id} className="inline-flex min-h-8 items-center gap-2 text-sm text-tinta toque:min-h-11">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-[#008241]"
-                  checked={idsSalas.includes(sala.id)}
-                  onChange={(e) =>
-                    setIdsSalas(
-                      e.target.checked ? [...idsSalas, sala.id] : idsSalas.filter((id) => id !== sala.id),
-                    )
-                  }
-                />
-                <span className="truncate">
-                  {sala.nome}
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      </div>
-    </Dialogo>
-  );
-}
+type Aberto = { sala: Sala | null } | { grupo: GrupoRecursos | null } | null;
 
 export function TelaEspacos() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
   const { buscavel, busca, setBusca } = useBusca(projeto?.entidades.salas.length ?? 0);
-  const [dialogoSala, setDialogoSala] = useState(false);
-  const [salaEditando, setSalaEditando] = useState<Sala | null>(null);
-  const [dialogoGrupo, setDialogoGrupo] = useState(false);
-  const [grupoEditando, setGrupoEditando] = useState<GrupoRecursos | null>(null);
-  const { aviso, avisar, gravar, tentarGravar } = useEdicao();
-
-  const salasFiltradas = useMemo(() => {
-    if (!projeto) return [];
-    const termo = normalizarTexto(busca);
-    if (!termo) return projeto.entidades.salas;
-    return projeto.entidades.salas.filter((sala) => {
-      const unidade = projeto.entidades.unidades.find((u) => u.id === sala.idUnidade)?.nome ?? "";
-      return normalizarTexto(`${sala.nome} ${sala.tipo} ${unidade}`).includes(termo);
-    });
-  }, [projeto, busca]);
-
-  const colunas = useMemo<LegacyColumnDef<Sala, unknown>[]>(
-    () => [
-      {
-        accessorKey: "nome",
-        header: "Sala",
-        cell: ({ row }) => <span className="font-medium text-tinta">{row.original.nome}</span>,
-      },
-      ...(projeto && projeto.entidades.unidades.length > 1
-        ? [
-            {
-              id: "unidade",
-              header: "Unidade",
-              cell: ({ row }) => projeto.entidades.unidades.find((u) => u.id === row.original.idUnidade)?.nome,
-            } satisfies LegacyColumnDef<Sala, unknown>,
-          ]
-        : []),
-      {
-        accessorKey: "tipo",
-        header: "Tipo",
-        cell: ({ row }) => TIPOS.find((t) => t.valor === row.original.tipo)?.rotulo ?? row.original.tipo,
-      },
-      {
-        accessorKey: "capacidade",
-        header: () => <span className="block text-right">Capacidade</span>,
-        cell: ({ row }) => (
-          <span className="block text-right tabular-nums cartao:text-left">
-            {row.original.capacidade}
-            <span className="hidden cartao:inline"> lugares</span>
-          </span>
-        ),
-      },
-      ...(projeto?.entidades.salas.some((sala) => sala.disciplinasExclusivas.length > 0)
-        ? [
-            {
-              id: "exclusivas",
-              header: "Disciplinas exclusivas",
-              cell: ({ row }) => (
-                <>
-                  <span className="hidden cartao:inline">só </span>
-                  {row.original.disciplinasExclusivas
-                    .map((id) => projeto.entidades.disciplinas.find((d) => d.id === id)?.sigla ?? id)
-                    .join(", ")}
-                </>
-              ),
-            } satisfies LegacyColumnDef<Sala, unknown>,
-          ]
-        : []),
-      {
-        id: "acoes",
-        header: () => <span className="sr-only">Ações</span>,
-        cell: ({ row }) => (
-          <div className="flex justify-end gap-1">
-            <BotaoDica
-              rotulo={`Editar sala ${row.original.nome}`}
-              tamanhoIcone="sm"
-              onClick={() => {
-                setSalaEditando(row.original);
-                setDialogoSala(true);
-              }}
-            >
-              <Pencil aria-hidden="true" size={14} />
-            </BotaoDica>
-            <BotaoDica
-              rotulo={`Excluir sala ${row.original.nome}`}
-              tamanhoIcone="sm"
-              onClick={() => {
-                if (!projeto) return;
-                const usos: string[] = [];
-                if (projeto.entidades.turmas.some((t) => t.idSalaBase === row.original.id)) usos.push("turmas");
-                if (projeto.entidades.gruposRecursos.some((g) => g.idsSalas.includes(row.original.id))) usos.push("grupos de recursos");
-                if (projeto.matrizCurricular.some((e) => e.requisitoSala.idSala === row.original.id)) usos.push("matriz curricular");
-                if (usos.length > 0) {
-                  avisar("erro", `Não é possível excluir a sala: vinculada a ${usos.join(", ")}.`);
-                  return;
-                }
-                const copia = structuredClone(projeto);
-                copia.entidades.salas = copia.entidades.salas.filter((s) => s.id !== row.original.id);
-                gravar(copia, `Sala "${row.original.nome}" excluída.`);
-              }}
-            >
-              <Trash2 aria-hidden="true" size={14} />
-            </BotaoDica>
-          </div>
-        ),
-      },
-    ],
-    [projeto, avisar, gravar],
-  );
-
-  const tabela = useLegacyTable({
-    data: salasFiltradas,
-    columns: colunas,
-    getCoreRowModel: getCoreRowModel(),
-  });
+  /** O que está em edição; `null` por dentro é um item novo. */
+  const [aberto, setAberto] = useState<Aberto>(null);
 
   if (!projeto) return null;
-
+  const { salas, gruposRecursos, unidades } = projeto.entidades;
+  const editor: EditorProps = { projeto, aoFechar: () => setAberto(null) };
   const semSalaBase = turmasSemSalaBaseValida(projeto).length;
-  const gerarSalas = () => {
-    try {
-      const resultado = gerarSalasBaseParaTurmasSemSala(projeto);
-      gravar(
-        resultado.projeto,
-        `${contar(resultado.idsSalasCriadas.length, "sala base criada", "salas base criadas")}.`,
-      );
-    } catch (e) {
-      avisar("erro", e instanceof Error ? e.message : "Não foi possível gerar as salas base.");
-    }
-  };
+  const nomeDaUnidade = (sala: Sala) => unidades.find((unidade) => unidade.id === sala.idUnidade)?.nome ?? "";
+  const encontradas = salas.filter((sala) =>
+    normalizarTexto(`${sala.nome} ${ROTULOS_TIPO_SALA[sala.tipo]} ${nomeDaUnidade(sala)}`).includes(normalizarTexto(busca)),
+  );
 
   return (
     <div className="flex flex-col gap-4">
-      <CabecalhoPagina titulo="Espaços" />
-
-      {aviso}
-
-      <Abas defaultValue="salas">
-        <AbasLista>
-          <Aba value="salas">Salas</Aba>
-          <Aba value="grupos">Grupos de recursos</Aba>
-        </AbasLista>
-        <PainelAba value="salas" className="pt-4">
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            {buscavel ? (
-              <CampoBusca
-                rotulo="Buscar sala"
-                className="min-w-[10rem] flex-1"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-              />
-            ) : null}
+      <CabecalhoPagina
+        titulo="Espaços"
+        acoes={
+          <>
             {semSalaBase > 0 ? (
-              <Botao variante="secundario" onClick={gerarSalas}>
+              <Botao
+                onClick={() => gravar(criarSalasBase, `${contar(semSalaBase, "sala base criada", "salas base criadas")}.`)}
+              >
                 Criar sala base para {contar(semSalaBase, "turma", "turmas")}
               </Botao>
             ) : null}
-            <Botao
-              className="md:ml-auto"
-              variante="primario"
-              onClick={() => {
-                setSalaEditando(null);
-                setDialogoSala(true);
-              }}
-            >
+            <Botao onClick={() => setAberto({ grupo: null })}>Novo grupo de salas</Botao>
+            <Botao variante="primario" onClick={() => setAberto({ sala: null })}>
               <Plus aria-hidden="true" size={16} />
               Nova sala
             </Botao>
-          </div>
-          {salasFiltradas.length === 0 ? (
-            <EstadoVazio titulo={busca ? "Nenhuma sala encontrada" : "Nenhuma sala cadastrada"} />
-          ) : (
-            <ContainerTabela legenda="Salas cadastradas" emCartoes>
-              <CabecalhoTabela>
-                {tabela.getHeaderGroups().map((grupo) => (
-                  <tr key={grupo.id} role="row">
-                    {grupo.headers.map((header) => (
-                      <CelulaCabecalho key={header.id} className={header.column.id === "capacidade" ? "text-right" : undefined}>
-                        {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
-                      </CelulaCabecalho>
-                    ))}
-                  </tr>
-                ))}
-              </CabecalhoTabela>
-              <tbody role="rowgroup">
-                {tabela.getRowModel().rows.map((linha) => (
-                  <LinhaTabela key={linha.id}>
-                    {linha.getVisibleCells().map((celula) => (
-                      <CelulaTabela key={celula.id} data-celula={celulaNoCartao(celula.column.id, linha.original)}>
-                        {flexRender(celula.column.columnDef.cell, celula.getContext())}
-                      </CelulaTabela>
-                    ))}
-                  </LinhaTabela>
-                ))}
-              </tbody>
-            </ContainerTabela>
-          )}
-        </PainelAba>
+          </>
+        }
+      />
 
-        <PainelAba value="grupos" className="pt-4">
-          <div className="mb-3 flex md:justify-end">
-            <Botao
-              variante="primario"
-              onClick={() => {
-                setGrupoEditando(null);
-                setDialogoGrupo(true);
-              }}
-            >
-              <Plus aria-hidden="true" size={16} />
-              Novo grupo
-            </Botao>
-          </div>
-          {projeto.entidades.gruposRecursos.length === 0 ? (
-            <EstadoVazio
-              titulo="Nenhum grupo de recursos"
-              descricao="Reúna salas equivalentes, como “Laboratórios” ou “Quadras”: a aula usa a que estiver livre."
-            />
-          ) : (
-            <ContainerTabela legenda="Grupos de recursos" emCartoes>
-              <CabecalhoTabela>
-                <tr role="row">
-                  <CelulaCabecalho>Grupo</CelulaCabecalho>
-                  <CelulaCabecalho>Salas</CelulaCabecalho>
-                  <CelulaCabecalho>
-                    <span className="sr-only">Ações</span>
-                  </CelulaCabecalho>
-                </tr>
-              </CabecalhoTabela>
-              <tbody role="rowgroup">
-                {projeto.entidades.gruposRecursos.map((grupo) => (
-                  <LinhaTabela key={grupo.id}>
-                    <CelulaCabecalhoLinha data-celula="titulo">{grupo.nome}</CelulaCabecalhoLinha>
-                    <CelulaTabela>
-                      {grupo.idsSalas.map((id) => projeto.entidades.salas.find((s) => s.id === id)?.nome ?? id).join(", ")}
-                    </CelulaTabela>
-                    <CelulaTabela data-celula="acoes">
-                      <div className="flex justify-end gap-1">
-                        <BotaoDica
-                          rotulo={`Editar grupo ${grupo.nome}`}
-                          tamanhoIcone="sm"
-                          onClick={() => {
-                            setGrupoEditando(grupo);
-                            setDialogoGrupo(true);
-                          }}
-                        >
-                          <Pencil aria-hidden="true" size={14} />
-                        </BotaoDica>
-                        <BotaoDica
-                          rotulo={`Excluir grupo ${grupo.nome}`}
-                          tamanhoIcone="sm"
-                          onClick={() => {
-                            const emUso = projeto.matrizCurricular.some(
-                              (e) => e.requisitoSala.idGrupoRecursos === grupo.id,
-                            );
-                            if (emUso) {
-                              avisar("erro", "Não é possível excluir o grupo: ele é usado na matriz curricular.");
-                              return;
-                            }
-                            const copia = structuredClone(projeto);
-                            copia.entidades.gruposRecursos = copia.entidades.gruposRecursos.filter(
-                              (g) => g.id !== grupo.id,
-                            );
-                            gravar(copia, `Grupo "${grupo.nome}" excluído.`);
-                          }}
-                        >
-                          <Trash2 aria-hidden="true" size={14} />
-                        </BotaoDica>
-                      </div>
-                    </CelulaTabela>
-                  </LinhaTabela>
-                ))}
-              </tbody>
-            </ContainerTabela>
-          )}
-        </PainelAba>
-      </Abas>
+      {gruposRecursos.length > 0 ? (
+        <section aria-labelledby="titulo-grupos" className="flex flex-col gap-2">
+          <h2 id="titulo-grupos" className="text-sm font-semibold text-tinta">
+            Grupos de salas
+          </h2>
+          <Lista>
+            {gruposRecursos.map((grupo) => (
+              <LinhaQueAbre key={grupo.id} acao="Editar grupo" aoAbrir={() => setAberto({ grupo })}>
+                <span className="min-w-36 font-medium">{grupo.nome}</span>
+                <span className="min-w-0 break-words text-tinta-secundaria">
+                  {grupo.idsSalas.map((id) => salas.find((sala) => sala.id === id)?.nome).join(", ")}
+                </span>
+              </LinhaQueAbre>
+            ))}
+          </Lista>
+        </section>
+      ) : null}
 
-      {dialogoSala ? (
-        <DialogoSala
-          key={salaEditando?.id ?? "nova-sala"}
-          aberto={dialogoSala}
-          aoMudarAberto={setDialogoSala}
-          salaInicial={salaEditando}
-          projeto={projeto}
-          aoConcluir={(novo) => tentarGravar(novo, salaEditando ? "Sala atualizada." : "Sala cadastrada.")}
-        />
-      ) : null}
-      {dialogoGrupo ? (
-        <DialogoGrupo
-          key={grupoEditando?.id ?? "novo-grupo"}
-          aberto={dialogoGrupo}
-          aoMudarAberto={setDialogoGrupo}
-          grupoInicial={grupoEditando}
-          projeto={projeto}
-          aoConcluir={(novo) => tentarGravar(novo, grupoEditando ? "Grupo atualizado." : "Grupo cadastrado.")}
-        />
-      ) : null}
+      <section aria-labelledby="titulo-salas" className="flex flex-col gap-2">
+        <h2 id="titulo-salas" className="text-sm font-semibold text-tinta">
+          Salas
+        </h2>
+        {buscavel ? <CampoBusca rotulo="Buscar sala" value={busca} onChange={(e) => setBusca(e.target.value)} /> : null}
+        {encontradas.length === 0 ? (
+          <EstadoVazio titulo="Nenhuma sala encontrada" />
+        ) : (
+          <Lista>
+            {encontradas.map((sala) => (
+              <LinhaQueAbre key={sala.id} acao="Editar sala" aoAbrir={() => setAberto({ sala })}>
+                <span className="flex min-w-36 flex-1 flex-wrap items-center gap-1.5 font-medium">
+                  {sala.nome}
+                  {sala.tipo === "regular" ? null : <Etiqueta>{ROTULOS_TIPO_SALA[sala.tipo]}</Etiqueta>}
+                </span>
+                {unidades.length > 1 ? (
+                  <span className="w-36 truncate text-tinta-secundaria">{nomeDaUnidade(sala)}</span>
+                ) : null}
+                <span className="w-24 tabular-nums text-tinta-secundaria">
+                  {contar(sala.capacidade, "lugar", "lugares")}
+                </span>
+              </LinhaQueAbre>
+            ))}
+          </Lista>
+        )}
+      </section>
+
+      {aberto && "sala" in aberto ? <DialogoSala {...editor} sala={aberto.sala} /> : null}
+      {aberto && "grupo" in aberto ? <DialogoGrupo {...editor} grupo={aberto.grupo} /> : null}
     </div>
+  );
+}
+
+function DialogoSala({ projeto, aoFechar, sala }: EditorProps & { sala: Sala | null }) {
+  const { salas, turmas, unidades } = projeto.entidades;
+  const [dados, setDados] = useState<Sala>(
+    () =>
+      sala ?? {
+        ...novaSala(projeto, ""),
+        id: "",
+        // Uma sala em que qualquer turma cabe.
+        capacidade: Math.max(...turmas.map((turma) => turma.quantidadeAlunos)),
+      },
+  );
+  const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(aoFechar);
+  const mudar = (mudanca: Partial<Sala>) => setDados({ ...dados, ...mudanca });
+
+  const salvar = () => {
+    const nome = dados.nome.trim();
+    if (!nome) return setErro("Informe o nome da sala.");
+    const id = dados.id || gerarId(`sala_${nome}`, salas.map((item) => item.id));
+    concluir(
+      (rascunho) => guardarNaLista(rascunho.entidades.salas, { ...dados, id, nome }),
+      // A busca em curso pode deixar a sala nova fora da lista.
+      sala ? undefined : `${nome} entrou no cadastro.`,
+    );
+  };
+
+  return (
+    <Dialogo
+      titulo={sala ? "Editar sala" : "Nova sala"}
+      largura="sm"
+      aoFechar={aoFechar}
+      aoConfirmar={salvar}
+      aoExcluir={sala ? () => excluir("salas", sala) : undefined}
+      erro={erro}
+    >
+      <div className="grid grid-cols-2 gap-3">
+        <Campo id="sala-nome" rotulo="Nome" className="col-span-2">
+          <Entrada id="sala-nome" value={dados.nome} maxLength={120} onChange={(e) => mudar({ nome: e.target.value })} />
+        </Campo>
+        <Campo id="sala-tipo" rotulo="Tipo">
+          <Seletor
+            id="sala-tipo"
+            valor={dados.tipo}
+            aoMudarValor={(tipo) => mudar({ tipo: tipo as Sala["tipo"] })}
+            opcoes={opcoesDe(ROTULOS_TIPO_SALA)}
+          />
+        </Campo>
+        <Campo id="sala-capacidade" rotulo="Lugares">
+          <EntradaNumerica
+            id="sala-capacidade"
+            minimo={1}
+            maximo={1000}
+            valor={dados.capacidade}
+            aoMudarValor={(capacidade) => mudar({ capacidade })}
+          />
+        </Campo>
+        {unidades.length > 1 ? (
+          <Campo id="sala-unidade" rotulo="Unidade" className="col-span-2">
+            <Seletor
+              id="sala-unidade"
+              valor={dados.idUnidade}
+              aoMudarValor={(idUnidade) => mudar({ idUnidade })}
+              opcoes={unidades.map(({ id, nome }) => ({ valor: id, rotulo: nome }))}
+            />
+          </Campo>
+        ) : null}
+      </div>
+    </Dialogo>
+  );
+}
+
+function DialogoGrupo({ projeto, aoFechar, grupo }: EditorProps & { grupo: GrupoRecursos | null }) {
+  const { salas, gruposRecursos } = projeto.entidades;
+  const [nome, setNome] = useState(grupo?.nome ?? "");
+  const [idsSalas, setIdsSalas] = useState(grupo?.idsSalas ?? []);
+  const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(aoFechar);
+
+  const salvar = () => {
+    const novo = nome.trim();
+    if (!novo || idsSalas.length === 0) return setErro("Informe o nome do grupo e ao menos uma sala.");
+    const id = grupo?.id ?? gerarId(`grupo_${novo}`, gruposRecursos.map((item) => item.id));
+    concluir((rascunho) => guardarNaLista(rascunho.entidades.gruposRecursos, { id, nome: novo, idsSalas }));
+  };
+
+  return (
+    <Dialogo
+      titulo={grupo ? "Editar grupo de salas" : "Novo grupo de salas"}
+      descricao="Reúne salas equivalentes, como “Laboratórios” ou “Quadras”: a aula usa a que estiver livre."
+      largura="sm"
+      aoFechar={aoFechar}
+      aoConfirmar={salvar}
+      aoExcluir={grupo ? () => excluir("gruposRecursos", grupo) : undefined}
+      erro={erro}
+    >
+      <div className="grid gap-3">
+        <Campo id="grupo-nome" rotulo="Nome">
+          <Entrada id="grupo-nome" value={nome} maxLength={120} onChange={(e) => setNome(e.target.value)} />
+        </Campo>
+        <fieldset>
+          <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">Salas</legend>
+          <SeletorMultiplo
+            id="grupo-salas"
+            opcoes={salas.map(({ id, nome: rotulo }) => ({ valor: id, rotulo }))}
+            selecionados={idsSalas}
+            aoMudarSelecionados={setIdsSalas}
+            placeholderBusca="Buscar sala"
+          />
+        </fieldset>
+      </div>
+    </Dialogo>
   );
 }

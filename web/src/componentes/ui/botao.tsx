@@ -21,28 +21,21 @@ const TAMANHOS: Record<Tamanho, string> = {
   icone: "h-10 w-10 justify-center p-0 toque:h-11 toque:w-11",
 };
 
-export interface BotaoProps extends ComponentProps<"button"> {
+interface BotaoProps extends ComponentProps<"button"> {
   variante?: Variante;
   tamanho?: Tamanho;
 }
 
-export function Botao({
-  variante = "secundario",
-  tamanho = "md",
-  className,
-  type = "button",
-  ...props
-}: BotaoProps) {
-  return (
-    <button
-      type={type}
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full font-semibold transition-colors duration-100 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco",
-        VARIANTES[variante],
-        TAMANHOS[tamanho],
-        className,
-      )}
-      {...props}
-    />
+/** A aparência de botão, que também serve ao link que é a ação da tela. */
+export function classeBotao(variante: Variante = "secundario", tamanho: Tamanho = "md", className?: string): string {
+  return cn(
+    "inline-flex shrink-0 items-center justify-center rounded-full font-semibold transition-colors duration-100 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco",
+    VARIANTES[variante],
+    TAMANHOS[tamanho],
+    className,
   );
+}
+
+export function Botao({ variante, tamanho, className, type = "button", ...props }: BotaoProps) {
+  return <button type={type} className={classeBotao(variante, tamanho, className)} {...props} />;
 }

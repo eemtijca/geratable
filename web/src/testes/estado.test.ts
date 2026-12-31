@@ -1,16 +1,12 @@
 // Testes Local-First: auto-save no IndexedDB, restauração, undo/redo e .grade.json.
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
+import { novasTurmas } from "../dominio/cadastros";
+import { eventosCopiados } from "../dominio/matriz";
 import { criarModeloFundamental } from "../dominio/modelos";
-import { clonarEstruturaMatriz, criarTurmasEmLote } from "../dominio/operacoes";
 import { criarArmazenamentoProjeto } from "../estado/armazenamento";
 import { criarRepositorioLocal } from "../servicos/banco-local";
-import {
-  abrirProjetoGradeTexto,
-  baixarPlanilhaXlsx,
-  nomeArquivoGrade,
-  serializarProjetoGrade,
-} from "../servicos/arquivo-grade";
+import { arquivoDoProjeto, lerProjetoGrade } from "../servicos/arquivo-grade";
 import { projetoGradeSchema } from "../contratos/indice";
 
 const dataFixa = new Date("2026-02-02T10:00:00-03:00");
@@ -33,7 +29,9 @@ describe("estado Local-First com IndexedDB e Zundo", () => {
     const id2 = await store.getState().criarProjeto(copia);
     expect(id1).not.toBe(id2);
     await store.getState().abrirProjeto(id1);
-    store.getState().renomearProjeto("Escola Editada");
+    store.getState().alterarProjeto((rascunho) => {
+      rascunho.projeto.nomeEscola = "Escola Editada";
+    });
     expect(store.getState().salvamento).toBe("salvando");
     await store.getState().salvarAgora();
     expect(store.getState().salvamento).toBe("salvo");
@@ -65,56 +63,65 @@ describe("estado Local-First com IndexedDB e Zundo", () => {
     repo.fechar();
   });
 
-  it("desfaz e refaz criação de turmas em lote e clonagem de matriz sem referências órfãs", async () => {
-    const nome = nomeBancoUnico("undo");
-    const repo = criarRepositorioLocal(nome);
+  it("desfaz e refaz, um passo por edição, as turmas criadas e a matriz copiada para elas", async () => {
+    const repo = criarRepositorioLocal(nomeBancoUnico("undo"));
     const store = criarArmazenamentoProjeto(repo, 5);
     await store.getState().carregarInicial();
     await store.getState().criarProjeto(criarModeloFundamental(dataFixa));
-    const inicial = structuredClone(store.getState().projetoAtivo!);
-    const lote = criarTurmasEmLote(inicial, {
-      serie: "7º Ano",
-      idTurno: "manha",
-      segmento: "fundamental_2",
-      letras: "A, B",
-      quantidadeAlunos: 28,
-    });
-    store.getState().substituirProjeto(lote.projeto);
-    expect(store.getState().projetoAtivo!.entidades.turmas).toHaveLength(inicial.entidades.turmas.length + 2);
-    expect(store.temporal.getState().pastStates.length).toBe(1);
-    store.getState().desfazer();
-    expect(store.getState().projetoAtivo!.entidades.turmas).toHaveLength(inicial.entidades.turmas.length);
-    expect(store.getState().projetoAtivo!.matrizCurricular).toEqual(inicial.matrizCurricular);
-    store.getState().refazer();
-    expect(store.getState().projetoAtivo!.entidades.turmas).toHaveLength(inicial.entidades.turmas.length + 2);
-    await store.getState().salvarAgora();
-    expect(projetoGradeSchema.safeParse(store.getState().projetoAtivo).success).toBe(true);
+    const projeto = () => store.getState().projetoAtivo!;
+    const inicial = structuredClone(projeto());
+    const [modelo] = inicial.entidades.turmas;
 
-    const comNova = store.getState().projetoAtivo!;
-    const clone = clonarEstruturaMatriz(comNova, "turma_6a", ["turma_7a"], true);
-    const antesClone = structuredClone(comNova);
-    store.getState().substituirProjeto(clone.projeto);
-    expect(store.temporal.getState().pastStates.length).toBe(2);
-    const idsClone = new Set(clone.idsEventosCriados);
+    store.getState().alterarProjeto((rascunho) => {
+      rascunho.entidades.turmas.push(...novasTurmas(rascunho, { ...modelo!, serie: "7º Ano" }, "A, B"));
+    });
+    expect(projeto().entidades.turmas).toHaveLength(inicial.entidades.turmas.length + 2);
+    expect(store.temporal.getState().pastStates).toHaveLength(1);
     store.getState().desfazer();
-    expect(store.getState().projetoAtivo!.matrizCurricular).toEqual(antesClone.matrizCurricular);
-    expect(store.getState().projetoAtivo!.matrizCurricular.every((e) => !idsClone.has(e.id))).toBe(true);
+    expect(projeto().entidades.turmas).toEqual(inicial.entidades.turmas);
+    store.getState().refazer();
+    expect(projeto().entidades.turmas).toHaveLength(inicial.entidades.turmas.length + 2);
+    await store.getState().salvarAgora();
+    expect(projetoGradeSchema.safeParse(projeto()).success).toBe(true);
+
+    const antesDaCopia = structuredClone(projeto());
+    const novas = antesDaCopia.entidades.turmas.slice(-2).map(({ id }) => id);
+    store.getState().alterarProjeto((rascunho) => {
+      rascunho.matrizCurricular.push(...eventosCopiados(antesDaCopia, modelo!.id, novas, true).eventos);
+    });
+    expect(projeto().matrizCurricular.length).toBeGreaterThan(antesDaCopia.matrizCurricular.length);
+    expect(store.temporal.getState().pastStates).toHaveLength(2);
+    store.getState().desfazer();
+    expect(projeto().matrizCurricular).toEqual(antesDaCopia.matrizCurricular);
     repo.fechar();
   });
 
-  it("abre e salva .grade.json com mensagens estruturadas", () => {
+  it("a troca de projeto não perde a edição que esperava a vez de ser salva", async () => {
+    const repo = criarRepositorioLocal(nomeBancoUnico("troca"));
+    const store = criarArmazenamentoProjeto(repo, 60_000);
+    const primeiro = await store.getState().criarProjeto(criarModeloFundamental(dataFixa));
+    const segundo = await store.getState().criarProjeto(criarModeloFundamental(dataFixa));
+    store.getState().alterarProjeto((rascunho) => {
+      rascunho.projeto.nomeEscola = "Editada antes da troca";
+    });
+    await store.getState().abrirProjeto(primeiro);
+    expect(store.getState().projetoAtivo?.projeto.id).toBe(primeiro);
+    expect((await store.getState().obterProjetoLocal(segundo))?.projeto.nomeEscola).toBe("Editada antes da troca");
+    repo.fechar();
+  });
+
+  it("abre o próprio .grade.json e explica por que outro não abre", async () => {
     const projeto = criarModeloFundamental(dataFixa);
-    const texto = serializarProjetoGrade(projeto);
-    const lido = abrirProjetoGradeTexto(texto);
-    expect(lido.sucesso).toBe(true);
-    expect(nomeArquivoGrade(projeto)).toMatch(/\.grade\.json$/);
-    expect(abrirProjetoGradeTexto("{").codigo).toBe("json_invalido");
-    const versao = abrirProjetoGradeTexto(JSON.stringify({ versaoEsquema: 2 }));
-    expect(versao.codigo).toBe("versao_nao_suportada");
-    expect(versao.mensagem).toContain("versão");
+    const arquivo = arquivoDoProjeto(projeto);
+    expect(arquivo.name).toMatch(/\.grade\.json$/);
+    const texto = await arquivo.text();
+    expect(lerProjetoGrade(texto)).toEqual(projeto);
+    expect(() => lerProjetoGrade("{")).toThrow("não contém um JSON válido");
+    expect(() => lerProjetoGrade(JSON.stringify({ versaoEsquema: 2 }))).toThrow("não suportada (2)");
     const invalido = JSON.parse(texto) as Record<string, unknown>;
     (invalido.projeto as Record<string, unknown>).anoLetivo = 1999;
-    expect(abrirProjetoGradeTexto(JSON.stringify(invalido)).codigo).toBe("validacao");
-    expect(() => baixarPlanilhaXlsx(new Uint8Array([1, 2, 3]))).not.toThrow();
+    expect(() => lerProjetoGrade(JSON.stringify(invalido))).toThrow(
+      expect.objectContaining({ detalhes: expect.arrayContaining([expect.stringContaining("anoLetivo")]) }),
+    );
   });
 });

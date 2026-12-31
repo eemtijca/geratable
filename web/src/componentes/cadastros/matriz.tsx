@@ -1,138 +1,257 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ChevronRight, Copy, Pencil, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Copy, Plus } from "lucide-react";
 import { CabecalhoPagina } from "../shell-projeto";
-import { useEdicao } from "../edicao";
+import { useEdicaoNoDialogo, type EditorProps } from "../edicao";
 import { Botao } from "../ui/botao";
-import { BotaoDica } from "../ui/dica";
 import { Dialogo } from "../ui/dialogo";
-import { Campo, Entrada } from "../ui/entrada";
-import { Seletor } from "../ui/seletor";
-import { Aba, Abas, AbasLista, PainelAba } from "../ui/abas";
+import { Campo } from "../ui/entrada";
+import { EntradaNumerica } from "../ui/entrada-numerica";
 import { Etiqueta } from "../ui/etiqueta";
-import { Popovero } from "../ui/popovero";
-import { Interruptor } from "../ui/interruptor";
+import { Opcao } from "../ui/interruptor";
+import { LinhaQueAbre, Lista } from "../ui/lista";
 import { useTelaPequena } from "../ui/midia";
+import { Recolhido } from "../ui/recolhido";
+import { Rolagem } from "../ui/rolagem";
+import { Seletor, opcoesDe } from "../ui/seletor";
+import { SeletorDeVarios } from "../ui/seletor-de-varios";
+import { SeletorMultiplo } from "../ui/seletor-multiplo";
 import { cn } from "../ui/utilitarios";
-import {
-  CabecalhoTabela,
-  CelulaCabecalho,
-  CelulaCabecalhoLinha,
-  CelulaTabela,
-  ContainerTabela,
-  EstadoVazio,
-  LinhaTabela,
-} from "../ui/tabela";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
-import type { ProjetoGrade } from "../../contratos/projetoGrade";
+import type { Disciplina } from "../../contratos/entidades";
 import type { EventoMatriz } from "../../contratos/matrizCurricular";
-import type { Turma } from "../../contratos/entidades";
+import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import { coresDisciplinaParaFundo } from "../../dominio/identidade";
+import {
+  ROTULOS_GEMINACAO,
+  acertarEvento,
+  agruparPorTurmas,
+  arranjosDeBlocos,
+  blocosComuns,
+  descreverParticularidades,
+  descreverRitmo,
+  eventosCopiados,
+  guardarEvento,
+  proporEvento,
+  usaBlocos,
+} from "../../dominio/matriz";
 import { calcularProntidao, descreverCarga } from "../../dominio/prontidao";
-import type { PreenchimentoTurma } from "../../dominio/tipos";
-import { clonarEstruturaMatriz } from "../../dominio/operacoes";
-import { contar, descreverBlocos, gerarId } from "../../dominio/utilidades";
+import type { PreenchimentoTurma, SaldoProfessor } from "../../dominio/tipos";
+import { contar, descreverBlocos, enumerar } from "../../dominio/utilidades";
 
-const MODOS_GEMINACAO: { valor: EventoMatriz["modoGeminacao"]; rotulo: string }[] = [
-  { valor: "livre", rotulo: "Livre" },
-  { valor: "rigido", rotulo: "Rígida" },
-  { valor: "preferencial", rotulo: "Preferencial" },
-  { valor: "proibido", rotulo: "Proibida" },
-];
+export function TelaMatriz() {
+  const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
+  const telaPequena = useTelaPequena();
+  /** O evento em edição, com identificador vazio quando é novo, ou a cópia entre turmas. */
+  const [aberto, setAberto] = useState<EventoMatriz | "copia" | null>(null);
 
-const DICA_BLOCOS = "Ex.: 2;1 para uma dupla e uma avulsa";
+  if (!projeto) return null;
+  const prontidao = calcularProntidao(projeto);
+  const sobrecarregados = prontidao.professores.filter((professor) => professor.estado === "vermelho");
+  const editor: EditorProps = { projeto, aoFechar: () => setAberto(null) };
+  const vista: VistaProps = {
+    projeto,
+    cargas: new Map(prontidao.turmas.map((carga) => [carga.idTurma, carga])),
+    aoAbrir: setAberto,
+  };
 
-const REQUISITOS: { valor: EventoMatriz["requisitoSala"]["modo"]; rotulo: string }[] = [
-  { valor: "sala_base", rotulo: "Sala base da turma" },
-  { valor: "sala_especifica", rotulo: "Sala específica" },
-  { valor: "grupo_recursos", rotulo: "Grupo de recursos" },
-  { valor: "qualquer", rotulo: "Qualquer sala" },
-];
+  return (
+    <div className="flex flex-col gap-4">
+      <CabecalhoPagina
+        titulo="Matriz curricular"
+        acoes={
+          <>
+            <Botao onClick={() => setAberto("copia")}>
+              <Copy aria-hidden="true" size={15} />
+              Copiar entre turmas
+            </Botao>
+            <Botao
+              variante="primario"
+              onClick={() => setAberto(proporEvento(projeto, projeto.entidades.disciplinas[0]!.id))}
+            >
+              <Plus aria-hidden="true" size={16} />
+              Novo evento
+            </Botao>
+          </>
+        }
+      />
 
-function parseBlocos(texto: string): number[] | null {
-  const partes = texto.split(/[;,|\s]+/).filter(Boolean);
-  if (partes.length === 0) return null;
-  const numeros = partes.map((p) => Number(p));
-  if (numeros.some((n) => !Number.isInteger(n) || n < 1 || n > 3)) return null;
-  return numeros;
+      {telaPequena ? <MatrizPorTurma {...vista} /> : <Planilha {...vista} />}
+
+      {sobrecarregados.length > 0 ? (
+        <p
+          role="alert"
+          className="sticky bottom-0 z-20 -mx-3 border-t border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs font-medium text-erro-texto max-md:line-clamp-2 sm:-mx-4 sm:px-4 md:truncate tela-baixa:static"
+        >
+          {sobrecarregados.slice(0, 4).map((professor) => `${professor.nome}: ${descreverCarga(professor)}`).join("; ")}
+          {sobrecarregados.length > 4 ? ` e mais ${sobrecarregados.length - 4}` : ""}
+        </p>
+      ) : null}
+
+      {aberto === "copia" ? <DialogoCopia {...editor} /> : null}
+      {aberto && aberto !== "copia" ? (
+        <DialogoEvento {...editor} eventoInicial={aberto} professores={prontidao.professores} />
+      ) : null}
+    </div>
+  );
 }
 
-function formatarBlocos(blocos: readonly number[]): string {
-  return blocos.join(";");
+interface VistaProps {
+  projeto: ProjetoGrade;
+  cargas: ReadonlyMap<string, PreenchimentoTurma>;
+  aoAbrir: (evento: EventoMatriz) => void;
 }
 
-function nomesProfessores(projeto: ProjetoGrade, ids: string[]): string {
-  if (ids.length === 0) return "Sem professor";
-  return ids
-    .map((id) => projeto.entidades.professores.find((p) => p.id === id)?.nome ?? id)
-    .join(", ");
+/** Turmas nas linhas e disciplinas nas colunas. Cada evento é um botão, e a célula vazia propõe um novo. */
+function Planilha({ projeto, cargas, aoAbrir }: VistaProps) {
+  const { turmas, disciplinas } = projeto.entidades;
+  const cabecalho = "sticky top-0 border-b border-borda bg-papel px-2.5 py-2 text-left";
+  return (
+    <Rolagem aria-label="Matriz curricular por turma e disciplina" className="max-h-[70dvh]">
+      <table className="w-full border-collapse text-sm">
+        <thead>
+          <tr>
+            <th scope="col" className={cn(cabecalho, "left-0 z-20 min-w-36 text-xs font-semibold text-tinta-secundaria")}>
+              Turma
+            </th>
+            {disciplinas.map((disciplina) => (
+              <th key={disciplina.id} scope="col" className={cn(cabecalho, "min-w-28 align-bottom")}>
+                <EtiquetaDisciplina disciplina={disciplina} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {turmas.map((turma) => (
+            <tr key={turma.id} className="border-b border-borda last:border-b-0">
+              <th scope="row" className="sticky left-0 z-10 bg-painel px-2.5 py-1.5 text-left font-medium">
+                <span className="block max-w-36 truncate">{turma.nome}</span>
+                <CargaTurma carga={cargas.get(turma.id)!} />
+              </th>
+              {disciplinas.map((disciplina) => {
+                const eventos = projeto.matrizCurricular.filter(
+                  (evento) => evento.idDisciplina === disciplina.id && evento.idTurmas.includes(turma.id),
+                );
+                return (
+                  <td key={disciplina.id} className="p-1 align-top">
+                    {eventos.map((evento) => (
+                      <button
+                        key={evento.id}
+                        type="button"
+                        onClick={() => aoAbrir(evento)}
+                        className="flex min-h-12 w-full gap-1.5 rounded-sm border border-borda bg-painel px-1.5 py-1 text-left text-xs leading-tight text-tinta-secundaria not-first:mt-1 hover:border-marca hover:bg-marca-tinta/30 focus-visible:outline-2 focus-visible:outline-foco"
+                      >
+                        <span className="sr-only">
+                          Editar {disciplina.nome} de {turma.nome}:
+                        </span>
+                        <span className="text-sm font-semibold leading-tight tabular-nums text-tinta">
+                          {evento.aulasSemanais}
+                          <span className="sr-only">{evento.aulasSemanais === 1 ? " aula" : " aulas"}</span>
+                        </span>
+                        <span className="min-w-0 pt-px">
+                          <span className="line-clamp-2">{nomesProfessores(projeto, evento)}</span>
+                          <span className="line-clamp-2 text-[11px] text-tinta-auxiliar">
+                            {descreverParticularidades(projeto, evento)}
+                          </span>
+                        </span>
+                      </button>
+                    ))}
+                    {eventos.length === 0 ? (
+                      <button
+                        type="button"
+                        aria-label={`Adicionar ${disciplina.nome} a ${turma.nome}`}
+                        onClick={() => aoAbrir(proporEvento(projeto, disciplina.id, turma))}
+                        className="flex min-h-12 w-full items-center justify-center rounded-sm border border-dashed border-borda bg-painel text-tinta-auxiliar hover:border-marca hover:text-marca-texto focus-visible:outline-2 focus-visible:outline-foco"
+                      >
+                        <Plus aria-hidden="true" size={14} />
+                      </button>
+                    ) : null}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Rolagem>
+  );
 }
 
-/**
- * Só o que foge do comum: aulas avulsas, duas ou três por dia e a sala base da turma. O padrão de blocos
- * vale na geminação rígida e na preferencial; nas outras o otimizador não o considera.
- */
-function particularidades(projeto: ProjetoGrade, evento: EventoMatriz): string {
-  const blocos = descreverBlocos(evento.padraoBlocos);
-  const { modo, idSala, idGrupoRecursos } = evento.requisitoSala;
-  return [
-    evento.modoGeminacao === "rigido" && (blocos || "aulas avulsas"),
-    evento.modoGeminacao === "preferencial" && blocos && `${blocos} se possível`,
-    evento.modoGeminacao === "proibido" && "sem aulas seguidas",
-    evento.modoGeminacao !== "livre" && evento.permiteDividirNoIntervalo && "pode dividir no intervalo",
-    (evento.maximoAulasPorDia > 3 || (evento.maximoAulasPorDia === 1 && evento.aulasSemanais > 1)) &&
-      `até ${evento.maximoAulasPorDia} por dia`,
-    modo === "sala_especifica" && (projeto.entidades.salas.find((s) => s.id === idSala)?.nome ?? "sala inexistente"),
-    modo === "grupo_recursos" &&
-      (projeto.entidades.gruposRecursos.find((g) => g.id === idGrupoRecursos)?.nome ?? "grupo inexistente"),
-    modo === "qualquer" && "qualquer sala",
-  ]
-    .filter(Boolean)
-    .join(", ");
+/** Uma linha por turma, que se abre nos eventos dela: em tela estreita não cabem as colunas da planilha. */
+function MatrizPorTurma({ projeto, cargas, aoAbrir }: VistaProps) {
+  const { disciplinas } = projeto.entidades;
+  return (
+    <div className="overflow-hidden rounded-lg border border-borda">
+      {agruparPorTurmas(projeto).map(({ chave, turmas, eventos }) => {
+        const [turma, ...outras] = turmas;
+        const carga = outras.length === 0 && turma ? cargas.get(turma.id) : undefined;
+        // A que ela tem junto com outra turma está em outro grupo, mas já é dela.
+        const semEvento = disciplinas.find(
+          ({ id }) =>
+            !projeto.matrizCurricular.some((evento) => evento.idDisciplina === id && evento.idTurmas.includes(turma!.id)),
+        );
+        return (
+          <Recolhido
+            key={chave}
+            className="rounded-none border-0 border-b last:border-b-0"
+            titulo={
+              <>
+                <span className="min-w-0 flex-1">{enumerar(turmas.map(({ nome }) => nome))}</span>
+                {carga ? <CargaTurma carga={carga} /> : null}
+              </>
+            }
+          >
+            <Lista className="rounded-none border-0">
+              {eventos.map((evento) => (
+                <LinhaQueAbre key={evento.id} acao="Editar" aoAbrir={() => aoAbrir(evento)}>
+                  <EtiquetaDisciplina disciplina={disciplinas.find(({ id }) => id === evento.idDisciplina)!} />
+                  <span className="tabular-nums">{contar(evento.aulasSemanais, "aula", "aulas")}</span>
+                  <span className="w-full text-tinta-secundaria">{nomesProfessores(projeto, evento)}</span>
+                  <span className="w-full text-xs text-tinta-auxiliar empty:hidden">
+                    {descreverParticularidades(projeto, evento)}
+                  </span>
+                </LinhaQueAbre>
+              ))}
+            </Lista>
+            {carga && semEvento ? (
+              <div className="border-t border-borda p-2">
+                <Botao variante="discreto" onClick={() => aoAbrir(proporEvento(projeto, semEvento.id, turma))}>
+                  <Plus aria-hidden="true" size={16} />
+                  Adicionar disciplina
+                </Botao>
+              </div>
+            ) : null}
+          </Recolhido>
+        );
+      })}
+    </div>
+  );
 }
 
-interface GrupoEventos {
-  chave: string;
-  titulo: string;
-  eventos: EventoMatriz[];
-  /** Ausente em aulas conjuntas, que pertencem à carga de mais de uma turma. */
-  carga?: PreenchimentoTurma;
+function EtiquetaDisciplina({ disciplina }: { disciplina: Disciplina }) {
+  return (
+    <Etiqueta
+      variante="disciplina"
+      {...coresDisciplinaParaFundo(disciplina.corHex)}
+      className="whitespace-normal break-words"
+    >
+      {disciplina.nome}
+    </Etiqueta>
+  );
 }
 
-/** Eventos reunidos pelas turmas que atendem, na ordem do cadastro das turmas. */
-function agruparPorTurmas(projeto: ProjetoGrade, cargas: PreenchimentoTurma[]): GrupoEventos[] {
-  const posicao = new Map(projeto.entidades.turmas.map((t, indice) => [t.id, indice]));
-  const nomes = new Map(projeto.entidades.turmas.map((t) => [t.id, t.nome]));
-  const grupos = new Map<string, GrupoEventos & { ordem: number }>();
-  for (const evento of projeto.matrizCurricular) {
-    const ids = [...evento.idTurmas].sort((a, b) => (posicao.get(a) ?? 0) - (posicao.get(b) ?? 0));
-    const chave = ids.join("|");
-    const grupo = grupos.get(chave);
-    if (grupo) {
-      grupo.eventos.push(evento);
-      continue;
-    }
-    const carga = ids.length === 1 ? cargas.find((c) => c.idTurma === ids[0]) : undefined;
-    grupos.set(chave, {
-      chave,
-      titulo: new Intl.ListFormat("pt-BR").format(ids.map((id) => nomes.get(id) ?? id)),
-      eventos: [evento],
-      ordem: (posicao.get(ids[0]!) ?? 0) + ids.length / 1000,
-      ...(carga ? { carga } : {}),
-    });
-  }
-  return [...grupos.values()].sort((a, b) => a.ordem - b.ordem);
+function nomesProfessores({ entidades }: ProjetoGrade, { idProfessores }: EventoMatriz): string {
+  return idProfessores.map((id) => entidades.professores.find((professor) => professor.id === id)?.nome).join(", ");
 }
 
 /** Carga da turma na matriz. O total de tempos só aparece quando a carga é diferente dele. */
-function CargaTurma({ carga }: { carga: PreenchimentoTurma }) {
-  const { aulasPlanejadas, capacidadeSemanal, estado } = carga;
+function CargaTurma({ carga: { aulasPlanejadas, capacidadeSemanal, estado } }: { carga: PreenchimentoTurma }) {
   return (
     <span
       className={cn(
-        "text-xs font-normal tabular-nums",
-        estado === "vermelho" ? "font-medium text-erro-texto" : "text-tinta-secundaria",
+        "text-xs font-normal tabular-nums text-tinta-secundaria",
+        estado === "vermelho" && "font-medium text-erro-texto",
       )}
     >
       {aulasPlanejadas === capacidadeSemanal
@@ -142,962 +261,256 @@ function CargaTurma({ carga }: { carga: PreenchimentoTurma }) {
   );
 }
 
-function FormularioCelula({
-  projeto,
-  turma,
-  disciplinaId,
-  evento,
-  saldos,
-  eventosCount,
-  aoGravar,
-  fechar,
-}: {
-  projeto: ProjetoGrade;
-  turma: Turma;
-  disciplinaId: string;
-  evento: EventoMatriz | null;
-  saldos: Map<string, { saldoFolga: number }>;
-  eventosCount: number;
-  aoGravar: (copia: ProjetoGrade, mensagem: string) => string | null;
-  fechar: () => void;
-}) {
-  const disciplina = projeto.entidades.disciplinas.find((d) => d.id === disciplinaId);
-  const habilitados = projeto.entidades.professores.filter((p) =>
-    p.disciplinasHabilitadas.includes(disciplinaId),
-  );
-  const [professorId, setProfessorId] = useState(evento?.idProfessores[0] ?? habilitados[0]?.id ?? "");
-  const [aulas, setAulas] = useState(String(evento?.aulasSemanais ?? 2));
-  const [blocos, setBlocos] = useState(formatarBlocos(evento?.padraoBlocos ?? [1, 1]));
-  const [modo, setModo] = useState<EventoMatriz["modoGeminacao"]>(evento?.modoGeminacao ?? "livre");
-  const [permiteDividir, setPermiteDividir] = useState(evento?.permiteDividirNoIntervalo ?? false);
-  const [maxDia, setMaxDia] = useState(String(evento?.maximoAulasPorDia ?? 2));
-  const [requisito, setRequisito] = useState<EventoMatriz["requisitoSala"]["modo"]>(
-    evento?.requisitoSala.modo ?? (turma.idSalaBase ? "sala_base" : "qualquer"),
-  );
-  const [idSala, setIdSala] = useState(evento?.requisitoSala.idSala ?? "");
-  const [idGrupo, setIdGrupo] = useState(evento?.requisitoSala.idGrupoRecursos ?? "");
-  const [erro, setErro] = useState<string | null>(null);
-
-  const salvar = () => {
-    if (!disciplina) return setErro("Disciplina inexistente.");
-    if (projeto.entidades.professores.length > 0 && !professorId) {
-      return setErro("Selecione um professor habilitado. O contrato v1 exige ao menos um docente por evento.");
-    }
-    if (projeto.entidades.professores.length === 0) {
-      return setErro("Cadastre um professor habilitado antes de criar eventos.");
-    }
-    if (!habilitados.some((p) => p.id === professorId)) {
-      return setErro("O professor selecionado não é habilitado nesta disciplina.");
-    }
-    const nAulas = Number(aulas);
-    if (!Number.isInteger(nAulas) || nAulas < 1 || nAulas > 100) {
-      return setErro("Aulas semanais deve ser um inteiro entre 1 e 100.");
-    }
-    const listaBlocos = parseBlocos(blocos);
-    if (!listaBlocos || listaBlocos.reduce((s, b) => s + b, 0) !== nAulas) {
-      return setErro("Padrão de blocos inválido: use inteiros de 1 a 3 cuja soma seja igual às aulas semanais.");
-    }
-    const nMaxDia = Number(maxDia);
-    if (!Number.isInteger(nMaxDia) || nMaxDia < 1 || nMaxDia > 15 || nMaxDia > nAulas) {
-      return setErro("Máximo de aulas por dia deve ser um inteiro entre 1 e o total de aulas.");
-    }
-    const requisitoSala: EventoMatriz["requisitoSala"] = { modo: requisito };
-    if (requisito === "sala_especifica") {
-      if (!idSala || !projeto.entidades.salas.some((s) => s.id === idSala)) {
-        return setErro("Selecione a sala específica.");
-      }
-      requisitoSala.idSala = idSala;
-    }
-    if (requisito === "grupo_recursos") {
-      if (!idGrupo || !projeto.entidades.gruposRecursos.some((g) => g.id === idGrupo)) {
-        return setErro("Selecione o grupo de recursos.");
-      }
-      requisitoSala.idGrupoRecursos = idGrupo;
-    }
-    if (requisito === "sala_base") {
-      const turmasEvento = evento?.idTurmas ?? [turma.id];
-      const semBase = turmasEvento.some(
-        (id) => !projeto.entidades.turmas.find((t) => t.id === id)?.idSalaBase,
-      );
-      if (semBase) return setErro("Todas as turmas do evento precisam de sala base.");
-    }
-    const copia = structuredClone(projeto);
-    if (evento) {
-      const alvo = copia.matrizCurricular.find((e) => e.id === evento.id);
-      if (!alvo) return setErro("Evento não encontrado.");
-      alvo.idProfessores = [professorId];
-      alvo.aulasSemanais = nAulas;
-      alvo.padraoBlocos = listaBlocos;
-      alvo.modoGeminacao = modo;
-      alvo.permiteDividirNoIntervalo = permiteDividir;
-      alvo.maximoAulasPorDia = nMaxDia;
-      alvo.requisitoSala = requisitoSala;
-    } else {
-      if (copia.matrizCurricular.length >= 1500) return setErro("Máximo de 1.500 eventos atingido.");
-      const id = gerarId(`ev_${turma.id}_${disciplinaId}`, copia.matrizCurricular.map((e) => e.id));
-      copia.matrizCurricular.push({
-        id,
-        idDisciplina: disciplinaId,
-        idTurmas: [turma.id],
-        idProfessores: [professorId],
-        aulasSemanais: nAulas,
-        padraoBlocos: listaBlocos,
-        modoGeminacao: modo,
-        permiteDividirNoIntervalo: permiteDividir,
-        maximoAulasPorDia: nMaxDia,
-        requisitoSala,
-      });
-    }
-    const motivo = aoGravar(copia, evento ? "Evento atualizado." : "Evento adicionado à matriz.");
-    if (motivo) return setErro(motivo);
-    fechar();
-  };
-
-  const remover = () => {
-    if (!evento) return;
-    if (projeto.matrizCurricular.length <= 1) {
-      setErro("A matriz curricular precisa manter ao menos um evento.");
-      return;
-    }
-    const copia = structuredClone(projeto);
-    copia.matrizCurricular = copia.matrizCurricular.filter((e) => e.id !== evento.id);
-    const motivo = aoGravar(copia, "Evento removido da matriz.");
-    if (motivo) return setErro(motivo);
-    fechar();
-  };
-
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Campo id={`cel-prof-${turma.id}-${disciplinaId}`} rotulo="Professor habilitado" className="sm:col-span-2">
-          {habilitados.length === 0 ? (
-            <p className="rounded-md border border-atencao-texto/40 bg-atencao-fundo px-2.5 py-1.5 text-xs text-atencao-texto">
-              Nenhum professor habilitado em {disciplina?.nome ?? disciplinaId}. Ajuste em Professores.
-            </p>
-          ) : (
-            <Seletor
-              id={`cel-prof-${turma.id}-${disciplinaId}`}
-              valor={professorId}
-              aoMudarValor={setProfessorId}
-              opcoes={habilitados.map((p) => ({
-                valor: p.id,
-                rotulo: `${p.nome} · folga ${saldos.get(p.id)?.saldoFolga ?? 0}`,
-              }))}
-            />
-          )}
-        </Campo>
-        <Campo id={`cel-aulas-${turma.id}-${disciplinaId}`} rotulo="Aulas semanais">
-          <Entrada
-            id={`cel-aulas-${turma.id}-${disciplinaId}`}
-            type="number"
-            min={1}
-            max={100}
-            value={aulas}
-            onChange={(e) => setAulas(e.target.value)}
-          />
-        </Campo>
-        <Campo
-          id={`cel-blocos-${turma.id}-${disciplinaId}`}
-          rotulo="Padrão de blocos"
-          dica={DICA_BLOCOS}
-        >
-          <Entrada
-            id={`cel-blocos-${turma.id}-${disciplinaId}`}
-            value={blocos}
-            onChange={(e) => setBlocos(e.target.value)}
-          />
-        </Campo>
-        <Campo id={`cel-modo-${turma.id}-${disciplinaId}`} rotulo="Geminação">
-          <Seletor
-            id={`cel-modo-${turma.id}-${disciplinaId}`}
-            valor={modo}
-            aoMudarValor={(valor) => setModo(valor as EventoMatriz["modoGeminacao"])}
-            opcoes={MODOS_GEMINACAO}
-          />
-        </Campo>
-        <Campo id={`cel-max-${turma.id}-${disciplinaId}`} rotulo="Máximo por dia">
-          <Entrada
-            id={`cel-max-${turma.id}-${disciplinaId}`}
-            type="number"
-            min={1}
-            max={15}
-            value={maxDia}
-            onChange={(e) => setMaxDia(e.target.value)}
-          />
-        </Campo>
-        <Campo id={`cel-req-${turma.id}-${disciplinaId}`} rotulo="Sala" className="sm:col-span-2">
-          <Seletor
-            id={`cel-req-${turma.id}-${disciplinaId}`}
-            valor={requisito}
-            aoMudarValor={(valor) => setRequisito(valor as EventoMatriz["requisitoSala"]["modo"])}
-            opcoes={REQUISITOS}
-          />
-        </Campo>
-        {requisito === "sala_especifica" ? (
-          <Campo id={`cel-sala-${turma.id}-${disciplinaId}`} rotulo="Qual sala" className="sm:col-span-2">
-            <Seletor
-              id={`cel-sala-${turma.id}-${disciplinaId}`}
-              valor={idSala}
-              aoMudarValor={setIdSala}
-              placeholder="Selecione a sala"
-              opcoes={projeto.entidades.salas.map((s) => ({ valor: s.id, rotulo: `${s.nome} (${s.capacidade} lugares)` }))}
-            />
-          </Campo>
-        ) : null}
-        {requisito === "grupo_recursos" ? (
-          <Campo id={`cel-grupo-${turma.id}-${disciplinaId}`} rotulo="Qual grupo" className="sm:col-span-2">
-            <Seletor
-              id={`cel-grupo-${turma.id}-${disciplinaId}`}
-              valor={idGrupo}
-              aoMudarValor={setIdGrupo}
-              placeholder="Selecione o grupo"
-              opcoes={projeto.entidades.gruposRecursos.map((g) => ({ valor: g.id, rotulo: g.nome }))}
-            />
-          </Campo>
-        ) : null}
-        {modo !== "livre" ? (
-          <div className="flex items-center gap-2 sm:col-span-2">
-            <Interruptor
-              id={`cel-dividir-${turma.id}-${disciplinaId}`}
-              marcado={permiteDividir}
-              aoMudarMarcado={setPermiteDividir}
-            />
-            <label htmlFor={`cel-dividir-${turma.id}-${disciplinaId}`} className="text-xs text-tinta-secundaria">
-              Pode dividir bloco no intervalo
-            </label>
-          </div>
-        ) : null}
-      </div>
-      {erro ? (
-        <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-2.5 py-2 text-xs text-erro-texto">
-          {erro}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap justify-end gap-2 border-t border-borda pt-2">
-        {evento ? (
-          <Botao className="mr-auto" variante="discreto" tamanho="sm" onClick={remover} disabled={eventosCount <= 0}>
-            <Trash2 aria-hidden="true" size={14} />
-            Remover
-          </Botao>
-        ) : null}
-        <Botao variante="primario" tamanho="sm" onClick={salvar}>
-          {evento ? "Salvar" : "Adicionar"}
-        </Botao>
-      </div>
-    </div>
-  );
-}
-
-function EditorCelula({
-  projeto,
-  turma,
-  disciplinaId,
-  eventos,
-  saldos,
-  fechar,
-  aoGravar,
-}: {
-  projeto: ProjetoGrade;
-  turma: Turma;
-  disciplinaId: string;
-  eventos: EventoMatriz[];
-  saldos: Map<string, { saldoFolga: number }>;
-  fechar: () => void;
-  aoGravar: (copia: ProjetoGrade, mensagem: string) => string | null;
-}) {
-  const [editandoId, setEditandoId] = useState<string | null>(eventos[0]?.id ?? null);
-  const evento = editandoId ? eventos.find((e) => e.id === editandoId) ?? null : null;
-  return (
-    <div className="flex flex-col gap-2">
-      {eventos.length > 1 || (eventos.length >= 1 && editandoId === null) ? (
-        <div>
-          <label htmlFor={`cel-escolha-${turma.id}-${disciplinaId}`} className="mb-1 block text-xs font-semibold text-tinta-secundaria">
-            Evento
-          </label>
-          <Seletor
-            id={`cel-escolha-${turma.id}-${disciplinaId}`}
-            valor={editandoId ?? "__novo__"}
-            aoMudarValor={(valor) => setEditandoId(valor === "__novo__" ? null : valor)}
-            opcoes={[
-              ...eventos.map((e) => ({
-                valor: e.id,
-                rotulo: `${e.aulasSemanais} aulas · ${nomesProfessores(projeto, e.idProfessores)}`,
-              })),
-              { valor: "__novo__", rotulo: "Novo evento" },
-            ]}
-          />
-        </div>
-      ) : null}
-      <FormularioCelula
-        key={editandoId ?? "novo"}
-        projeto={projeto}
-        turma={turma}
-        disciplinaId={disciplinaId}
-        evento={evento}
-        saldos={saldos}
-        eventosCount={eventos.length}
-        fechar={fechar}
-        aoGravar={aoGravar}
-      />
-    </div>
-  );
-}
-
 function DialogoEvento({
   projeto,
+  aoFechar,
   eventoInicial,
-  aoMudarAberto,
-  aoConcluir,
-}: {
-  projeto: ProjetoGrade;
-  eventoInicial: EventoMatriz | null;
-  aoMudarAberto: (aberto: boolean) => void;
-  aoConcluir: (copia: ProjetoGrade, mensagem: string) => string | null;
-}) {
-  const [idDisciplina, setIdDisciplina] = useState(
-    eventoInicial?.idDisciplina ?? projeto.entidades.disciplinas[0]?.id ?? "",
+  professores,
+}: EditorProps & { eventoInicial: EventoMatriz; professores: SaldoProfessor[] }) {
+  const { disciplinas, turmas, professores: cadastro } = projeto.entidades;
+  const [escolhido, setEscolhido] = useState(eventoInicial);
+  const { erro, setErro, concluir } = useEdicaoNoDialogo(aoFechar);
+  const evento = acertarEvento(escolhido, projeto.calendario.diasLetivos.length);
+  const mudar = (mudanca: Partial<EventoMatriz>) => setEscolhido({ ...escolhido, ...mudanca });
+
+  const disciplina = disciplinas.find(({ id }) => id === evento.idDisciplina)!;
+  const habilitados = new Set(
+    cadastro.filter((item) => item.disciplinasHabilitadas.includes(disciplina.id)).map(({ id }) => id),
   );
-  const [idTurmas, setIdTurmas] = useState<string[]>(eventoInicial?.idTurmas ?? []);
-  const [idProfessores, setIdProfessores] = useState<string[]>(eventoInicial?.idProfessores ?? []);
-  const [aulas, setAulas] = useState(String(eventoInicial?.aulasSemanais ?? 2));
-  const [blocos, setBlocos] = useState(formatarBlocos(eventoInicial?.padraoBlocos ?? [1, 1]));
-  const [modo, setModo] = useState<EventoMatriz["modoGeminacao"]>(eventoInicial?.modoGeminacao ?? "livre");
-  const [permite, setPermite] = useState(eventoInicial?.permiteDividirNoIntervalo ?? false);
-  const [maxDia, setMaxDia] = useState(String(eventoInicial?.maximoAulasPorDia ?? 2));
-  const [requisito, setRequisito] = useState<EventoMatriz["requisitoSala"]["modo"]>(
-    eventoInicial?.requisitoSala.modo ?? "sala_base",
-  );
-  const [idSala, setIdSala] = useState(eventoInicial?.requisitoSala.idSala ?? "");
-  const [idGrupo, setIdGrupo] = useState(eventoInicial?.requisitoSala.idGrupoRecursos ?? "");
-  const [erro, setErro] = useState<string | null>(null);
+  const opcoesDeProfessores = (jaDao: boolean) =>
+    professores
+      .filter(({ idProfessor }) => habilitados.has(idProfessor) === jaDao)
+      .map((carga) => ({ valor: carga.idProfessor, rotulo: `${carga.nome} (${descreverCarga(carga)})` }));
 
-  const habilitados = projeto.entidades.professores.filter((p) =>
-    p.disciplinasHabilitadas.includes(idDisciplina),
-  );
-
-  const salvar = () => {
-    const nAulas = Number(aulas);
-    if (!projeto.entidades.disciplinas.some((d) => d.id === idDisciplina)) return setErro("Selecione a disciplina.");
-    if (idTurmas.length === 0) return setErro("Selecione ao menos uma turma.");
-    if (idProfessores.length === 0) return setErro("Selecione ao menos um professor habilitado.");
-    if (idProfessores.some((id) => !habilitados.some((p) => p.id === id))) {
-      return setErro("Todos os professores devem ser habilitados na disciplina.");
-    }
-    if (!Number.isInteger(nAulas) || nAulas < 1 || nAulas > 100) return setErro("Aulas semanais inválidas.");
-    const listaBlocos = parseBlocos(blocos);
-    if (!listaBlocos || listaBlocos.reduce((s, b) => s + b, 0) !== nAulas) {
-      return setErro("Padrão de blocos inválido ou soma diferente de aulas semanais.");
-    }
-    const nMaxDia = Number(maxDia);
-    if (!Number.isInteger(nMaxDia) || nMaxDia < 1 || nMaxDia > 15 || nMaxDia > nAulas) {
-      return setErro("Máximo de aulas por dia inválido.");
-    }
-    const requisitoSala: EventoMatriz["requisitoSala"] = { modo: requisito };
-    if (requisito === "sala_especifica") {
-      if (!idSala || !projeto.entidades.salas.some((s) => s.id === idSala)) return setErro("Selecione a sala específica.");
-      requisitoSala.idSala = idSala;
-    }
-    if (requisito === "grupo_recursos") {
-      if (!idGrupo || !projeto.entidades.gruposRecursos.some((g) => g.id === idGrupo)) {
-        return setErro("Selecione o grupo de recursos.");
-      }
-      requisitoSala.idGrupoRecursos = idGrupo;
-    }
-    if (requisito === "sala_base") {
-      for (const idTurma of idTurmas) {
-        if (!projeto.entidades.turmas.find((t) => t.id === idTurma)?.idSalaBase) {
-          return setErro("Todas as turmas do evento precisam possuir sala base.");
-        }
-      }
-    }
-    const copia = structuredClone(projeto);
-    if (eventoInicial) {
-      const alvo = copia.matrizCurricular.find((e) => e.id === eventoInicial.id);
-      if (!alvo) return setErro("Evento inexistente.");
-      Object.assign(alvo, {
-        idDisciplina,
-        idTurmas,
-        idProfessores,
-        aulasSemanais: nAulas,
-        padraoBlocos: listaBlocos,
-        modoGeminacao: modo,
-        permiteDividirNoIntervalo: permite,
-        maximoAulasPorDia: nMaxDia,
-        requisitoSala,
-      });
-    } else {
-      if (copia.matrizCurricular.length >= 1500) return setErro("Máximo de 1.500 eventos atingido.");
-      const id = gerarId(`ev_${idDisciplina}_${idTurmas.join("_")}`, copia.matrizCurricular.map((e) => e.id));
-      copia.matrizCurricular.push({
-        id,
-        idDisciplina,
-        idTurmas,
-        idProfessores,
-        aulasSemanais: nAulas,
-        padraoBlocos: listaBlocos,
-        modoGeminacao: modo,
-        permiteDividirNoIntervalo: permite,
-        maximoAulasPorDia: nMaxDia,
-        requisitoSala,
-      });
-    }
-    const motivo = aoConcluir(copia, eventoInicial ? "Evento atualizado." : "Evento criado.");
-    if (motivo) return setErro(motivo);
-    aoMudarAberto(false);
-  };
-
-  return (
-    <Dialogo
-      aberto
-      aoMudarAberto={aoMudarAberto}
-      titulo={eventoInicial ? "Editar evento" : "Novo evento"}
-      largura="lg"
-      erro={erro}
-      rodape={
-        <>
-          <Botao variante="secundario" onClick={() => aoMudarAberto(false)}>
-            Cancelar
-          </Botao>
-          <Botao variante="primario" onClick={salvar}>
-            Salvar evento
-          </Botao>
-        </>
-      }
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Campo id="ev-disciplina" rotulo="Disciplina" className="sm:col-span-2">
-          <Seletor
-            id="ev-disciplina"
-            valor={idDisciplina}
-            aoMudarValor={(valor) => {
-              setIdDisciplina(valor);
-              const permitidos = new Set(
-                projeto.entidades.professores
-                  .filter((p) => p.disciplinasHabilitadas.includes(valor))
-                  .map((p) => p.id),
-              );
-              setIdProfessores((atual) => atual.filter((id) => permitidos.has(id)));
-            }}
-            opcoes={projeto.entidades.disciplinas.map((d) => ({ valor: d.id, rotulo: d.nome }))}
-          />
-        </Campo>
-        <fieldset className="sm:col-span-2">
-          <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">Turmas</legend>
-          <div className="rolagem-fina grid max-h-40 gap-1 overflow-y-auto rounded-md border border-borda p-2 sm:grid-cols-2">
-            {projeto.entidades.turmas.map((turma) => (
-              <label key={turma.id} className="inline-flex min-h-8 items-center gap-1.5 text-sm text-tinta toque:min-h-11">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-[#008241]"
-                  checked={idTurmas.includes(turma.id)}
-                  onChange={(e) =>
-                    setIdTurmas(e.target.checked ? [...idTurmas, turma.id] : idTurmas.filter((id) => id !== turma.id))
-                  }
-                />
-                {turma.nome}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset className="sm:col-span-2">
-          <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">
-            Professores habilitados
-          </legend>
-          <div className="rolagem-fina grid max-h-40 gap-1 overflow-y-auto rounded-md border border-borda p-2 sm:grid-cols-2">
-            {habilitados.length === 0 ? (
-              <p className="text-xs text-atencao-texto">Nenhum professor habilitado nesta disciplina.</p>
-            ) : (
-              habilitados.map((professor) => (
-                <label key={professor.id} className="inline-flex min-h-8 items-center gap-1.5 text-sm text-tinta toque:min-h-11">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-[#008241]"
-                    checked={idProfessores.includes(professor.id)}
-                    onChange={(e) =>
-                      setIdProfessores(
-                        e.target.checked
-                          ? [...idProfessores, professor.id]
-                          : idProfessores.filter((id) => id !== professor.id),
-                      )
-                    }
-                  />
-                  {professor.nome}
-                </label>
-              ))
-            )}
-          </div>
-        </fieldset>
-        <Campo id="ev-aulas" rotulo="Aulas semanais">
-          <Entrada id="ev-aulas" type="number" min={1} max={100} value={aulas} onChange={(e) => setAulas(e.target.value)} />
-        </Campo>
-        <Campo id="ev-blocos" rotulo="Padrão de blocos" dica={DICA_BLOCOS}>
-          <Entrada id="ev-blocos" value={blocos} onChange={(e) => setBlocos(e.target.value)} />
-        </Campo>
-        <Campo id="ev-modo" rotulo="Geminação">
-          <Seletor
-            id="ev-modo"
-            valor={modo}
-            aoMudarValor={(valor) => setModo(valor as EventoMatriz["modoGeminacao"])}
-            opcoes={MODOS_GEMINACAO}
-          />
-        </Campo>
-        <Campo id="ev-max" rotulo="Máximo por dia">
-          <Entrada id="ev-max" type="number" min={1} max={15} value={maxDia} onChange={(e) => setMaxDia(e.target.value)} />
-        </Campo>
-        <Campo id="ev-req" rotulo="Sala">
-          <Seletor
-            id="ev-req"
-            valor={requisito}
-            aoMudarValor={(valor) => setRequisito(valor as EventoMatriz["requisitoSala"]["modo"])}
-            opcoes={REQUISITOS}
-          />
-        </Campo>
-        {requisito === "sala_especifica" ? (
-          <Campo id="ev-sala" rotulo="Qual sala">
-            <Seletor
-              id="ev-sala"
-              valor={idSala}
-              aoMudarValor={setIdSala}
-              opcoes={projeto.entidades.salas.map((s) => ({ valor: s.id, rotulo: s.nome }))}
-            />
-          </Campo>
-        ) : null}
-        {requisito === "grupo_recursos" ? (
-          <Campo id="ev-grupo" rotulo="Qual grupo">
-            <Seletor
-              id="ev-grupo"
-              valor={idGrupo}
-              aoMudarValor={setIdGrupo}
-              opcoes={projeto.entidades.gruposRecursos.map((g) => ({ valor: g.id, rotulo: g.nome }))}
-            />
-          </Campo>
-        ) : null}
-        {modo !== "livre" ? (
-          <div className="flex items-center gap-2 sm:col-span-2">
-            <Interruptor id="ev-permite" marcado={permite} aoMudarMarcado={setPermite} />
-            <label htmlFor="ev-permite" className="text-sm text-tinta">
-              Pode dividir bloco no intervalo
-            </label>
-          </div>
-        ) : null}
-      </div>
-    </Dialogo>
-  );
-}
-
-function DialogoClonar({
-  projeto,
-  aoMudarAberto,
-  aoConcluir,
-}: {
-  projeto: ProjetoGrade;
-  aoMudarAberto: (aberto: boolean) => void;
-  aoConcluir: (copia: ProjetoGrade, mensagem: string) => string | null;
-}) {
-  const [origem, setOrigem] = useState(projeto.entidades.turmas[0]?.id ?? "");
-  const [destinos, setDestinos] = useState<string[]>([]);
-  const [manterProfessores, setManterProfessores] = useState(true);
-  const [erro, setErro] = useState<string | null>(null);
-
-  const clonar = () => {
-    if (!origem) return setErro("Selecione a turma de origem.");
-    if (destinos.length === 0) return setErro("Selecione ao menos uma turma de destino.");
-    try {
-      const resultado = clonarEstruturaMatriz(projeto, origem, destinos, manterProfessores);
-      if (resultado.idsEventosCriados.length === 0) {
-        return setErro("A turma de origem não possui eventos para copiar ou os destinos são inválidos.");
-      }
-      const motivo = aoConcluir(
-        resultado.projeto,
-        `${contar(resultado.idsEventosCriados.length, "evento copiado", "eventos copiados")}${manterProfessores ? "" : ", sem professor"}.`,
-      );
-      if (motivo) return setErro(motivo);
-      aoMudarAberto(false);
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Falha ao copiar estrutura.");
-    }
-  };
-
-  return (
-    <Dialogo
-      aberto
-      aoMudarAberto={aoMudarAberto}
-      titulo="Copiar entre turmas"
-      largura="md"
-      erro={erro}
-      rodape={
-        <>
-          <Botao variante="secundario" onClick={() => aoMudarAberto(false)}>
-            Cancelar
-          </Botao>
-          <Botao variante="primario" onClick={clonar}>
-            Copiar
-          </Botao>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <Campo id="clonar-origem" rotulo="De">
-          <Seletor
-            id="clonar-origem"
-            valor={origem}
-            aoMudarValor={(valor) => {
-              setOrigem(valor);
-              setDestinos((atual) => atual.filter((id) => id !== valor));
-            }}
-            opcoes={projeto.entidades.turmas.map((t) => ({ valor: t.id, rotulo: t.nome }))}
-          />
-        </Campo>
-        <fieldset>
-          <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">
-            Para
-          </legend>
-          <div className="rolagem-fina grid max-h-44 gap-1 overflow-y-auto rounded-md border border-borda p-2 sm:grid-cols-2">
-            {projeto.entidades.turmas
-              .filter((t) => t.id !== origem)
-              .map((turma) => (
-                <label key={turma.id} className="inline-flex min-h-8 items-center gap-1.5 text-sm text-tinta toque:min-h-11">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-[#008241]"
-                    checked={destinos.includes(turma.id)}
-                    onChange={(e) =>
-                      setDestinos(e.target.checked ? [...destinos, turma.id] : destinos.filter((id) => id !== turma.id))
-                    }
-                  />
-                  {turma.nome}
-                </label>
-              ))}
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">
-            Professores
-          </legend>
-          <div className="flex flex-col gap-1.5">
-            <label className="inline-flex min-h-8 items-center gap-2 text-sm text-tinta toque:min-h-11">
-              <input
-                type="radio"
-                name="clonar-professores"
-                className="size-4 accent-[#008241]"
-                checked={manterProfessores}
-                onChange={() => setManterProfessores(true)}
-              />
-              Manter os mesmos
-            </label>
-            <label className="inline-flex min-h-8 items-center gap-2 text-sm text-tinta toque:min-h-11">
-              <input
-                type="radio"
-                name="clonar-professores"
-                className="size-4 accent-[#008241]"
-                checked={!manterProfessores}
-                onChange={() => setManterProfessores(false)}
-              />
-              Deixar a definir
-            </label>
-          </div>
-        </fieldset>
-      </div>
-    </Dialogo>
-  );
-}
-
-export function TelaMatriz() {
-  const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
-  // A vista inicial depende da tela, mas não muda com ela: girar o celular fecharia a célula em edição.
-  const telaPequena = useTelaPequena();
-  const [vista, setVista] = useState<"planilha" | "eventos">(telaPequena ? "eventos" : "planilha");
-  // No celular a lista começa recolhida, uma linha por turma: são centenas de eventos.
-  const [gruposAbertosDeInicio] = useState(!telaPequena);
-  const [gruposAlternados, setGruposAlternados] = useState<ReadonlySet<string>>(new Set());
-  const [dialogoEvento, setDialogoEvento] = useState(false);
-  const [eventoEditando, setEventoEditando] = useState<EventoMatriz | null>(null);
-  const [dialogoClonar, setDialogoClonar] = useState(false);
-  const { aviso, avisar, gravar, tentarGravar } = useEdicao();
-
-  const prontidao = useMemo(() => (projeto ? calcularProntidao(projeto) : null), [projeto]);
-  const saldosProfessores = useMemo(() => {
-    const mapa = new Map<string, { saldoFolga: number }>();
-    if (prontidao) for (const p of prontidao.professores) mapa.set(p.idProfessor, { saldoFolga: p.saldoFolga });
-    return mapa;
-  }, [prontidao]);
-
-  if (!projeto || !prontidao) return null;
-
-  const cargaPorTurma = new Map(prontidao.turmas.map((t) => [t.idTurma, t]));
-  const alternarGrupo = (chave: string) =>
-    setGruposAlternados((atual) => {
-      const novo = new Set(atual);
-      if (!novo.delete(chave)) novo.add(chave);
-      return novo;
-    });
-
-  const removerEvento = (id: string) => {
-    if (projeto.matrizCurricular.length <= 1) {
-      avisar("erro", "A matriz curricular precisa manter ao menos um evento.");
+  const mudarDisciplina = (idDisciplina: string) => {
+    if (!evento.id) {
+      const turma = turmas.find(({ id }) => id === evento.idTurmas[0]);
+      setEscolhido({ ...proporEvento(projeto, idDisciplina, turma), idTurmas: evento.idTurmas });
       return;
     }
-    const copia = structuredClone(projeto);
-    copia.matrizCurricular = copia.matrizCurricular.filter((e) => e.id !== id);
-    gravar(copia, "Evento removido da matriz.");
+    const daNova = new Set(
+      cadastro.filter((item) => item.disciplinasHabilitadas.includes(idDisciplina)).map(({ id }) => id),
+    );
+    mudar({ idDisciplina, idProfessores: evento.idProfessores.filter((id) => daNova.has(id)) });
   };
+  const mudarGeminacao = (modoGeminacao: EventoMatriz["modoGeminacao"]) =>
+    mudar({ modoGeminacao, padraoBlocos: blocosComuns(modoGeminacao, evento.aulasSemanais) });
 
-  const professoresSobrecarregados = prontidao.professores.filter((p) => p.estado === "vermelho");
+  const salvar = () => {
+    if (evento.idTurmas.length === 0) return setErro("Escolha a turma.");
+    if (evento.idProfessores.length === 0) return setErro("Escolha o professor.");
+    const passamADar = cadastro.filter(({ id }) => evento.idProfessores.includes(id) && !habilitados.has(id));
+    concluir(
+      (rascunho) => guardarEvento(rascunho, evento),
+      passamADar.length > 0
+        ? `${enumerar(passamADar.map(({ nome }) => nome))} ${passamADar.length > 1 ? "passam" : "passa"} a dar ${disciplina.nome}.`
+        : undefined,
+    );
+  };
+  const excluir = () =>
+    concluir((rascunho) => {
+      rascunho.matrizCurricular = rascunho.matrizCurricular.filter(({ id }) => id !== evento.id);
+    }, `${disciplina.nome} de ${nomesTurmas(projeto, evento)} saiu da matriz.`);
 
   return (
-    <div className="flex flex-col gap-4">
-      <CabecalhoPagina
-        titulo="Matriz curricular"
-        acoes={
-          <>
-            <Botao variante="secundario" onClick={() => setDialogoClonar(true)}>
-              <Copy aria-hidden="true" size={15} />
-              Copiar entre turmas
-            </Botao>
-            <Botao
-              variante="primario"
-              onClick={() => {
-                setEventoEditando(null);
-                setDialogoEvento(true);
-              }}
-            >
-              <Plus aria-hidden="true" size={16} />
-              Novo evento
-            </Botao>
-          </>
-        }
-      />
-
-      {aviso}
-
-      <Abas value={vista} onValueChange={(valor) => setVista(valor as "planilha" | "eventos")}>
-        <AbasLista>
-          <Aba value="planilha">Planilha</Aba>
-          <Aba value="eventos">Lista</Aba>
-        </AbasLista>
-
-        <PainelAba value="planilha" className="pt-4">
-          <ContainerTabela
-            legenda="Matriz curricular cruzada entre turmas e disciplinas"
-            containerClassName="max-h-[62dvh]"
-          >
-            <CabecalhoTabela>
-              <tr role="row">
-                <CelulaCabecalho className="sticky left-0 z-20 min-w-[7rem] bg-papel sm:min-w-[9rem]">
-                  Turma
-                </CelulaCabecalho>
-                {projeto.entidades.disciplinas.map((disciplina) => {
-                  const cores = coresDisciplinaParaFundo(disciplina.corHex);
-                  return (
-                    <CelulaCabecalho key={disciplina.id} className="min-w-[7rem] align-bottom">
-                      <Etiqueta
-                        variante="disciplina"
-                        fundo={cores.fundo}
-                        texto={cores.texto}
-                        className="whitespace-normal"
-                      >
-                        {disciplina.nome}
-                      </Etiqueta>
-                    </CelulaCabecalho>
-                  );
-                })}
-              </tr>
-            </CabecalhoTabela>
-            <tbody role="rowgroup">
-              {projeto.entidades.turmas.map((turma) => (
-                <LinhaTabela key={turma.id}>
-                  <CelulaCabecalhoLinha className="sticky left-0 z-10 bg-painel">
-                    <span className="block max-w-[6rem] truncate sm:max-w-[9rem]">{turma.nome}</span>
-                    <CargaTurma carga={cargaPorTurma.get(turma.id)!} />
-                  </CelulaCabecalhoLinha>
-                  {projeto.entidades.disciplinas.map((disciplina) => {
-                    const eventosCelula = projeto.matrizCurricular.filter(
-                      (e) => e.idDisciplina === disciplina.id && e.idTurmas.includes(turma.id),
-                    );
-                    const totalAulas = eventosCelula.reduce((s, e) => s + e.aulasSemanais, 0);
-                    const professores = [...new Set(eventosCelula.flatMap((e) => e.idProfessores))];
-                    return (
-                      <CelulaTabela key={disciplina.id} className="p-1">
-                        <Popovero
-                          titulo={`${turma.nome} · ${disciplina.nome}`}
-                          gatilho={
-                            eventosCelula.length === 0 ? (
-                              <span className="flex min-h-12 w-full min-w-[6rem] items-center justify-center rounded-sm border border-dashed border-borda bg-painel text-tinta-auxiliar hover:border-marca hover:text-marca-texto">
-                                <Plus aria-hidden="true" size={14} />
-                                <span className="sr-only">Adicionar</span>
-                              </span>
-                            ) : (
-                              <span className="flex min-h-12 w-full min-w-[6rem] gap-1.5 rounded-sm border border-borda bg-painel px-1.5 py-1 text-left hover:border-marca hover:bg-marca-tinta/30">
-                                <span className="text-sm font-semibold leading-tight tabular-nums text-tinta">
-                                  {totalAulas}
-                                  <span className="sr-only">{totalAulas === 1 ? " aula" : " aulas"}</span>
-                                </span>
-                                <span className="line-clamp-2 self-start pt-px text-xs leading-tight text-tinta-secundaria">
-                                  {nomesProfessores(projeto, professores)}
-                                </span>
-                              </span>
-                            )
-                          }
-                          classNameGatilho="w-full"
-                        >
-                          {(fechar) => (
-                            <EditorCelula
-                              projeto={projeto}
-                              turma={turma}
-                              disciplinaId={disciplina.id}
-                              eventos={eventosCelula}
-                              saldos={saldosProfessores}
-                              fechar={fechar}
-                              aoGravar={tentarGravar}
-                            />
-                          )}
-                        </Popovero>
-                      </CelulaTabela>
-                    );
-                  })}
-                </LinhaTabela>
-              ))}
-            </tbody>
-          </ContainerTabela>
-        </PainelAba>
-
-        <PainelAba value="eventos" className="pt-4">
-          {projeto.matrizCurricular.length === 0 ? (
-            <EstadoVazio
-              titulo="Nenhum evento na matriz"
-              descricao="Cada evento junta disciplina, turmas, professores e número de aulas por semana."
-            />
-          ) : (
-            <ContainerTabela legenda="Eventos da matriz, por turma" emCartoes>
-              <CabecalhoTabela>
-                <tr role="row">
-                  <CelulaCabecalho>Disciplina</CelulaCabecalho>
-                  <CelulaCabecalho className="text-right">Aulas</CelulaCabecalho>
-                  <CelulaCabecalho>Professores</CelulaCabecalho>
-                  <CelulaCabecalho>Blocos e sala</CelulaCabecalho>
-                  <CelulaCabecalho>
-                    <span className="sr-only">Ações</span>
-                  </CelulaCabecalho>
-                </tr>
-              </CabecalhoTabela>
-              {agruparPorTurmas(projeto, prontidao.turmas).map((grupo) => {
-                const aberto = gruposAbertosDeInicio !== gruposAlternados.has(grupo.chave);
-                return (
-                  <tbody key={grupo.chave} role="rowgroup">
-                    <LinhaTabela className="border-b bg-papel">
-                      <th
-                        scope="rowgroup"
-                        role="rowheader"
-                        colSpan={5}
-                        data-celula="grupo"
-                        className="p-0 text-left font-semibold text-tinta"
-                      >
-                        <button
-                          type="button"
-                          aria-expanded={aberto}
-                          onClick={() => alternarGrupo(grupo.chave)}
-                          className="flex min-h-10 w-full items-center gap-2 px-2.5 text-left text-sm toque:min-h-12 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco"
-                        >
-                          <ChevronRight
-                            aria-hidden="true"
-                            size={16}
-                            className={cn("text-tinta-auxiliar transition-transform", aberto && "rotate-90")}
-                          />
-                          <span className="min-w-0 flex-1">{grupo.titulo}</span>
-                          {grupo.carga ? <CargaTurma carga={grupo.carga} /> : null}
-                        </button>
-                      </th>
-                    </LinhaTabela>
-                    {aberto
-                      ? grupo.eventos.map((evento) => {
-                          const disciplina = projeto.entidades.disciplinas.find((d) => d.id === evento.idDisciplina);
-                          const cores = coresDisciplinaParaFundo(disciplina?.corHex ?? "#EEF0ED");
-                          const nome = disciplina?.nome ?? evento.idDisciplina;
-                          const detalhes = particularidades(projeto, evento);
-                          return (
-                            <LinhaTabela key={evento.id}>
-                              <CelulaTabela data-celula="titulo">
-                                <Etiqueta variante="disciplina" fundo={cores.fundo} texto={cores.texto}>
-                                  {nome}
-                                </Etiqueta>
-                              </CelulaTabela>
-                              <CelulaTabela className="text-right tabular-nums">
-                                {evento.aulasSemanais}
-                                <span className="hidden cartao:inline">
-                                  {evento.aulasSemanais === 1 ? " aula" : " aulas"}
-                                </span>
-                              </CelulaTabela>
-                              <CelulaTabela className={evento.idProfessores.length === 0 ? "text-atencao-texto" : undefined}>
-                                {nomesProfessores(projeto, evento.idProfessores)}
-                              </CelulaTabela>
-                              <CelulaTabela
-                                data-celula={detalhes ? undefined : "so-tabela"}
-                                className="text-tinta-secundaria"
-                              >
-                                {detalhes}
-                              </CelulaTabela>
-                              <CelulaTabela data-celula="acoes">
-                                <div className="flex justify-end gap-1">
-                                  <BotaoDica
-                                    rotulo={`Editar ${nome}`}
-                                    tamanhoIcone="sm"
-                                    onClick={() => {
-                                      setEventoEditando(evento);
-                                      setDialogoEvento(true);
-                                    }}
-                                  >
-                                    <Pencil aria-hidden="true" size={14} />
-                                  </BotaoDica>
-                                  <BotaoDica
-                                    rotulo={`Remover ${nome}`}
-                                    tamanhoIcone="sm"
-                                    onClick={() => removerEvento(evento.id)}
-                                  >
-                                    <Trash2 aria-hidden="true" size={14} />
-                                  </BotaoDica>
-                                </div>
-                              </CelulaTabela>
-                            </LinhaTabela>
-                          );
-                        })
-                      : null}
-                  </tbody>
-                );
-              })}
-            </ContainerTabela>
-          )}
-        </PainelAba>
-      </Abas>
-
-      {professoresSobrecarregados.length > 0 ? (
-        <p
-          role="alert"
-          className="sticky bottom-[var(--altura-nav)] z-20 -mx-3 border-t border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs font-medium text-erro-texto max-md:line-clamp-2 sm:-mx-4 sm:px-4 md:truncate tela-baixa:static"
-        >
-          {professoresSobrecarregados.slice(0, 4).map((p) => `${p.nome}: ${descreverCarga(p)}`).join("; ")}
-          {professoresSobrecarregados.length > 4 ? ` e mais ${professoresSobrecarregados.length - 4}` : ""}
-        </p>
-      ) : null}
-
-      {dialogoEvento ? (
-        <DialogoEvento
-          key={eventoEditando?.id ?? "novo-evento"}
-          projeto={projeto}
-          eventoInicial={eventoEditando}
-          aoMudarAberto={(aberto) => {
-            setDialogoEvento(aberto);
-            if (!aberto) setEventoEditando(null);
-          }}
-          aoConcluir={tentarGravar}
+    <Dialogo
+      titulo={evento.id ? "Editar evento" : "Novo evento"}
+      aoFechar={aoFechar}
+      aoConfirmar={salvar}
+      aoExcluir={evento.id ? excluir : undefined}
+      erro={erro}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Campo id="evento-disciplina" rotulo="Disciplina">
+          <Seletor
+            id="evento-disciplina"
+            valor={disciplina.id}
+            aoMudarValor={mudarDisciplina}
+            opcoes={disciplinas.map(({ id, nome }) => ({ valor: id, rotulo: nome }))}
+          />
+        </Campo>
+        <Campo id="evento-aulas" rotulo="Aulas por semana">
+          <EntradaNumerica
+            id="evento-aulas"
+            minimo={1}
+            maximo={50}
+            valor={evento.aulasSemanais}
+            aoMudarValor={(aulasSemanais) => mudar({ aulasSemanais })}
+          />
+        </Campo>
+        <SeletorDeVarios
+          id="evento-turma"
+          rotulo="Turma"
+          acrescentar="Juntar outra turma"
+          opcoes={turmas.map(({ id, nome }) => ({ valor: id, rotulo: nome }))}
+          escolhidos={evento.idTurmas}
+          aoMudar={(idTurmas) => mudar({ idTurmas })}
         />
-      ) : null}
-      {dialogoClonar ? (
-        <DialogoClonar
-          projeto={projeto}
-          aoMudarAberto={setDialogoClonar}
-          aoConcluir={tentarGravar}
+        <SeletorDeVarios
+          id="evento-professor"
+          rotulo="Professor"
+          acrescentar="Acrescentar professor"
+          opcoes={[
+            ...opcoesDeProfessores(true),
+            { grupo: `Ainda não dão ${disciplina.nome}`, opcoes: opcoesDeProfessores(false) },
+          ]}
+          escolhidos={evento.idProfessores}
+          aoMudar={(idProfessores) => mudar({ idProfessores })}
         />
-      ) : null}
-    </div>
+        <Campo id="evento-sala" rotulo="Sala" className="sm:col-span-2">
+          <SelecaoDeSala
+            projeto={projeto}
+            requisito={evento.requisitoSala}
+            aoMudar={(requisitoSala) => mudar({ requisitoSala })}
+          />
+        </Campo>
+        <Recolhido titulo="Geminação e limite por dia" resumo={descreverRitmo(evento)} className="sm:col-span-2">
+          <div className="grid gap-3 p-3 sm:grid-cols-2">
+            <Campo id="evento-geminacao" rotulo="Aulas geminadas">
+              <Seletor
+                id="evento-geminacao"
+                valor={evento.modoGeminacao}
+                aoMudarValor={(modo) => mudarGeminacao(modo as EventoMatriz["modoGeminacao"])}
+                opcoes={opcoesDe(ROTULOS_GEMINACAO)}
+              />
+            </Campo>
+            {usaBlocos(evento.modoGeminacao) ? (
+              <Campo id="evento-blocos" rotulo="Blocos">
+                <Seletor
+                  id="evento-blocos"
+                  valor={[...evento.padraoBlocos].sort((a, b) => b - a).join(";")}
+                  aoMudarValor={(valor) => mudar({ padraoBlocos: valor.split(";").map(Number) })}
+                  opcoes={arranjosDeBlocos(evento.aulasSemanais).map((blocos) => ({
+                    valor: blocos.join(";"),
+                    rotulo: descreverBlocos(blocos, true),
+                  }))}
+                />
+              </Campo>
+            ) : null}
+            <Campo id="evento-maximo" rotulo="Máximo por dia">
+              <EntradaNumerica
+                id="evento-maximo"
+                minimo={1}
+                maximo={Math.min(15, evento.aulasSemanais)}
+                valor={evento.maximoAulasPorDia}
+                aoMudarValor={(maximoAulasPorDia) => mudar({ maximoAulasPorDia })}
+              />
+            </Campo>
+            {evento.modoGeminacao === "livre" ? null : (
+              <Opcao
+                rotulo="Pode dividir bloco no intervalo"
+                className="sm:col-span-2"
+                marcado={evento.permiteDividirNoIntervalo}
+                aoMudarMarcado={(permiteDividirNoIntervalo) => mudar({ permiteDividirNoIntervalo })}
+              />
+            )}
+          </div>
+        </Recolhido>
+      </div>
+    </Dialogo>
+  );
+}
+
+function nomesTurmas({ entidades }: ProjetoGrade, { idTurmas }: EventoMatriz): string {
+  return enumerar(entidades.turmas.filter(({ id }) => idTurmas.includes(id)).map(({ nome }) => nome));
+}
+
+/** A sala do evento em uma lista só, com o identificador depois dos dois-pontos quando ela é uma sala ou um grupo. */
+function SelecaoDeSala({
+  projeto,
+  requisito,
+  aoMudar,
+  ...props
+}: {
+  projeto: ProjetoGrade;
+  requisito: EventoMatriz["requisitoSala"];
+  aoMudar: (requisito: EventoMatriz["requisitoSala"]) => void;
+}) {
+  const { salas, gruposRecursos } = projeto.entidades;
+  const { modo, idSala, idGrupoRecursos } = requisito;
+  return (
+    <Seletor
+      {...props}
+      id="evento-sala"
+      valor={[modo, idSala ?? idGrupoRecursos].filter(Boolean).join(":")}
+      aoMudarValor={(valor) => {
+        const [novoModo, ...resto] = valor.split(":");
+        const id = resto.join(":");
+        if (novoModo === "sala_especifica") aoMudar({ modo: novoModo, idSala: id });
+        else if (novoModo === "grupo_recursos") aoMudar({ modo: novoModo, idGrupoRecursos: id });
+        else aoMudar({ modo: novoModo as "sala_base" | "qualquer" });
+      }}
+      opcoes={[
+        { valor: "sala_base", rotulo: "Sala base da turma" },
+        { valor: "qualquer", rotulo: "Qualquer sala" },
+        ...(gruposRecursos.length > 0
+          ? [
+              {
+                grupo: "Uma livre do grupo",
+                opcoes: gruposRecursos.map(({ id, nome }) => ({ valor: `grupo_recursos:${id}`, rotulo: nome })),
+              },
+            ]
+          : []),
+        {
+          grupo: "Sempre a mesma sala",
+          opcoes: salas.map(({ id, nome }) => ({ valor: `sala_especifica:${id}`, rotulo: nome })),
+        },
+      ]}
+    />
+  );
+}
+
+function DialogoCopia({ projeto, aoFechar }: EditorProps) {
+  const { turmas } = projeto.entidades;
+  const [origem, setOrigem] = useState(turmas[0]!.id);
+  const [destinos, setDestinos] = useState<string[]>([]);
+  const [manterProfessores, setManterProfessores] = useState(true);
+  const { erro, setErro, concluir } = useEdicaoNoDialogo(aoFechar);
+
+  const copiar = () => {
+    if (destinos.length === 0) return setErro("Escolha ao menos uma turma de destino.");
+    const { eventos, professores } = eventosCopiados(projeto, origem, destinos, manterProfessores);
+    if (eventos.length === 0) return setErro("Não há o que copiar: os destinos já têm todas as disciplinas da origem.");
+    concluir((rascunho) => {
+      rascunho.entidades.professores.push(...professores);
+      rascunho.matrizCurricular.push(...eventos);
+    }, `${contar(eventos.length, "evento copiado", "eventos copiados")}.`);
+  };
+
+  return (
+    <Dialogo
+      titulo="Copiar entre turmas"
+      descricao="Disciplinas que o destino já tem não são copiadas."
+      largura="sm"
+      aoFechar={aoFechar}
+      aoConfirmar={copiar}
+      confirmar="Copiar"
+      erro={erro}
+    >
+      <div className="grid gap-3">
+        <Campo id="copia-origem" rotulo="De">
+          <Seletor
+            id="copia-origem"
+            valor={origem}
+            aoMudarValor={(id) => {
+              setOrigem(id);
+              setDestinos(destinos.filter((destino) => destino !== id));
+            }}
+            opcoes={turmas.map(({ id, nome }) => ({ valor: id, rotulo: nome }))}
+          />
+        </Campo>
+        <fieldset>
+          <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">Para</legend>
+          <SeletorMultiplo
+            id="copia-destinos"
+            opcoes={turmas.filter(({ id }) => id !== origem).map(({ id, nome }) => ({ valor: id, rotulo: nome }))}
+            selecionados={destinos}
+            aoMudarSelecionados={setDestinos}
+            placeholderBusca="Buscar turma"
+          />
+        </fieldset>
+        <Opcao rotulo="Manter os professores" marcado={manterProfessores} aoMudarMarcado={setManterProfessores} />
+      </div>
+    </Dialogo>
   );
 }

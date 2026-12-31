@@ -1,78 +1,78 @@
 "use client";
 
-import { useCallback } from "react";
+// Gravação do projeto a pedido das telas. O que mudou vai para o aviso, com o Desfazer. A recusa, que não muda
+// nada, aparece onde a pessoa está: no diálogo que pediu a edição ou, sem um, no aviso.
+import { useState } from "react";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
-import { descreverEdicao, useArmazenamentoProjeto } from "../estado/armazenamento";
-import { useInterfaceGrade } from "../estado/interface-grade";
-import { useAviso } from "./ui/aviso";
+import { excluirDoCadastro, porQueNaoExcluir, type Cadastro } from "../dominio/cadastros";
+import { useArmazenamentoProjeto } from "../estado/armazenamento";
+import { avisar, limparAviso, type Aviso } from "../estado/aviso";
 
-type Edicao = ProjetoGrade | ((rascunho: ProjetoGrade) => void);
-type Operacao = { ok: true; projeto: ProjetoGrade; descricao: string } | { ok: false; motivo: string };
+/** O projeto já mudado, a função que o muda ou a operação que o domínio preparou. */
+type Edicao =
+  | ProjetoGrade
+  | ((rascunho: ProjetoGrade) => void)
+  | { ok: true; projeto: ProjetoGrade; descricao: string }
+  | { ok: false; motivo: string };
 
-function aplicarEdicao(edicao: Edicao) {
-  const { alterarProjeto, substituirProjeto } = useArmazenamentoProjeto.getState();
-  return typeof edicao === "function" ? alterarProjeto(edicao) : substituirProjeto(edicao);
-}
-
-/**
- * Edição do projeto com retorno na própria tela. Uma edição recusada não muda nada: `gravar` mostra o
- * motivo na página; `tentarGravar` o devolve, para o diálogo que pediu a edição continuar aberto com ele.
- */
-export function useEdicao() {
-  const retorno = useAviso();
-  const { avisar, limparAviso } = retorno;
-
-  const tentarGravar = useCallback(
-    (edicao: Edicao, mensagem?: string): string | null => {
-      const resultado = aplicarEdicao(edicao);
-      if (!resultado.ok) return resultado.motivo;
-      const { tipo, texto } = descreverEdicao(resultado, mensagem);
-      if (texto) avisar(tipo, texto);
-      else limparAviso();
-      return null;
-    },
-    [avisar, limparAviso],
-  );
-
-  const gravar = useCallback(
-    (edicao: Edicao, mensagem?: string): boolean => {
-      const motivo = tentarGravar(edicao, mensagem);
-      if (motivo) avisar("erro", motivo);
-      return motivo === null;
-    },
-    [avisar, tentarGravar],
-  );
-
-  return { ...retorno, gravar, tentarGravar };
-}
-
-/** Grava uma operação da grade e devolve como contá-la. */
-export function gravarOperacao(operacao: Operacao) {
-  return operacao.ok
-    ? descreverEdicao(aplicarEdicao(operacao.projeto), operacao.descricao)
-    : descreverEdicao(operacao);
-}
-
-/** Grava uma operação e a conta no aviso da grade. Devolve o motivo quando ela é recusada. */
-export function aplicarNaGrade(operacao: Operacao): string | null {
-  const retorno = gravarOperacao(operacao);
-  const { notificar } = useInterfaceGrade.getState();
-  if (retorno.tipo === "erro") {
-    notificar(retorno);
-    return retorno.texto;
-  }
+/** O “Desfazer” do aviso de uma edição. Se outra vier depois, ele diz que já não vale. */
+function desfazerEstaEdicao(): NonNullable<Aviso["acao"]> {
   const gravado = useArmazenamentoProjeto.getState().projetoAtivo;
-  notificar({
-    ...retorno,
-    aoDesfazer: () => {
-      const { projetoAtivo, desfazer } = useArmazenamentoProjeto.getState();
-      if (projetoAtivo !== gravado) {
-        notificar({ tipo: "info", texto: "Houve outra edição depois desta. Use o Desfazer da barra." });
-        return;
-      }
-      desfazer();
-      notificar({ tipo: "sucesso", texto: "Operação desfeita." });
-    },
-  });
+  const aoTocar = () => {
+    const { projetoAtivo, desfazer } = useArmazenamentoProjeto.getState();
+    if (projetoAtivo !== gravado) {
+      return avisar({ tipo: "erro", texto: "Houve outra edição depois desta. Use o Desfazer da barra." });
+    }
+    desfazer();
+    avisar({ tipo: "sucesso", texto: "Operação desfeita." });
+  };
+  return { rotulo: "Desfazer", aoTocar };
+}
+
+/** Devolve `null` quando grava, ou o motivo da recusa. */
+function tentarGravar(edicao: Edicao, mensagem?: string): string | null {
+  if (typeof edicao === "object" && "ok" in edicao) {
+    return edicao.ok ? tentarGravar(edicao.projeto, edicao.descricao) : edicao.motivo;
+  }
+  const { alterarProjeto, substituirProjeto } = useArmazenamentoProjeto.getState();
+  const resultado = typeof edicao === "function" ? alterarProjeto(edicao) : substituirProjeto(edicao);
+  if (!resultado.ok) return resultado.motivo;
+  const texto = [mensagem, resultado.aviso].filter(Boolean).join(" ");
+  if (texto) avisar({ tipo: resultado.aviso ? "atencao" : "sucesso", texto, acao: desfazerEstaEdicao() });
+  else limparAviso();
   return null;
+}
+
+/** Edição pedida na própria página. Devolve se gravou. */
+export function gravar(edicao: Edicao, mensagem?: string): boolean {
+  const motivo = tentarGravar(edicao, mensagem);
+  if (motivo) avisar({ tipo: "erro", texto: motivo });
+  return motivo === null;
+}
+
+/** O que todo editor em diálogo recebe da tela que o abre. */
+export interface EditorProps {
+  projeto: ProjetoGrade;
+  aoFechar: () => void;
+}
+
+/** Edição pedida por um diálogo ou painel, que mostra o `erro`. `concluir` e `excluir` o fecham quando gravam. */
+export function useEdicaoNoDialogo(aoFechar: () => void) {
+  const [erro, setErro] = useState<string | null>(null);
+  const tentar = (edicao: Edicao, mensagem?: string): boolean => {
+    const motivo = tentarGravar(edicao, mensagem);
+    setErro(motivo);
+    return motivo === null;
+  };
+  const concluir = (edicao: Edicao, mensagem?: string): boolean => {
+    const gravou = tentar(edicao, mensagem);
+    if (gravou) aoFechar();
+    return gravou;
+  };
+  const excluir = (cadastro: Cadastro, { id, nome }: { id: string; nome: string }) => {
+    const motivo = porQueNaoExcluir(useArmazenamentoProjeto.getState().projetoAtivo!, cadastro, id);
+    if (motivo) setErro(motivo);
+    else concluir((rascunho) => excluirDoCadastro(rascunho, cadastro, id), `${nome} saiu do cadastro.`);
+  };
+  return { erro, setErro, tentar, concluir, excluir };
 }

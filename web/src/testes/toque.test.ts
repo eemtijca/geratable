@@ -54,15 +54,12 @@ describe("largura do documento no celular", () => {
     expect(semRecorte).toEqual([]);
   });
 
-  it("as três visões semanais dividem a largura por igual em vez de crescer com o texto", () => {
+  it("a semana divide a largura por igual em vez de crescer com o texto", () => {
     expect(larguraMinimaSemana(5)).toBe(721);
     expect(larguraMinimaSemana(6)).toBe(846);
     const tabela = ler("componentes", "grade", "tabela-semana.tsx");
     expect(tabela).toMatch(/<table[^>]*table-fixed/);
     expect(tabela).toContain("larguraMinimaSemana(dias.length)");
-    for (const visao of ["visao-turma.tsx", "visao-professor.tsx", "visao-sala.tsx"]) {
-      expect(ler("componentes", "grade", visao), visao).toContain("<TabelaSemana");
-    }
   });
 
   it("nome no limite do contrato quebra a linha em vez de alargar a página ou espremer o ícone", () => {
@@ -75,13 +72,6 @@ describe("largura do documento no celular", () => {
       expect(blocosQueEnvolvem(CSS, regra)).toEqual(["@layer base", seletor]);
     }
   });
-
-  it("tabelas viram cartões pela largura do contêiner, não pela da janela", () => {
-    const envoltorios = blocosQueEnvolvem(CSS, "padding: 0.5rem var(--largura-acoes");
-    expect(envoltorios[0]).toBe("@container tabela (width < 44rem)");
-    expect(CSS).toMatch(/@custom-variant cartao\s*\{\s*@container tabela \(width < 44rem\)/);
-    expect(ler("componentes", "ui", "tabela.tsx")).toContain("@container/tabela");
-  });
 });
 
 describe("campos no toque", () => {
@@ -92,24 +82,19 @@ describe("campos no toque", () => {
     expect(envoltorios.some((bloco) => bloco.startsWith("@layer"))).toBe(false);
   });
 
-  it("guardam o texto digitado em vez de converter a cada tecla", () => {
+  it("todo campo numérico guarda o texto digitado em vez de converter a cada tecla", () => {
     // Converter na hora recusa o campo vazio e impede apagar o número antes de digitar o novo.
-    // `EntradaNumerica` é o único lugar que converte, porque mantém o texto intermediário à parte.
-    const camposNumericos = listarTsx(path.join(FONTES, "componentes"))
-      .filter((arquivo) => path.basename(arquivo) !== "entrada-numerica.tsx")
-      .flatMap((arquivo) =>
-        [...fs.readFileSync(arquivo, "utf8").matchAll(/<(?:Entrada|input)\b[\s\S]*?\/>/g)]
-          .filter(([elemento]) => elemento.includes('type="number"'))
-          .map(([elemento]) => ({ arquivo: path.basename(arquivo), elemento })),
-      );
-    expect(camposNumericos.length).toBeGreaterThan(10);
-    expect(camposNumericos.filter(({ elemento }) => /\b(?:Number|parseInt|parseFloat)\(/.test(elemento))).toEqual([]);
+    // `EntradaNumerica` mantém o texto intermediário à parte, e por isso é o único campo numérico.
+    const comCampoNumerico = listarTsx(path.join(FONTES, "componentes"))
+      .filter((arquivo) => fs.readFileSync(arquivo, "utf8").includes('type="number"'))
+      .map((arquivo) => path.basename(arquivo));
+    expect(comCampoNumerico).toEqual(["entrada-numerica.tsx"]);
   });
 });
 
 describe("gestos na grade e na disponibilidade", () => {
   it("o arraste por toque espera o dedo parar, e o do mouse começa pela distância", () => {
-    const fonte = ler("componentes", "grade", "workspace-grade.tsx");
+    const fonte = ler("componentes", "grade", "arraste.tsx");
     expect(fonte).toMatch(/useSensor\(MouseSensor,\s*\{\s*activationConstraint:\s*\{\s*distance:/);
     expect(fonte).toMatch(/useSensor\(TouchSensor,\s*\{\s*activationConstraint:\s*\{\s*delay:/);
     // O PointerSensor é cancelado assim que o navegador decide rolar a página.
@@ -118,7 +103,7 @@ describe("gestos na grade e na disponibilidade", () => {
 
   it("o ícone da célula de disponibilidade não recebe o toque", () => {
     // Pintar troca o ícone; se ele for o alvo, sai do documento e o restante do gesto se perde.
-    expect(ler("componentes", "cadastros", "professores.tsx")).toMatch(
+    expect(ler("componentes", "cadastros", "disponibilidade.tsx")).toMatch(
       /function IconeStatus[\s\S]{0,300}pointer-events-none/,
     );
   });

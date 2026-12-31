@@ -1,881 +1,227 @@
 "use client";
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
-import {
-  Ban,
-  Check,
-  Plus,
-  Star,
-  Trash2,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
+import { AvisoDoAplicativo } from "../avisos";
 import { CabecalhoPagina } from "../shell-projeto";
-import { useEdicao } from "../edicao";
+import { useEdicaoNoDialogo, type EditorProps } from "../edicao";
 import { Botao } from "../ui/botao";
-import { BotaoDica } from "../ui/dica";
 import { Dialogo } from "../ui/dialogo";
-import { Gaveta } from "../ui/gaveta";
 import { Campo, CampoBusca, Entrada, useBusca } from "../ui/entrada";
-import { useMidia, useTelaEstreita } from "../ui/midia";
+import { EntradaNumerica } from "../ui/entrada-numerica";
+import { Gaveta } from "../ui/gaveta";
+import { EstadoVazio, LinhaQueAbre, Lista } from "../ui/lista";
+import { useTelaEstreita } from "../ui/midia";
+import { Recolhido } from "../ui/recolhido";
+import { SeletorDeVarios } from "../ui/seletor-de-varios";
 import { cn } from "../ui/utilitarios";
 import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import { useInterfaceGrade } from "../../estado/interface-grade";
-import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { Professor } from "../../contratos/entidades";
-import {
-  bloquearDiaProfessor,
-  definirDisponibilidade,
-  inverterDisponibilidadeProfessor,
-  liberarTurnoProfessor,
-  type AlteracaoDisponibilidade,
-} from "../../dominio/operacoes";
+import { guardarNaLista, novoProfessor } from "../../dominio/cadastros";
 import { calcularProntidao, descreverCarga } from "../../dominio/prontidao";
-import { contar, gerarId, nomeDiaSemana, normalizarTexto } from "../../dominio/utilidades";
-
-type StatusDisponibilidade = "disponivel" | "indisponivel" | "preferencial";
-
-const ROTULO_STATUS: Record<StatusDisponibilidade, string> = {
-  disponivel: "Disponível",
-  indisponivel: "Indisponível",
-  preferencial: "Preferencial",
-};
-
-function chaveCelula(dia: number, idTurno: string, indice: number): string {
-  return `${dia}|${idTurno}|${indice}`;
-}
-
-function montarMapa(professor: Professor, projeto: ProjetoGrade): Map<string, StatusDisponibilidade> {
-  const mapa = new Map<string, StatusDisponibilidade>();
-  for (const dia of projeto.calendario.diasLetivos) {
-    for (const turno of projeto.calendario.turnos) {
-      for (const tempo of turno.tempos) {
-        mapa.set(chaveCelula(dia, turno.id, tempo.indice), "disponivel");
-      }
-    }
-  }
-  for (const item of professor.disponibilidade) {
-    mapa.set(chaveCelula(item.dia, item.idTurno, item.indiceTempo), item.status);
-  }
-  return mapa;
-}
-
-const ICONE_STATUS = { indisponivel: Ban, preferencial: Star, disponivel: Check } as const;
-
-/**
- * O ícone nunca é o alvo do toque: pintar troca o ícone, e um alvo removido do documento deixaria
- * de repassar à grade o resto do traço.
- */
-function IconeStatus({ status, tamanho = 13 }: { status: StatusDisponibilidade; tamanho?: number }) {
-  const Icone = ICONE_STATUS[status];
-  return <Icone aria-hidden="true" size={tamanho} className="pointer-events-none" />;
-}
-
-function carregarAlteracoesDeMapa(mapa: Map<string, StatusDisponibilidade>): AlteracaoDisponibilidade[] {
-  const alteracoes: AlteracaoDisponibilidade[] = [];
-  for (const [chave, status] of mapa) {
-    const [dia, idTurno, indice] = chave.split("|");
-    alteracoes.push({
-      dia: Number(dia),
-      idTurno: idTurno!,
-      indiceTempo: Number(indice),
-      status,
-    });
-  }
-  return alteracoes;
-}
-
-/** Tempo de dedo parado que separa pintar de rolar, e o quanto ele pode tremer nesse intervalo. */
-const ESPERA_PINTURA_NO_TOQUE_MS = 250;
-const TOLERANCIA_PINTURA_NO_TOQUE_PX = 8;
-
-function chaveParametrosProfessor(professor: Professor): string {
-  return [
-    professor.id,
-    professor.nome,
-    professor.disciplinasHabilitadas.join(","),
-    professor.cargaSemanalMinima,
-    professor.cargaSemanalMaxima,
-    professor.maximoAulasDiarias,
-    professor.maximoAulasConsecutivas,
-    professor.maximoDiasTrabalho,
-  ].join("|");
-}
-
-/** Edição de um professor. Devolve o motivo quando ela é recusada. */
-type AtualizarProfessor = (copia: ProjetoGrade, mensagem?: string) => string | null;
-
-function GradeDisponibilidade({
-  professor,
-  projeto,
-  aulasAtribuidas,
-  pincel,
-  aoMudarPincel,
-  aoAtualizar,
-}: {
-  professor: Professor;
-  projeto: ProjetoGrade;
-  aulasAtribuidas: number;
-  pincel: StatusDisponibilidade;
-  aoMudarPincel: (pincel: StatusDisponibilidade) => void;
-  aoAtualizar: AtualizarProfessor;
-}) {
-  const [erroDisponibilidade, setErroDisponibilidade] = useState<string | null>(null);
-  const toque = useMidia("(pointer: coarse)");
-  const tambemToque = useMidia("(any-pointer: coarse)");
-  const gradeRef = useRef<HTMLDivElement>(null);
-  const mapaDerivado = useMemo(() => montarMapa(professor, projeto), [professor, projeto]);
-  const [mapaLocal, setMapaLocal] = useState<Map<string, StatusDisponibilidade> | null>(null);
-  const mapaStatus = mapaLocal ?? mapaDerivado;
-  const mapaRef = useRef(mapaStatus);
-  const pintandoRef = useRef(false);
-  const alterouRef = useRef(false);
-  /** Onde o mouse ou a caneta desceu. O traço só começa no primeiro movimento; o clique pinta uma célula. */
-  const origemRef = useRef<{ x: number; y: number } | null>(null);
-
-  useEffect(() => {
-    mapaRef.current = mapaStatus;
-  }, [mapaStatus]);
-
-  const colunas = useMemo(
-    () =>
-      projeto.calendario.turnos.flatMap((turno) =>
-        turno.tempos.map((tempo) => ({
-          idTurno: turno.id,
-          nomeTurno: turno.nome,
-          indice: tempo.indice,
-          rotulo: tempo.rotulo,
-        })),
-      ),
-    [projeto.calendario.turnos],
-  );
-
-  const disponiveis = useMemo(() => {
-    let total = 0;
-    for (const status of mapaStatus.values()) if (status !== "indisponivel") total++;
-    return total;
-  }, [mapaStatus]);
-  const saldo = disponiveis - aulasAtribuidas;
-
-  const aplicarCelulas = (alteracoes: AlteracaoDisponibilidade[]) => {
-    if (alteracoes.length === 0) return;
-    const novo = new Map(mapaRef.current);
-    for (const alt of alteracoes) {
-      novo.set(chaveCelula(alt.dia, alt.idTurno, alt.indiceTempo), alt.status);
-    }
-    mapaRef.current = novo;
-    alterouRef.current = true;
-    setMapaLocal(novo);
-  };
-
-  /** Encerra o traço, e a grade volta a mostrar o que está salvo. Devolve se alguma célula foi pintada. */
-  const encerrarTraco = (): boolean => {
-    const pintou = alterouRef.current;
-    pintandoRef.current = false;
-    alterouRef.current = false;
-    setMapaLocal(null);
-    return pintou;
-  };
-
-  const gravarDisponibilidade = (montarCopia: () => ProjetoGrade) => {
-    try {
-      setErroDisponibilidade(aoAtualizar(montarCopia()));
-    } catch (e) {
-      setErroDisponibilidade(e instanceof Error ? e.message : "Falha ao salvar disponibilidade.");
-    }
-  };
-
-  const finalizarPintura = () => {
-    if (!pintandoRef.current || !encerrarTraco()) return;
-    gravarDisponibilidade(() =>
-      definirDisponibilidade(projeto, professor.id, carregarAlteracoesDeMapa(mapaRef.current)),
-    );
-  };
-
-  const pintarPorElemento = (clientX: number, clientY: number) => {
-    if (typeof document === "undefined") return;
-    const elemento = document.elementFromPoint(clientX, clientY);
-    const alvo = elemento?.closest<HTMLElement>("[data-celula-disponibilidade]");
-    if (!alvo) return;
-    const dia = Number(alvo.dataset.dia);
-    const idTurno = alvo.dataset.turno ?? "";
-    const indice = Number(alvo.dataset.indice);
-    if (!Number.isFinite(dia) || !idTurno || !Number.isFinite(indice)) return;
-    if (mapaRef.current.get(chaveCelula(dia, idTurno, indice)) !== pincel) {
-      aplicarCelulas([{ dia, idTurno, indiceTempo: indice, status: pincel }]);
-    }
-  };
-
-  const iniciarPintura = (clientX: number, clientY: number) => {
-    pintandoRef.current = true;
-    alterouRef.current = false;
-    pintarPorElemento(clientX, clientY);
-  };
-
-  /** Toque curto, clique ou teclado: pinta uma célula. Depois de um traço ela já está pintada. */
-  const pintarCelula = (dia: number, idTurno: string, indiceTempo: number) => {
-    if (mapaRef.current.get(chaveCelula(dia, idTurno, indiceTempo)) === pincel) return;
-    pintandoRef.current = true;
-    aplicarCelulas([{ dia, idTurno, indiceTempo, status: pincel }]);
-    finalizarPintura();
-  };
-
-  const aoSegurarNaGrade = useEffectEvent(iniciarPintura);
-  const aoArrastarNaGrade = useEffectEvent(pintarPorElemento);
-  const aoSoltarNaGrade = useEffectEvent(finalizarPintura);
-
-  // No toque, arrastar rola a grade e a gaveta; segurar por um instante e arrastar pinta. Os eventos
-  // são nativos porque só um `touchmove` não passivo consegue conter a rolagem durante o traço.
-  useEffect(() => {
-    const grade = gradeRef.current;
-    if (!grade) return;
-    let espera: number | undefined;
-    let origem = { x: 0, y: 0 };
-
-    const cancelarEspera = () => {
-      window.clearTimeout(espera);
-      espera = undefined;
-    };
-    const aoTocar = (evento: TouchEvent) => {
-      cancelarEspera();
-      aoSoltarNaGrade();
-      // Em tablets a caneta também gera toques, e então segue este caminho, não o do mouse.
-      origemRef.current = null;
-      const toqueInicial = evento.touches[0];
-      const naCelula = (evento.target as Element).closest("[data-celula-disponibilidade]");
-      if (evento.touches.length !== 1 || !toqueInicial || !naCelula) return;
-      origem = { x: toqueInicial.clientX, y: toqueInicial.clientY };
-      espera = window.setTimeout(() => {
-        espera = undefined;
-        aoSegurarNaGrade(origem.x, origem.y);
-      }, ESPERA_PINTURA_NO_TOQUE_MS);
-    };
-    const aoMover = (evento: TouchEvent) => {
-      const dedo = evento.touches[0];
-      if (!dedo) return;
-      if (pintandoRef.current) {
-        evento.preventDefault();
-        aoArrastarNaGrade(dedo.clientX, dedo.clientY);
-      } else if (
-        Math.hypot(dedo.clientX - origem.x, dedo.clientY - origem.y) > TOLERANCIA_PINTURA_NO_TOQUE_PX
-      ) {
-        cancelarEspera();
-      }
-    };
-    const aoSoltar = (evento: TouchEvent) => {
-      cancelarEspera();
-      if (!pintandoRef.current) return;
-      evento.preventDefault();
-      aoSoltarNaGrade();
-    };
-    const aoCancelar = () => {
-      cancelarEspera();
-      aoSoltarNaGrade();
-    };
-    // Segurar o dedo abre o menu de contexto em alguns navegadores e interromperia o traço.
-    const aoAbrirMenu = (evento: Event) => {
-      if (pintandoRef.current) evento.preventDefault();
-    };
-
-    grade.addEventListener("touchstart", aoTocar, { passive: true });
-    grade.addEventListener("touchmove", aoMover, { passive: false });
-    grade.addEventListener("touchend", aoSoltar);
-    grade.addEventListener("touchcancel", aoCancelar);
-    grade.addEventListener("contextmenu", aoAbrirMenu);
-    return () => {
-      cancelarEspera();
-      grade.removeEventListener("touchstart", aoTocar);
-      grade.removeEventListener("touchmove", aoMover);
-      grade.removeEventListener("touchend", aoSoltar);
-      grade.removeEventListener("touchcancel", aoCancelar);
-      grade.removeEventListener("contextmenu", aoAbrirMenu);
-    };
-  }, []);
-
-  const acaoAtalho = (tipo: "bloquear-dia" | "liberar-turno" | "inverter", valor = "") => {
-    encerrarTraco();
-    gravarDisponibilidade(() => {
-      if (tipo === "bloquear-dia") return bloquearDiaProfessor(projeto, professor.id, Number(valor));
-      if (tipo === "liberar-turno") return liberarTurnoProfessor(projeto, professor.id, valor);
-      return inverterDisponibilidadeProfessor(projeto, professor.id);
-    });
-  };
-
-  const turnosComTempos = projeto.calendario.turnos;
-
-  return (
-    <section aria-labelledby="titulo-disponibilidade" className="rounded-lg border border-borda bg-painel">
-      <div className="border-b border-borda px-3 py-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="titulo-disponibilidade" className="text-sm font-semibold text-tinta">
-            Disponibilidade
-          </h3>
-          <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center" role="group" aria-label="Pincel de disponibilidade">
-            {(Object.keys(ROTULO_STATUS) as StatusDisponibilidade[]).map((status) => (
-              <button
-                key={status}
-                type="button"
-                aria-pressed={pincel === status}
-                onClick={() => aoMudarPincel(status)}
-                className={
-                  pincel === status
-                    ? "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-marca bg-marca-tinta px-1.5 text-xs font-semibold text-marca-texto focus-visible:outline-2 focus-visible:outline-foco toque:min-h-11 max-sm:flex-col max-sm:gap-0.5 max-sm:py-1 sm:px-3.5"
-                    : "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-borda-controle bg-painel px-1.5 text-xs text-tinta-secundaria hover:bg-secundaria focus-visible:outline-2 focus-visible:outline-foco toque:min-h-11 max-sm:flex-col max-sm:gap-0.5 max-sm:py-1 sm:px-3.5"
-                }
-              >
-                <IconeStatus status={status} />
-                {ROTULO_STATUS[status]}
-              </button>
-            ))}
-          </div>
-        </div>
-        <p className="mt-1.5 text-xs text-tinta-secundaria">
-          {toque
-            ? "Toque para pintar. Para pintar várias, segure e arraste."
-            : `Clique ou arraste para pintar.${tambemToque ? " Com o dedo, segure antes de arrastar." : ""}`}
-        </p>
-        {erroDisponibilidade ? (
-          <p role="alert" className="mt-1.5 text-xs font-medium text-erro-texto">
-            {erroDisponibilidade}
-          </p>
-        ) : null}
-      </div>
-
-      <div className="rolagem-fina flex items-center gap-2 overflow-x-auto border-b border-borda bg-papel px-3 py-2 *:shrink-0 sm:flex-wrap">
-        <span className="text-xs font-semibold text-tinta-secundaria">Bloquear</span>
-        {projeto.calendario.diasLetivos.map((dia) => (
-          <Botao
-            key={dia}
-            tamanho="sm"
-            variante="secundario"
-            aria-label={`Bloquear ${nomeDiaSemana(dia)}`}
-            onClick={() => acaoAtalho("bloquear-dia", String(dia))}
-          >
-            {nomeDiaSemana(dia)}
-          </Botao>
-        ))}
-        <span className="ml-2 text-xs font-semibold text-tinta-secundaria">Liberar</span>
-        {turnosComTempos.map((turno) => (
-          <Botao
-            key={turno.id}
-            tamanho="sm"
-            variante="secundario"
-            aria-label={`Liberar ${turno.nome}`}
-            onClick={() => acaoAtalho("liberar-turno", turno.id)}
-          >
-            {turno.nome}
-          </Botao>
-        ))}
-        <Botao className="ml-2" tamanho="sm" variante="secundario" onClick={() => acaoAtalho("inverter")}>
-          Inverter tudo
-        </Botao>
-      </div>
-
-      <div
-        ref={gradeRef}
-        data-base-ui-swipe-ignore=""
-        className="rolagem-fina max-w-full select-none overflow-x-auto p-2 [-webkit-touch-callout:none]"
-      >
-        <table className="w-max border-collapse text-xs" aria-label={`Disponibilidade de ${professor.nome}`}>
-          <thead>
-            <tr>
-              <th scope="col" className="sticky left-0 z-10 border border-borda bg-papel px-2 py-1.5 text-left font-semibold text-tinta-secundaria">
-                Dia
-              </th>
-              {turnosComTempos.map((turno) => (
-                <th
-                  key={turno.id}
-                  scope="colgroup"
-                  colSpan={turno.tempos.length}
-                  className="border border-borda bg-papel px-2 py-1 text-center font-semibold text-tinta-secundaria"
-                >
-                  {turno.nome}
-                </th>
-              ))}
-            </tr>
-            <tr>
-              <th scope="col" className="sticky left-0 z-10 border border-borda bg-papel px-2 py-1">
-                <span className="sr-only">Dia letivo</span>
-              </th>
-              {colunas.map((col) => (
-                <th
-                  key={`${col.idTurno}-${col.indice}`}
-                  scope="col"
-                  className="min-w-9 border border-borda bg-papel px-1 py-1 text-center font-medium tabular-nums text-tinta-auxiliar"
-                  title={`${col.nomeTurno} · ${col.rotulo}`}
-                >
-                  {col.indice + 1}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {projeto.calendario.diasLetivos.map((dia) => (
-              <tr key={dia}>
-                <th scope="row" className="sticky left-0 z-10 border border-borda bg-painel px-2 py-1 text-left font-semibold text-tinta">
-                  {nomeDiaSemana(dia)}
-                </th>
-                {colunas.map((col) => {
-                  const chave = chaveCelula(dia, col.idTurno, col.indice);
-                  const status = mapaStatus.get(chave) ?? "disponivel";
-                  return (
-                    <td key={chave} className="border border-borda p-0.5 text-center">
-                      <button
-                        type="button"
-                        data-celula-disponibilidade=""
-                        data-dia={dia}
-                        data-turno={col.idTurno}
-                        data-indice={col.indice}
-                        aria-label={`${nomeDiaSemana(dia)}, ${col.nomeTurno}, ${col.rotulo}: ${ROTULO_STATUS[status]}. Pincel atual: ${ROTULO_STATUS[pincel]}.`}
-                        className={
-                          status === "indisponivel"
-                            ? "flex h-8 w-8 touch-manipulation items-center justify-center rounded-sm border border-erro-texto/40 bg-erro-fundo text-erro-texto toque:h-10 toque:w-10 focus-visible:outline-2 focus-visible:outline-foco"
-                            : status === "preferencial"
-                              ? "flex h-8 w-8 touch-manipulation items-center justify-center rounded-sm border border-atencao-texto/40 bg-atencao-fundo text-atencao-texto toque:h-10 toque:w-10 focus-visible:outline-2 focus-visible:outline-foco"
-                              : "flex h-8 w-8 touch-manipulation items-center justify-center rounded-sm border border-borda bg-painel text-valido-texto toque:h-10 toque:w-10 focus-visible:outline-2 focus-visible:outline-foco"
-                        }
-                        onPointerDown={(evento) => {
-                          if (evento.pointerType === "touch" || evento.button !== 0) return;
-                          evento.preventDefault();
-                          evento.currentTarget.setPointerCapture?.(evento.pointerId);
-                          origemRef.current = { x: evento.clientX, y: evento.clientY };
-                        }}
-                        onPointerMove={(evento) => {
-                          const origem = origemRef.current;
-                          if (!origem) return;
-                          if (!pintandoRef.current) iniciarPintura(origem.x, origem.y);
-                          pintarPorElemento(evento.clientX, evento.clientY);
-                        }}
-                        onPointerUp={() => {
-                          if (!origemRef.current) return;
-                          origemRef.current = null;
-                          finalizarPintura();
-                        }}
-                        onPointerCancel={() => {
-                          // O navegador tomou o gesto da caneta para rolar: nada do que passou é traço.
-                          if (!origemRef.current) return;
-                          origemRef.current = null;
-                          encerrarTraco();
-                        }}
-                        onClick={() => pintarCelula(dia, col.idTurno, col.indice)}
-                      >
-                        <IconeStatus status={status} />
-                      </button>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <p
-        role="status"
-        className={cn(
-          "border-t border-borda px-3 py-2.5 text-xs tabular-nums",
-          saldo < 0
-            ? "font-medium text-erro-texto"
-            : saldo === 0 && aulasAtribuidas > 0
-              ? "font-medium text-atencao-texto"
-              : "text-tinta-secundaria",
-        )}
-      >
-        {contar(aulasAtribuidas, "aula", "aulas")} para {contar(disponiveis, "horário livre", "horários livres")}
-        {saldo < 0 ? `. Libere ${-saldo} ou reduza a carga na matriz.` : null}
-      </p>
-    </section>
-  );
-}
-
-function DetalheProfessor({
-  professor,
-  projeto,
-  aulasAtribuidas,
-  aoAtualizar,
-  gaveta,
-}: {
-  professor: Professor;
-  projeto: ProjetoGrade;
-  aulasAtribuidas: number;
-  aoAtualizar: AtualizarProfessor;
-  /** Presente em telas onde não cabem lista e detalhe lado a lado. */
-  gaveta: { aberta: boolean; aoFechar: () => void; aviso: ReactNode } | null;
-}) {
-  const [pincel, setPincel] = useState<StatusDisponibilidade>("indisponivel");
-  const [nome, setNome] = useState(professor.nome);
-  const [habilitadas, setHabilitadas] = useState<string[]>([...professor.disciplinasHabilitadas]);
-  const [minima, setMinima] = useState(String(professor.cargaSemanalMinima));
-  const [maxima, setMaxima] = useState(String(professor.cargaSemanalMaxima));
-  const [maxDiarias, setMaxDiarias] = useState(String(professor.maximoAulasDiarias));
-  const [maxConsec, setMaxConsec] = useState(String(professor.maximoAulasConsecutivas));
-  const [maxDias, setMaxDias] = useState(String(professor.maximoDiasTrabalho));
-  const [erroForm, setErroForm] = useState<string | null>(null);
-
-  const mostrarSalvo = () => {
-    setErroForm(null);
-    setNome(professor.nome);
-    setHabilitadas([...professor.disciplinasHabilitadas]);
-    setMinima(String(professor.cargaSemanalMinima));
-    setMaxima(String(professor.cargaSemanalMaxima));
-    setMaxDiarias(String(professor.maximoAulasDiarias));
-    setMaxConsec(String(professor.maximoAulasConsecutivas));
-    setMaxDias(String(professor.maximoDiasTrabalho));
-  };
-
-  // Acompanha desfazer/refazer sem recriar o painel, o que derrubaria o foco e a rolagem.
-  const salvo = chaveParametrosProfessor(professor);
-  const [salvoAnterior, setSalvoAnterior] = useState(salvo);
-  if (salvo !== salvoAnterior) {
-    setSalvoAnterior(salvo);
-    mostrarSalvo();
-  }
-
-  const salvarParametros = () => {
-    const nMin = Number(minima);
-    const nMax = Number(maxima);
-    const nDia = Number(maxDiarias);
-    const nConsec = Number(maxConsec);
-    const nDias = Number(maxDias);
-    if (!nome.trim()) return setErroForm("Informe o nome do professor.");
-    if (habilitadas.length === 0) return setErroForm("Selecione ao menos uma disciplina habilitada.");
-    if (![nMin, nMax, nDia, nConsec, nDias].every(Number.isInteger)) {
-      return setErroForm("Use números inteiros nos parâmetros contratuais.");
-    }
-    if (nMin < 0 || nMax > 150 || nMax < nMin) return setErroForm("Carga semanal inválida.");
-    if (nDia < 1 || nDia > 15) return setErroForm("Máximo de aulas diárias deve ficar entre 1 e 15.");
-    if (nConsec < 1 || nConsec > 15 || nConsec > nDia) {
-      return setErroForm("Máximo de aulas consecutivas inválido.");
-    }
-    if (nDias < 1 || nDias > 7) return setErroForm("Máximo de dias de trabalho deve ficar entre 1 e 7.");
-    const copia = structuredClone(projeto);
-    const alvo = copia.entidades.professores.find((p) => p.id === professor.id);
-    if (!alvo) return;
-    alvo.nome = nome.trim();
-    alvo.disciplinasHabilitadas = habilitadas;
-    alvo.cargaSemanalMinima = nMin;
-    alvo.cargaSemanalMaxima = nMax;
-    alvo.maximoAulasDiarias = nDia;
-    alvo.maximoAulasConsecutivas = nConsec;
-    alvo.maximoDiasTrabalho = nDias;
-    setErroForm(aoAtualizar(copia, "Parâmetros do professor atualizados."));
-  };
-
-  const conteudo = (
-    <div className="flex flex-col gap-4">
-      {gaveta ? null : <h2 className="text-base font-semibold text-tinta">{professor.nome}</h2>}
-
-      <GradeDisponibilidade
-        professor={professor}
-        projeto={projeto}
-        aulasAtribuidas={aulasAtribuidas}
-        pincel={pincel}
-        aoMudarPincel={setPincel}
-        aoAtualizar={aoAtualizar}
-      />
-
-      <section aria-labelledby="titulo-parametros" className="rounded-lg border border-borda bg-painel p-3">
-        <h3 id="titulo-parametros" className="text-sm font-semibold text-tinta">
-          Parâmetros contratuais
-        </h3>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <Campo id="prof-nome" rotulo="Nome" className="sm:col-span-2">
-            <Entrada id="prof-nome" value={nome} maxLength={120} onChange={(e) => setNome(e.target.value)} />
-          </Campo>
-          <fieldset className="sm:col-span-2 xl:col-span-3">
-            <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta-secundaria">
-              Disciplinas habilitadas
-            </legend>
-            <div className="rolagem-fina flex max-h-40 flex-wrap gap-x-4 gap-y-1.5 overflow-y-auto rounded-md border border-borda p-2">
-              {projeto.entidades.disciplinas.map((disciplina) => (
-                <label key={disciplina.id} className="inline-flex min-h-8 items-center gap-1.5 text-sm text-tinta toque:min-h-11">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-[#008241]"
-                    checked={habilitadas.includes(disciplina.id)}
-                    onChange={(e) =>
-                      setHabilitadas(
-                        e.target.checked
-                          ? [...habilitadas, disciplina.id]
-                          : habilitadas.filter((id) => id !== disciplina.id),
-                      )
-                    }
-                  />
-                  {disciplina.nome}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <fieldset className="sm:col-span-2 xl:col-span-3">
-            <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta">Aulas por semana</legend>
-            <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
-              <Campo id="prof-minima" rotulo="Mínimo">
-                <Entrada id="prof-minima" type="number" min={0} max={150} value={minima} onChange={(e) => setMinima(e.target.value)} />
-              </Campo>
-              <Campo id="prof-maxima" rotulo="Máximo">
-                <Entrada id="prof-maxima" type="number" min={0} max={150} value={maxima} onChange={(e) => setMaxima(e.target.value)} />
-              </Campo>
-            </div>
-          </fieldset>
-          <fieldset className="sm:col-span-2 xl:col-span-3">
-            <legend className="mb-1 text-xs font-semibold tracking-wide text-tinta">No máximo</legend>
-            <div className="grid grid-cols-3 gap-3">
-              <Campo id="prof-diarias" rotulo="Aulas por dia">
-                <Entrada id="prof-diarias" type="number" min={1} max={15} value={maxDiarias} onChange={(e) => setMaxDiarias(e.target.value)} />
-              </Campo>
-              <Campo id="prof-consec" rotulo="Aulas seguidas">
-                <Entrada id="prof-consec" type="number" min={1} max={15} value={maxConsec} onChange={(e) => setMaxConsec(e.target.value)} />
-              </Campo>
-              <Campo id="prof-dias" rotulo="Dias na semana">
-                <Entrada id="prof-dias" type="number" min={1} max={7} value={maxDias} onChange={(e) => setMaxDias(e.target.value)} />
-              </Campo>
-            </div>
-          </fieldset>
-          {erroForm ? (
-            <p role="alert" className="rounded-md border border-erro-texto/40 bg-erro-fundo px-3 py-2 text-xs text-erro-texto sm:col-span-2 xl:col-span-3">
-              {erroForm}
-            </p>
-          ) : null}
-          <div className="flex items-end">
-            <Botao variante="primario" onClick={salvarParametros}>
-              Salvar parâmetros
-            </Botao>
-          </div>
-        </div>
-      </section>
-    </div>
-  );
-
-  // A gaveta fica dentro do detalhe, e não em volta dele: ao girar o tablet só ela some, e o que ainda
-  // não foi salvo continua na tela.
-  if (!gaveta) return <div className="min-w-0">{conteudo}</div>;
-  return (
-    <Gaveta
-      aberto={gaveta.aberta}
-      aoMudarAberto={(aberto) => {
-        if (aberto) return;
-        mostrarSalvo();
-        gaveta.aoFechar();
-      }}
-      titulo={professor.nome}
-    >
-      {conteudo}
-      {gaveta.aviso}
-    </Gaveta>
-  );
-}
+import { contar, enumerar, gerarId, normalizarTexto } from "../../dominio/utilidades";
+import { Disponibilidade } from "./disponibilidade";
 
 export function TelaProfessores() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
+  // Um atalho pode ter pedido um professor. Lido o pedido, a escolha é só desta visita.
+  const [idAberto, abrir] = useState(() => useInterfaceGrade.getState().idProfessorPedido);
+  useEffect(() => useInterfaceGrade.setState({ idProfessorPedido: null }), []);
   const { buscavel, busca, setBusca } = useBusca(projeto?.entidades.professores.length ?? 0);
-  const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
-  const [gavetaAberta, setGavetaAberta] = useState(false);
-  const [dialogoNovo, setDialogoNovo] = useState(false);
-  const [novoNome, setNovoNome] = useState("");
-  const [erroNovo, setErroNovo] = useState<string | null>(null);
-  const { aviso, avisar, gravar, tentarGravar } = useEdicao();
+  /** O que o diálogo está editando. Fica aqui para não se perder quando girar o tablet troca a gaveta pelo painel. */
+  const [rascunho, setRascunho] = useState<Professor | null>(null);
   const telaEstreita = useTelaEstreita();
 
-  const prontidao = useMemo(() => (projeto ? calcularProntidao(projeto) : null), [projeto]);
-  const professores = useMemo(() => {
-    if (!projeto) return [];
-    const termo = normalizarTexto(busca);
-    return projeto.entidades.professores.filter((p) => !termo || normalizarTexto(p.nome).includes(termo));
-  }, [projeto, busca]);
+  if (!projeto) return null;
+  const { professores, disciplinas } = projeto.entidades;
+  const cargas = new Map(calcularProntidao(projeto).professores.map((carga) => [carga.idProfessor, carga]));
+  const encontrados = professores.filter(({ nome }) => normalizarTexto(nome).includes(normalizarTexto(busca)));
+  const selecionado = professores.find(({ id }) => id === idAberto) ?? (telaEstreita ? undefined : professores[0]);
 
-  const professorDestaque = useInterfaceGrade((s) => s.professorDestaqueDisponibilidade);
-  const professorDestaqueValido =
-    professorDestaque && projeto?.entidades.professores.some((p) => p.id === professorDestaque)
-      ? professorDestaque
-      : null;
-
-  const selecionado = useMemo(() => {
-    if (!projeto) return null;
-    const idAlvo = professorDestaqueValido ?? selecionadoId;
-    return (
-      projeto.entidades.professores.find((p) => p.id === idAlvo) ??
-      projeto.entidades.professores[0] ??
-      null
-    );
-  }, [projeto, selecionadoId, professorDestaqueValido]);
-
-  if (!projeto || !prontidao) return null;
-  const gavetaAbertaEfetiva = telaEstreita && (gavetaAberta || professorDestaqueValido !== null);
-
-  const saldoPorId = new Map(prontidao.professores.map((p) => [p.idProfessor, p]));
-
-  const selecionar = (id: string) => {
-    useInterfaceGrade.getState().definirProfessorDestaqueDisponibilidade(null);
-    setSelecionadoId(id);
-    if (telaEstreita) setGavetaAberta(true);
-  };
-
-  const criarProfessor = () => {
-    const nomeLimpo = novoNome.trim();
-    if (!nomeLimpo) return setErroNovo("Informe o nome do professor.");
-    const primeiraDisciplina = projeto.entidades.disciplinas[0];
-    if (!primeiraDisciplina) return setErroNovo("Cadastre uma disciplina antes de criar professores.");
-    if (projeto.entidades.professores.length >= 150) return setErroNovo("Máximo de 150 professores atingido.");
-    const copia = structuredClone(projeto);
-    const id = gerarId(`prof_${nomeLimpo}`, copia.entidades.professores.map((p) => p.id));
-    copia.entidades.professores.push({
-      id,
-      nome: nomeLimpo,
-      disciplinasHabilitadas: [primeiraDisciplina.id],
-      cargaSemanalMinima: 0,
-      cargaSemanalMaxima: 20,
-      maximoAulasDiarias: 5,
-      maximoAulasConsecutivas: 5,
-      maximoDiasTrabalho: 5,
-      disponibilidade: [],
-    });
-    const motivo = tentarGravar(
-      copia,
-      "Professor cadastrado. Confira disciplinas habilitadas, disponibilidade e limites.",
-    );
-    setErroNovo(motivo);
-    if (motivo) return;
-    setNovoNome("");
-    setDialogoNovo(false);
-    selecionar(id);
-  };
-
-  const excluirProfessor = (professor: Professor) => {
-    if (projeto.matrizCurricular.some((e) => e.idProfessores.includes(professor.id))) {
-      avisar("erro", "Não é possível excluir o professor: ele está atribuído a eventos da matriz curricular.");
-      return;
-    }
-    const copia = structuredClone(projeto);
-    copia.entidades.professores = copia.entidades.professores.filter((p) => p.id !== professor.id);
-    if (!gravar(copia, `Professor "${professor.nome}" excluído.`)) return;
-    if (selecionadoId === professor.id || professorDestaqueValido === professor.id) {
-      useInterfaceGrade.getState().definirProfessorDestaqueDisponibilidade(null);
-      setSelecionadoId(copia.entidades.professores[0]?.id ?? null);
-    }
-  };
-
-  const fecharGaveta = () => {
-    setGavetaAberta(false);
-    useInterfaceGrade.getState().definirProfessorDestaqueDisponibilidade(null);
-  };
-
-  const detalhe = selecionado ? (
-    <DetalheProfessor
-      key={selecionado.id}
-      professor={selecionado}
+  const dialogo = rascunho ? (
+    <DialogoProfessor
       projeto={projeto}
-      aulasAtribuidas={saldoPorId.get(selecionado.id)?.aulasAtribuidas ?? 0}
-      aoAtualizar={tentarGravar}
-      gaveta={telaEstreita ? { aberta: gavetaAbertaEfetiva, aoFechar: fecharGaveta, aviso } : null}
+      aoFechar={() => setRascunho(null)}
+      dados={rascunho}
+      aoMudar={setRascunho}
+      aoGuardar={abrir}
     />
-  ) : telaEstreita ? null : (
-    <div className="rounded-lg border border-dashed border-borda bg-painel p-6 text-center text-sm text-tinta-secundaria">
-      Cadastre o primeiro professor para informar as disciplinas e os horários dele.
+  ) : null;
+  const detalhe = selecionado ? (
+    <div className="flex min-w-0 flex-col gap-4">
+      <Lista>
+        <LinhaQueAbre acao="Editar professor" aoAbrir={() => setRascunho(selecionado)}>
+          <span className={cn("w-full font-semibold", telaEstreita && "sr-only")}>{selecionado.nome}</span>
+          <span className="w-full">
+            {enumerar(
+              disciplinas.filter(({ id }) => selecionado.disciplinasHabilitadas.includes(id)).map(({ nome }) => nome),
+            )}
+          </span>
+          <span className="w-full text-xs text-tinta-secundaria">
+            Até {contar(selecionado.cargaSemanalMaxima, "aula", "aulas")} por semana, {descreverOutrosLimites(selecionado)}.
+          </span>
+        </LinhaQueAbre>
+      </Lista>
+      <Disponibilidade
+        key={selecionado.id}
+        professor={selecionado}
+        projeto={projeto}
+        aulasAtribuidas={cargas.get(selecionado.id)?.aulasAtribuidas ?? 0}
+      />
     </div>
-  );
+  ) : null;
+  const naGaveta = telaEstreita && selecionado !== undefined;
 
   return (
     <div className="flex flex-col gap-4">
       <CabecalhoPagina
         titulo="Professores e disponibilidade"
         acoes={
-          <Botao
-            variante="primario"
-            onClick={() => {
-              setErroNovo(null);
-              setDialogoNovo(true);
-            }}
-          >
+          <Botao variante="primario" onClick={() => setRascunho({ ...novoProfessor(projeto, ""), id: "" })}>
             <Plus aria-hidden="true" size={16} />
             Novo professor
           </Botao>
         }
       />
 
-      {!gavetaAbertaEfetiva ? aviso : null}
-
-      <div className="grid gap-4 lg:grid-cols-[270px_minmax(0,1fr)]">
-        <section aria-labelledby="titulo-lista-professores" className="min-w-0 rounded-lg border border-borda bg-painel">
+      <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-2">
           {buscavel ? (
-            <div className="border-b border-borda p-2.5">
-              <CampoBusca rotulo="Buscar professor" value={busca} onChange={(e) => setBusca(e.target.value)} />
-            </div>
+            <CampoBusca rotulo="Buscar professor" value={busca} onChange={(e) => setBusca(e.target.value)} />
           ) : null}
-          <h2 id="titulo-lista-professores" className="sr-only">
-            Professores cadastrados
-          </h2>
-          {professores.length === 0 ? (
-            <p className="p-4 text-xs text-tinta-secundaria">
-              {busca ? "Nenhum professor encontrado." : "Nenhum professor cadastrado."}
-            </p>
+          {encontrados.length === 0 ? (
+            <EstadoVazio titulo={busca ? "Nenhum professor encontrado" : "Nenhum professor cadastrado"} />
           ) : (
-            <ul className="rolagem-fina divide-y divide-borda lg:max-h-[65dvh] lg:overflow-y-auto">
-              {professores.map((professor) => {
-                const saldo = saldoPorId.get(professor.id);
-                const ativo = selecionado?.id === professor.id;
+            <Lista rotulo="Professores cadastrados" className="rolagem-fina lg:max-h-[65dvh] lg:overflow-y-auto">
+              {encontrados.map((professor) => {
+                const carga = cargas.get(professor.id);
                 return (
-                  <li key={professor.id} className="flex items-stretch">
-                    <button
-                      type="button"
-                      onClick={() => selecionar(professor.id)}
-                      aria-current={ativo ? "true" : undefined}
-                      className={
-                        ativo
-                          ? "min-w-0 flex-1 bg-marca-tinta px-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco"
-                          : "min-w-0 flex-1 px-3 py-2.5 text-left hover:bg-papel focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foco"
-                      }
+                  <LinhaQueAbre
+                    key={professor.id}
+                    acao="Abrir professor"
+                    aoAbrir={() => abrir(professor.id)}
+                    atual={!telaEstreita && professor === selecionado}
+                  >
+                    <span className="w-full truncate font-medium">{professor.nome}</span>
+                    <span
+                      className={cn(
+                        "w-full text-xs tabular-nums text-tinta-secundaria",
+                        carga?.estado === "vermelho" && "font-medium text-erro-texto",
+                        carga?.estado === "ambar" && "font-medium text-atencao-texto",
+                      )}
                     >
-                      <span className="block truncate text-sm font-medium text-tinta">{professor.nome}</span>
-                      <span
-                        className={cn(
-                          "block text-xs tabular-nums",
-                          saldo?.estado === "vermelho"
-                            ? "font-medium text-erro-texto"
-                            : saldo?.estado === "ambar"
-                              ? "font-medium text-atencao-texto"
-                              : "text-tinta-secundaria",
-                        )}
-                      >
-                        {saldo ? descreverCarga(saldo) : null}
-                      </span>
-                    </button>
-                    <BotaoDica
-                      rotulo={`Excluir professor ${professor.nome}`}
-                      tamanhoIcone="sm"
-                      className="my-auto mr-1"
-                      onClick={() => excluirProfessor(professor)}
-                    >
-                      <Trash2 aria-hidden="true" size={14} />
-                    </BotaoDica>
-                  </li>
+                      {carga ? descreverCarga(carga) : null}
+                    </span>
+                  </LinhaQueAbre>
                 );
               })}
-            </ul>
+            </Lista>
           )}
-        </section>
+        </div>
 
-        {detalhe}
+        {naGaveta ? (
+          <Gaveta aoFechar={() => abrir(null)} titulo={selecionado.nome}>
+            {detalhe}
+            <AvisoDoAplicativo />
+            {dialogo}
+          </Gaveta>
+        ) : (
+          detalhe
+        )}
       </div>
 
-      <Dialogo
-        aberto={dialogoNovo}
-        aoMudarAberto={setDialogoNovo}
-        titulo="Novo professor"
-        largura="sm"
-        erro={erroNovo}
-        rodape={
-          <>
-            <Botao variante="secundario" onClick={() => setDialogoNovo(false)}>
-              Cancelar
-            </Botao>
-            <Botao variante="primario" onClick={criarProfessor}>
-              Cadastrar
-            </Botao>
-          </>
-        }
-      >
-        <Campo id="novo-prof-nome" rotulo="Nome">
-          <Entrada id="novo-prof-nome" value={novoNome} maxLength={120} onChange={(e) => setNovoNome(e.target.value)} />
-        </Campo>
-      </Dialogo>
+      {naGaveta ? null : dialogo}
     </div>
+  );
+}
+
+/** Os limites além do máximo por semana. */
+function descreverOutrosLimites(professor: Professor): string {
+  const { cargaSemanalMinima, maximoAulasDiarias, maximoAulasConsecutivas, maximoDiasTrabalho } = professor;
+  return enumerar([
+    `${maximoAulasDiarias} por dia`,
+    `${maximoAulasConsecutivas} seguidas`,
+    contar(maximoDiasTrabalho, "dia", "dias"),
+    ...(cargaSemanalMinima > 0 ? [`mínimo de ${cargaSemanalMinima} por semana`] : []),
+  ]);
+}
+
+type LimiteDoProfessor = {
+  [Campo in keyof Professor]: Professor[Campo] extends number ? Campo : never;
+}[keyof Professor];
+
+function DialogoProfessor({
+  projeto,
+  aoFechar,
+  dados,
+  aoMudar,
+  aoGuardar,
+}: EditorProps & { dados: Professor; aoMudar: (dados: Professor) => void; aoGuardar: (id: string) => void }) {
+  const { disciplinas, professores } = projeto.entidades;
+  const { erro, setErro, concluir, excluir } = useEdicaoNoDialogo(aoFechar);
+
+  const salvar = () => {
+    const nome = dados.nome.trim();
+    if (!nome || dados.disciplinasHabilitadas.length === 0) return setErro("Informe o nome e ao menos uma disciplina.");
+    if (dados.cargaSemanalMinima > dados.cargaSemanalMaxima) {
+      return setErro("O mínimo de aulas por semana passa do máximo.");
+    }
+    const id = dados.id || gerarId(`prof_${nome}`, professores.map((item) => item.id));
+    const maximoAulasConsecutivas = Math.min(dados.maximoAulasConsecutivas, dados.maximoAulasDiarias);
+    const gravou = concluir((rascunho) =>
+      guardarNaLista(rascunho.entidades.professores, { ...dados, id, nome, maximoAulasConsecutivas }),
+    );
+    if (gravou) aoGuardar(id);
+  };
+  const limite = (campo: LimiteDoProfessor, rotulo: string, minimo: number, maximo: number) => (
+    <Campo id={`professor-${campo}`} rotulo={rotulo}>
+      <EntradaNumerica
+        id={`professor-${campo}`}
+        minimo={minimo}
+        maximo={maximo}
+        valor={dados[campo]}
+        aoMudarValor={(valor) => aoMudar({ ...dados, [campo]: valor })}
+      />
+    </Campo>
+  );
+
+  return (
+    <Dialogo
+      titulo={dados.id ? "Editar professor" : "Novo professor"}
+      largura="sm"
+      aoFechar={aoFechar}
+      aoConfirmar={salvar}
+      aoExcluir={dados.id ? () => excluir("professores", dados) : undefined}
+      erro={erro}
+    >
+      <div className="grid gap-3">
+        <Campo id="professor-nome" rotulo="Nome">
+          <Entrada
+            id="professor-nome"
+            value={dados.nome}
+            maxLength={120}
+            onChange={(e) => aoMudar({ ...dados, nome: e.target.value })}
+          />
+        </Campo>
+        <SeletorDeVarios
+          id="professor-disciplina"
+          rotulo="Disciplina"
+          acrescentar="Acrescentar disciplina"
+          opcoes={disciplinas.map(({ id, nome }) => ({ valor: id, rotulo: nome }))}
+          escolhidos={dados.disciplinasHabilitadas}
+          aoMudar={(disciplinasHabilitadas) => aoMudar({ ...dados, disciplinasHabilitadas })}
+        />
+        {limite("cargaSemanalMaxima", "Máximo de aulas por semana", 0, 150)}
+        <Recolhido titulo="Outros limites" resumo={descreverOutrosLimites(dados)}>
+          <div className="grid grid-cols-2 items-end gap-3 p-3">
+            {limite("maximoAulasDiarias", "Aulas por dia", 1, 15)}
+            {limite("maximoAulasConsecutivas", "Aulas seguidas", 1, 15)}
+            {limite("maximoDiasTrabalho", "Dias por semana", 1, 7)}
+            {limite("cargaSemanalMinima", "Mínimo por semana", 0, 150)}
+          </div>
+        </Recolhido>
+      </div>
+    </Dialogo>
   );
 }

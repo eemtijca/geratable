@@ -50,11 +50,11 @@ flowchart LR
 
 | Pilar | Escopo |
 | :--- | :--- |
-| **Cadastros e importação** | Calendário e turnos, espaços, disciplinas, turmas e subgrupos, professores com disponibilidade, matriz curricular, modelos prontos e importação CSV/Excel em quatro etapas com pré-validação e desfazer. |
-| **Grade interativa** | Quatro visões sincronizadas (Turma, Professor, Sala e Visão Geral virtualizada), travas individuais e em lote, Pick & Jump, arrastar-e-soltar com viabilidade, Pick & Place acessível e, no celular, o dia em linha do tempo e a semana inteira na largura da tela. |
-| **Regras e cenários** | Seis diretrizes globais e oito modelos de regra com prévia em português; cenários A/B com perturbação mínima, alterações destacadas na grade e comparação. |
-| **Otimização** | CP-SAT com 4 threads, parada graciosa, watchdog, regras em conflito (IIS) com ações de um clique, SSE com reconexão e snapshot mobile. |
-| **Exportação e PWA** | Cinco PDFs vetoriais, Excel com fórmulas `COUNTIF`/`SUM`/`MAX`, backup `.grade.json`, compartilhamento mobile, modo offline e atualização controlada. |
+| **Cadastros e importação** | Calendário e turnos, espaços, disciplinas, turmas e subgrupos, professores com disponibilidade, matriz curricular, modelos prontos e importação CSV/Excel em uma página, com conferência e desfazer. |
+| **Grade interativa** | Quatro visões sincronizadas (Turma, Professor, Sala e Visão geral virtualizada), travas individuais e em lote, arrastar-e-soltar com viabilidade, lista de destinos por clique, toque ou teclado e, no celular, o dia em linha do tempo e a semana inteira na largura da tela. |
+| **Regras e cenários** | Seis diretrizes globais e oito modelos de regra com prévia em português; cenários com perturbação mínima, alterações destacadas na grade e comparação. |
+| **Otimização** | CP-SAT com 4 threads, parada graciosa, watchdog, regras em conflito (IIS) com a saída de cada uma ao lado, SSE com reconexão e snapshot mobile. |
+| **Exportação e PWA** | Cinco PDFs vetoriais, Excel com fórmulas `SUM`/`MAX`, backup `.grade.json`, compartilhamento mobile, modo offline e atualização controlada. |
 
 ## Monorepo
 
@@ -71,7 +71,7 @@ flowchart LR
 
 ## Stack tecnológica
 
-- **Web:** Next.js 16 (exportação estática), React 19, TypeScript, Base UI, Tailwind CSS v4, Zustand/Immer/Zundo, Dexie/IndexedDB, Zod (`jitless` na CSP), TanStack Table/Virtual, `@dnd-kit/core`, PapaParse, ExcelJS isolado, `pdf-lib` + `@pdf-lib/fontkit` com Public Sans local e Service Worker determinístico próprio.
+- **Web:** Next.js 16 (exportação estática), React 19, TypeScript, Base UI, Tailwind CSS v4, Zustand/Immer/Zundo, Dexie/IndexedDB, Zod (`jitless` na CSP), TanStack Virtual, `@dnd-kit/core`, PapaParse, ExcelJS isolado, `pdf-lib` + `@pdf-lib/fontkit` com Public Sans local e Service Worker determinístico próprio.
 - **API:** ASP.NET Core Minimal API .NET 10, `System.Text.Json` estrito, SSE nativo, rate limit, CORS e logs técnicos Zero-PII; `StackExchange.Redis` fixado.
 - **Fila e motor:** Redis 7 exclusivamente em memória (TTL máximo de 15 minutos), Worker Service .NET 10 e `MotorCli` descartável com OR-Tools CP-SAT (`9.15.6755`), 4 threads e watchdog.
 - **Infraestrutura:** Docker multi-stage com imagens base fixadas, Caddy 2 (oficial, sem plugins obrigatórios), Compose com limites parametrizáveis, `read_only`, `cap_drop: [ALL]`, `no-new-privileges` e zero swap.

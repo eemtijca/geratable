@@ -2,270 +2,288 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { projetoGradeSchema, type ProjetoGrade } from "../contratos/indice";
-import { regraPersonalizadaSchema, type RegraPersonalizada } from "../contratos/restricoes";
+import type { EventoMatriz } from "../contratos/matrizCurricular";
+import type { RegraPersonalizada } from "../contratos/restricoes";
+import type { Alocacao } from "../contratos/resultado";
 import {
-  alternarTravaAlocacao,
-  aplicarTravaEmLote,
-  calcularMapaViabilidadeDaAlocacao,
-  calcularMapaViabilidadePendente,
   forcarAlocacaoBloco,
-  listarPendentesDoCenario,
+  listarDestinos,
+  listarDestinosDoPendente,
   moverBloco,
   recolocarBlocoDaBancada,
   retirarBlocoParaBancada,
-  sincronizarResultado,
-  trocarAlocacoes,
+  travarAulas,
+  type ResultadoOperacaoGrade,
 } from "../dominio/grade";
-import { obterBlocoDaAlocacao, obterBlocosEvento } from "../dominio/gradeBlocos";
+import { guardarNaLista } from "../dominio/cadastros";
+import { conferirProjeto } from "../dominio/coerencia";
+import { descreverPosicao } from "../dominio/gradeAnalise";
+import { auditGradeSeguro, sincronizarResultado } from "../dominio/gradeAuditoria";
+import { chaveSlot, listarBlocosPendentes, obterBlocosEvento } from "../dominio/gradeBlocos";
 import {
+  NIVEIS_REGRA,
   TIPOS_REGRA,
-  atualizarDiretrizGlobal,
   criarRegraPadrao,
   descreverCondicaoRegra,
-  descreverNaturezaRegra,
+  excluirRegra,
   faltaNaRegra,
-  pesoTemEfeito,
-  salvarRegraPersonalizada,
+  nivelDaRegra,
+  regraCombinaBusca,
+  rotuloSugeridoRegra,
+  type TipoRegraPersonalizada,
 } from "../dominio/regras";
-import { aplicarAcaoCorretiva, derivarAcoesCorretivas, lerImpedimentos } from "../dominio/iis";
+import { lerConflito, relaxarRegra, soltarTravas } from "../dominio/iis";
 import {
-  atualizarCenario,
   compararCenarios,
-  criarCenario,
-  duplicarCenario,
-  enriquecerDiferencaPerturbacao,
+  definirReferencia,
+  guardarCenario,
+  guardarEdicao,
+  novoCenario,
 } from "../dominio/cenarios";
+import type { Cenario } from "../contratos/cenarios";
 import { criarArmazenamentoProjeto } from "../estado/armazenamento";
 import { criarRepositorioLocal } from "../servicos/banco-local";
-import { projetoComResultado, projetoComResultadoSemValidar } from "./auxiliaresGrade";
-import { criarProjetoMinimo } from "../dominio/modelos";
+import { comATurmaVaga, projetoComResultado, projetoComResultadoSemValidar } from "./auxiliaresGrade";
+import type { SlotGrade } from "../dominio/tipos";
 import { descreverHorario } from "../dominio/utilidades";
-
-const DATA_FIXA = new Date("2026-02-02T10:00:00-03:00");
 
 function bancoUnico(sufixo: string): string {
   return `geratable-grade-${sufixo}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-describe("operações puras da grade", () => {
-  it("agrupa blocos geminados pelo padrão do evento e move o bloco inteiro", () => {
-    const projeto = criarProjetoMinimo("Escola Bloco", 2026, DATA_FIXA);
-    const evento = projeto.matrizCurricular[0]!;
-    evento.aulasSemanais = 4;
-    evento.padraoBlocos = [2, 2];
-    evento.modoGeminacao = "rigido";
-    evento.maximoAulasPorDia = 3;
-    for (const chave of Object.keys(projeto.restricoes.globais) as (keyof typeof projeto.restricoes.globais)[]) {
-      projeto.restricoes.globais[chave].ativa = false;
+/** Projeto do cenário com a grade do motor. Sem travas, qualquer aula pode sair do lugar. */
+function abrir(numero: number, { travas = false } = {}) {
+  const { projeto } = projetoComResultado(numero);
+  const cenario = projeto.cenarios[0]!;
+  if (!travas) cenario.travas = [];
+  return { projeto, cenario, alocacoes: cenario.resultado!.alocacoes };
+}
+
+/** O projeto depois da mudança, que tem de ter sido aceita e continuar no contrato. */
+function aceita(resultado: ResultadoOperacaoGrade) {
+  if (!resultado.ok) throw new Error(resultado.motivo);
+  expect(projetoGradeSchema.safeParse(resultado.projeto).error?.issues ?? []).toEqual([]);
+  return { ...resultado, aulas: resultado.projeto.cenarios[0]!.resultado!.alocacoes };
+}
+
+const lugar = ({ dia, idTurno, indiceTempo }: SlotGrade) => ({ dia, idTurno, indiceTempo });
+
+const pendentes = (projeto: ProjetoGrade) =>
+  listarBlocosPendentes(projeto, projeto.cenarios[0]!.resultado!.alocacoes);
+/** Todos os blocos das aulas que estão na grade. */
+const blocosDe = ({ calendario }: Pick<ProjetoGrade, "calendario">, eventos: readonly EventoMatriz[], alocacoes: readonly Alocacao[]) =>
+  eventos.flatMap((evento) => obterBlocosEvento(calendario.turnos, evento, alocacoes));
+
+/** A primeira destas aulas que pode sair de onde está, e para onde. */
+function acharDestino(projeto: ProjetoGrade, idCenario: string, aulas: readonly Alocacao[], estados = /livre|aviso|troca/) {
+  for (const aula of aulas) {
+    const destino = listarDestinos(projeto, idCenario, aula.id).find(({ estado }) => estados.test(estado));
+    if (destino) return { aula, destino };
+  }
+  throw new Error("Nenhuma destas aulas pode sair do lugar");
+}
+
+describe("mudanças na grade", () => {
+  it("move o bloco inteiro, na ordem, e diz para onde", () => {
+    const { projeto, cenario, alocacoes } = abrir(1);
+    // Um dia vazio dá lugar às aulas duplas: as dele saem da grade.
+    cenario.resultado!.alocacoes = alocacoes.filter(({ dia }) => dia !== 5);
+    const duplas = blocosDe(projeto, projeto.matrizCurricular, cenario.resultado!.alocacoes).filter(
+      ({ length }) => length === 2,
+    );
+    const { aula, destino } = acharDestino(projeto, cenario.id, duplas.map(([primeira]) => primeira), /livre|aviso/);
+    const bloco = duplas.find(([primeira]) => primeira === aula)!;
+    const { descricao, aulas } = aceita(moverBloco(projeto, cenario.id, bloco[1]!.id, destino));
+    expect(descricao).toBe(`Aula movida: ${descreverHorario(projeto.calendario.turnos, destino)}.`);
+    expect(bloco.map(({ id }) => lugar(aulas.find((aula) => aula.id === id)!))).toEqual([
+      lugar(destino),
+      { ...lugar(destino), indiceTempo: destino.indiceTempo + 1 },
+    ]);
+  });
+
+  it("move o bloco em duas salas sem trocar a de nenhuma aula, e diz a sala quando precisa trocar", () => {
+    const { projeto } = projetoComResultado(3);
+    const [{ id: idCenario }] = projeto.cenarios as [Cenario];
+    const { turnos } = projeto.calendario;
+    const salasDe = (aulas: readonly Alocacao[]) => aulas.map(({ idSala }) => idSala);
+    const descricoes = { mantidas: 0, trocadas: 0 };
+    for (const { bloco } of comATurmaVaga(projeto, ({ idSala }, outra) => idSala !== outra.idSala)) {
+      const levadas = (aulas: readonly Alocacao[]) => bloco.map(({ id }) => aulas.find((aula) => aula.id === id)!);
+      for (const destino of listarDestinos(projeto, idCenario, bloco[0].id)) {
+        if (!/livre|aviso/.test(destino.estado)) continue;
+        const { descricao, aulas } = aceita(moverBloco(projeto, idCenario, bloco[0].id, destino));
+        const [idSala, ...outras] = salasDe(levadas(aulas));
+        const mantidas = String(salasDe(bloco)) === String([idSala, ...outras]);
+        const sala = mantidas ? "" : `, ${projeto.entidades.salas.find(({ id }) => id === idSala)!.nome}`;
+        expect(descricao).toBe(`Aula movida: ${descreverHorario(turnos, destino)}${sala}.`);
+        descricoes[mantidas ? "mantidas" : "trocadas"]++;
+
+        const forcadas = aceita(forcarAlocacaoBloco(projeto, idCenario, bloco[0].id, lugar(destino))).aulas;
+        expect(salasDe(levadas(forcadas))).toEqual(salasDe(bloco));
+      }
     }
-    projeto.cenarios[0]!.resultado = {
-      status: "viavel",
-      versaoMotor: "teste",
-      resolvidoEm: "2026-02-02T10:00:00-03:00",
-      metricas: {
-        tempoMontagemMs: 0,
-        tempoBuscaMs: 0,
-        picoMemoriaMb: 0,
-        custoTotal: 0,
-        penalidadeObrigatoria: 0,
-        penalidadePreferencial: 0,
-        otimoComprovado: false,
-      },
-      alocacoes: [
-        { id: "aloc_1", idEvento: evento.id, dia: 1, idTurno: "manha", indiceTempo: 0, idSala: "sala_geral" },
-        { id: "aloc_2", idEvento: evento.id, dia: 1, idTurno: "manha", indiceTempo: 1, idSala: "sala_geral" },
-        { id: "aloc_3", idEvento: evento.id, dia: 2, idTurno: "manha", indiceTempo: 0, idSala: "sala_geral" },
-        { id: "aloc_4", idEvento: evento.id, dia: 2, idTurno: "manha", indiceTempo: 1, idSala: "sala_geral" },
-      ],
-      auditoria: [],
+    expect(Math.min(...Object.values(descricoes))).toBeGreaterThan(0);
+  });
+
+  it("reconhece a aula dupla mesmo depois de uma avulsa, e a separa no intervalo se a matriz não deixa atravessá-lo", () => {
+    const { projeto } = abrir(1);
+    const [turno] = projeto.calendario.turnos;
+    const intervalo = turno!.tempos.findIndex(({ intervaloAposMinutos }) => intervaloAposMinutos > 0);
+    const blocos = (indiceTempo: number, permiteDividirNoIntervalo: boolean) => {
+      const evento = { ...projeto.matrizCurricular[0]!, padraoBlocos: [2, 1, 1], permiteDividirNoIntervalo };
+      const aulas = [
+        [1, 0],
+        [2, 1],
+        [4, indiceTempo],
+        [4, indiceTempo + 1],
+      ].map(([dia, tempo], i) => ({
+        id: `aula_${i}`,
+        idEvento: evento.id,
+        dia: dia!,
+        idTurno: turno!.id,
+        indiceTempo: tempo!,
+      }));
+      return blocosDe(projeto, [evento], aulas).map((bloco) => bloco.map(({ id }) => id));
     };
-    const cenario = projeto.cenarios[0]!;
-    const blocos = obterBlocosEvento(evento, cenario.resultado!.alocacoes);
-    expect(blocos).toHaveLength(2);
-    expect(blocos.every((b) => b.tamanho === 2)).toBe(true);
-    const bloco = blocos[0]!;
-    const calculado = calcularMapaViabilidadeDaAlocacao(projeto, cenario.id, bloco.idsAlocacoes[0]!);
-    expect(calculado.ok).toBe(true);
-    if (!calculado.ok) return;
-    const chaveAtual = `${bloco.slots[0]!.dia}|${bloco.slots[0]!.idTurno}|${bloco.slots[0]!.indiceTempo}`;
-    const destino = calculado.mapa.find(
-      (item) => item.chave !== chaveAtual && item.estado === "livre",
-    );
-    expect(destino).toBeDefined();
-    if (!destino) return;
-    const resultado = moverBloco(projeto, cenario.id, bloco.idsAlocacoes[0]!, destino);
-    expect(resultado.ok).toBe(true);
-    if (!resultado.ok) return;
-    expect(projetoGradeSchema.safeParse(resultado.projeto).success).toBe(true);
-    expect(resultado.descricao).toBe(`Aula movida: ${descreverHorario(projeto.calendario.turnos, destino)}.`);
-    expect(resultado.descricao).not.toContain(destino.idTurno);
-    const novas = resultado.projeto.cenarios[0]!.resultado!.alocacoes;
-    bloco.idsAlocacoes.forEach((id, indice) => {
-      const movida = novas.find((a) => a.id === id)!;
-      expect(movida.dia).toBe(destino.dia);
-      expect(movida.idTurno).toBe(destino.idTurno);
-      expect(movida.indiceTempo).toBe(destino.indiceTempo + indice);
-    });
+    const comDupla = [["aula_0"], ["aula_1"], ["aula_2", "aula_3"]];
+    expect(blocos(intervalo + 1, false)).toEqual(comDupla);
+    expect(blocos(intervalo, true)).toEqual(comDupla);
+    expect(blocos(intervalo, false)).toEqual([["aula_0"], ["aula_1"], ["aula_2"], ["aula_3"]]);
   });
 
-  it("executa troca direta atômica quando o mapa aponta compatibilidade", () => {
-    let encontrado: { projeto: ProjetoGrade; cenarioId: string; idA: string; idB: string } | null = null;
-    for (const numero of [1, 2, 5]) {
-      const { projeto } = projetoComResultado(numero);
-      const cenario = projeto.cenarios[0]!;
-      for (const aloc of cenario.resultado!.alocacoes) {
-        const calc = calcularMapaViabilidadeDaAlocacao(projeto, cenario.id, aloc.id);
-        if (!calc.ok) continue;
-        const troca = calc.mapa.find((item) => item.estado === "troca" && item.idAlocacaoTroca);
-        if (troca?.idAlocacaoTroca) {
-          encontrado = { projeto, cenarioId: cenario.id, idA: aloc.id, idB: troca.idAlocacaoTroca };
-          break;
-        }
-      }
-      if (encontrado) break;
-    }
-    expect(encontrado).not.toBeNull();
-    if (!encontrado) return;
-    const { projeto, cenarioId, idA, idB } = encontrado;
-    const antesA = projeto.cenarios[0]!.resultado!.alocacoes.find((a) => a.id === idA)!;
-    const antesB = projeto.cenarios[0]!.resultado!.alocacoes.find((a) => a.id === idB)!;
-    const resultado = trocarAlocacoes(projeto, cenarioId, idA, idB);
-    expect(resultado.ok).toBe(true);
-    if (!resultado.ok) return;
-    expect(projetoGradeSchema.safeParse(resultado.projeto).success).toBe(true);
-    const novas = resultado.projeto.cenarios[0]!.resultado!.alocacoes;
-    const depoisA = novas.find((a) => a.id === idA)!;
-    const depoisB = novas.find((a) => a.id === idB)!;
-    expect([depoisA.dia, depoisA.idTurno, depoisA.indiceTempo]).toEqual([antesB.dia, antesB.idTurno, antesB.indiceTempo]);
-    expect([depoisB.dia, depoisB.idTurno, depoisB.indiceTempo]).toEqual([antesA.dia, antesA.idTurno, antesA.indiceTempo]);
-  });
-
-  it("força alocação deslocando ocupante conflitante para a bancada e atualiza a auditoria", () => {
-    const { projeto } = projetoComResultado(1);
-    const cenario = projeto.cenarios[0]!;
-    const alocacoes = cenario.resultado!.alocacoes;
-    let escolha: { idA: string; idB: string } | null = null;
-    for (const a of alocacoes) {
-      const blocoA = obterBlocoDaAlocacao(projeto.matrizCurricular, alocacoes, a.id);
-      if (!blocoA || blocoA.tamanho !== 1) continue;
-      const eventA = projeto.matrizCurricular.find((e) => e.id === a.idEvento)!;
-      const b = alocacoes.find((outra) => {
-        if (outra.id === a.id) return false;
-        const eventB = projeto.matrizCurricular.find((e) => e.id === outra.idEvento);
-        if (!eventB || !eventB.idTurmas.some((t) => eventA.idTurmas.includes(t))) return false;
-        const blocoB = obterBlocoDaAlocacao(projeto.matrizCurricular, alocacoes, outra.id);
-        return blocoB?.tamanho === 1;
-      });
-      if (b) {
-        escolha = { idA: a.id, idB: b.id };
-        break;
+  it("faz toda troca que oferece, e cada aula fica com o horário da outra", () => {
+    let trocas = 0;
+    for (const numero of [1, 2, 4, 8]) {
+      const { projeto, cenario, alocacoes } = abrir(numero, { travas: true });
+      for (let i = 0; i < alocacoes.length; i += Math.ceil(alocacoes.length / 25)) {
+        const aula = alocacoes[i]!;
+        const troca = listarDestinos(projeto, cenario.id, aula.id).find(({ estado }) => estado === "troca");
+        if (!troca) continue;
+        trocas++;
+        const outra = alocacoes.find(({ id }) => id === troca.idAlocacaoTroca)!;
+        const { descricao, aulas } = aceita(moverBloco(projeto, cenario.id, aula.id, troca));
+        expect(descricao).toBe("Aulas trocadas de horário.");
+        expect(lugar(aulas.find(({ id }) => id === aula.id)!)).toEqual(lugar(outra));
+        expect(lugar(aulas.find(({ id }) => id === outra.id)!)).toEqual(lugar(aula));
       }
     }
-    expect(escolha).not.toBeNull();
-    if (!escolha) return;
-    const b = cenario.resultado!.alocacoes.find((a) => a.id === escolha.idB)!;
-    const resultado = forcarAlocacaoBloco(projeto, cenario.id, escolha.idA, {
-      dia: b.dia,
-      idTurno: b.idTurno,
-      indiceTempo: b.indiceTempo,
-    });
-    expect(resultado.ok).toBe(true);
-    if (!resultado.ok) return;
-    expect(projetoGradeSchema.safeParse(resultado.projeto).success).toBe(true);
-    const novas = resultado.projeto.cenarios[0]!.resultado!.alocacoes;
-    const movida = novas.find((a) => a.id === escolha.idA)!;
-    expect([movida.dia, movida.idTurno, movida.indiceTempo]).toEqual([b.dia, b.idTurno, b.indiceTempo]);
-    expect(novas.some((a) => a.id === escolha.idB)).toBe(false);
-    expect(listarPendentesDoCenario(resultado.projeto, cenario.id).length).toBeGreaterThan(0);
-    expect(resultado.avisos.length >= 0).toBe(true);
+    expect(trocas).toBeGreaterThan(10);
   });
 
-  it("retira bloco para a bancada e recoloca em destino viável", () => {
-    const { projeto } = projetoComResultado(1);
-    const cenario = projeto.cenarios[0]!;
-    const aloc = cenario.resultado!.alocacoes[0]!;
-    const bloco = obterBlocoDaAlocacao(projeto.matrizCurricular, cenario.resultado!.alocacoes, aloc.id)!;
-    const retirado = retirarBlocoParaBancada(projeto, cenario.id, aloc.id);
-    expect(retirado.ok).toBe(true);
-    if (!retirado.ok) return;
-    expect(projetoGradeSchema.safeParse(retirado.projeto).success).toBe(true);
-    const pendentes = listarPendentesDoCenario(retirado.projeto, cenario.id);
-    expect(pendentes.some((p) => p.idEvento === bloco.idEvento)).toBe(true);
-    const alvo = bloco.slots[0]!;
-    const mapa = calcularMapaViabilidadePendente(
-      retirado.projeto,
-      cenario.id,
-      bloco.idEvento,
-      bloco.tamanho,
-    );
-    expect(mapa.ok).toBe(true);
-    const recolocado = recolocarBlocoDaBancada(
-      retirado.projeto,
-      cenario.id,
-      bloco.idEvento,
-      bloco.tamanho,
-      { dia: alvo.dia, idTurno: alvo.idTurno, indiceTempo: alvo.indiceTempo },
-    );
-    expect(recolocado.ok).toBe(true);
-    if (!recolocado.ok) return;
-    expect(projetoGradeSchema.safeParse(recolocado.projeto).success).toBe(true);
-    expect(recolocado.projeto.cenarios[0]!.resultado!.alocacoes.length).toBe(
-      cenario.resultado!.alocacoes.length,
-    );
+  it("à força, leva a aula, conta as que não podem ficar junto com ela e as põe na bancada", () => {
+    const { projeto, cenario, alocacoes } = abrir(1);
+    const turmasDe = ({ idEvento }: { idEvento: string }) =>
+      projeto.matrizCurricular.find(({ id }) => id === idEvento)!.idTurmas;
+    const [aula] = alocacoes;
+    const ocupante = alocacoes.find(
+      (outra) => outra.idEvento !== aula!.idEvento && turmasDe(outra).some((id) => turmasDe(aula!).includes(id)),
+    )!;
+    const { descricao, aulas, projeto: novo } = aceita(forcarAlocacaoBloco(projeto, cenario.id, aula!.id, lugar(ocupante)));
+    expect(lugar(aulas.find(({ id }) => id === aula!.id)!)).toEqual(lugar(ocupante));
+    expect(aulas.some(({ id }) => id === ocupante.id)).toBe(false);
+    const quantas = alocacoes.length - aulas.length;
+    expect(descricao).toMatch(new RegExp(`^Aula movida à força\\. ${quantas} aulas? em conflito (foi|foram) para a bancada\\.$`));
+    expect(pendentes(novo).map(({ idEvento }) => idEvento)).toContain(ocupante.idEvento);
+
+    // Nem à força a aula passa do fim do turno ou sai do lugar em que está travada.
+    const dupla = blocosDe(projeto, projeto.matrizCurricular, alocacoes).find(({ length }) => length === 2)!;
+    const ultimo = projeto.calendario.turnos.find(({ id }) => id === dupla[0].idTurno)!.tempos.length - 1;
+    expect(forcarAlocacaoBloco(projeto, cenario.id, dupla[0].id, { ...lugar(dupla[0]), indiceTempo: ultimo })).toEqual({
+      ok: false,
+      motivo: "O bloco passa do fim do turno.",
+    });
+    const travado = aceita(travarAulas(projeto, cenario.id, [aula!.id], true)).projeto;
+    expect(forcarAlocacaoBloco(travado, cenario.id, aula!.id, lugar(ocupante)).ok).toBe(false);
+    expect(retirarBlocoParaBancada(travado, cenario.id, aula!.id).ok).toBe(false);
+  });
+
+  it("à força, tira a dupla inteira, e não tira a que está travada", () => {
+    const { projeto, cenario, alocacoes } = abrir(1);
+    const { calendario, matrizCurricular } = projeto;
+    const [turma] = projeto.entidades.turmas;
+    const daTurma = blocosDe({ calendario }, matrizCurricular.filter(({ idTurmas }) => idTurmas.includes(turma!.id)), alocacoes);
+    const dupla = daTurma.find(({ length }) => length === 2)!;
+    const [avulsa] = daTurma.find(([{ idEvento }, ...outras]) => outras.length === 0 && idEvento !== dupla[0].idEvento)!;
+    const { aulas, projeto: novo } = aceita(forcarAlocacaoBloco(projeto, cenario.id, avulsa.id, lugar(dupla[0])));
+    expect(aulas.filter(({ id }) => dupla.some((aula) => aula.id === id))).toEqual([]);
+    expect(pendentes(novo)).toContainEqual(expect.objectContaining({ idEvento: dupla[0].idEvento, tamanho: 2 }));
+
+    const travado = aceita(travarAulas(projeto, cenario.id, [dupla[1]!.id], true)).projeto;
+    expect(forcarAlocacaoBloco(travado, cenario.id, avulsa.id, lugar(dupla[0]))).toEqual({
+      ok: false,
+      motivo: "Uma aula em conflito está travada. Destrave antes.",
+    });
   });
 
   it("oferece às aulas da bancada só o que a auditoria aceita, com outras ainda fora da grade", () => {
-    const { projeto } = projetoComResultado(1);
-    const cenario = projeto.cenarios[0]!;
+    const { projeto, cenario, alocacoes } = abrir(1);
     const idTurma = projeto.entidades.turmas[0]!.id;
     const eventos = projeto.matrizCurricular.filter((e) => e.idTurmas.includes(idTurma)).map((e) => e.id);
-    cenario.travas = [];
-    cenario.resultado!.alocacoes = cenario.resultado!.alocacoes.filter((a) => !eventos.includes(a.idEvento));
+    cenario.resultado!.alocacoes = alocacoes.filter((a) => !eventos.includes(a.idEvento));
+    sincronizarResultado(projeto, cenario.id);
     // O que falta por ainda haver aula na bancada não conta como problema do horário escolhido.
     const incompleto = /alocações para aulasSemanais|abaixo de cargaSemanalMinima|não formam os blocos rígidos/;
-    const antes = new Set(sincronizarResultado(projeto, cenario)!.relatorio.erros);
+    const antes = new Set(auditGradeSeguro(projeto, cenario.id).erros);
     const problemas: string[] = [];
-    const aceitosPorEvento = new Map<string, number>();
-    for (const pendente of listarPendentesDoCenario(projeto, cenario.id)) {
-      const calculado = calcularMapaViabilidadePendente(projeto, cenario.id, pendente.idEvento, pendente.tamanho);
-      if (!calculado.ok) throw new Error(calculado.motivo);
-      for (const { dia, idTurno, indiceTempo, estado, chave } of calculado.mapa) {
-        const destino = { dia, idTurno, indiceTempo };
-        const res = recolocarBlocoDaBancada(projeto, cenario.id, pendente.idEvento, pendente.tamanho, destino);
-        expect(res.ok).toBe(estado !== "bloqueado");
+    const encaixados = new Set<string>();
+    for (const pendente of pendentes(projeto)) {
+      for (const destino of listarDestinosDoPendente(projeto, cenario.id, pendente)) {
+        const res = recolocarBlocoDaBancada(projeto, cenario.id, pendente, destino);
+        expect(res.ok).toBe(destino.estado !== "bloqueado");
         if (!res.ok) continue;
-        aceitosPorEvento.set(pendente.idEvento, (aceitosPorEvento.get(pendente.idEvento) ?? 0) + 1);
-        for (const erro of res.avisos.filter((e) => !incompleto.test(e) && !antes.has(e))) problemas.push(`${pendente.id} ${chave}: ${erro}`);
+        encaixados.add(pendente.idEvento);
+        const novos = auditGradeSeguro(res.projeto, cenario.id).erros.filter((e) => !incompleto.test(e) && !antes.has(e));
+        problemas.push(...novos.map((erro) => `${pendente.id} ${destino.chave}: ${erro}`));
       }
     }
     expect(problemas).toEqual([]);
-    expect([...aceitosPorEvento.keys()].sort()).toEqual([...eventos].sort());
+    expect([...encaixados].sort()).toEqual([...eventos].sort());
+  });
+
+  it("oferece à metade de uma dupla que não se separa só o lugar ao lado da outra metade", () => {
+    const { projeto, cenario, alocacoes } = abrir(1);
+    const rigidos = projeto.matrizCurricular.filter(({ modoGeminacao }) => modoGeminacao === "rigido");
+    const duplas = blocosDe(projeto, rigidos, alocacoes);
+    expect(duplas.length).toBeGreaterThan(20);
+    for (const [fica, sai] of duplas) {
+      cenario.resultado!.alocacoes = alocacoes.filter((aula) => aula !== sai);
+      const [pendente] = pendentes(projeto);
+      expect(pendente).toMatchObject({ idEvento: fica.idEvento, tamanho: 1 });
+      const possiveis = listarDestinosDoPendente(projeto, cenario.id, pendente!).filter(({ estado }) => estado !== "bloqueado");
+      expect(possiveis.map(({ chave }) => chave)).toContain(chaveSlot(sai!));
+      for (const { dia, idTurno, indiceTempo } of possiveis) {
+        expect([dia, idTurno, Math.abs(indiceTempo - fica.indiceTempo)]).toEqual([fica.dia, fica.idTurno, 1]);
+      }
+    }
+  });
+
+  it("diz que a aula saiu da grade, e não que foi para a bancada, quando a matriz já não a pede", () => {
+    const { projeto, cenario, alocacoes } = abrir(1);
+    const evento = projeto.matrizCurricular.find(({ padraoBlocos }) => String(padraoBlocos) === "1,1")!;
+    Object.assign(evento, { aulasSemanais: 1, padraoBlocos: [1], maximoAulasPorDia: 1 });
+    const sobrando = alocacoes.filter(({ idEvento }) => idEvento === evento.id);
+    const { descricao, projeto: novo } = aceita(retirarBlocoParaBancada(projeto, cenario.id, sobrando[0]!.id));
+    expect([descricao, pendentes(novo)]).toEqual(["1 aula saiu da grade.", []]);
+    const ultima = aceita(retirarBlocoParaBancada(novo, cenario.id, sobrando[1]!.id));
+    expect([ultima.descricao, pendentes(ultima.projeto).length]).toEqual(["1 aula foi para a bancada.", 1]);
   });
 
   it.each([1, 2, 3, 4, 5, 8])("devolve ao horário de origem uma aula retirada no Cenário 0%i", (numero) => {
-    const { projeto } = projetoComResultado(numero);
-    const cenario = projeto.cenarios[0]!;
-    cenario.travas = [];
+    const { projeto, cenario, alocacoes } = abrir(numero);
     const eventos = projeto.matrizCurricular;
-    const recusas: string[] = [];
     for (let i = 0; i < eventos.length; i += Math.ceil(eventos.length / 12)) {
-      const evento = eventos[i]!;
-      const alocacoes = cenario.resultado!.alocacoes.filter((a) => a.idEvento === evento.id);
-      const bloco = obterBlocosEvento(evento, alocacoes)[0]!;
-      const retirado = retirarBlocoParaBancada(projeto, cenario.id, bloco.idsAlocacoes[0]!);
-      if (!retirado.ok) throw new Error(retirado.motivo);
-      const [pendente] = listarPendentesDoCenario(retirado.projeto, cenario.id);
-      const res = recolocarBlocoDaBancada(retirado.projeto, cenario.id, evento.id, pendente!.tamanho, bloco.slots[0]!);
-      if (!res.ok) recusas.push(`${evento.id}: ${res.motivo}`);
+      const [bloco] = blocosDe(projeto, [eventos[i]!], alocacoes);
+      const retirado = aceita(retirarBlocoParaBancada(projeto, cenario.id, bloco![0].id));
+      expect(retirado.descricao).toMatch(/^\d (aula foi|aulas foram) para a bancada\.$/);
+      const [pendente] = pendentes(retirado.projeto);
+      expect(pendente).toMatchObject({ idEvento: eventos[i]!.id, tamanho: bloco!.length });
+      const { aulas } = aceita(recolocarBlocoDaBancada(retirado.projeto, cenario.id, pendente!, lugar(bloco![0])));
+      expect(aulas).toHaveLength(alocacoes.length);
     }
-    expect(recusas).toEqual([]);
   });
 
   it("não encaixa aula que passe da carga semanal máxima, sem impedir de mover as que já estão na grade", () => {
-    const { projeto } = projetoComResultado(1);
-    const cenario = projeto.cenarios[0]!;
-    cenario.travas = [];
-    const { alocacoes } = cenario.resultado!;
+    const { projeto, cenario, alocacoes } = abrir(1);
     const evento = projeto.matrizCurricular.find((e) => e.modoGeminacao !== "rigido" && e.idProfessores.length === 1)!;
     const professor = projeto.entidades.professores.find((p) => p.id === evento.idProfessores[0])!;
     const doProfessor = new Set(
@@ -286,137 +304,137 @@ describe("operações puras da grade", () => {
     professor.maximoAulasDiarias = professor.maximoAulasConsecutivas = 6;
     projeto.restricoes.globais.janelasProfessores.ativa = false;
 
+    const pendente = { idEvento: evento.id, tamanho: 1 };
     const destinos = (maxima: number) => {
       professor.cargaSemanalMaxima = maxima;
-      const calculado = calcularMapaViabilidadePendente(projeto, cenario.id, evento.id, 1);
-      if (!calculado.ok) throw new Error(calculado.motivo);
-      return calculado.mapa;
+      return listarDestinosDoPendente(projeto, cenario.id, pendente);
     };
     const livre = destinos(carga + 1).find((item) => item.estado !== "bloqueado")!;
-    const { dia, idTurno, indiceTempo } = livre;
-    const encaixar = () => recolocarBlocoDaBancada(projeto, cenario.id, evento.id, 1, { dia, idTurno, indiceTempo });
-    expect(encaixar().ok).toBe(true);
+    const encaixar = () => recolocarBlocoDaBancada(projeto, cenario.id, pendente, livre);
+    expect(aceita(encaixar()).descricao).toBe(
+      `1 aula encaixada: ${descreverHorario(projeto.calendario.turnos, livre)}.`,
+    );
 
     expect(destinos(carga).every((item) => item.estado === "bloqueado")).toBe(true);
-    expect(encaixar()).toEqual({ ok: false, motivo: "Carga semanal máxima do professor excedida" });
+    expect(encaixar()).toEqual({ ok: false, motivo: "Passa da carga semanal do professor" });
 
     professor.cargaSemanalMaxima = carga - 1;
     const naGrade = alocacoes.find((a) => a.idEvento === evento.id)!;
-    expect(moverBloco(projeto, cenario.id, naGrade.id, { dia, idTurno, indiceTempo }).ok).toBe(true);
+    expect(moverBloco(projeto, cenario.id, naGrade.id, livre).ok).toBe(true);
   });
 
   it("esvazia uma bancada de vários blocos, um de cada vez, e a grade volta a passar na auditoria", () => {
-    const { projeto } = projetoComResultado(1);
-    const cenario = projeto.cenarios[0]!;
-    const originais = structuredClone(cenario.resultado!.alocacoes);
+    const { projeto, cenario, alocacoes } = abrir(1);
     const rigidos = projeto.matrizCurricular.filter((e) => e.modoGeminacao === "rigido").slice(0, 3);
-    cenario.travas = [];
-    const blocos = rigidos.flatMap((evento) => obterBlocosEvento(evento, originais.filter((a) => a.idEvento === evento.id)));
-    cenario.resultado!.alocacoes = originais.filter((a) => !rigidos.some((e) => e.id === a.idEvento));
+    const blocos = blocosDe(projeto, rigidos, alocacoes);
+    cenario.resultado!.alocacoes = alocacoes.filter((a) => !rigidos.some((e) => e.id === a.idEvento));
     let atual: ProjetoGrade = projeto;
     for (const bloco of blocos) {
-      const { dia, idTurno, indiceTempo } = bloco.slots[0]!;
-      const res = recolocarBlocoDaBancada(atual, cenario.id, bloco.idEvento, bloco.tamanho, { dia, idTurno, indiceTempo });
-      if (!res.ok) throw new Error(res.motivo);
-      atual = res.projeto;
-      if (bloco === blocos.at(-1)) expect(res.avisos).toEqual([]);
+      const pendente = { idEvento: bloco[0].idEvento, tamanho: bloco.length };
+      atual = aceita(recolocarBlocoDaBancada(atual, cenario.id, pendente, lugar(bloco[0]))).projeto;
     }
+    expect(auditGradeSeguro(atual, cenario.id).erros).toEqual([]);
     expect(blocos.length).toBeGreaterThan(3);
-    expect(listarPendentesDoCenario(atual, cenario.id)).toEqual([]);
+    expect(pendentes(atual)).toEqual([]);
   });
 
-  it("alterna trava individual, bloqueia movimento e aplica travas em lote por turma e por dia", () => {
-    const { projeto } = projetoComResultado(1);
-    const cenario = projeto.cenarios[0]!;
-    const aloc = cenario.resultado!.alocacoes[0]!;
-    const travado = alternarTravaAlocacao(projeto, cenario.id, aloc.id);
-    expect(travado.ok).toBe(true);
-    if (!travado.ok) return;
-    expect(projetoGradeSchema.safeParse(travado.projeto).success).toBe(true);
-    expect(travado.projeto.cenarios[0]!.travas).toHaveLength(1);
-    const mapa = calcularMapaViabilidadeDaAlocacao(travado.projeto, cenario.id, aloc.id);
-    expect(mapa.ok).toBe(true);
-    if (mapa.ok) {
-      const outro = mapa.mapa.find(
-        (item) => item.chave !== `${aloc.dia}|${aloc.idTurno}|${aloc.indiceTempo}`,
-      );
-      expect(outro?.estado).toBe("bloqueado");
-      if (outro) {
-        const tentativa = moverBloco(travado.projeto, cenario.id, aloc.id, outro);
-        expect(tentativa.ok).toBe(false);
-      }
-    }
-    const destravado = alternarTravaAlocacao(travado.projeto, cenario.id, aloc.id);
-    expect(destravado.ok && destravado.projeto.cenarios[0]!.travas.length === 0).toBe(true);
+  it("trava e destrava uma aula ou várias, e a aula travada não sai do lugar", () => {
+    const { projeto, cenario, alocacoes } = abrir(1);
+    const [aula, outra, terceira] = alocacoes;
+    const uma = aceita(travarAulas(projeto, cenario.id, [aula!.id], true));
+    expect(uma.descricao).toBe("Aula travada.");
+    expect(uma.projeto.cenarios[0]!.travas).toHaveLength(1);
+    const destinos = listarDestinos(uma.projeto, cenario.id, aula!.id);
+    const [bloqueado] = destinos.filter(({ chave }) => chave !== chaveSlot(aula!));
+    expect(bloqueado).toMatchObject({ estado: "bloqueado", motivo: "A aula está travada" });
+    expect(moverBloco(uma.projeto, cenario.id, aula!.id, bloqueado!)).toEqual({ ok: false, motivo: "A aula está travada" });
 
-    const evento = projeto.matrizCurricular.find((e) => e.id === aloc.idEvento)!;
-    const idTurma = evento.idTurmas[0]!;
-    const loteTurma = aplicarTravaEmLote(projeto, cenario.id, { tipo: "turma", idTurma }, true);
-    expect(loteTurma.ok).toBe(true);
-    if (!loteTurma.ok) return;
-    expect(projetoGradeSchema.safeParse(loteTurma.projeto).success).toBe(true);
-    const eventosDaTurma = new Set(projeto.matrizCurricular.filter((e) => e.idTurmas.includes(idTurma)).map((e) => e.id));
-    const esperadas = cenario.resultado!.alocacoes.filter((a) => eventosDaTurma.has(a.idEvento)).length;
-    expect(loteTurma.projeto.cenarios[0]!.travas.length).toBe(esperadas);
-    const destravaTurma = aplicarTravaEmLote(loteTurma.projeto, cenario.id, { tipo: "turma", idTurma }, false);
-    expect(destravaTurma.ok && destravaTurma.projeto.cenarios[0]!.travas.length === 0).toBe(true);
-
-    const loteDia = aplicarTravaEmLote(projeto, cenario.id, { tipo: "dia", dia: aloc.dia }, true);
-    expect(loteDia.ok).toBe(true);
-    if (loteDia.ok) {
-      expect(loteDia.projeto.cenarios[0]!.travas.length).toBe(
-        cenario.resultado!.alocacoes.filter((a) => a.dia === aloc.dia).length,
-      );
-    }
+    // A que já estava travada não ganha uma segunda trava.
+    const ids = [aula!, outra!, terceira!].map(({ id }) => id);
+    const varias = aceita(travarAulas(uma.projeto, cenario.id, ids, true));
+    expect(varias.descricao).toBe("3 aulas travadas.");
+    expect(varias.projeto.cenarios[0]!.travas.map(lugar)).toEqual([aula!, outra!, terceira!].map(lugar));
+    const soltas = aceita(travarAulas(varias.projeto, cenario.id, ids, false));
+    expect(soltas.descricao).toBe("3 aulas destravadas.");
+    expect(soltas.projeto.cenarios[0]!.travas).toEqual([]);
   });
 
-  it("mantém mover e forçar em um único passo de undo/redo no Zundo", async () => {
+  it("dá um identificador a cada trava, mesmo quando os das aulas são longos e só diferem no fim", () => {
+    const { projeto, cenario, alocacoes } = abrir(1);
+    const ids = alocacoes.slice(0, 3).map((aula, i) => (aula.id = `${"a".repeat(95)}${i}`));
+    const { travas } = aceita(travarAulas(projeto, cenario.id, ids, true)).projeto.cenarios[0]!;
+    expect(new Set(travas.map(({ id }) => id)).size).toBe(3);
+  });
+
+  it("refaz a comparação do cenário que tem esta grade como referência", () => {
+    const { projeto } = projetoComResultado(7, 1);
+    const [base, dependente] = projeto.cenarios;
+    const diferenca = (de: ProjetoGrade) => de.cenarios[1]!.resultado!.diferencaPerturbacao!;
+    const jaMudaram = diferenca(projeto).alteracoes.map(({ idEvento }) => idEvento);
+    const iguais = base!.resultado!.alocacoes.filter(({ idEvento }) => !jaMudaram.includes(idEvento));
+    const { aula, destino } = acharDestino(projeto, base!.id, iguais);
+    const { projeto: novo } = aceita(moverBloco(projeto, base!.id, aula.id, destino));
+    expect(diferenca(novo).totaisAlterados).toBeGreaterThan(diferenca(projeto).totaisAlterados);
+    expect(auditGradeSeguro(novo, dependente!.id).erros).toEqual([]);
+  });
+
+  it("faz de cada mudança um passo só de desfazer e refazer", async () => {
     const store = criarArmazenamentoProjeto(criarRepositorioLocal(bancoUnico("undo")), 5);
     await store.getState().carregarInicial();
-    const { projeto } = projetoComResultado(1);
+    const { projeto, cenario, alocacoes } = abrir(1);
     await store.getState().criarProjeto(projeto);
-    const base = structuredClone(store.getState().projetoAtivo!);
-    const cenario = base.cenarios[0]!;
-    const aloc = cenario.resultado!.alocacoes[0]!;
-    const alvo = calcularMapaViabilidadeDaAlocacao(base, cenario.id, aloc.id);
-    expect(alvo.ok).toBe(true);
-    if (!alvo.ok) return;
-    const destino = alvo.mapa.find((item) => item.estado === "livre" && item.chave !== `${aloc.dia}|${aloc.idTurno}|${aloc.indiceTempo}`);
-    if (!destino) return;
-    const movido = moverBloco(base, cenario.id, aloc.id, destino);
-    expect(movido.ok).toBe(true);
-    if (!movido.ok) return;
-    const passosAntes = store.temporal.getState().pastStates.length;
-    store.getState().substituirProjeto(movido.projeto);
-    expect(store.temporal.getState().pastStates.length).toBe(passosAntes + 1);
+    const aulasDoStore = () => store.getState().projetoAtivo!.cenarios[0]!.resultado!.alocacoes;
+    const passos = () => store.temporal.getState().pastStates.length;
+    const { aula, destino } = acharDestino(projeto, cenario.id, alocacoes);
+    const { projeto: novo, aulas } = aceita(moverBloco(projeto, cenario.id, aula.id, destino));
+    const antes = passos();
+    store.getState().substituirProjeto(novo);
+    expect(passos()).toBe(antes + 1);
     store.getState().desfazer();
-    expect(store.getState().projetoAtivo!.cenarios[0]!.resultado!.alocacoes).toEqual(base.cenarios[0]!.resultado!.alocacoes);
+    expect(aulasDoStore()).toEqual(alocacoes);
     store.getState().refazer();
-    expect(store.getState().projetoAtivo!.cenarios[0]!.resultado!.alocacoes).toEqual(
-      movido.projeto.cenarios[0]!.resultado!.alocacoes,
-    );
+    expect(aulasDoStore()).toEqual(aulas);
     await store.getState().salvarAgora();
-    store.getState().descartarTimer();
   });
 });
+
+/** A regra nova com o que só a pessoa escolhe: os primeiros cadastros. */
+function regraPreenchida<T extends TipoRegraPersonalizada>(tipo: T, projeto: ProjetoGrade, existentes: string[] = []) {
+  const { calendario, entidades, matrizCurricular } = projeto;
+  const ids = (itens: readonly { id: string }[], quantos = 1) => itens.slice(0, quantos).map(({ id }) => id);
+  const [primeira, segunda] = ids(entidades.disciplinas, 2);
+  const escolhas: Record<string, unknown> = {
+    idsAlvos: ids(entidades.professores),
+    idsProfessores: ids(entidades.professores),
+    idsTurmas: ids(entidades.turmas),
+    idsEventos: ids(matrizCurricular, 2),
+    idDisciplina: primeira,
+    idDisciplinaPrimeira: primeira,
+    idDisciplinaSegunda: segunda,
+    horarios: [{ dia: calendario.diasLetivos[0]!, idTurno: calendario.turnos[0]!.id, indiceTempo: 0 }],
+  };
+  const campos = Object.entries(criarRegraPadrao(tipo, projeto, existentes));
+  return Object.fromEntries(campos.map(([campo, valor]) => [campo, escolhas[campo] ?? valor])) as Extract<
+    RegraPersonalizada,
+    { tipo: T }
+  >;
+}
 
 describe("regras e diretrizes em frases naturais", () => {
   it("descreve e salva todos os 8 templates sem violar o schema v1", () => {
     const { projeto } = projetoComResultado(8);
     const existentes = projeto.restricoes.regrasPersonalizadas.map((r) => r.id);
     for (const meta of TIPOS_REGRA) {
-      const regra = criarRegraPadrao(meta.tipo, projeto, existentes);
+      const regra = regraPreenchida(meta.tipo, projeto, existentes);
       const frase = descreverCondicaoRegra(regra, projeto);
       expect(frase.length).toBeGreaterThan(20);
       // Quem lê a frase é a escola: nada de identificadores, colchetes de lista vazia ou plural entre parênteses.
       expect(frase).not.toMatch(/undefined|…|\(s\)|\b(?:turma|prof|disc|ev|sala)_/);
-      expect(descreverNaturezaRegra(regra)).toBe("Preferencial, prioridade média");
-      expect(regraPersonalizadaSchema.safeParse(regra).success).toBe(true);
-      const salvo = salvarRegraPersonalizada(projeto, regra);
-      expect(salvo.ok).toBe(true);
-      if (!salvo.ok) return;
-      expect(projetoGradeSchema.safeParse(salvo.projeto).success).toBe(true);
+      expect(nivelDaRegra(regra).rotulo).toBe("Prioridade média");
+      guardarNaLista(projeto.restricoes.regrasPersonalizadas, { ...regra, rotulo: rotuloSugeridoRegra(regra, projeto) });
     }
+    expect(projeto.restricoes.regrasPersonalizadas).toHaveLength(existentes.length + TIPOS_REGRA.length);
+    expect(projetoGradeSchema.safeParse(projeto).success).toBe(true);
   });
 
   it("produz frase natural específica para evitar disciplina após outra", () => {
@@ -425,16 +443,10 @@ describe("regras e diretrizes em frases naturais", () => {
     const educacao = projeto.entidades.disciplinas.find((d) => d.nome.toLowerCase().includes("física") || d.nome.toLowerCase().includes("fisica"));
     expect(matematica).toBeDefined();
     expect(educacao).toBeDefined();
-    const base = criarRegraPadrao("evitar_apos_disciplina", projeto, []);
-    const regra: RegraPersonalizada = {
-      ...base,
-      tipo: "evitar_apos_disciplina",
-      idsTurmas: [projeto.entidades.turmas[0]!.id],
+    const regra = {
+      ...regraPreenchida("evitar_apos_disciplina", projeto),
       idDisciplinaPrimeira: educacao!.id,
       idDisciplinaSegunda: matematica!.id,
-      ignorarSeSeparadasPorIntervalo: true,
-      rigor: "preferencial",
-      peso: 100,
     };
     const turma = projeto.entidades.turmas[0]!.nome;
     expect(descreverCondicaoRegra(regra, projeto)).toBe(
@@ -447,10 +459,7 @@ describe("regras e diretrizes em frases naturais", () => {
 
   it("concorda com a quantidade, resume listas longas e só cita o turno quando há mais de um", () => {
     const { projeto } = projetoComResultado(5);
-    const limite = criarRegraPadrao("maximo_consecutivas", projeto, []) as Extract<
-      RegraPersonalizada,
-      { tipo: "maximo_consecutivas" }
-    >;
+    const limite = regraPreenchida("maximo_consecutivas", projeto);
     const nomes = projeto.entidades.professores.map((p) => p.nome);
     expect(descreverCondicaoRegra({ ...limite, maximoTempos: 1 }, projeto)).toBe(`Limitar ${nomes[0]} a 1 aula por vez`);
     expect(descreverCondicaoRegra({ ...limite, maximoTempos: 3 }, projeto)).toBe(`Limitar ${nomes[0]} a 3 aulas seguidas`);
@@ -460,10 +469,7 @@ describe("regras e diretrizes em frases naturais", () => {
     expect(descreverCondicaoRegra({ ...limite, idsAlvos }, projeto, Infinity)).toContain(`${nomes[6]} e ${nomes[7]} a`);
 
     const [turno] = projeto.calendario.turnos;
-    const horario = criarRegraPadrao("preferencia_faixa_horaria", projeto, []) as Extract<
-      RegraPersonalizada,
-      { tipo: "preferencia_faixa_horaria" }
-    >;
+    const horario = regraPreenchida("preferencia_faixa_horaria", projeto);
     expect(descreverCondicaoRegra(horario, projeto)).toMatch(new RegExp(`^Proibir .+ em .+ \\(${turno!.nome}\\)$`));
     const naSemana = [1, 2, 3].map((dia) => ({ dia, idTurno: turno!.id, indiceTempo: 0 }));
     const tempo = turno!.tempos[0]!.rotulo;
@@ -474,16 +480,37 @@ describe("regras e diretrizes em frases naturais", () => {
     expect(descreverCondicaoRegra(horario, projeto)).not.toContain(turno!.nome);
   });
 
-  it("aponta o que falta na regra e só mostra a prioridade quando ela tem efeito", () => {
-    const { projeto } = projetoComResultado(2);
-    for (const { tipo } of TIPOS_REGRA) expect(faltaNaRegra(criarRegraPadrao(tipo, projeto, [])), tipo).toBeNull();
+  it("não escolhe por ninguém a quem a regra nova se aplica, e a frase mostra as lacunas", () => {
+    const { projeto } = projetoComResultado(7, 1);
+    const nova = (tipo: TipoRegraPersonalizada) => criarRegraPadrao(tipo, projeto, []);
+    for (const { tipo } of TIPOS_REGRA) {
+      expect(faltaNaRegra(nova(tipo)), tipo).toMatch(/^(Escolha|Marque) /);
+      expect(faltaNaRegra(regraPreenchida(tipo, projeto)), tipo).toBeNull();
+    }
+    expect(descreverCondicaoRegra(nova("maximo_consecutivas"), projeto)).toBe("Limitar … a 3 aulas seguidas");
+    expect(descreverCondicaoRegra(nova("evitar_apos_disciplina"), projeto)).toBe(
+      "Proibir … logo após … na turma …, exceto com intervalo entre elas",
+    );
+    // O que tem um valor comum já vem pronto: um dia livre na semana, e da última aula da noite à primeira da manhã.
+    expect(nova("maximo_dias_trabalho")).toMatchObject({ maximoDias: projeto.calendario.diasLetivos.length - 1 });
+    const { turnos } = projeto.calendario;
+    expect(nova("descanso_interjornada")).toMatchObject({
+      idTurnoFinal: turnos.at(-1)!.id,
+      indicesTemposFinais: [turnos.at(-1)!.tempos.length - 1],
+      idTurnoInicial: turnos[0]!.id,
+      indicesTemposIniciais: [0],
+    });
+  });
 
-    const regra = (tipo: (typeof TIPOS_REGRA)[number]["tipo"], alteracoes: Partial<RegraPersonalizada>) =>
-      faltaNaRegra({ ...criarRegraPadrao(tipo, projeto, []), ...alteracoes } as RegraPersonalizada);
+  it("aponta o que falta na regra", () => {
+    const { projeto } = projetoComResultado(2);
+    const regra = (tipo: TipoRegraPersonalizada, alteracoes: Partial<RegraPersonalizada>) =>
+      faltaNaRegra({ ...regraPreenchida(tipo, projeto), ...alteracoes } as RegraPersonalizada);
     const repetida = projeto.entidades.disciplinas[0]!.id;
     expect(regra("maximo_consecutivas", { idsAlvos: [] })).toBe("Escolha a quem a regra se aplica.");
     expect(regra("maximo_dias_trabalho", { idsProfessores: [] })).toBe("Escolha ao menos um professor.");
     expect(regra("intervalo_minimo_dias", { idsTurmas: [] })).toBe("Escolha ao menos uma turma.");
+    expect(regra("maximo_aulas_dia_disciplina", { idDisciplina: "" })).toBe("Escolha a disciplina.");
     expect(regra("evitar_apos_disciplina", { idDisciplinaPrimeira: repetida, idDisciplinaSegunda: repetida })).toBe(
       "Escolha duas disciplinas diferentes.",
     );
@@ -492,144 +519,146 @@ describe("regras e diretrizes em frases naturais", () => {
       "Escolha ao menos dois eventos.",
     );
     expect(regra("preferencia_faixa_horaria", { horarios: [] })).toBe("Marque ao menos um horário.");
-
-    // Obrigatória se cumpre sempre: o peso só volta a contar nas janelas dentro do teto diário.
-    expect(pesoTemEfeito({ rigor: "preferencial" })).toBe(true);
-    expect(pesoTemEfeito({ rigor: "obrigatoria" })).toBe(false);
-    expect(pesoTemEfeito({ rigor: "obrigatoria", limiteJanelasPorDia: 2 })).toBe(true);
-    expect(descreverNaturezaRegra({ rigor: "obrigatoria", peso: 500 })).toBe("Obrigatória");
-    expect(descreverNaturezaRegra({ rigor: "preferencial", peso: 500 })).toBe("Preferencial, prioridade alta");
-    expect(descreverNaturezaRegra({ rigor: "preferencial", peso: 37 })).toBe("Preferencial, peso 37");
   });
 
-  it("atualiza diretrizes globais com validação estrita", () => {
-    const { projeto } = projetoComResultado(1);
-    const resultado = atualizarDiretrizGlobal(projeto, "janelasProfessores", {
-      rigor: "obrigatoria",
-      peso: 500,
-      limiteJanelasPorDia: 2,
-    });
-    expect(resultado.ok).toBe(true);
-    if (!resultado.ok) return;
-    expect(projetoGradeSchema.safeParse(resultado.projeto).success).toBe(true);
-    expect(resultado.projeto.restricoes.globais.janelasProfessores.limiteJanelasPorDia).toBe(2);
-    const removido = atualizarDiretrizGlobal(resultado.projeto, "janelasProfessores", { limiteJanelasPorDia: null });
-    expect(removido.ok).toBe(true);
-    if (removido.ok) {
-      expect(removido.projeto.restricoes.globais.janelasProfessores.limiteJanelasPorDia).toBeUndefined();
+  it("resume ativa, rigor e peso numa escolha só e lê como o grau mais próximo o peso que veio do arquivo", () => {
+    const nivel = (peso: number, rigor: RegraPersonalizada["rigor"] = "preferencial", ativa = true) =>
+      nivelDaRegra({ ativa, rigor, peso }).nivel;
+    for (const { nivel: escolhido, ajustes } of NIVEIS_REGRA) {
+      expect(nivelDaRegra({ rigor: "preferencial", peso: 80, ...ajustes }).nivel).toBe(escolhido);
     }
-    const cognitiva = atualizarDiretrizGlobal(projeto, "priorizarCargaCognitivaAltaInicio", { indiceMaximoTempo: 2 });
-    expect(cognitiva.ok && cognitiva.projeto.restricoes.globais.priorizarCargaCognitivaAltaInicio.indiceMaximoTempo === 2).toBe(true);
+    expect([1, 25, 50].map((peso) => nivel(peso))).toEqual(["baixa", "baixa", "baixa"]);
+    expect([51, 100, 223].map((peso) => nivel(peso))).toEqual(["media", "media", "media"]);
+    expect([224, 500, 1000].map((peso) => nivel(peso))).toEqual(["alta", "alta", "alta"]);
+    expect([1001, 1_000_000].map((peso) => nivel(peso))).toEqual(["critica", "critica"]);
+    expect(nivel(25, "obrigatoria")).toBe("obrigatoria");
+    expect(nivel(2000, "obrigatoria", false)).toBe("desligada");
+  });
+
+  it("guarda a regra no lugar da anterior, exclui pelo identificador e busca pelo que a tela mostra", () => {
+    const { projeto } = projetoComResultado(8);
+    const [primeira, segunda] = projeto.restricoes.regrasPersonalizadas;
+    const total = projeto.restricoes.regrasPersonalizadas.length;
+    guardarNaLista(projeto.restricoes.regrasPersonalizadas, { ...segunda!, rigor: "obrigatoria" });
+    expect(projeto.restricoes.regrasPersonalizadas).toHaveLength(total);
+    expect(projeto.restricoes.regrasPersonalizadas[1]!.rigor).toBe("obrigatoria");
+    excluirRegra(projeto, primeira!.id);
+    expect(projeto.restricoes.regrasPersonalizadas.map(({ id }) => id)).not.toContain(primeira!.id);
+
+    const descanso = projeto.restricoes.regrasPersonalizadas.find(({ tipo }) => tipo === "descanso_interjornada")!;
+    for (const busca of ["descanso entre", "OBRIGATORIA", "do dia seguinte"]) {
+      expect(regraCombinaBusca({ ...descanso, rigor: "obrigatoria", ativa: true }, projeto, busca), busca).toBe(true);
+    }
+    expect(regraCombinaBusca({ ...descanso, ativa: false }, projeto, "obrigatória")).toBe(false);
+
+    // A frase da tela para nos primeiros nomes, a busca não.
+    const professores = projeto.entidades.professores.slice(0, 8);
+    const regra = { ...regraPreenchida("maximo_dias_trabalho", projeto), idsProfessores: professores.map(({ id }) => id) };
+    const { nome: ultimo } = professores.at(-1)!;
+    expect(descreverCondicaoRegra(regra, projeto)).not.toContain(ultimo);
+    expect(regraCombinaBusca(regra, projeto, ultimo)).toBe(true);
   });
 });
 
 describe("regras em conflito, pelo IIS real do Cenário 06", () => {
-  it("lê a estrutura real do MotorCli e aplica relaxamento de regra em um clique", () => {
+  function carregar06() {
     const { projeto } = projetoComResultado(6);
     const cenario = projeto.cenarios[0]!;
-    const diagnostico = cenario.resultado!.diagnosticoInviabilidade!;
-    expect(diagnostico.regrasConflitantes).toHaveLength(3);
-    expect(diagnostico.regrasConflitantes.map((r) => r.idRegra)).toEqual([
+    return { projeto, cenario, diagnostico: cenario.resultado!.diagnosticoInviabilidade! };
+  }
+
+  it("diz o conflito com as frases da tela de Regras e os nomes do cadastro", () => {
+    const { projeto, cenario, diagnostico } = carregar06();
+    const { regras, limites, umaBasta } = lerConflito(projeto, cenario)!;
+    expect(regras.map(({ idRegra }) => idRegra)).toEqual([
       "iis_restricao_lab_1",
       "iis_restricao_lab_2",
       "iis_restricao_lab_3",
     ]);
-    const acoes = derivarAcoesCorretivas(projeto, cenario.id);
-    const relaxar = acoes.find((a) => a.tipo === "relaxar_regra" && a.idRegra === "iis_restricao_lab_1");
-    expect(relaxar?.disponivel).toBe(true);
-    expect(acoes.some((a) => a.tipo === "desativar_regra" && a.idRegra === "iis_restricao_lab_1")).toBe(true);
-    expect(acoes.some((a) => a.tipo === "editar_disponibilidade")).toBe(true);
-    expect(relaxar).toBeDefined();
-    if (!relaxar) return;
-    const resultado = aplicarAcaoCorretiva(projeto, cenario.id, relaxar);
-    expect(resultado.ok).toBe(true);
-    if (!resultado.ok) return;
-    expect(resultado.projeto).toBeDefined();
-    if (!resultado.projeto) return;
-    const regra = resultado.projeto.restricoes.regrasPersonalizadas.find((r) => r.id === "iis_restricao_lab_1")!;
-    expect(regra.rigor).toBe("preferencial");
-    expect(regra.peso).toBe(100);
-    expect(resultado.projeto.cenarios[0]!.resultado).toBeUndefined();
-    expect(projetoGradeSchema.safeParse(resultado.projeto).success).toBe(true);
-  });
-
-  it("diz o conflito com as frases da tela de Regras e os nomes do cadastro", () => {
-    const { projeto } = projetoComResultado(6);
-    const cenario = projeto.cenarios[0]!;
-    const diagnostico = cenario.resultado!.diagnosticoInviabilidade!;
-    const { regras, limites, umaBasta } = lerImpedimentos(projeto, cenario.id);
-    expect(regras.map(({ idRegra }) => idRegra)).toEqual(diagnostico.regrasConflitantes.map(({ idRegra }) => idRegra));
-    for (const { idRegra, titulo } of regras) {
+    for (const { idRegra, titulo, nivel } of regras) {
       const regra = projeto.restricoes.regrasPersonalizadas.find(({ id }) => id === idRegra)!;
       expect(titulo).toBe(descreverCondicaoRegra(regra, projeto));
       expect(titulo).toContain("Ciências");
+      expect(nivel.nivel).toBe("obrigatoria");
     }
     const laboratorio = projeto.entidades.salas.find(({ id }) => id === "lab_unico")!;
     expect(diagnostico.resumo).toContain(`capacidade_sala_${laboratorio.id}`);
-    expect(limites).toEqual([`${laboratorio.nome}: uma aula por vez`]);
+    expect(limites).toEqual([expect.objectContaining({ texto: `${laboratorio.nome}: uma aula por vez`, pagina: "espacos" })]);
     expect(umaBasta).toBe(true);
+
+    const { projeto: viavel } = projetoComResultado(5);
+    expect(lerConflito(viavel, viavel.cenarios[0]!)).toBeNull();
   });
 
-  it("não aponta como causa a regra que o motor cita só como referência", () => {
-    const { projeto } = projetoComResultado(6);
-    const cenario = projeto.cenarios[0]!;
-    const diagnostico = cenario.resultado!.diagnosticoInviabilidade!;
-    const [professor] = projeto.entidades.professores;
+  it("relaxa a regra em um clique e esquece o diagnóstico, sem deixar o projeto inválido", () => {
+    const { projeto, cenario } = carregar06();
+    const [regra, outra] = lerConflito(projeto, cenario)!.regras;
+    relaxarRegra(projeto, cenario.id, regra!);
+    const [relaxada, intacta] = [regra!, outra!].map(({ idRegra }) =>
+      projeto.restricoes.regrasPersonalizadas.find(({ id }) => id === idRegra),
+    );
+    expect(relaxada).toMatchObject({ ativa: true, rigor: "preferencial", peso: 100 });
+    expect(intacta).toMatchObject({ rigor: "obrigatoria" });
+    expect(projeto.cenarios[0]!.resultado).toBeUndefined();
+    expect(projetoGradeSchema.safeParse(projeto).success).toBe(true);
+  });
+
+  it("a correção vale mesmo com outro cenário partindo deste", () => {
+    const { projeto, cenario } = carregar06();
+    projeto.cenarios.push(definirReferencia(novoCenario(projeto.cenarios, "Derivado"), cenario.id));
+    expect(projetoGradeSchema.safeParse(projeto).success).toBe(true);
+    const [regra] = lerConflito(projeto, cenario)!.regras;
+    for (const corrigir of [
+      (rascunho: ProjetoGrade) => relaxarRegra(rascunho, cenario.id, regra!),
+      (rascunho: ProjetoGrade) => soltarTravas(rascunho, cenario.id, []),
+    ]) {
+      const corrigido = structuredClone(projeto);
+      corrigir(corrigido);
+      const conferido = conferirProjeto(corrigido);
+      if (!conferido.ok) throw new Error(conferido.motivo);
+      expect(conferido.projeto.cenarios[1]!.perturbacao.ativa).toBe(false);
+      expect(conferido.avisos).toHaveLength(1);
+    }
+  });
+
+  it("leva cada limite a quem o muda, e não aponta a regra que o motor cita só como referência", () => {
+    const { projeto, cenario, diagnostico } = carregar06();
+    const professor = projeto.entidades.professores[0]!;
+    const homonimo = projeto.entidades.professores[1]!;
+    homonimo.nome = professor.nome;
+    const evento = projeto.matrizCurricular.find(({ id }) => id === "ev_06_010_turma_01_ciencias")!;
+    cenario.travas = ["a", "b"].map((id, indiceTempo) => ({ id, idEvento: evento.id, dia: 1, idTurno: "manha", indiceTempo }));
     diagnostico.regrasConflitantes = diagnostico.regrasConflitantes
       .slice(0, 1)
       .map((regra) => ({ ...regra, descricao: "Regra registrada como referência." }));
-    const homonimo = projeto.entidades.professores[1]!;
-    homonimo.nome = professor!.nome;
-    diagnostico.resumo = `Restrições estruturais envolvidas: carga_semanal_${professor!.id}, carga_semanal_${homonimo.id}, limite_desconhecido. Reveja os cadastros.`;
-    diagnostico.minimalidadeVerificada = false;
-    expect(lerImpedimentos(projeto, cenario.id)).toEqual({
-      regras: [],
-      limites: [`${professor!.nome}: carga semanal`],
-      umaBasta: false,
-    });
+    diagnostico.resumo =
+      `Restrições estruturais envolvidas: carga_semanal_${professor.id}, limite_dias_${homonimo.id}, ` +
+      `geminacao_proibida_${evento.id}, trava_a, limite_desconhecido. Reveja os cadastros.`;
+    const { regras, limites } = lerConflito(projeto, cenario)!;
+    expect(regras).toEqual([]);
+    expect(limites).toMatchObject([
+      { pagina: "professores", idProfessor: professor.id },
+      { pagina: "professores", idProfessor: homonimo.id },
+      { pagina: "matriz" },
+      { travas: ["a"] },
+    ]);
+    expect(limites.at(-1)!.texto).toMatch(/^Ciências \(.+\), .+: aula travada$/);
 
-    const { projeto: viavel } = projetoComResultado(5);
-    expect(lerImpedimentos(viavel, viavel.cenarios[0]!.id)).toEqual({ regras: [], limites: [], umaBasta: false });
+    soltarTravas(projeto, cenario.id, ["a"]);
+    expect(projeto.cenarios[0]!.travas.map(({ id }) => id)).toEqual(["b"]);
+    expect(projeto.cenarios[0]!.resultado).toBeUndefined();
   });
 
-  it("desativa regra, destrava aulas relacionadas e devolve navegação para disponibilidade", () => {
-    const { projeto } = projetoComResultado(6);
-    const cenario = projeto.cenarios[0]!;
-    const acoes = derivarAcoesCorretivas(projeto, cenario.id);
-    const desativar = acoes.find((a) => a.tipo === "desativar_regra" && a.idRegra === "iis_restricao_lab_2")!;
-    const desativado = aplicarAcaoCorretiva(projeto, cenario.id, desativar);
-    expect(desativado.ok).toBe(true);
-    if (desativado.ok && desativado.projeto) {
-      expect(desativado.projeto.restricoes.regrasPersonalizadas.find((r) => r.id === "iis_restricao_lab_2")!.ativa).toBe(false);
-      expect(projetoGradeSchema.safeParse(desativado.projeto).success).toBe(true);
-    }
-    const navegar = acoes.find((a) => a.tipo === "editar_disponibilidade")!;
-    const nav = aplicarAcaoCorretiva(projeto, cenario.id, navegar);
-    expect(nav.ok && nav.navegacao?.rota === "/projeto/cadastros/professores").toBe(true);
-
-    const comTrava = structuredClone(projeto);
-    const eventoIis = comTrava.matrizCurricular.find((e) => e.id === "ev_06_010_turma_01_ciencias")!;
-    comTrava.cenarios[0]!.travas = [
-      {
-        id: "trava_iis_teste",
-        idEvento: eventoIis.id,
-        dia: comTrava.calendario.diasLetivos[0]!,
-        idTurno: "manha",
-        indiceTempo: 0,
-      },
-    ];
-    const projetoComTrava = projetoGradeSchema.parse(comTrava);
-    const acoesComTrava = derivarAcoesCorretivas(projetoComTrava, cenario.id);
-    const destravar = acoesComTrava.find((a) => a.tipo === "destravar_aulas");
-    expect(destravar).toBeDefined();
-    if (destravar) {
-      const res = aplicarAcaoCorretiva(projetoComTrava, cenario.id, destravar);
-      expect(res.ok).toBe(true);
-      if (res.ok && res.projeto) {
-        expect(res.projeto.cenarios[0]!.travas).toHaveLength(0);
-        expect(projetoGradeSchema.safeParse(res.projeto).success).toBe(true);
-      }
-    }
+  it("sem causa apontada, sugere rever salas, disponibilidade e travas", () => {
+    const { projeto, cenario, diagnostico } = carregar06();
+    diagnostico.regrasConflitantes = diagnostico.regrasConflitantes
+      .slice(0, 1)
+      .map((regra) => ({ ...regra, descricao: "Restrições estruturais de recursos e turnos impedem uma grade viável." }));
+    diagnostico.resumo = "Não foi possível provar a inviabilidade com as suposições semânticas.";
+    expect(lerConflito(projeto, cenario)!.limites.map(({ texto }) => texto)).toEqual([
+      "Capacidade das salas",
+      "Disponibilidade dos professores",
+    ]);
   });
 });
 
@@ -642,109 +671,103 @@ describe("cenários A/B, perturbação mínima e diff enriquecido", () => {
     const projeto = carregar07();
     const linhas = compararCenarios(projeto);
     expect(linhas).toHaveLength(2);
-    const base = linhas[0]!;
     const perturbado = linhas[1]!;
-    expect(base.possuiResultado).toBe(true);
-    expect(perturbado.possuiResultado).toBe(true);
+    expect(linhas[0]!.percentualPreservado).toBeNull();
     expect(perturbado.violacoesObrigatorias).toBe(0);
     expect(perturbado.violacoesPreferenciais).toBeGreaterThan(0);
     expect(perturbado.totalJanelas).toBeGreaterThan(0);
     expect(perturbado.percentualPreservado).toBeCloseTo(97.93, 1);
-    expect(perturbado.aulasAlocadas).toBeGreaterThan(0);
     expect(perturbado.aulasNaoAlocadas).toBe(0);
+
+    // Uma aula a mais em um evento não compensa a que falta em outro.
+    const { alocacoes } = projeto.cenarios[1]!.resultado!;
+    const outra = alocacoes.find(({ idEvento }) => idEvento !== alocacoes[0]!.idEvento)!;
+    alocacoes[0] = { ...outra, id: "a_mais" };
+    expect(compararCenarios(projeto)[1]!.aulasNaoAlocadas).toBe(1);
+
+    // Sem grade não há o que comparar.
+    delete projeto.cenarios[1]!.resultado;
+    expect(compararCenarios(projeto).map(({ id }) => id)).toEqual([projeto.cenarios[0]!.id]);
   });
 
-  it("enriquece as alterações de perturbação com nomes, disciplinas e ids para salto", () => {
+  it("a posição de uma aula que mudou só cita o turno e a sala quando eles mudaram", () => {
     const projeto = carregar07();
-    const { diferenca, alteracoes } = enriquecerDiferencaPerturbacao(projeto, projeto.cenarios[1]!.id);
-    expect(diferenca?.alteracoes).toHaveLength(12);
-    expect(alteracoes).toHaveLength(12);
-    expect(alteracoes[0]!.nomeDisciplina.length).toBeGreaterThan(2);
-    expect(alteracoes[0]!.idTurmas.length).toBeGreaterThan(0);
-    expect(alteracoes[0]!.origemResumo).toContain("tempo");
-  });
-
-  it("a alteração só cita o turno quando ele mudou", () => {
-    const projeto = carregar07();
-    const cenario = projeto.cenarios[1]!;
-    const [alteracao] = cenario.resultado!.diferencaPerturbacao!.alteracoes;
     const [manha, tarde] = projeto.calendario.turnos;
-    const ler = () => enriquecerDiferencaPerturbacao(projeto, cenario.id).alteracoes[0]!;
-
-    alteracao!.origem.idTurno = alteracao!.destino.idTurno = manha!.id;
-    expect(ler().origemResumo + ler().destinoResumo).not.toContain(manha!.nome);
-
-    alteracao!.destino.idTurno = tarde!.id;
-    expect(ler().origemResumo).toContain(manha!.nome);
-    expect(ler().destinoResumo).toContain(tarde!.nome);
-  });
-
-  it("a alteração só cita a sala quando a aula mudou de sala", () => {
-    const projeto = carregar07();
-    const cenario = projeto.cenarios[1]!;
-    const [alteracao] = cenario.resultado!.diferencaPerturbacao!.alteracoes;
     const [antiga, nova] = projeto.entidades.salas;
-    const ler = () => enriquecerDiferencaPerturbacao(projeto, cenario.id).alteracoes[0]!;
-
-    alteracao!.origem.idSala = alteracao!.destino.idSala = antiga!.id;
-    expect(ler().origemResumo).not.toContain(antiga!.nome);
-    expect(ler().destinoResumo).not.toContain(antiga!.nome);
-
-    alteracao!.destino.idSala = nova!.id;
-    expect(ler().origemResumo.endsWith(`, ${antiga!.nome}`)).toBe(true);
-    expect(ler().destinoResumo.endsWith(`, ${nova!.nome}`)).toBe(true);
+    const origem = { dia: 2, idTurno: manha!.id, indiceTempo: 2, idSala: antiga!.id };
+    const ler = (outra: Partial<SlotGrade>) => descreverPosicao(projeto, origem, { ...origem, ...outra });
+    const tempo = `Ter, ${manha!.tempos[2]!.rotulo}`;
+    expect(ler({ dia: 4 })).toBe(tempo);
+    expect(ler({ idTurno: tarde!.id })).toBe(`${tempo}, ${manha!.nome}`);
+    expect(ler({ idSala: nova!.id })).toBe(`${tempo}, ${antiga!.nome}`);
   });
 
-  it("cria, duplica com limpeza de alocações/travas e valida hierarquia de pesos", () => {
-    const projeto = carregar07();
-    const criado = criarCenario(projeto, "Cenário de revisão");
-    expect(criado.ok).toBe(true);
-    if (!criado.ok) return;
-    expect(projetoGradeSchema.safeParse(criado.projeto).success).toBe(true);
-    const duplicado = duplicarCenario(projeto, projeto.cenarios[0]!.id, {
-      manterAlocacoes: false,
-      manterTravas: false,
-    });
-    expect(duplicado.ok).toBe(true);
-    if (duplicado.ok) {
-      const nova = duplicado.projeto.cenarios.find((c) => c.id === duplicado.id)!;
-      expect(nova.resultado).toBeUndefined();
-      expect(nova.travas).toHaveLength(0);
-      expect(projetoGradeSchema.safeParse(duplicado.projeto).success).toBe(true);
-    }
-    const semAlocacoes = duplicarCenario(projeto, projeto.cenarios[0]!.id, {
-      manterAlocacoes: true,
-      manterTravas: true,
-    });
-    expect(semAlocacoes.ok && semAlocacoes.projeto.cenarios.at(-1)!.resultado !== undefined).toBe(true);
+  it("o cenário novo nasce com as opções padrão ou como cópia independente de outro", () => {
+    const { cenarios } = carregar07();
+    const [origem] = cenarios;
+    const vazio = novoCenario(cenarios, "Revisão de abril");
+    expect(vazio).toMatchObject({ nome: "Revisão de abril", situacao: "rascunho", travas: [] });
+    expect(vazio.opcoesOtimizador).toEqual({ limiteTempoSegundos: 120, limiteFolgaRelativa: 0.01, modo: "do_zero" });
+    expect(vazio.resultado).toBeUndefined();
 
-    const perturbado = projeto.cenarios[1]!;
-    const invalido = atualizarCenario(projeto, perturbado.id, {
-      perturbacao: {
-        ativa: true,
-        idCenarioBase: projeto.cenarios[0]!.id,
-        pesos: { novoDiaProfessor: 10, mudancaDiaTurma: 100, trocaHorarioMesmoDia: 50 },
-      },
+    const copia = novoCenario(cenarios, "Cópia", origem);
+    expect(copia.resultado).toEqual(origem!.resultado);
+    expect(copia.resultado).not.toBe(origem!.resultado);
+    expect(copia.situacao).toBe("rascunho");
+    expect(cenarios.map(({ id }) => id)).not.toContain(copia.id);
+    // As opções padrão não podem ser compartilhadas entre cenários.
+    vazio.perturbacao.pesos.novoDiaProfessor = 1;
+    expect(novoCenario(cenarios, "Outro").perturbacao.pesos.novoDiaProfessor).toBe(1000);
+  });
+
+  it("salvar o editor não desfaz a grade que chegou com ele aberto", () => {
+    const projeto = carregar07();
+    const [base, perturbado] = projeto.cenarios;
+    const aberto = structuredClone(base!);
+    delete aberto.resultado;
+    const editado = guardarEdicao(projeto, { ...aberto, nome: "Outro nome" }, base!.id).cenarios[0]!;
+    expect(editado).toMatchObject({ id: base!.id, nome: "Outro nome", travas: base!.travas });
+    expect(editado.resultado!.alocacoes).toEqual(base!.resultado!.alocacoes);
+
+    // A cópia leva a grade de agora do cenário escolhido, ou nenhuma.
+    const copia = novoCenario(projeto.cenarios, "Cópia", aberto);
+    const copiarDe = (id: string) => guardarEdicao(projeto, copia, id).cenarios.at(-1)!;
+    expect(copiarDe(perturbado!.id).resultado!.alocacoes).toEqual(perturbado!.resultado!.alocacoes);
+    expect(copiarDe("")).toMatchObject({ id: copia.id, travas: [] });
+    expect(copiarDe("").resultado).toBeUndefined();
+  });
+
+  it("trocar a referência refaz a medida da grade que o cenário já tem", () => {
+    const projeto = carregar07();
+    const [base, perturbado] = projeto.cenarios;
+    const guardar = (cenario: Cenario) => {
+      const novo = guardarCenario(projeto, cenario);
+      expect(projetoGradeSchema.safeParse(novo).success).toBe(true);
+      return novo.cenarios.at(-1)!;
+    };
+
+    const doZero = guardar(definirReferencia(perturbado!, ""));
+    expect(doZero.opcoesOtimizador.modo).toBe("do_zero");
+    expect(doZero.perturbacao).toEqual({ ativa: false, pesos: perturbado!.perturbacao.pesos });
+    expect(doZero.resultado!.diferencaPerturbacao).toBeUndefined();
+    expect(doZero.resultado!.alocacoes).toEqual(perturbado!.resultado!.alocacoes);
+
+    const comBase = guardar(definirReferencia(novoCenario(projeto.cenarios, "Cópia", base), base!.id));
+    expect(comBase.resultado!.diferencaPerturbacao).toMatchObject({ idCenarioBase: base!.id, percentualPreservado: 100 });
+
+    // Peso novo, custo novo: a auditoria e as métricas acompanham.
+    const { pesos } = perturbado!.perturbacao;
+    const pesado = guardar({
+      ...perturbado!,
+      perturbacao: { ...perturbado!.perturbacao, pesos: { ...pesos, novoDiaProfessor: pesos.novoDiaProfessor * 10 } },
     });
-    expect(invalido.ok).toBe(false);
-    const valido = atualizarCenario(projeto, perturbado.id, {
-      perturbacao: {
-        ativa: true,
-        idCenarioBase: projeto.cenarios[0]!.id,
-        pesos: { novoDiaProfessor: 1200, mudancaDiaTurma: 120, trocaHorarioMesmoDia: 12 },
-      },
-    });
-    expect(valido.ok).toBe(true);
-    if (valido.ok) {
-      expect(projetoGradeSchema.safeParse(valido.projeto).success).toBe(true);
-      expect(valido.projeto.cenarios[1]!.opcoesOtimizador.modo).toBe("perturbacao_minima");
-    }
+    expect(pesado.resultado!.metricas.custoTotal).toBeGreaterThan(doZero.resultado!.metricas.custoTotal);
+    expect(projeto.cenarios).toEqual(carregar07().cenarios);
   });
 
   it("mantém a fixture sintética sem alterar o contrato e permite carregar o resultado do cenário 07", () => {
     const semValidar = projetoComResultadoSemValidar(7, 1);
     expect(semValidar.resultado.diferencaPerturbacao?.percentualPreservado).toBe(97.93);
     expect(semValidar.projeto.cenarios).toHaveLength(2);
-    expect(DATA_FIXA.getFullYear()).toBe(2026);
   });
 });

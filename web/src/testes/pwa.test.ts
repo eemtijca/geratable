@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RAIZ_REPOSITORIO } from "./auxiliares";
 
 const PUBLIC_WEB = path.join(RAIZ_REPOSITORIO, "web", "public");
@@ -57,6 +57,8 @@ async function carregarModuloSw(): Promise<ModuloSw> {
 
 afterEach(() => {
   for (const dir of temporarios.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 function dimensoesPng(caminho: string): { largura: number; altura: number } {
@@ -159,41 +161,45 @@ describe("PWA e Service Worker determinístico", () => {
     expect(terceira.versao).not.toBe(versao1);
   });
 
-  it("mapeia index.html para rotas limpas e não usa eval/Function na Central de Exportação", async () => {
+  it("mapeia index.html para rotas limpas", async () => {
     const modulo = await carregarModuloSw();
     expect(modulo.arquivoParaUrl("index.html")).toBe("/");
     expect(modulo.arquivoParaUrl("projeto/grade/index.html")).toBe("/projeto/grade/");
     expect(modulo.arquivoParaUrl("_next/static/chunks/app.js")).toBe("/_next/static/chunks/app.js");
-    const central = fs.readFileSync(
-      path.join(
-        RAIZ_REPOSITORIO,
-        "web",
-        "src",
-        "componentes",
-        "exportacao",
-        "central-exportacao.tsx",
-      ),
-      "utf8",
-    );
-    expect(central).toContain('await import("../../servicos/exportacao/pdf")');
-    expect(central).toContain('await import("../../servicos/exportacao/planilha")');
-    expect(central).not.toMatch(/from\s+["'][^"']*servicos\/exportacao\/(pdf|planilha)["']/);
-    expect(central).not.toMatch(/\beval\s*\(|new Function\s*\(/);
-    expect(central).not.toContain("dangerouslySetInnerHTML");
-    expect(central).not.toMatch(/<script\b/i);
   });
 
-  it("registra o Service Worker sem recarregar automaticamente durante edição", () => {
-    const fonte = fs.readFileSync(
-      path.join(RAIZ_REPOSITORIO, "web", "src", "servicos", "pwa.ts"),
-      "utf8",
-    );
-    expect(fonte).toContain('navigator.serviceWorker.register("/sw.js"');
-    expect(fonte).toContain('updateViaCache: "none"');
-    expect(fonte).toContain('addEventListener("controllerchange"');
-    expect(fonte).toContain("recarregandoAposAtualizacao");
-    expect(fonte).toContain('waiting.postMessage({ tipo: "ATIVAR_ATUALIZACAO" })');
-    expect(fonte).toContain("ativarAtualizacaoPwa");
-    expect(fonte).not.toMatch(/setInterval|setTimeout\([^)]*location\.reload/);
+  it("oferece a versão nova e só recarrega a página depois que alguém a pede", async () => {
+    const instalando = new EventTarget();
+    const registro = Object.assign(new EventTarget(), {
+      waiting: null as { postMessage: (mensagem: unknown) => void } | null,
+      installing: instalando,
+      update: () => Promise.resolve(),
+    });
+    const register = vi.fn(async () => registro);
+    const serviceWorker = Object.assign(new EventTarget(), { controller: {}, register });
+    const reload = vi.fn();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubGlobal("navigator", { serviceWorker });
+    vi.stubGlobal("window", { location: { reload } });
+    const { registrarServiceWorker } = await import("../servicos/pwa");
+
+    const oferecer = vi.fn<(atualizar: () => void) => void>();
+    await registrarServiceWorker(oferecer);
+    expect(register).toHaveBeenCalledWith("/sw.js", { scope: "/", updateViaCache: "none" });
+    expect(oferecer).not.toHaveBeenCalled();
+
+    const postMessage = vi.fn();
+    registro.dispatchEvent(new Event("updatefound"));
+    registro.waiting = { postMessage };
+    instalando.dispatchEvent(new Event("statechange"));
+    expect(oferecer).toHaveBeenCalledOnce();
+
+    // Outra aba pode ter trocado a versão: esta segue como está até alguém pedir.
+    serviceWorker.dispatchEvent(new Event("controllerchange"));
+    expect(reload).not.toHaveBeenCalled();
+    oferecer.mock.lastCall![0]();
+    expect(postMessage).toHaveBeenCalledWith({ tipo: "ATIVAR_ATUALIZACAO" });
+    serviceWorker.dispatchEvent(new Event("controllerchange"));
+    expect(reload).toHaveBeenCalledOnce();
   });
 });
