@@ -65,7 +65,8 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 
 - **Bancada com várias aulas:** com mais de um bloco fora da grade, nenhum podia ser recolocado, porque a operação exigia a grade completa; agora cada aula volta quando o horário dela permite, e um evento de blocos rígidos pode ser encaixado e movido por partes.
 - **Destino de aula fora da grade:** o primeiro tempo do primeiro dia não aparece mais como livre para uma aula da bancada quando o professor, a turma ou a sala não podem usá-lo.
-- **Destinos e trocas:** toda troca oferecida é aceita; a aula dupla é reconhecida mesmo depois de uma avulsa e só atravessa o intervalo se a matriz deixa; as salas de um grupo são todas consideradas; e um problema antigo da grade não bloqueia mais os destinos de todas as aulas.
+- **Destinos e trocas:** toda troca oferecida é aceita; a aula dupla é reconhecida mesmo depois de uma avulsa e só atravessa o intervalo se a matriz deixa; quando a sala da aula está ocupada no destino, as outras do grupo são tentadas; e um problema antigo da grade não bloqueia mais os destinos de todas as aulas.
+- **Aula dupla em duas salas:** aparecia como duas aulas soltas, embora as duas saíssem do lugar juntas. Agora é um bloco só, a segunda aula diz a sala dela, e a folha mostra as duas com o horário.
 - **Forçar:** tira da grade a aula dupla inteira, e não metade dela, diz quantas aulas foram para a bancada e recusa quando alguma delas está travada.
 - **Dia no celular:** duas aulas avulsas seguidas têm cada uma o seu cartão, porque cada uma sai do lugar sozinha.
 - **Aulas fora de vista:** a semana mostra as aulas de uma turma que mudou de turno e o turno cuja única aula foi para a bancada.

@@ -91,10 +91,10 @@ export function detalharGrade(
   });
 }
 
-/** Aulas seguidas do mesmo evento, na mesma sala e sem intervalo no meio, que se mostram como uma só. */
+/** Aulas seguidas do mesmo evento, sem intervalo no meio, que se mostram como uma só. */
 export function juntarSeguidas(turnos: readonly Turno[], aulas: readonly AulaNaGrade[]): Bloco<AulaNaGrade>[] {
   return [...agruparPor(aulas, ({ idEvento }) => idEvento).values()].flatMap((doEvento) =>
-    emSequencia(doEvento, (aula, seguinte) => aula.idSala !== seguinte.idSala || antesDoIntervalo(turnos, aula)),
+    emSequencia(doEvento, (aula) => antesDoIntervalo(turnos, aula)),
   );
 }
 

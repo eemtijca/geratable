@@ -1,10 +1,11 @@
 // Situação da grade no Início e o que cada visão da grade mostra.
 import { describe, expect, it } from "vitest";
 import { projetoComResultado } from "./auxiliaresGrade";
-import { primeiroNome } from "../componentes/grade/grade-utils";
+import { descreverSalas, primeiroNome } from "../componentes/grade/grade-utils";
+import type { Sala } from "../contratos/entidades";
 import { atendeContraste } from "../dominio/contraste";
 import { detalharBancada, detalharGrade, juntarSeguidas, marcarHorarios, recortarGrade } from "../dominio/gradeAnalise";
-import { chaveSlot, listarJanelas, obterBlocoDaAlocacao } from "../dominio/gradeBlocos";
+import { antesDoIntervalo, chaveSlot, emSequencia, listarJanelas, obterBlocoDaAlocacao } from "../dominio/gradeBlocos";
 import { coresDisciplinaParaFundo } from "../dominio/identidade";
 import { resumirSituacaoGrade } from "../dominio/situacao";
 
@@ -39,31 +40,25 @@ describe("recortes da grade", () => {
     return { projeto, grade: detalharGrade(projeto, projeto.cenarios[0]!) };
   }
 
-  it("cada aula da turma aparece uma vez, e só divide o cartão com a que sai do lugar junto com ela", () => {
-    const { projeto, grade } = abrir(1);
-    let duplas = 0;
-    let vizinhas = 0;
+  it.each([1, 3])("cada aula aparece uma vez, no cartão das que saem do lugar junto com ela: Cenário 0%i", (numero) => {
+    const { projeto, grade } = abrir(numero);
+    const { turnos } = projeto.calendario;
+    const quantos = { duplos: 0, emDuasSalas: 0, vizinhos: 0 };
     for (const { id } of projeto.entidades.turmas) {
-      const { aulas, cartoes, turnos } = recortarGrade(projeto, grade, "turma", id);
+      const { aulas, cartoes } = recortarGrade(projeto, grade, "turma", id);
       expect(cartoes.flat().map((aula) => aula.id).sort()).toEqual(aulas.map((aula) => aula.id).sort());
       for (const cartao of cartoes) {
-        if (cartao.length > 1) duplas++;
-        expect(obterBlocoDaAlocacao(projeto, grade, cartao[0].id)).toEqual(cartao);
+        // Só o intervalo, que tem uma linha para ele, parte o bloco em dois cartões.
+        const bloco = obterBlocoDaAlocacao(projeto, grade, cartao[0].id)!;
+        expect(emSequencia(bloco, (aula) => antesDoIntervalo(turnos, aula))).toContainEqual(cartao);
+        if (cartao.length > 1) quantos.duplos++;
+        if (cartao.some(({ idSala }) => idSala !== cartao[0].idSala)) quantos.emDuasSalas++;
       }
-      // No papel, duas avulsas seguidas também viram uma célula só; o intervalo sempre separa.
-      const naImpressao = juntarSeguidas(turnos, aulas);
-      vizinhas += cartoes.length - naImpressao.length;
-      for (const [primeira, ...outras] of naImpressao) {
-        const { tempos } = turnos.find((turno) => turno.id === primeira.idTurno)!;
-        outras.forEach((aula, i) => {
-          const { idEvento, dia, idTurno, idSala, indiceTempo } = primeira;
-          expect(aula).toMatchObject({ idEvento, dia, idTurno, idSala, indiceTempo: indiceTempo + i + 1 });
-          expect(tempos[indiceTempo + i]!.intervaloAposMinutos).toBe(0);
-        });
-      }
+      // Duas avulsas seguidas são dois cartões, porque cada uma sai sozinha.
+      quantos.vizinhos += cartoes.length - juntarSeguidas(turnos, aulas).length;
     }
-    expect(duplas).toBeGreaterThan(0);
-    expect(vizinhas).toBeGreaterThan(0);
+    expect(quantos.duplos).toBeGreaterThan(0);
+    expect(numero === 1 ? quantos.vizinhos : quantos.emDuasSalas).toBeGreaterThan(0);
   });
 
   it("a turma que mudou de turno continua mostrando as aulas que já tinha no outro", () => {
@@ -106,6 +101,13 @@ describe("recortes da grade", () => {
 });
 
 describe("texto dos blocos", () => {
+  it("diz as salas na ordem em que o bloco passa por elas", () => {
+    const [uma, outra] = projetoComResultado(3).projeto.entidades.salas as [Sala, Sala];
+    expect(descreverSalas([uma, uma])).toBe(uma.nome);
+    expect(descreverSalas([uma, outra, outra, uma])).toBe(`${uma.nome}, depois ${outra.nome}, depois ${uma.nome}`);
+    expect(descreverSalas([undefined, outra])).toBe(`Sem sala, depois ${outra.nome}`);
+  });
+
   it("abrevia para o primeiro nome sem parar no tratamento", () => {
     expect(["Ana Lima", "Profª. Ana Lima", "Professora Ana", "Prof. Rui", "Profeta Elias"].map(primeiroNome)).toEqual([
       "Ana",

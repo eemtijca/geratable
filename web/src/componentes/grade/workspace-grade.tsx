@@ -250,7 +250,7 @@ function GradeInterativa({ projeto, cenario }: PropsDoCenario) {
   };
 
   return (
-    <ArrasteDaGrade projeto={projeto} idCenario={cenario.id} idSala={idSala} aoAbrir={setAberto}>
+    <ArrasteDaGrade projeto={projeto} grade={grade} idCenario={cenario.id} idSala={idSala} aoAbrir={setAberto}>
       <div className="rolagem-fina -mx-3 -my-1 flex items-center gap-1.5 overflow-x-auto px-3 py-1 empty:hidden max-md:order-last max-md:w-screen md:m-0 md:flex-wrap md:justify-end md:overflow-visible md:p-0">
         {aoLado ? null : (
           <>

@@ -6,7 +6,7 @@ import { escreverProblema, lerAuditoria, nomearViolado } from "../auditoriaLegiv
 import { diasEmOrdem } from "../calendario";
 import { ROTULOS_SITUACAO } from "../cenarios";
 import { detalharGrade, juntarSeguidas, type AulaNaGrade } from "../gradeAnalise";
-import { chaveSlot, listarJanelas, type Bloco } from "../gradeBlocos";
+import { chaveSlot, listarJanelas, separarPorSala, type Bloco } from "../gradeBlocos";
 import { PALETA_DISCIPLINAS } from "../identidade";
 import { agruparPor, formatarMinutos, nomeDiaSemanaCompleto, somar } from "../utilidades";
 import { filtroInclui, type ConfiguracaoExportacao, type FiltrosExportacao } from "./configuracao";
@@ -35,7 +35,7 @@ interface Contexto {
   turnos: Turno[];
   /** A grade inteira: a carga e a ocupação são as reais, seja qual for o filtro. */
   grade: AulaNaGrade[];
-  /** O que o filtro deixa passar, com as aulas seguidas já juntas. */
+  /** O que o filtro deixa passar, com as aulas seguidas na mesma sala já juntas. */
   blocos: Bloco<AulaNaGrade>[];
 }
 
@@ -314,7 +314,7 @@ export function prepararExportacao(
       .filter(({ id }) => filtroInclui(filtros.turnos, id))
       .sort((a, b) => comeco(a) - comeco(b) || a.id.localeCompare(b.id)),
     grade,
-    blocos: juntarSeguidas(calendario.turnos, aulas),
+    blocos: juntarSeguidas(calendario.turnos, aulas).flatMap(separarPorSala),
   };
 
   // Quem a pessoa escolheu pelo nome aparece mesmo sem aula. Com um filtro de outro tipo, só quem tem aula no que sobra.

@@ -1,8 +1,9 @@
 // Textos, medidas e dados que as visões e os painéis da grade têm em comum.
 import type { Cenario } from "../../contratos/cenarios";
+import type { Sala } from "../../contratos/entidades";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { AulaNaGrade, MarcaHorario, VisaoEntidade } from "../../dominio/gradeAnalise";
-import { chaveSlot } from "../../dominio/gradeBlocos";
+import { chaveSlot, type Bloco } from "../../dominio/gradeBlocos";
 import type { SlotGrade } from "../../dominio/tipos";
 import { nomeDiaSemana } from "../../dominio/utilidades";
 import type { VisaoGrade } from "../../estado/interface-grade";
@@ -29,13 +30,22 @@ export interface ContextoDaGrade {
   aoFechar: () => void;
 }
 
+/** As salas de aulas seguidas: “Laboratório 1, depois Laboratório 2”. */
+export function descreverSalas(salas: readonly (Sala | undefined)[]): string {
+  return salas
+    .filter((sala, i) => i === 0 || sala !== salas[i - 1])
+    .map((sala) => sala?.nome ?? "Sem sala")
+    .join(", depois ");
+}
+
 /** Quem e onde, sem o que a visão já diz: na grade da turma, o professor e a sala; na do professor, a turma e a sala. */
-export function descreverAula({ turmas, professores, sala }: AulaNaGrade, visao: VisaoGrade, abreviar = false) {
+export function descreverAula(bloco: Bloco<AulaNaGrade>, visao: VisaoGrade, abreviar = false) {
+  const [{ turmas, professores }] = bloco;
   const nomesTurmas = turmas.map(({ nome }) => nome).join(", ");
   const docentes = professores.map(({ nome }) => (abreviar ? primeiroNome(nome) : nome)).join(", ");
   return {
     quem: visao === "professor" || visao === "sala" ? nomesTurmas : docentes,
-    onde: visao === "sala" ? docentes : (sala?.nome ?? "Sem sala"),
+    onde: visao === "sala" ? docentes : descreverSalas(bloco.map(({ sala }) => sala)),
   };
 }
 

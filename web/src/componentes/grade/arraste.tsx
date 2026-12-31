@@ -23,7 +23,7 @@ import {
   retirarBlocoParaBancada,
 } from "../../dominio/grade";
 import type { AulaNaBancada, AulaNaGrade } from "../../dominio/gradeAnalise";
-import { chaveSlot } from "../../dominio/gradeBlocos";
+import { chaveSlot, obterBlocoDaAlocacao } from "../../dominio/gradeBlocos";
 import { coresDisciplinaParaFundo } from "../../dominio/identidade";
 import type { SlotGrade } from "../../dominio/tipos";
 import { podeForcar, type ResultadoSlotViabilidade } from "../../dominio/viabilidade";
@@ -38,28 +38,39 @@ export type Arrastavel = { aula: AulaNaGrade } | { pendente: AulaNaBancada };
 /** Soltar a menos disto do ponto inicial é um toque demorado, não um movimento. */
 const DESLOCAMENTO_DE_TOQUE_PX = 8;
 
-/** Durante o arraste, o que acontece em cada horário. */
-const DestinosDoArraste = createContext<ReadonlyMap<string, ResultadoSlotViabilidade> | null>(null);
+interface Arrasto {
+  item: Arrastavel;
+  /** As aulas da grade que saem do lugar juntas. */
+  levadas: readonly string[];
+  /** O que acontece em cada horário. */
+  destinos: ReadonlyMap<string, ResultadoSlotViabilidade>;
+}
+
+const ArrastoEmCurso = createContext<Arrasto | null>(null);
+
+/** Se a aula está saindo do lugar, sozinha ou com a que se arrasta. */
+export function useLevada(idAlocacao: string): boolean {
+  return useContext(ArrastoEmCurso)?.levadas.includes(idAlocacao) ?? false;
+}
 
 /** Mover, trocar, encaixar e tirar aulas com o mouse ou o dedo. Tudo isso também se faz pelos painéis. */
 export function ArrasteDaGrade({
   projeto,
+  grade,
   idCenario,
   idSala,
   aoAbrir,
   children,
 }: {
   projeto: ProjetoGrade;
+  grade: readonly AulaNaGrade[];
   idCenario: string;
   /** Na visão de uma sala, a aula solta fica nela. */
   idSala: string | undefined;
   aoAbrir: (aberto: Aberto) => void;
   children: ReactNode;
 }) {
-  const [arrasto, setArrasto] = useState<{
-    item: Arrastavel;
-    destinos: Map<string, ResultadoSlotViabilidade>;
-  } | null>(null);
+  const [arrasto, setArrasto] = useState<Arrasto | null>(null);
   // No toque, arrastar o dedo rola a grade; segurar por um instante é o que levanta a aula. Um sensor
   // de ponteiro único não serve: o navegador cancela o ponteiro assim que a rolagem começa.
   const sensores = useSensors(
@@ -73,7 +84,12 @@ export function ArrasteDaGrade({
       "aula" in item
         ? listarDestinos(projeto, idCenario, item.aula.id, idSala)
         : listarDestinosDoPendente(projeto, idCenario, item.pendente, idSala);
-    setArrasto({ item, destinos: new Map(destinos.map((destino) => [destino.chave, destino])) });
+    const bloco = "aula" in item ? obterBlocoDaAlocacao(projeto, grade, item.aula.id) : null;
+    setArrasto({
+      item,
+      levadas: bloco?.map(({ id }) => id) ?? [],
+      destinos: new Map(destinos.map((destino) => [destino.chave, destino])),
+    });
   };
 
   const soltar = ({ delta, over }: DragEndEvent) => {
@@ -107,7 +123,7 @@ export function ArrasteDaGrade({
       onDragEnd={soltar}
       onDragCancel={() => setArrasto(null)}
     >
-      <DestinosDoArraste value={arrasto?.destinos ?? null}>{children}</DestinosDoArraste>
+      <ArrastoEmCurso value={arrasto}>{children}</ArrastoEmCurso>
       <DragOverlay dropAnimation={null}>
         {cores ? (
           <div
@@ -138,7 +154,7 @@ export function CelulaSlot({
 }: Omit<ComponentProps<"div">, "slot"> & { slot: SlotGrade }) {
   const chave = chaveSlot(slot);
   const { setNodeRef, isOver } = useDroppable({ id: chave, data: { slot } });
-  const destinos = useContext(DestinosDoArraste);
+  const destinos = useContext(ArrastoEmCurso)?.destinos;
   const destino = destinos?.get(chave);
   const visual = destino && ESTADOS[destino.estado];
   return (

@@ -48,7 +48,7 @@ export function TabelaSemana({ projeto, grade, visao, id, aoAbrirAula, aoVerVaga
     cartoes
       .flatMap((cartao) => juntarSeguidas(turnos, cartao.filter(sozinha)))
       .flatMap((cartao) =>
-        cartao.map((aula, posicao) => [aula.id, { acima: posicao > 0, abaixo: posicao < cartao.length - 1 }] as const),
+        cartao.map((aula, i) => [aula.id, { acima: cartao[i - 1], abaixo: cartao[i + 1] }] as const),
       ),
   );
   const { turmas, professores, salas } = projeto.entidades;
@@ -186,8 +186,8 @@ export function TabelaSemana({ projeto, grade, visao, id, aoAbrirAula, aoVerVaga
                                     visao={visao}
                                     compacto={compacta}
                                     idSalaBase={idSalaBase}
-                                    continuaAcima={emenda?.acima}
-                                    continuaAbaixo={emenda?.abaixo}
+                                    acima={emenda?.acima}
+                                    continuaAbaixo={emenda?.abaixo !== undefined}
                                     className={compacta ? "min-h-10 px-1" : undefined}
                                     onClick={() => aoAbrirAula(aula.id)}
                                   />

@@ -86,6 +86,29 @@ describe("preparação pura da exportação", () => {
     expect(paginaIntervalo.linhas.some((linha) => linha.tipo === "intervalo")).toBe(true);
   });
 
+  it("junta em uma célula as aulas seguidas da mesma sala, e só elas", () => {
+    let emDuasSalas = 0;
+    for (const numero of [1, 3]) {
+      const { projeto, resultado } = projetoComResultado(numero);
+      const { mural } = prepararExportacao(projeto, projeto.cenarios[0]!.id, CONFIGURACAO_PADRAO);
+      const aulas = new Map(resultado.alocacoes.map((aula) => [aula.id, aula]));
+      for (const { blocos } of mural) {
+        const celulas = blocos.map(({ idsAlocacoes }) => idsAlocacoes.map((id) => aulas.get(id)!));
+        for (const [primeira, ...outras] of celulas) {
+          const { idEvento, dia, idTurno, idSala, indiceTempo } = primeira!;
+          outras.forEach((aula, i) =>
+            expect(aula).toMatchObject({ idEvento, dia, idTurno, idSala, indiceTempo: indiceTempo + i + 1 }),
+          );
+        }
+        emDuasSalas += celulas.filter(([aula], i) => {
+          const antes = celulas[i - 1]?.at(-1);
+          return antes?.idEvento === aula!.idEvento && antes.dia === aula!.dia && antes.idSala !== aula!.idSala;
+        }).length;
+      }
+    }
+    expect(emDuasSalas).toBeGreaterThan(0);
+  });
+
   it("prepara a Base Plana do Cenário 05 com 900 aulas e colunas exatas", () => {
     const { projeto } = projetoComResultado(5, 0);
     const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, CONFIGURACAO_PADRAO);

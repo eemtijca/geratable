@@ -2,13 +2,14 @@
 
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import type { AulaNaGrade } from "../../dominio/gradeAnalise";
-import { agruparPor, contar, descreverHorario, formatarMinutos } from "../../dominio/utilidades";
+import type { Bloco } from "../../dominio/gradeBlocos";
+import { agruparPor, contar, descreverHorario, formatarMinutos, indexarPorId } from "../../dominio/utilidades";
 import { podeForcar, type EstadoSlotViabilidade, type ResultadoSlotViabilidade } from "../../dominio/viabilidade";
 import { Botao } from "../ui/botao";
 import { Etiqueta } from "../ui/etiqueta";
 import { LinhaQueAbre, Lista } from "../ui/lista";
 import { Recolhido } from "../ui/recolhido";
-import { efeitoNoCusto } from "./grade-utils";
+import { descreverSalas, efeitoNoCusto } from "./grade-utils";
 
 /** Do que não mexe no resto da grade para o que mexe. */
 const ORDEM: EstadoSlotViabilidade[] = ["livre", "aviso", "troca"];
@@ -25,22 +26,24 @@ export function SeletorDestino({
   projeto: ProjetoGrade;
   grade: readonly AulaNaGrade[];
   destinos: readonly ResultadoSlotViabilidade[];
-  /** A aula que vai mudar de lugar. As da bancada ainda não têm um. */
-  atual?: AulaNaGrade;
+  /** As aulas que vão mudar de lugar. As da bancada ainda não têm um. */
+  atual?: Bloco<AulaNaGrade>;
   aoEscolher: (destino: ResultadoSlotViabilidade) => void;
   aoForcar?: (destino: ResultadoSlotViabilidade) => void;
 }) {
   const possiveis = ORDEM.flatMap((estado) => destinos.filter((destino) => destino.estado === estado));
   const bloqueados = destinos.filter(({ estado }) => estado === "bloqueado");
+  const salas = indexarPorId(projeto.entidades.salas);
+  const salasDe = ({ aulas, idAlocacaoTroca }: Pick<ResultadoSlotViabilidade, "aulas" | "idAlocacaoTroca">) =>
+    descreverSalas(aulas.filter(({ id }) => id !== idAlocacaoTroca).map(({ idSala }) => salas.get(idSala ?? "")));
   // O que é igual em todos os destinos não ajuda a escolher entre eles.
   const turnos = projeto.calendario.turnos.filter(({ id }) => destinos.some(({ idTurno }) => idTurno === id));
-  const primeiras = destinos.flatMap(({ aulas }) => aulas.slice(0, 1));
-  const variaSala = new Set([...primeiras, ...(atual ? [atual] : [])].map(({ idSala }) => idSala)).size > 1;
+  const lugares = [...destinos, { aulas: atual ?? [] }].filter(({ aulas }) => aulas.length > 0);
+  const variaSala = new Set(lugares.map(salasDe)).size > 1;
 
-  const complemento = ({ idTurno, indiceTempo, aulas }: ResultadoSlotViabilidade) => {
-    const tempo = turnos.find(({ id }) => id === idTurno)!.tempos[indiceTempo]!;
-    const sala = variaSala && projeto.entidades.salas.find(({ id }) => id === aulas[0]?.idSala);
-    return [formatarMinutos(tempo.inicioMinutos), sala && sala.nome].filter(Boolean).join(", ");
+  const complemento = (destino: ResultadoSlotViabilidade) => {
+    const tempo = turnos.find(({ id }) => id === destino.idTurno)!.tempos[destino.indiceTempo]!;
+    return [formatarMinutos(tempo.inicioMinutos), ...(variaSala ? [salasDe(destino)] : [])].join(", ");
   };
   const nomearAula = (id: string | undefined) => {
     const aula = grade.find((item) => item.id === id)!;
@@ -50,7 +53,7 @@ export function SeletorDestino({
   return (
     <div className="flex flex-col gap-3">
       {atual ? (
-        <p className="text-sm text-tinta-secundaria">Horário atual: {descreverHorario(turnos, atual)}</p>
+        <p className="text-sm text-tinta-secundaria">Horário atual: {descreverHorario(turnos, atual[0])}</p>
       ) : null}
       {possiveis.length === 0 ? (
         <p className="text-sm text-tinta-secundaria">Nenhum horário aceita esta aula.</p>

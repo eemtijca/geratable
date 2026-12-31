@@ -7,7 +7,7 @@ import type { AulaNaGrade } from "../../dominio/gradeAnalise";
 import { coresDisciplinaParaFundo } from "../../dominio/identidade";
 import { useInterfaceGrade, type VisaoGrade } from "../../estado/interface-grade";
 import { cn } from "../ui/utilitarios";
-import type { Arrastavel } from "./arraste";
+import { useLevada, type Arrastavel } from "./arraste";
 import { descreverAula, posicaoCurta, rotularAula } from "./grade-utils";
 
 interface CartaoAulaProps extends ComponentProps<"button"> {
@@ -16,8 +16,8 @@ interface CartaoAulaProps extends ComponentProps<"button"> {
   compacto?: boolean;
   /** Sala que a visão já informa no topo: no cartão aparece só a que foge dela. */
   idSalaBase?: string;
-  /** Continua a aula do tempo de cima: o bloco se emenda e não repete o texto. */
-  continuaAcima?: boolean;
+  /** A aula do tempo de cima, quando esta a continua: o bloco se emenda e só diz a sala, se ela mudou. */
+  acima?: AulaNaGrade;
   /** Segue no tempo de baixo. */
   continuaAbaixo?: boolean;
 }
@@ -28,7 +28,7 @@ export function CartaoAula({
   visao,
   compacto = false,
   idSalaBase,
-  continuaAcima = false,
+  acima,
   continuaAbaixo = false,
   className,
   ...props
@@ -38,8 +38,9 @@ export function CartaoAula({
   const { disciplina, travada } = aula;
   const { fundo, texto } = coresDisciplinaParaFundo(disciplina.corHex);
   const origem = mostrarMudancas ? aula.mudanca?.origem : undefined;
-  const completa = descreverAula(aula, visao);
-  const { quem, onde } = descreverAula(aula, visao, compacto);
+  const completa = descreverAula([aula], visao);
+  const { quem, onde } = descreverAula([aula], visao, compacto);
+  const salaDita = acima ? aula.idSala === acima.idSala : idSalaBase !== undefined && aula.idSala === idSalaBase;
   const partes = [disciplina.nome, completa.quem, completa.onde];
   return (
     <button
@@ -49,7 +50,7 @@ export function CartaoAula({
       data-aula-destacada={destacada || undefined}
       className={cn(
         "relative flex w-full min-w-0 flex-1 flex-col items-stretch rounded-bloco border border-transparent px-1.5 py-1.5 text-left leading-tight hover:border-current/50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-foco",
-        continuaAcima && "rounded-t-none",
+        acima && "rounded-t-none",
         continuaAbaixo && "rounded-b-none",
         destacada && "z-10 ring-2 ring-foco ring-offset-1",
         className,
@@ -57,7 +58,7 @@ export function CartaoAula({
       style={{ backgroundColor: fundo, color: texto }}
       {...props}
     >
-      {continuaAcima ? null : (
+      {acima ? null : (
         <>
           <span
             className={cn(
@@ -75,16 +76,16 @@ export function CartaoAula({
           >
             {quem}
           </span>
-          {compacto || (idSalaBase !== undefined && aula.idSala === idSalaBase) ? null : (
-            <span className="truncate text-[11px] leading-tight">{onde}</span>
-          )}
-          {origem ? (
-            <span className="mt-0.5 w-fit max-w-full truncate rounded-sm bg-painel px-1 text-[10px] font-semibold leading-4 text-atencao-texto">
-              De: {posicaoCurta(origem)}
-            </span>
-          ) : null}
         </>
       )}
+      {compacto || salaDita ? null : (
+        <span className={cn("text-[11px] leading-tight", acima ? "line-clamp-2 break-words" : "truncate")}>{onde}</span>
+      )}
+      {origem && !acima ? (
+        <span className="mt-0.5 w-fit max-w-full truncate rounded-sm bg-painel px-1 text-[10px] font-semibold leading-4 text-atencao-texto">
+          De: {posicaoCurta(origem)}
+        </span>
+      ) : null}
       {travada ? <Lock aria-hidden="true" size={12} className="absolute bottom-1.5 right-1.5" /> : null}
     </button>
   );
@@ -93,7 +94,8 @@ export function CartaoAula({
 /** Aula travada não sai do lugar: só abre. */
 export function CartaoArrastavel({ className, ...props }: CartaoAulaProps) {
   const { aula } = props;
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+  const levada = useLevada(aula.id);
+  const { attributes, listeners, setNodeRef } = useDraggable({
     id: `aula:${aula.id}`,
     data: { aula } satisfies Arrastavel,
     attributes: { roleDescription: "aula arrastável" },
@@ -104,7 +106,7 @@ export function CartaoArrastavel({ className, ...props }: CartaoAulaProps) {
       ref={setNodeRef}
       className={cn(
         "touch-manipulation select-none [-webkit-touch-callout:none]",
-        isDragging && "opacity-40",
+        levada && "opacity-40",
         className,
       )}
       {...(aula.travada ? {} : { ...attributes, ...listeners })}

@@ -40,6 +40,11 @@ export function emSequencia<A extends Alocacao>(
   return sequencias;
 }
 
+/** Um bloco pode passar de uma sala a outra: as partes dele que ficam em cada uma. */
+export function separarPorSala<A extends Alocacao>(bloco: readonly A[]): Bloco<A>[] {
+  return emSequencia(bloco, (aula, seguinte) => aula.idSala !== seguinte.idSala);
+}
+
 /** Se há um intervalo entre o tempo da aula e o seguinte. */
 export function antesDoIntervalo(turnos: readonly Turno[], { idTurno, indiceTempo }: SlotGrade): boolean {
   return (turnos.find(({ id }) => id === idTurno)?.tempos[indiceTempo]?.intervaloAposMinutos ?? 0) > 0;

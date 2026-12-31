@@ -161,10 +161,10 @@ export function AgendaDia({ projeto, grade, visao, id, aoAbrirAula, aoVerVaga }:
                       .map((bloco) => {
                         const [aula] = bloco;
                         const fim = turno.tempos[tempo.indice + bloco.length - 1]!;
-                        const { quem, onde } = descreverAula(aula, visao);
+                        const { quem, onde } = descreverAula(bloco, visao);
                         const travada = bloco.some((item) => item.travada);
                         const origem = mostrarMudancas ? aula.mudanca?.origem : undefined;
-                        const problema = problemaDaAula(aula, marcas);
+                        const problema = bloco.map((item) => problemaDaAula(item, marcas)).find(Boolean);
                         const destacada = bloco.some((item) => item.id === destaque?.idAlocacao);
                         const horario = `${formatarMinutos(tempo.inicioMinutos)} a ${formatarMinutos(fim.fimMinutos)}`;
                         return (
@@ -191,7 +191,9 @@ export function AgendaDia({ projeto, grade, visao, id, aoAbrirAula, aoVerVaga }:
                                     {travada ? <Lock aria-hidden="true" size={14} className="text-tinta-auxiliar" /> : null}
                                   </span>
                                   <span className="break-words text-[13px] leading-snug text-tinta-auxiliar">
-                                    {idSalaBase && aula.idSala === idSalaBase ? quem : `${quem}, ${onde}`}
+                                    {idSalaBase && bloco.every(({ idSala }) => idSala === idSalaBase)
+                                      ? quem
+                                      : `${quem}, ${onde}`}
                                   </span>
                                   <span className="mt-0.5 flex flex-wrap gap-1 empty:hidden">
                                     {bloco.length > 1 ? <Etiqueta>{rotuloDeBloco(bloco.length)}</Etiqueta> : null}

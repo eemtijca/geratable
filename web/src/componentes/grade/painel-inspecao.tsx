@@ -17,7 +17,7 @@ import {
   type AulaNaGrade,
   type VisaoEntidade,
 } from "../../dominio/gradeAnalise";
-import { chaveSlot, obterBlocoDaAlocacao } from "../../dominio/gradeBlocos";
+import { chaveSlot, obterBlocoDaAlocacao, separarPorSala } from "../../dominio/gradeBlocos";
 import { contar, descreverHorario, formatarMinutos, nomeDiaSemanaCompleto } from "../../dominio/utilidades";
 import { useInterfaceGrade } from "../../estado/interface-grade";
 import { useEdicaoNoDialogo } from "../edicao";
@@ -50,7 +50,7 @@ export function PainelInspecao(props: PropsInspecao) {
 
 function Destinos({ aula, projeto, cenario, grade, idSala, aoFechar, aoVoltar }: PropsInspecao & { aoVoltar: () => void }) {
   const { erro, concluir } = useEdicaoNoDialogo(aoFechar);
-  const [primeira] = obterBlocoDaAlocacao(projeto, grade, aula.id) ?? [aula];
+  const bloco = obterBlocoDaAlocacao(projeto, grade, aula.id) ?? [aula];
   const destinos = useMemo(
     () => listarDestinos(projeto, cenario.id, aula.id, idSala),
     [projeto, cenario.id, aula.id, idSala],
@@ -66,7 +66,7 @@ function Destinos({ aula, projeto, cenario, grade, idSala, aoFechar, aoVoltar }:
         projeto={projeto}
         grade={grade}
         destinos={destinos}
-        atual={primeira}
+        atual={bloco}
         aoEscolher={(destino) => concluir(moverBloco(projeto, cenario.id, aula.id, destino))}
         aoForcar={(destino) => concluir(forcarAlocacaoBloco(projeto, cenario.id, aula.id, destino))}
       />
@@ -87,14 +87,15 @@ function Detalhes({
   const { turnos } = projeto.calendario;
   const { tempos } = turnos.find(({ id }) => id === aula.idTurno)!;
   const bloco = obterBlocoDaAlocacao(projeto, grade, aula.id) ?? [aula];
-  const [primeira] = bloco;
-  const ultima = bloco.at(-1)!;
+  const partes = separarPorSala(bloco);
+  const periodo = (aulas: readonly AulaNaGrade[]) =>
+    `${formatarMinutos(tempos[aulas[0]!.indiceTempo]!.inicioMinutos)} a ${formatarMinutos(tempos[aulas.at(-1)!.indiceTempo]!.fimMinutos)}`;
   const travada = bloco.some((item) => item.travada);
   const conflitos = listarConflitos(projeto, cenario, bloco);
   const travar = (aulas: readonly AulaNaGrade[], valor: boolean) =>
     travarAulas(projeto, cenario.id, aulas.map(({ id }) => id), valor);
-  const irPara = (visao: VisaoEntidade, id: string) => {
-    useInterfaceGrade.getState().irPara(visao, id, aula);
+  const irPara = (visao: VisaoEntidade, id: string, destacada = aula) => {
+    useInterfaceGrade.getState().irPara(visao, id, destacada);
     aoFechar();
   };
   const lotes = [
@@ -109,11 +110,8 @@ function Detalhes({
       <Lista>
         <Fato
           Icone={Clock3}
-          valor={descreverHorario(turnos, primeira)}
-          complemento={[
-            `${formatarMinutos(tempos[primeira.indiceTempo]!.inicioMinutos)} a ${formatarMinutos(tempos[ultima.indiceTempo]!.fimMinutos)}`,
-            ...(bloco.length > 1 ? [rotuloDeBloco(bloco.length)] : []),
-          ].join(", ")}
+          valor={descreverHorario(turnos, bloco[0])}
+          complemento={[periodo(bloco), ...(bloco.length > 1 ? [rotuloDeBloco(bloco.length)] : [])].join(", ")}
         />
         {aula.turmas.map(({ id, nome }) => (
           <Fato key={id} Icone={Layers} valor={nome} acao="Ver a grade da turma" aoAbrir={() => irPara("turma", id)} />
@@ -130,17 +128,20 @@ function Detalhes({
             aoAbrir={() => irPara("professor", professor.id)}
           />
         ))}
-        {aula.sala ? (
-          <Fato
-            Icone={DoorOpen}
-            valor={aula.sala.nome}
-            complemento={`${contar(aula.alunos, "aluno", "alunos")} para ${contar(aula.sala.capacidade, "lugar", "lugares")}`}
-            acao="Ver a grade da sala"
-            aoAbrir={() => irPara("sala", aula.sala!.id)}
-          />
-        ) : (
-          <Fato Icone={DoorOpen} valor="Sem sala" complemento={contar(aula.alunos, "aluno", "alunos")} />
-        )}
+        {partes.map((parte) => {
+          const [{ id, sala, alunos }] = parte;
+          const lotacao = [contar(alunos, "aluno", "alunos"), ...(sala ? [contar(sala.capacidade, "lugar", "lugares")] : [])];
+          return (
+            <Fato
+              key={id}
+              Icone={DoorOpen}
+              valor={sala?.nome ?? "Sem sala"}
+              complemento={[...(partes.length > 1 ? [periodo(parte)] : []), lotacao.join(" para ")].join(", ")}
+              acao="Ver a grade da sala"
+              aoAbrir={sala && (() => irPara("sala", sala.id, parte[0]))}
+            />
+          );
+        })}
         {aula.mudanca ? (
           <Fato Icone={ArrowRightLeft} valor={`Era ${descreverPosicao(projeto, aula.mudanca.origem, aula)}`} />
         ) : null}
