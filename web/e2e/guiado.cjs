@@ -320,6 +320,11 @@ async function uso(page) {
   await page.getByText(/horários anteriores aos ajustes ficam só neste navegador/).waitFor();
   const portatil = JSON.parse(await baixar(page, "Salvar Backup (.grade.json)"));
   assert.deepEqual(portatil, salvo);
+  await page.goto(new URL("/projeto/", page.url()).href);
+  const resumo = page.getByRole("region", { name: "Situação da grade" });
+  await resumo.getByText("Completa", { exact: true }).waitFor();
+  await resumo.getByRole("link", { name: /Consultar horários anteriores aos ajustes/ }).click();
+  await page.getByText(/Consulta dos horários anteriores/).waitFor();
 }
 
 async function salasERascunho(page, base) {
@@ -399,6 +404,7 @@ function fluxosGuiados({
     // Deixe uma aula sem horário, sem criar conflito de carga mínima ou quebrar uma aula dupla.
     for (const p of projeto.entidades.professores) p.cargaSemanalMinima = 0;
     const cenario = projeto.cenarios[0];
+    const alternativa = { ...structuredClone(cenario), id: "alternativa", nome: "Proposta completa" };
     const evento = projeto.matrizCurricular.find((a) => a.modoGeminacao === "livre");
     const i = cenario.resultado.alocacoes.findIndex((a) => a.idEvento === evento.id);
     assert.ok(i >= 0);
@@ -414,6 +420,7 @@ function fluxosGuiados({
     assert.equal(await botao(page, aceitar).count(), 0);
     projeto.restricoes.globais.janelasProfessores.rigor = "preferencial";
     delete projeto.restricoes.globais.janelasProfessores.limiteJanelasPorDia;
+    projeto.cenarios.push(alternativa);
     await importarProjeto(page, projeto, "parcial-sem-conflito.grade.json");
     await entrarNoGuia(page);
     await tela(page, "Resultado da geração");
@@ -424,6 +431,27 @@ function fluxosGuiados({
     await botao(page, "Abrir horários").click();
     await tela(page, "Horários por turma");
     await page.getByText(/Horários incompletos ·/).waitFor();
+    await botao(page, "Modo avançado").click();
+    await page.waitForURL(/\/projeto\/grade\/?$/);
+    if (await botao(page, "Fechar menu").isVisible()) await botao(page, "Fechar menu").click();
+    const seletor = page.getByRole("combobox", { name: "Cenário ativo" });
+    await seletor.selectOption(alternativa.id);
+    await page.reload();
+    await seletor.waitFor();
+    assert.equal(await seletor.inputValue(), alternativa.id);
+    await page.goto(BASE + "/projeto/exportar/");
+    const versao = page.getByRole("combobox", { name: "Versão para exportar" });
+    await versao.waitFor();
+    assert.equal(await versao.inputValue(), cenario.id);
+    await page.goto(BASE + "/projeto/");
+    const resumo = page.getByRole("region", { name: "Situação da grade" });
+    await resumo.getByText("Em montagem", { exact: true }).waitFor();
+    await resumo.getByText(`Em uso · ${cenario.nome}`, { exact: true }).waitFor();
+    assert.equal(await resumo.getByText("Exportar os horários").count(), 0);
+    await resumo.getByRole("link", { name: /Encaixar 1 aula/ }).click();
+    await seletor.waitFor();
+    assert.equal(await seletor.inputValue(), cenario.id);
+    await page.getByRole("region", { name: "Bancada de não alocadas" }).waitFor();
     assert.ok(!monitor.requisicoes.some((r) => r.url.includes("/api/otimizacoes")));
   };
   const retomar = async (page, _contexto, monitor) => {
@@ -495,6 +523,7 @@ function fluxosGuiados({
     ["fluxo18-conflito-guiado", celularPequeno, conflito],
     ["fluxo19-salas-guiado", celularPequeno, (page) => salasERascunho(page, BASE)],
     ["fluxo20-parcial-guiado", celularPequeno, parcial],
+    ["fluxo20-parcial-guiado", desktop, parcial],
     ["fluxo21-retomada-guiado", celularPequeno, retomar],
   ];
 }

@@ -67,6 +67,8 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 
 ### Corrigido
 
+- O Início mostra a situação, as aulas pendentes e o próximo passo da versão em uso, mesmo ao consultar outra proposta. Os atalhos abrem a grade correspondente ou a consulta dos horários preservados.
+
 - **Cancelar pedido** libera a fila para uma nova solicitação antes de a geração começar.
 - O diagnóstico de conflitos aparece uma só vez ao fechar o painel de geração e voltar à grade.
 - **Cenários** distingue a versão em consulta da que a escola adotou. Copiar um cenário e exportar PDF ou Excel usam a versão adotada por padrão.
