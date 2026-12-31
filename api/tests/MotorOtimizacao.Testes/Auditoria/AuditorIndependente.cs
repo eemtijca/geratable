@@ -438,6 +438,18 @@ public static class AuditorIndependente
             }
         }
 
+        foreach (var (idTurma, lista) in allocsPorTurma)
+        {
+            var slots = lista.Select(a => new Slot(a.Dia, a.IdTurno, a.IndiceTempo)).ToList();
+            for (var i = 0; i < slots.Count; i++)
+            {
+                if (slots.Skip(i + 1).Contains(slots[i]))
+                {
+                    Erro($"turma {idTurma}: duas aulas no mesmo slot {slots[i]}");
+                }
+            }
+        }
+
         foreach (var (pai, filhos) in indice.Descendentes)
         {
             foreach (var filho in filhos)

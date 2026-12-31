@@ -150,6 +150,19 @@ describe("auditor TypeScript — negativos estruturais", () => {
     expect(rel.erros.some((e) => e.includes("choque em minutos absolutos"))).toBe(true);
   });
 
+  it("detecta duas aulas da turma no mesmo horário", () => {
+    const base = requisicaoMinima();
+    const req = requisicaoMinima({
+      entidades: { ...base.entidades, professores: [professor("prof_1"), professor("prof_2")] },
+      matrizCurricular: [
+        evento("ev_a", "disc_a", ["turma_manha"], ["prof_1"]),
+        evento("ev_b", "disc_b", ["turma_manha"], ["prof_2"]),
+      ],
+    });
+    const rel = auditarGrade(req, resultadoCom([aloc("a1", "ev_a", 1, "manha", 0), aloc("a2", "ev_b", 1, "manha", 0)]));
+    expect(rel.erros).toEqual(["turma turma_manha: duas aulas no mesmo slot (1, 'manha', 0)"]);
+  });
+
   it("detecta deslocamento insuficiente entre unidades", () => {
     const req = requisicaoMinima({
       entidades: {

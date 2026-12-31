@@ -63,6 +63,7 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 
 ### Corrigido
 
+- **Turma com duas aulas no mesmo horário:** trocar a turma de uma aula com a grade pronta podia deixar duas no mesmo tempo, e a auditoria continuava “Válida”. Agora os auditores em TypeScript, Python e C# apontam a turma e o horário.
 - **Bancada com várias aulas:** com mais de um bloco fora da grade, nenhum podia ser recolocado, porque a operação exigia a grade completa; agora cada aula volta quando o horário dela permite, e um evento de blocos rígidos pode ser encaixado e movido por partes.
 - **Destino de aula fora da grade:** o primeiro tempo do primeiro dia não aparece mais como livre para uma aula da bancada quando o professor, a turma ou a sala não podem usá-lo.
 - **Destinos e trocas:** toda troca oferecida é aceita; a aula dupla é reconhecida mesmo depois de uma avulsa e só atravessa o intervalo se a matriz deixa; quando a sala da aula está ocupada no destino, as outras do grupo são tentadas; e um problema antigo da grade não bloqueia mais os destinos de todas as aulas.

@@ -174,6 +174,29 @@ describe("auditoria em português da escola", () => {
     });
   });
 
+  it("avisa quando trocar a turma de uma aula põe duas no mesmo horário", () => {
+    const { projeto } = projetoComResultado(1);
+    const { calendario, cenarios, entidades, matrizCurricular } = projeto;
+    const { alocacoes } = cenarios[0]!.resultado!;
+    const horario = (aula: (typeof alocacoes)[number]) => descreverHorario(calendario.turnos, aula);
+    const daAula = (id: string) => matrizCurricular.find((evento) => evento.id === id)!;
+    const primeira = alocacoes[0]!;
+    const segunda = alocacoes.find(
+      (aula) =>
+        aula !== primeira &&
+        horario(aula) === horario(primeira) &&
+        !daAula(aula.idEvento).idTurmas.some((id) => daAula(primeira.idEvento).idTurmas.includes(id)),
+    )!;
+    expect(lerAuditoria(projeto, cenarios[0]!.id).valida).toBe(true);
+
+    daAula(segunda.idEvento).idTurmas = [...daAula(primeira.idEvento).idTurmas];
+    const { valida, problemas } = lerAuditoria(projeto, cenarios[0]!.id);
+    const turma = entidades.turmas.find(({ id }) => id === daAula(primeira.idEvento).idTurmas[0])!;
+    expect(valida).toBe(false);
+    const choque = problemas.find(({ causa }) => causa === `${turma.nome}: duas aulas ao mesmo tempo`);
+    expect(choque?.onde).toContain(horario(primeira));
+  });
+
   it("diz o padrão de blocos com as palavras da Matriz", () => {
     const { projeto } = projetoComResultado(8);
     const evento = projeto.matrizCurricular[0]!;

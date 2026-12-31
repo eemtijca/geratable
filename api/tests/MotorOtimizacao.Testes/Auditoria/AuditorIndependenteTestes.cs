@@ -59,6 +59,28 @@ public sealed class AuditorIndependenteTestes
     }
 
     [Fact]
+    public void DuasAulasDaTurmaNoMesmoHorario()
+    {
+        var eventos = new[]
+        {
+            CriarEvento("ev_a", "disc_a", ["turma_manha"], ["prof_1"]),
+            CriarEvento("ev_b", "disc_b", ["turma_manha"], ["prof_2"]),
+        };
+        var requisicao = CriarRequisicaoMinima(
+            eventos: eventos,
+            professores: [CriarProfessor("prof_1"), CriarProfessor("prof_2")]);
+        var resultado = CriarResultado(
+        [
+            CriarAlocacao("a1", "ev_a", 1, "manha", 0),
+            CriarAlocacao("a2", "ev_b", 1, "manha", 0),
+        ]);
+
+        var relatorio = AuditorIndependente.Auditar(requisicao, resultado);
+
+        Assert.Equal(["turma turma_manha: duas aulas no mesmo slot (1, 'manha', 0)"], relatorio.Erros);
+    }
+
+    [Fact]
     public void DeslocamentoInsuficienteEntreUnidades()
     {
         var unidades = new[]
