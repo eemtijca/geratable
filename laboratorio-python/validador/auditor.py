@@ -415,6 +415,11 @@ def auditar(requisicao: dict[str, Any], resultado: dict[str, Any]) -> RelatorioA
         if eid in ix.eventos:
             for tid in ix.eventos[eid]["idTurmas"]:
                 allocs_por_turma[tid].append(aloc)
+    for tid, lista in allocs_por_turma.items():
+        slots = [(a["dia"], a["idTurno"], a["indiceTempo"]) for a in lista]
+        for i, slot in enumerate(slots):
+            if slot in slots[i + 1 :]:
+                erro(f"turma {tid}: duas aulas no mesmo slot {slot}")
     for pai, filhos in ix.descendentes.items():
         for filho in filhos:
             for a in allocs_por_turma.get(pai, []):

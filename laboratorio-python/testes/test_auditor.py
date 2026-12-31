@@ -80,6 +80,24 @@ def test_injecao_de_choque_sutil_em_minutos_absolutos():
     assert any("choque em minutos absolutos" in erro for erro in rel.erros)
 
 
+def test_injecao_de_duas_aulas_da_turma_no_mesmo_horario():
+    req = requisicao_minima(tres_tempos_manha=True)
+    segundo = deepcopy(req["entidades"]["professores"][0])
+    segundo["id"] = "prof_2"
+    req["entidades"]["professores"].append(segundo)
+    evento_b = next(evento for evento in req["matrizCurricular"] if evento["id"] == "ev_b")
+    evento_b["idProfessores"] = ["prof_2"]
+    res = _resultado_com_alocacoes(
+        [
+            {"id": "a1", "idEvento": "ev_a", "dia": 1, "idTurno": "manha", "indiceTempo": 0},
+            {"id": "a2", "idEvento": "ev_b", "dia": 1, "idTurno": "manha", "indiceTempo": 0},
+            {"id": "a3", "idEvento": "ev_c", "dia": 1, "idTurno": "noite", "indiceTempo": 1},
+        ]
+    )
+    rel = auditar(req, res)
+    assert rel.erros == ["turma turma_manha: duas aulas no mesmo slot (1, 'manha', 0)"]
+
+
 def test_injecao_de_deslocamento_insuficiente_entre_unidades():
     req = requisicao_minima()
     req["entidades"]["unidades"].append(

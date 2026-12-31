@@ -86,6 +86,7 @@ const FRASES: readonly (readonly [auditor: string, causa: string, onde?: string]
   ["evento {evento}: sala {sala} não comporta {n} alunos", "{evento}: {sala} não comporta {n} alunos"],
   ["conflito de sala {sala}: {evento} em {horario} e {evento2} em {horario2}", "{sala}: duas aulas ao mesmo tempo", "{horario}, {evento} e {evento2}"],
   ["grupo {grupo}: {n} aulas simultâneas excedem {n2} salas", "{grupo}: {n} aulas ao mesmo tempo, mais do que as salas do grupo"],
+  ["turma {turma}: duas aulas no mesmo slot {horario}", "{turma}: duas aulas ao mesmo tempo", "{horario}"],
   ["turma {turma}: choque de horários em {horario} e {horario2}", "{turma}: duas aulas ao mesmo tempo", "{horario}"],
   ["hierarquia: turma pai {turma} e subgrupo {turma2} simultâneos em {horario}", "{turma} e o subgrupo {turma2}: aulas ao mesmo tempo", "{horario}"],
   ["professor {professor}: carga {n} acima de cargaSemanalMaxima", "{professor}: carga semanal de {n}, acima da máxima"],

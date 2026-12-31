@@ -739,6 +739,13 @@ export function auditarGrade(
     if (!evento) continue;
     for (const idTurma of evento.idTurmas) adicionarEmLista(allocsPorTurma, idTurma, aloc);
   }
+  for (const [idTurma, lista] of allocsPorTurma) {
+    for (const [i, a] of lista.entries()) {
+      if (lista.slice(i + 1).some((b) => mesmoSlot(a, b))) {
+        erro(`turma ${idTurma}: duas aulas no mesmo slot (${a.dia}, '${a.idTurno}', ${a.indiceTempo})`);
+      }
+    }
+  }
   for (const [pai, filhos] of indice.descendentes) {
     for (const filho of filhos) {
       const allocsPai = allocsPorTurma.get(pai) ?? [];

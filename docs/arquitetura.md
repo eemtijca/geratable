@@ -48,7 +48,7 @@ A raiz contém `projeto`, `calendario`, `entidades`, `matrizCurricular`, `restri
 
 ## Motor CP-SAT e paridade
 
-O motor existe em duas implementações com os mesmos nove módulos: `laboratorio-python/motor/` e `api/src/MotorOtimizacao/` (`PreProcessador`, `ConstrutorModelo`, `RestricoesGeminadas`, `AutomatoJanelas`, `CompiladorRegras`, `QuebraSimetria`, `OtimizadorPerturbacao`, `DiagnosticoIis` e `PosProcessador`). As duas usam a mesma versão do OR-Tools (`9.15.6755`) e passam pelo auditor independente em Python e C#, sem importar OR-Tools nos auditores.
+O motor existe em duas implementações com os mesmos nove módulos: `laboratorio-python/motor/` e `api/src/MotorOtimizacao/` (`PreProcessador`, `ConstrutorModelo`, `RestricoesGeminadas`, `AutomatoJanelas`, `CompiladorRegras`, `QuebraSimetria`, `OtimizadorPerturbacao`, `DiagnosticoIis` e `PosProcessador`). As duas usam a mesma versão do OR-Tools (`9.15.6755`) e passam pelo auditor independente em Python e C#, sem importar OR-Tools nos auditores. O auditor em TypeScript (`web/src/dominio/auditor.ts`) aplica as mesmas verificações à grade aberta na interface; uma verificação nova entra nos três, com a mesma mensagem.
 
 Técnicas aplicadas:
 
