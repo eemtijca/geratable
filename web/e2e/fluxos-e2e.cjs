@@ -1509,8 +1509,9 @@ async function fluxo14EncaixarNoCelular(page) {
   await importarProjeto(page, projeto, "escola-pequena-bancada.grade.json");
 
   await page.getByRole("link", { name: new RegExp(`Encaixar ${faltam} aulas`) }).tap();
-  await page.getByRole("dialog").getByText(`${faltam} aulas para encaixar`).waitFor({ timeout: 15000 });
-  await page.getByRole("button", { name: "Fechar painel" }).first().tap();
+  const bancada = page.getByRole("region", { name: "Bancada de não alocadas" });
+  await esperarDentroDaTela(page, bancada.getByText(`${faltam} aulas para encaixar`), "Bancada pedida no Início");
+  assert.equal(await page.getByRole("dialog").count(), 0, "A bancada da página não abre outra por cima");
 
   const dias = page.getByRole("group", { name: "Dia exibido" }).getByRole("button");
   await dias.nth(projeto.calendario.diasLetivos.indexOf(origem.dia)).tap();
@@ -1518,7 +1519,6 @@ async function fluxo14EncaixarNoCelular(page) {
   const folha = page.getByRole("dialog");
   await folha.getByRole("button", { name: /Cabe/ }).first().tap();
   await folha.waitFor({ state: "detached", timeout: 10000 });
-  const bancada = page.getByRole("region", { name: "Bancada de não alocadas" });
   assert.equal(await bancada.getByText(`${faltam} aulas para encaixar`).count(), 0, "A aula encaixada sai da bancada");
   await page.getByRole("status").getByRole("button", { name: "Desfazer", exact: true }).tap();
   await bancada.getByText(`${faltam} aulas para encaixar`).waitFor({ timeout: 10000 });

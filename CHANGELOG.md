@@ -69,6 +69,7 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 - **Aula dupla em duas salas:** aparecia como duas aulas soltas, embora as duas saíssem do lugar juntas. Agora é um bloco só, a segunda aula diz a sala dela, e a folha mostra as duas com o horário.
 - **Forçar:** tira da grade a aula dupla inteira, e não metade dela, diz quantas aulas foram para a bancada e recusa quando alguma delas está travada.
 - **Dia no celular:** duas aulas avulsas seguidas têm cada uma o seu cartão, porque cada uma sai do lugar sozinha.
+- **Bancada no celular:** “Encaixar”, no Início, leva à bancada que está abaixo da grade, em vez de abrir outra igual por cima.
 - **Aulas fora de vista:** a semana mostra as aulas de uma turma que mudou de turno e o turno cuja única aula foi para a bancada.
 - **Comparação entre cenários:** mudar uma grade refaz a medida dos cenários que a têm como referência; um cenário com referência pode voltar a “Gerar do zero”, e volta sozinho quando a otimização da referência termina sem grade, o que antes impedia de corrigir o conflito; e as aulas a mais de um evento não escondem as que faltam em outro.
 - **Professores da matriz:** editar uma célula não descarta mais os outros professores da aula, e quem ganhou nome no lugar de “Docente a definir” não recebe as aulas de outras turmas.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Activity, ArrowRightLeft, FileText, Inbox, Play, ShieldCheck, type LucideIcon } from "lucide-react";
 import type { Cenario } from "../../contratos/cenarios";
@@ -213,6 +213,16 @@ function GradeInterativa({ projeto, cenario }: PropsDoCenario) {
   }, [destaque]);
   useEffect(() => () => useInterfaceGrade.setState({ destaque: null }), []);
 
+  // O painel que já está na página não abre outro por cima dela: pedir a bancada no celular leva até ela.
+  const refBancada = useRef<HTMLDivElement>(null);
+  const naPagina = aoLado || (telaPequena && painelAberto === "bancada");
+  useEffect(() => {
+    if (!painelAberto || !naPagina) return;
+    useInterfaceGrade.setState({ painelAberto: null });
+    refBancada.current?.scrollIntoView();
+    refBancada.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, [painelAberto, naPagina]);
+
   const idSala = visao === "sala" ? id : undefined;
   // Sem sala definida, a aula da bancada pode ir para qualquer uma.
   const bancadaDaVisao = visao === "geral" ? [] : visao === "sala" ? bancada : aulasDe(bancada, visao, id);
@@ -292,7 +302,11 @@ function GradeInterativa({ projeto, cenario }: PropsDoCenario) {
           ) : (
             <TabelaSemana key={id} {...propsVisao} />
           )}
-          {telaPequena ? mostrarPainel("bancada") : null}
+          {telaPequena ? (
+            <div ref={refBancada} className="scroll-mt-[calc(var(--altura-cabecalho)+0.75rem)] empty:hidden">
+              {mostrarPainel("bancada")}
+            </div>
+          ) : null}
         </section>
         {aoLado ? (
           <aside
@@ -305,7 +319,7 @@ function GradeInterativa({ projeto, cenario }: PropsDoCenario) {
           </aside>
         ) : null}
       </div>
-      {painelAberto && !aoLado
+      {painelAberto && !naPagina
         ? mostrarPainel(painelAberto, () => useInterfaceGrade.setState({ painelAberto: null }))
         : null}
       {aberto ? (
