@@ -53,7 +53,7 @@ flowchart LR
   T -->|subprocesso descartável| M[MotorCli CP-SAT]
 ```
 
-- **Armazenamento local**. Os cadastros e cenários validados podem sair em um backup `.grade.json`. Rascunhos, histórico de consulta, navegação, brasão e preferências de exportação ficam no aparelho.
+- O **armazenamento local** permite salvar os cadastros e cenários validados em um backup `.grade.json`. Rascunhos, histórico de consulta, navegação, brasão e preferências de exportação ficam no aparelho.
 - **Exportação 100% local:** cinco layouts PDF vetoriais (Colorido Pastel ou Econômico P&B), planilha Excel `.xlsx` com fórmulas nativas, brasão local, File System Access (`Ctrl+S`) e Web Share API.
 - **PWA offline:** rotas, fontes, chunks dinâmicos e exportações funcionam sem rede; `/api`, `/saude`, `/metricas` e SSE nunca entram no cache.
 - **Motor verificável:** a modelagem CP-SAT é prototipada em Python, congelada em oito cenários sintéticos e portada para C# com paridade estrutural, de auditoria e de IIS.
