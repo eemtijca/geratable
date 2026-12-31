@@ -515,12 +515,12 @@ const COLUNAS_DA_BASE: (keyof LinhaBasePlana)[] = [
 
 function PreviaExcel({ dados }: { dados: ExportacaoPreparada }) {
   const { config, quadros, totalTurmas, professores, basePlana } = dados;
+  const umaParaCada = (quantos: number) => config.excel.abasIndividuais && quantos > 0;
   const abas = [
     "Resumo e Lotação",
     ...quadros.map(({ nomeTurno }) => `Quadro Geral - ${nomeTurno}`),
-    ...(config.excel.abasIndividuais
-      ? [contar(totalTurmas, "aba de turma", "abas de turmas"), contar(professores.length, "aba de professor", "abas de professores")]
-      : ["Turmas", "Professores"]),
+    umaParaCada(totalTurmas) ? contar(totalTurmas, "aba de turma", "abas de turmas") : "Turmas",
+    umaParaCada(professores.length) ? contar(professores.length, "aba de professor", "abas de professores") : "Professores",
     "Base Plana (Dados)",
   ];
   return (

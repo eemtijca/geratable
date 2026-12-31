@@ -287,7 +287,7 @@ interface DonoDeGrades {
   grades: (GradeTurnoExportacao & { complemento: string })[];
 }
 
-/** Turmas ou professores, cada um na sua folha impressa: todos em uma aba ou uma aba para cada. */
+/** Turmas ou professores, cada um na sua folha impressa: todos em uma aba ou, havendo algum, uma aba para cada. */
 function escreverGrades(
   livro: ExcelJS.Workbook,
   nomeDaAba: string,
@@ -296,7 +296,7 @@ function escreverGrades(
   dados: ExportacaoPreparada,
   tema: Tema,
 ): void {
-  const abas = dados.config.excel.abasIndividuais
+  const abas = dados.config.excel.abasIndividuais && donos.length > 0
     ? donos.map((dono) => ({ nome: dono.nome, donos: [dono] }))
     : [{ nome: nomeDaAba, donos }];
   for (const { nome, donos: daAba } of abas) {

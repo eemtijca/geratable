@@ -210,6 +210,29 @@ describe("geração da pasta de trabalho Excel", () => {
     expect(conferidas).toBeGreaterThan(0);
   }, 60_000);
 
+  it.each([
+    ["uma aba só", false],
+    ["uma aba para cada", true],
+  ])("sem turma nem professor no filtro, a aba deles diz isso: %s", async (_, abasIndividuais) => {
+    const { projeto } = projetoComResultado(1, 0);
+    const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, {
+      ...CONFIGURACAO_PADRAO,
+      excel: { abasIndividuais },
+      filtros: { ...CONFIGURACAO_PADRAO.filtros, turmas: [], professores: [] },
+    });
+    const { worksheets } = await abrir(await gerarPlanilhaExportacao(preparada));
+    expect(worksheets.map(({ name }) => name)).toEqual([
+      "Resumo e Lotação",
+      "Turmas",
+      "Professores",
+      "Base Plana (Dados)",
+    ]);
+    expect(worksheets.slice(1, 3).map((aba) => [...new Set(textosDaAba(aba))])).toEqual([
+      ["Nenhuma turma no filtro atual."],
+      ["Nenhum docente no filtro atual."],
+    ]);
+  });
+
   it("aceita modo econômico P&B e abas individuais por turma/professor em escola menor", async () => {
     const { projeto } = projetoComResultado(1, 0);
     const preparada = prepararExportacao(projeto, projeto.cenarios[0]!.id, {
