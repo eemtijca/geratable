@@ -42,7 +42,7 @@ import {
 import type { Cenario } from "../contratos/cenarios";
 import { criarArmazenamentoProjeto } from "../estado/armazenamento";
 import { criarRepositorioLocal } from "../servicos/banco-local";
-import { projetoComResultado, projetoComResultadoSemValidar } from "./auxiliaresGrade";
+import { comATurmaVaga, projetoComResultado, projetoComResultadoSemValidar } from "./auxiliaresGrade";
 import type { SlotGrade } from "../dominio/tipos";
 import { descreverHorario } from "../dominio/utilidades";
 
@@ -98,6 +98,30 @@ describe("mudanças na grade", () => {
       lugar(destino),
       { ...lugar(destino), indiceTempo: destino.indiceTempo + 1 },
     ]);
+  });
+
+  it("move o bloco em duas salas sem trocar a de nenhuma aula, e diz a sala quando precisa trocar", () => {
+    const { projeto } = projetoComResultado(3);
+    const [{ id: idCenario }] = projeto.cenarios as [Cenario];
+    const { turnos } = projeto.calendario;
+    const salasDe = (aulas: readonly Alocacao[]) => aulas.map(({ idSala }) => idSala);
+    const descricoes = { mantidas: 0, trocadas: 0 };
+    for (const { bloco } of comATurmaVaga(projeto, ({ idSala }, outra) => idSala !== outra.idSala)) {
+      const levadas = (aulas: readonly Alocacao[]) => bloco.map(({ id }) => aulas.find((aula) => aula.id === id)!);
+      for (const destino of listarDestinos(projeto, idCenario, bloco[0].id)) {
+        if (!/livre|aviso/.test(destino.estado)) continue;
+        const { descricao, aulas } = aceita(moverBloco(projeto, idCenario, bloco[0].id, destino));
+        const [idSala, ...outras] = salasDe(levadas(aulas));
+        const mantidas = String(salasDe(bloco)) === String([idSala, ...outras]);
+        const sala = mantidas ? "" : `, ${projeto.entidades.salas.find(({ id }) => id === idSala)!.nome}`;
+        expect(descricao).toBe(`Aula movida: ${descreverHorario(turnos, destino)}${sala}.`);
+        descricoes[mantidas ? "mantidas" : "trocadas"]++;
+
+        const forcadas = aceita(forcarAlocacaoBloco(projeto, idCenario, bloco[0].id, lugar(destino))).aulas;
+        expect(salasDe(levadas(forcadas))).toEqual(salasDe(bloco));
+      }
+    }
+    expect(Math.min(...Object.values(descricoes))).toBeGreaterThan(0);
   });
 
   it("reconhece a aula dupla mesmo depois de uma avulsa, e a separa no intervalo se a matriz não deixa atravessá-lo", () => {

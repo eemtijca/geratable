@@ -6,8 +6,9 @@ import { listarDestinos } from "../dominio/grade";
 import { auditGradeSeguro, sincronizarResultado, type ResumoAuditoria } from "../dominio/gradeAuditoria";
 import { chaveSlot, emSequencia } from "../dominio/gradeBlocos";
 import { DIRETRIZES_GLOBAIS } from "../dominio/regras";
+import { agruparPor } from "../dominio/utilidades";
 import { avaliarDestinos, prepararContextoViabilidade } from "../dominio/viabilidade";
-import { projetoComResultado } from "./auxiliaresGrade";
+import { comATurmaVaga, projetoComResultado } from "./auxiliaresGrade";
 
 /** O projeto com as aulas no lugar novo, seja ele possível ou não. */
 function aplicar(projeto: ProjetoGrade, idCenario: string, mudadas: readonly Alocacao[]): ProjetoGrade {
@@ -132,6 +133,56 @@ describe("mapa de destinos", () => {
       );
     expect([...usadas()].every((id) => id === base!.id || id === outra!.id)).toBe(true);
     expect([...usadas(outra!.id)]).toEqual([outra!.id]);
+  });
+
+  it("deixa cada aula do bloco na sala que ela tem, e só as põe todas em uma quando a de alguma está ocupada", () => {
+    const { projeto } = projetoComResultado(3);
+    const vezes = { nasSuas: 0, emUmaSo: 0, naExibida: 0 };
+    for (const { bloco, resultado } of comATurmaVaga(projeto, ({ idSala }, outra) => idSala !== outra.idSala)) {
+      const ocupada = (aula: Alocacao) =>
+        resultado.alocacoes.some(
+          (outra) => !bloco.includes(outra) && outra.idSala === aula.idSala && chaveSlot(outra) === chaveSlot(aula),
+        );
+      for (const idSala of [undefined, bloco.at(-1)!.idSala]) {
+        for (const { estado, aulas } of listarDestinos(projeto, projeto.cenarios[0]!.id, bloco[0].id, idSala)) {
+          if (estado === "bloqueado") continue;
+          const nasSuas = aulas.map((aula, i) => ({ ...aula, idSala: bloco[i]!.idSala }));
+          if (!nasSuas.some(ocupada)) {
+            expect(aulas).toEqual(nasSuas);
+            vezes.nasSuas++;
+          } else {
+            const salas = new Set(aulas.map((aula) => aula.idSala));
+            expect(salas.size).toBe(1);
+            // Na visão de uma sala, é nela que o bloco fica.
+            if (idSala) expect(salas).toContain(idSala);
+            vezes[idSala ? "naExibida" : "emUmaSo"]++;
+          }
+        }
+      }
+    }
+    expect(Math.min(...Object.values(vezes))).toBeGreaterThan(0);
+  });
+
+  it("cobra o mesmo em qualquer sala, e por isso a primeira que serve já é a melhor", () => {
+    let comCusto = 0;
+    for (const numero of [1, 3, 8]) {
+      const { projeto } = projetoComResultado(numero);
+      const { gruposRecursos } = projeto.entidades;
+      for (const { bloco, evento } of comATurmaVaga(projeto)) {
+        const grupo = gruposRecursos.find(({ id }) => id === evento.requisitoSala.idGrupoRecursos);
+        if (!grupo) continue;
+        const contexto = prepararContextoViabilidade(projeto, projeto.cenarios[0]!);
+        const possiveis = grupo.idsSalas
+          .flatMap((idSala) => avaliarDestinos(contexto, bloco, idSala))
+          .filter(({ estado }) => estado === "livre" || estado === "aviso");
+        for (const mesmoHorario of agruparPor(possiveis, ({ chave }) => chave).values()) {
+          const custos = new Set(mesmoHorario.map(({ deltaPontuacao }) => deltaPontuacao));
+          expect(custos.size).toBe(1);
+          if (mesmoHorario.length > 1 && !custos.has(0)) comCusto++;
+        }
+      }
+    }
+    expect(comCusto).toBeGreaterThan(0);
   });
 
   it("avalia todos os horários de uma aula em menos de 10 ms, em média, na maior escola", () => {

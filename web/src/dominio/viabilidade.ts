@@ -606,15 +606,20 @@ function avaliarTroca(contexto: ContextoViabilidade, aula: Alocacao, destino: Sl
   return "custo" in resultado ? { aulas, idAlocacaoTroca: ocupante.id, deltaPontuacao: resultado.custo } : null;
 }
 
-/** As salas a tentar: a que a aula tem, se ainda serve, e as outras do evento. Uma sala escolhida é a única. */
+/**
+ * As salas a tentar para o bloco. `undefined` vem primeiro e deixa cada aula na sala que ela tem, se ainda serve; as
+ * outras são para o bloco inteiro. Com uma sala em exibição, só ela serve, e basta que uma das aulas já esteja nela.
+ */
 export function salasPossiveis(
   { entidades, eventos }: ContextoViabilidade,
-  { idEvento, idSala: atual }: Alocacao,
-  escolhida?: string,
+  bloco: readonly Alocacao[],
+  exibida?: string,
 ): (string | undefined)[] {
-  if (escolhida) return [escolhida];
-  const servem = salasDoEvento(entidades, eventos.get(idEvento)!);
-  return servem.length === 0 || servem.includes(atual ?? "") ? [...new Set([atual, ...servem])] : servem;
+  const servem = exibida ? [exibida] : salasDoEvento(entidades, eventos.get(bloco[0]!.idEvento)!);
+  const serve = ({ idSala }: Alocacao) => servem.includes(idSala ?? "");
+  const ficam = servem.length === 0 || (exibida ? bloco.some(serve) : bloco.every(serve));
+  const outras = servem.filter((sala) => bloco.some(({ idSala }) => idSala !== sala));
+  return ficam ? [undefined, ...outras] : outras;
 }
 
 /**
@@ -630,8 +635,8 @@ export function avaliarDestinos(
   if (!primeira) return [];
   const evento = contexto.eventos.get(primeira.idEvento)!;
   const comparar = comparador(contexto, [evento.id]);
-  const salas = salasPossiveis(contexto, primeira, idSala);
-  const ficaNaSala = salas[0] === primeira.idSala;
+  const salas = salasPossiveis(contexto, bloco, idSala);
+  const ficaNaSala = salas[0] === undefined;
   const idsTurnos = evento.idTurmas.map((id) => contexto.turmas.get(id)!.idTurno);
   const doTurno = contexto.turnos.filter(({ id }) => idsTurnos.includes(id));
   const horarios = contexto.dias
@@ -647,6 +652,7 @@ export function avaliarDestinos(
     const bloqueado = { ...horario, chave, aulas, estado: "bloqueado", deltaPontuacao: 0 } as const;
     if (!cabeNoTurno(contexto, aulas)) return { ...bloqueado, aulas: [], motivo: "O bloco passa do fim do turno" };
     let motivo = "";
+    // Nenhuma regra dá custo à sala: a primeira que serve já é a melhor.
     for (const sala of salas) {
       const naSala = levarBloco(bloco, { ...horario, idSala: sala });
       const resultado = comparar(naSala);

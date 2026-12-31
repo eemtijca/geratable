@@ -79,7 +79,7 @@ function aplicarMudanca(
   return { ok: true, projeto: novo, descricao };
 }
 
-/** Os horários para onde a aula, com o bloco dela, pode ir. `idSala` obriga o destino a ser nessa sala. */
+/** Os horários para onde a aula, com o bloco dela, pode ir. `idSala` é a sala em exibição, de que a aula não sai. */
 export function listarDestinos(
   projeto: ProjetoGrade,
   idCenario: string,
@@ -114,8 +114,8 @@ function levarAoDestino(
   const contexto = prepararContextoViabilidade(projeto, cenario);
   const alvo = avaliarDestinos(contexto, bloco, destino.idSala).find(({ chave }) => chave === chaveSlot(destino));
   if (!alvo?.aulas[0] || alvo.estado === "bloqueado") return falha(alvo?.motivo ?? "A aula não cabe neste horário");
-  const { idSala } = alvo.aulas[0];
-  const salaNova = idSala === bloco[0]?.idSala ? undefined : contexto.salas.get(idSala ?? "")?.nome;
+  const mudouDeSala = bloco.some(({ idSala }, i) => idSala !== alvo.aulas[i]!.idSala);
+  const salaNova = mudouDeSala && contexto.salas.get(alvo.aulas[0].idSala ?? "")?.nome;
   const onde = [descreverHorario(projeto.calendario.turnos, destino), salaNova].filter(Boolean).join(", ");
   return aplicarMudanca(
     projeto,
@@ -171,7 +171,7 @@ export function forcarAlocacaoBloco(
   const bloco = obterBlocoSolto(projeto, cenario, idAlocacao);
   if (typeof bloco === "string") return falha(bloco);
   const contexto = prepararContextoViabilidade(projeto, cenario);
-  const [idSala] = salasPossiveis(contexto, bloco[0], destino.idSala);
+  const [idSala] = salasPossiveis(contexto, bloco, destino.idSala);
   const aulas = levarBloco(bloco, { ...destino, idSala });
   if (!cabeNoTurno(contexto, aulas)) return falha("O bloco passa do fim do turno.");
   const emConflito = indexarPorId(
