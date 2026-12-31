@@ -7,7 +7,7 @@ import { apresentarResultado } from "../../dominio/apresentacaoOtimizacao";
 import type { Passo } from "../../dominio/preparacao";
 import { compararHorarios, dadosParaConsulta, podeUsar } from "../../dominio/versoes";
 import { cenarioEmUso, useArmazenamentoProjeto } from "../../estado/armazenamento";
-import { salvarBackup } from "../../servicos/backup-projeto";
+import { AVISO_HISTORICO, salvarBackup } from "../../servicos/backup-projeto";
 import { useAcao } from "../acao";
 import { gravar } from "../edicao";
 import { PainelConflitoIis } from "../otimizador/painel-conflito-iis";
@@ -55,7 +55,7 @@ export function Uso() {
     [consulta, cenario, fim],
   );
   if (!atual) return null;
-  if (tela === "ajustar") return <Ajustar />;
+  if (tela === "ajustar") return <Ajustar somenteLeitura={!!guardada} />;
   if (tela === "versoes") return <Versoes atual={atual} sugestao={proposta} />;
   if (!leitura || !cenario?.resultado)
     return (
@@ -112,12 +112,7 @@ export function Uso() {
             </details>
           </>
         )}
-        {guardada && (
-          <p className={AJUDA}>
-            Os horários em uso foram preservados neste aparelho. O backup guarda os cadastros ajustados. Para levar
-            os horários de antes dos ajustes, exporte o PDF ou o Excel.
-          </p>
-        )}
+        {!!historico.length && <p className={AJUDA}>O backup guarda o projeto atual. {AVISO_HISTORICO}</p>}
         <div className="flex flex-wrap gap-2">
           <Botao className={ACAO} onClick={() => ir("exportar")}>
             <Download aria-hidden="true" size={16} />
@@ -127,7 +122,7 @@ export function Uso() {
             <Pencil aria-hidden="true" size={16} />
             Ajustar
           </Botao>
-          <Backup />
+          <Backup semHistorico={!!historico.length} />
         </div>
       </section>
       {proposta && (
@@ -160,12 +155,12 @@ export function Uso() {
   );
 }
 
-function Backup() {
+function Backup({ semHistorico }: { semHistorico: boolean }) {
   const { executar, ocupado } = useAcao();
   return (
     <Botao className={ACAO} variante="discreto" disabled={ocupado} onClick={() => void executar(salvarBackup)}>
       <Save aria-hidden="true" size={16} />
-      Salvar backup
+      {semHistorico ? "Salvar backup sem histórico" : "Salvar backup"}
     </Botao>
   );
 }
@@ -269,7 +264,7 @@ const AJUSTES: [Passo, string][] = [
   ["preferencias", "Preferências"],
 ];
 
-function Ajustar() {
+function Ajustar({ somenteLeitura }: { somenteLeitura: boolean }) {
   const { dados, ir, irAposSalvar } = useGuia();
   const ativo = useArmazenamentoProjeto(cenarioEmUso);
   const { validar, erros, resumo } = useErros();
@@ -343,9 +338,16 @@ function Ajustar() {
         </details>
         {!!ativo?.resultado?.alocacoes.length && (
           <>
-            <Botao className={ACAO} onClick={() => ir("horarios")}>
-              Trocar duas aulas nos horários
-            </Botao>
+            {somenteLeitura ? (
+              <p className={AJUDA}>
+                Os horários anteriores aos ajustes estão disponíveis apenas para consulta. Para trocar aulas, gere
+                e adote uma nova versão.
+              </p>
+            ) : (
+              <Botao className={ACAO} onClick={() => ir("horarios")}>
+                Trocar duas aulas nos horários
+              </Botao>
+            )}
             <Botao className={ACAO} onClick={() => ir("exportar")}>
               Ajustar opções de exportação
             </Botao>

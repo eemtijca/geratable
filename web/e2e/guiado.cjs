@@ -208,6 +208,18 @@ async function uso(page) {
     .first()
     .click();
   await tela(page, "Horários da escola");
+  const salvo = JSON.parse(await baixar(page, "Salvar backup sem histórico"));
+  assert.equal(salvo.historico, undefined);
+  assert.ok(!salvo.calendario.diasLetivos.includes(dia));
+  await page
+    .locator("[data-aviso]")
+    .getByText(/horários anteriores aos ajustes ficam só neste navegador/)
+    .waitFor();
+  await botao(page, "Fechar aviso").click();
+  await botao(page, "Ajustar").click();
+  await page.getByText(/gere e adote uma nova versão/).waitFor();
+  assert.equal(await botao(page, "Trocar duas aulas nos horários").count(), 0);
+  await botao(page, "Voltar").click();
   await botao(page, "Abrir horários").click();
   await tela(page, "Horários por turma");
   await page.getByText(/Consulta dos horários anteriores/).waitFor();
