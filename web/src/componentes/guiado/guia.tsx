@@ -188,7 +188,7 @@ function ProjetoGuiado({ dados }: { dados: ProjetoGrade }) {
     });
   const voltar = () => {
     if (tela === "horarios" && navegacao.idConsulta) return ir("versoes");
-    if (tela === "resultado" && dados.cenarios.some((c) => c.resultado?.alocacoes.length)) return ir("uso");
+    if (tela === "resultado" && (navegacao.idProposta || navegacao.idEmUso)) return ir("uso");
     const indice = dados.entidades.turmas.findIndex((t) => t.id === idTurma);
     if (tela === "aulas" && indice > 0) return ir("aulas", { idTurma: dados.entidades.turmas[indice - 1]!.id });
     if (ajuste && fase && tela !== "geracao") return ir("ajustar");
@@ -220,7 +220,7 @@ function ProjetoGuiado({ dados }: { dados: ProjetoGrade }) {
         <main
           id="conteudo-principal"
           tabIndex={-1}
-          className="mx-auto flex min-h-[calc(100dvh-7rem)] w-full max-w-3xl flex-col gap-4 px-3 pt-5 pb-5 outline-none sm:gap-5 sm:px-6 sm:pt-8 [&_input]:min-w-0 [&_input:not([type=checkbox])]:min-h-11 [&_input:not([type=checkbox])]:max-w-full [&_input]:scroll-mt-5 [&_input]:scroll-mb-24"
+          className="mx-auto flex min-h-[calc(100dvh-8rem)] w-full max-w-3xl flex-col gap-4 px-3 pt-5 pb-5 outline-none sm:gap-5 sm:px-6 sm:pt-8 lg:min-h-[calc(100dvh-4.35rem)] [&_input]:min-w-0 [&_input:not([type=checkbox])]:min-h-11 [&_input:not([type=checkbox])]:max-w-full [&_:focus]:scroll-mt-5 [&_:focus]:scroll-mb-24"
         >
           {tela !== "preparacao" && tela !== "uso" && (
             <nav className="flex flex-wrap items-center justify-between gap-x-2" aria-label="Navegação do projeto">
@@ -306,15 +306,18 @@ function Cabecalho() {
           <FolderOpen size={16} aria-hidden="true" />
           Projetos
         </Botao>
-        <div className="flex w-full flex-wrap items-center gap-1 border-t border-borda pt-2 sm:gap-2">
-          <span role="status" className="mr-auto text-xs text-tinta-secundaria">
+        <div className="flex w-full flex-wrap items-center gap-1 border-t border-borda pt-2 max-[400px]:gap-0 sm:gap-2 lg:w-auto lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4">
+          <span
+            role="status"
+            className={cn("mr-auto text-xs text-tinta-secundaria", !rascunho && "max-[400px]:max-w-[3.5rem]")}
+          >
             {falha
               ? "Alterações não salvas"
               : salvamento === "salvando"
                 ? "Salvando…"
                 : rascunho
                   ? "Rascunho salvo aqui"
-                  : "Salvo localmente"}
+                  : "Salvo aqui"}
           </span>
           <IndicadorRede />
           {!rascunho && (
@@ -350,10 +353,15 @@ function Cabecalho() {
   );
 }
 
+const FASES_CURTAS = ["Escola", "Turmas", "Ensino", "Aulas", "Preferências", "Revisão"];
+
 function Indicador({ numero }: { numero: number }) {
   const { mapa, ir } = useGuia();
   return (
-    <ol aria-label="Fases da preparação" className="grid grid-cols-6 gap-1 sm:gap-2">
+    <ol
+      aria-label="Fases da preparação"
+      className="grid grid-cols-6 gap-1 sm:grid-cols-[repeat(4,1fr)_1.4fr_1fr] sm:gap-2"
+    >
       {mapa.fases.map((fase) => {
         const atual = numero === fase.numero;
         return (
@@ -371,6 +379,7 @@ function Indicador({ numero }: { numero: number }) {
               )}
             >
               {fase.numero}
+              <span className="hidden sm:inline sm:text-xs">{FASES_CURTAS[fase.numero - 1]}</span>
               {fase.estado === "Completa" && <Check aria-hidden="true" size={14} />}
             </button>
           </li>

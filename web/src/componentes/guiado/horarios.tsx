@@ -229,14 +229,12 @@ export function Exportar({ dados, cenario }: Consulta) {
   if (!salva) return <p role="status">Carregando opções de exportação…</p>;
   const mudar = (config: ConfiguracaoExportacao) => {
     carregar(config);
-    void repositorioLocal
-      .salvarPreferenciasExportacao(id, config)
-      .catch(() =>
-        avisar({
-          tipo: "atencao",
-          texto: "As opções valem para esta exportação. O navegador não guardou a preferência.",
-        }),
-      );
+    void repositorioLocal.salvarPreferenciasExportacao(id, config).catch(() =>
+      avisar({
+        tipo: "atencao",
+        texto: "As opções valem para esta exportação. O navegador não guardou a preferência.",
+      }),
+    );
   };
   const baixar = async () => {
     const config: ConfiguracaoExportacao = {

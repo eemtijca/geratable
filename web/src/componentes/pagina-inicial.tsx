@@ -172,7 +172,7 @@ export function PaginaInicial() {
             Ficam só neste navegador. Para levar um projeto a outro computador, salve o backup dele.
           </p>
           </div>
-          <Botao variante="primario" className="min-h-11 max-sm:w-full" disabled={!carregado || ocupado}
+          <Botao variante="primario" className="min-h-11 transition-none max-sm:w-full" disabled={!carregado || ocupado}
             onClick={() => void executar(() => preparar())}>
             <Plus size={18} aria-hidden="true" /> Começar em branco
           </Botao>

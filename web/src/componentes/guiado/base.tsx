@@ -110,7 +110,7 @@ export function Prosseguir({
     <Rodape>
       <Botao
         variante="primario"
-        className={cn(ACAO, "w-full sm:w-auto")}
+        className={cn(ACAO, "w-full transition-none sm:w-auto")}
         disabled={bloqueado || ocupado}
         form={form}
         type={form ? "submit" : "button"}
