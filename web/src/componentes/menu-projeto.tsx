@@ -86,7 +86,7 @@ function SinalProntidao({ etapa }: { etapa: EtapaProntidao | undefined }) {
     <span className="ml-auto inline-flex" title={etapa.resumo}>
       <Icone aria-hidden="true" size={16} className={bloqueia ? "text-erro-texto" : "text-atencao-texto"} />
       <span className="sr-only">
-        {bloqueia ? "Impede a otimização" : "Pede atenção"}: {etapa.resumo}
+        {bloqueia ? "Impede gerar horários" : "Pede atenção"}: {etapa.resumo}
       </span>
     </span>
   );

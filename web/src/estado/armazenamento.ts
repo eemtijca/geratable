@@ -5,7 +5,8 @@ import { temporal } from "zundo";
 import type { Cenario } from "../contratos/cenarios";
 import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { ResultadoOtimizacao } from "../contratos/resultado";
-import { guardarCenario } from "../dominio/cenarios";
+import { apresentarResultado, type Encerramento, type SituacaoProposta } from "../dominio/apresentacaoOtimizacao";
+import { guardarCenario, novoCenario } from "../dominio/cenarios";
 import { conferirProjeto } from "../dominio/coerencia";
 import { criarRascunho, migrarRascunho, type RascunhoLocal } from "../dominio/rascunho";
 import { dataHoraIsoLocal, gerarId } from "../dominio/utilidades";
@@ -18,6 +19,7 @@ export const LIMITE_EDICOES_BACKUP = 5;
 
 /** Uma edição recusada não muda nada; `aviso` conta o que saiu do lugar por causa de uma edição aceita. */
 type ResultadoEdicao = { ok: true; aviso: string | null } | { ok: false; motivo: string };
+type GravacaoResultado = ResultadoEdicao & { situacao?: SituacaoProposta; idDestino?: string; separada?: boolean };
 
 interface EstadoArmazenamento {
   rascunhos: ResumoRascunho[];
@@ -52,12 +54,13 @@ interface EstadoArmazenamento {
   excluirProjeto: (id: string) => Promise<void>;
   substituirProjeto: (projeto: ProjetoGrade) => ResultadoEdicao;
   alterarProjeto: (mutador: (rascunho: ProjetoGrade) => void) => ResultadoEdicao;
-  /** Põe a grade no cenário e o deixa em uso, com o projeto dele aberto ou não. `null` se ele não existe mais. */
+  /** Uma versão com horários nunca é sobrescrita. `null` se o projeto já não existe. */
   guardarResultado: (
     idProjeto: string,
     idCenario: string,
     resultado: ResultadoOtimizacao,
-  ) => Promise<ResultadoEdicao | null>;
+    fim?: Encerramento,
+  ) => Promise<GravacaoResultado | null>;
   definirCenarioAtivo: (idCenario: string) => void;
   desfazer: () => void;
   refazer: () => void;
@@ -297,29 +300,44 @@ export function criarArmazenamentoProjeto(
           );
         },
 
-        guardarResultado: (idProjeto, idCenario, resultado) =>
-          naFila(async (): Promise<ResultadoEdicao | null> => {
+        guardarResultado: (idProjeto, idCenario, resultado, fim = "proposta") =>
+          naFila(async (): Promise<GravacaoResultado | null> => {
             const aberto = get().projetoAtivo?.projeto.id === idProjeto;
             const dono = aberto ? get() : await lerProjeto(idProjeto);
             const projeto = dono?.projetoAtivo;
             if (!projeto) return null;
             const cenario = projeto.cenarios.find(({ id }) => id === idCenario);
             if (!cenario) return { ok: false, motivo: "O cenário da otimização não existe mais neste projeto." };
-            const comGrade = guardarCenario(projeto, { ...cenario, resultado });
-            if (aberto) {
-              const gravado = gravarEdicao(comGrade);
-              if (gravado.ok) get().definirCenarioAtivo(idCenario);
-              return gravado;
+            const preservar = !!cenario.resultado?.alocacoes.length;
+            if (preservar && projeto.cenarios.length >= 50) {
+              return { ok: false, motivo: "Já há 50 versões. Libere espaço no Modo avançado e tente de novo." };
             }
+            const destino = preservar ? novoCenario(projeto.cenarios, `Versão ${projeto.cenarios.length + 1}`, cenario) : cenario;
+            const comGrade = guardarCenario(projeto, { ...destino, resultado });
             const conferido = conferirProjeto(carimbarEdicao(comGrade));
             if (!conferido.ok) return conferido;
-            await escrever({
-              ...dono,
-              projetoAtivo: conferido.projeto,
-              idCenarioAtivo: idCenario,
-              edicoesSemBackup: dono.edicoesSemBackup + 1,
-            });
-            return { ok: true, aviso: [...dono.ajustesAoAbrir, ...conferido.avisos].join(" ") || null };
+            const guardado = conferido.projeto.cenarios.find((c) => c.id === destino.id)!;
+            const { situacao } = apresentarResultado(conferido.projeto, guardado, fim);
+            const separada = destino.id !== dono.idCenarioAtivo;
+            const navegacao: NavegacaoLocal = {
+              ...dono.navegacao,
+              idProposta: separada ? destino.id : undefined,
+              ultimaGeracao: { id: destino.id, resolvidoEm: resultado.resolvidoEm, fim },
+            };
+            const retorno = { ok: true as const, situacao, idDestino: destino.id, separada };
+            if (aberto) {
+              aplicarEdicao(conferido.projeto);
+              set({ navegacao });
+              await gravarPendente();
+            } else {
+              await escrever({
+                ...dono,
+                projetoAtivo: conferido.projeto,
+                edicoesSemBackup: dono.edicoesSemBackup + 1,
+              });
+            }
+            await repositorio.salvarNavegacao(idProjeto, navegacao);
+            return { ...retorno, aviso: [...dono.ajustesAoAbrir, ...conferido.avisos].join(" ") || null };
           }).catch((erro) => ({ ok: false, motivo: `O navegador não salvou a grade (${causaDe(erro)}).` })),
 
         definirCenarioAtivo: (idCenario) => {

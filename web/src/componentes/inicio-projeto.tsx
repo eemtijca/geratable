@@ -25,7 +25,7 @@ import { cn } from "./ui/utilitarios";
 const CHAVE_ADIADAS = "geratable:pendencias-adiadas";
 
 const ROTULO_ESTADO: Record<EstadoSituacao, string> = {
-  sem_grade: "Pronta para otimizar",
+  sem_grade: "Pronta para gerar horários",
   inviavel: "Cenário inviável",
   em_montagem: "Em montagem",
   completa: "Completa",
@@ -145,7 +145,7 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
     }
     if (situacao.estado === "sem_grade") {
       return {
-        nome: "Otimizar a grade",
+        nome: "Gerar horários",
         href: "/projeto/grade",
       };
     }

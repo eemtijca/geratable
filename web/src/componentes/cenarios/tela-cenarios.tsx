@@ -31,7 +31,7 @@ import { contar, enumerar } from "../../dominio/utilidades";
 import { useArmazenamentoProjeto, useCenarioAtivo } from "../../estado/armazenamento";
 
 const RESULTADOS: Record<ResultadoOtimizacao["status"], string> = {
-  otimo: "Ótimo",
+  otimo: "Horários encontrados",
   viavel: "Viável",
   inviavel: "Inviável",
   tempo_esgotado_sem_solucao: "Tempo esgotado",
@@ -224,7 +224,7 @@ function DialogoCenario({
         ) : null}
         <Recolhido
           titulo={perturbacao.ativa ? "Tempo, precisão e pesos" : "Tempo e precisão"}
-          resumo={`Até ${opcoesOtimizador.limiteTempoSegundos} s ou ${folga}% do ótimo`}
+          resumo={`Até ${opcoesOtimizador.limiteTempoSegundos} s`}
         >
           <div className="grid gap-3 p-3">
             <Campo id="cenario-limite-tempo" rotulo="Tempo máximo (1 a 180 s)">
@@ -284,7 +284,6 @@ const MEDIDAS: readonly {
   { chave: "totalJanelas", rotulo: "Janelas de professores" },
   { chave: "diasTrabalhoDocente", rotulo: "Dias de trabalho dos professores" },
   { chave: "percentualPreservado", rotulo: "Grade preservada", melhor: "maior", sufixo: "%" },
-  { chave: "custoTotal", rotulo: "Custo total" },
 ];
 
 const NUMERO = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
@@ -363,6 +362,11 @@ function Comparacao({ projeto }: { projeto: ProjetoGrade }) {
           </tbody>
         </table>
       </Rolagem>
+      <Recolhido titulo="Detalhes do cálculo">
+        <ul className="p-3 text-sm">
+          {cenarios.map((c) => <li key={c.id}>{c.nome} · custo total {NUMERO.format(c.custoTotal)}</li>)}
+        </ul>
+      </Recolhido>
     </section>
   );
 }

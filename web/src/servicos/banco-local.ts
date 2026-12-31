@@ -2,6 +2,7 @@
 import Dexie, { type Table } from "dexie";
 import { projetoGradeSchema, type ProjetoGrade } from "../contratos/projetoGrade";
 import { recuperarProjeto } from "../dominio/coerencia";
+import type { Encerramento } from "../dominio/apresentacaoOtimizacao";
 import type { ConfiguracaoExportacao } from "../dominio/exportacao/configuracao";
 import type { BrasaoArmazenado } from "../dominio/exportacao/tipos";
 import type { Passo, TelaGuiada } from "../dominio/preparacao";
@@ -16,6 +17,7 @@ export interface NavegacaoLocal {
   ajuste?: Passo;
   parcialAceito?: string;
   idProposta?: string;
+  ultimaGeracao?: { id: string; resolvidoEm: string; fim: Encerramento };
 }
 
 export interface ResumoRascunho {

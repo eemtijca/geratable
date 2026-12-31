@@ -18,6 +18,7 @@ import { useAcao } from "./acao";
 import { MarcaGeraTable } from "./marca";
 import { MenuGaveta, MenuLateral, tituloDaArea } from "./menu-projeto";
 import { PainelOtimizacao } from "./otimizador/painel-otimizacao";
+import { useRetomada } from "./otimizador/acompanhamento";
 import { IndicadorRede } from "./indicador-rede";
 import { Botao, classeBotao } from "./ui/botao";
 import { cn } from "./ui/utilitarios";
@@ -75,6 +76,7 @@ export function ShellProjeto({ children }: { children: ReactNode }) {
   const { ocupado: salvando, executar } = useAcao();
   const salvar = () => void executar(salvarBackup);
   useAtalhos(salvar);
+  useRetomada();
 
   useEffect(() => {
     const { carregado, carregarInicial, salvarAgora } = useArmazenamentoProjeto.getState();

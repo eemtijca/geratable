@@ -4,6 +4,7 @@ import type { ProjetoGrade } from "../contratos/projetoGrade";
 import { projetarRequisicaoOtimizacao } from "../contratos/requisicaoOtimizacao";
 import { resultadoOtimizacaoSchema } from "../contratos/resultado";
 import { z } from "../contratos/zod";
+import type { FalhaGeracao } from "../dominio/apresentacaoOtimizacao";
 
 const CHAVE_REFERENCIA = "geratable:otimizacao-ativa";
 
@@ -15,6 +16,7 @@ const origemSchema = z.object({
   idCenario: z.string(),
   nomeCenario: z.string(),
   criadoEm: z.number(),
+  limiteSegundos: z.number().optional(),
 });
 
 const referenciaSchema = origemSchema.extend(criacaoSchema.shape);
@@ -47,6 +49,7 @@ export type EventoOtimizacao = z.infer<typeof eventoSchema>;
 const recusaSchema = z.object({ mensagem: z.string().optional(), problemas: z.array(z.string()).optional() });
 
 export class ErroOtimizacao extends Error {
+  readonly motivo: FalhaGeracao;
   /** Pode deixar de acontecer com uma nova tentativa. */
   readonly passageiro: boolean;
   /** O que o servidor recusou no projeto. */
@@ -56,10 +59,11 @@ export class ErroOtimizacao extends Error {
 
   constructor(
     mensagem: string,
-    { passageiro = false, problemas = [], esperaSegundos }: Partial<Omit<ErroOtimizacao, keyof Error>> = {},
+    { motivo = "servico", passageiro = false, problemas = [], esperaSegundos }: Partial<Omit<ErroOtimizacao, keyof Error>> = {},
   ) {
     super(mensagem);
     this.name = "ErroOtimizacao";
+    this.motivo = motivo;
     this.passageiro = passageiro;
     this.problemas = problemas;
     this.esperaSegundos = esperaSegundos;
@@ -69,12 +73,12 @@ export class ErroOtimizacao extends Error {
 function semConexao(): ErroOtimizacao {
   return new ErroOtimizacao(
     "A otimização automática precisa de conexão com o servidor. Sem ela, a grade ainda pode ser editada à mão e exportada.",
-    { passageiro: true },
+    { passageiro: true, motivo: "conexao" },
   );
 }
 
 function grandeDemais(): ErroOtimizacao {
-  return new ErroOtimizacao("O projeto passa do limite de 2 MB que o servidor aceita.");
+  return new ErroOtimizacao("O projeto passa do limite de 2 MB que o servidor aceita.", { motivo: "tamanho" });
 }
 
 async function lerRecusa(resposta: Response): Promise<ErroOtimizacao> {
@@ -83,11 +87,13 @@ async function lerRecusa(resposta: Response): Promise<ErroOtimizacao> {
   if (status === 401 || status === 404) {
     return new ErroOtimizacao(
       "Esta otimização não está mais no servidor, que guarda o resultado por até 15 minutos. Comece outra.",
+      { motivo: "expirou" },
     );
   }
   if (status === 413) return grandeDemais();
   if (status === 429) {
     return new ErroOtimizacao("A fila de otimização está ocupada ou a sua rede fez pedidos demais.", {
+      motivo: "ocupado",
       passageiro: true,
       esperaSegundos: Number(headers.get("Retry-After")) || undefined,
     });
@@ -99,6 +105,7 @@ async function lerRecusa(resposta: Response): Promise<ErroOtimizacao> {
   }
   return new ErroOtimizacao(data?.mensagem ?? "O servidor recusou o projeto. Revise os cadastros e as regras.", {
     problemas: data?.problemas,
+    motivo: "dados",
   });
 }
 
@@ -140,7 +147,10 @@ export async function consultarOtimizacao(
 ): Promise<EventoOtimizacao> {
   const resposta = await pedir(`/${referencia.idOtimizacao}`, { headers: autorizar(referencia), signal });
   const situacao = z.looseObject({ situacao: z.string() }).parse(await lerJson(resposta));
-  return eventoSchema.parse({ ...situacao, evento: situacao.situacao });
+  const emCurso = situacao.situacao === "executando" || situacao.situacao === "na_fila";
+  const anterior = emCurso ? eventoSchema.safeParse(situacao.ultimoProgresso).data : undefined;
+  const evento = emCurso && situacao.paradaSolicitada ? "parando" : situacao.situacao;
+  return eventoSchema.parse({ ...anterior, ...situacao, evento });
 }
 
 /** Pede para o motor parar. A melhor grade que ele tiver chega como evento. */
