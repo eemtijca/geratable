@@ -97,6 +97,8 @@ docker run --rm -v "$PWD:/repo" -w /repo alpine/git sh .github/scripts/verificar
 
 ## Contrato `.grade.json` e sincronia obrigatória
 
+O rascunho versionado em `web/src/dominio/rascunho.ts` é local e admite preenchimento incompleto. A conversão usa `validarConversao` e uma transação no IndexedDB. Preserve o isolamento entre rascunho, projeto e metadados locais. Só o projeto validado pode alimentar a geração e o backup. Os modos compartilham as operações de edição, o histórico e o acompanhamento da geração. Centralize a linguagem escolar em `dominio/apresentacaoOtimizacao.ts` e confira os fluxos em `web/e2e/guiado.cjs` ao alterar esse caminho.
+
 O contrato portátil `.grade.json` v1 é a fonte única de verdade compartilhada entre Zod, Python e `System.Text.Json`. Qualquer alteração de campo, tipo, enum, regra, validação ou semântica deve ser refletida **simultaneamente** em:
 
 1. `web/src/contratos/` (Zod e tipos TypeScript);

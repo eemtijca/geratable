@@ -133,7 +133,7 @@ describe("auditoria anti-AI slop das telas", () => {
     const identificadores = fs.readFileSync(path.join(base, "grade", "seletor-destino.tsx"), "utf8");
     expect(identificadores).toContain("Forçar alocação");
     expect(identificadores).toContain("data-destino-estado");
-    expect(fs.readFileSync(path.join(base, "otimizador", "painel-otimizacao.tsx"), "utf8")).toContain("visibilitychange");
+    expect(fs.readFileSync(path.join(base, "otimizador", "acompanhamento.tsx"), "utf8")).toContain("visibilitychange");
     expect(fs.readFileSync(path.join(base, "grade", "grade-utils.ts"), "utf8")).toContain("acima da lotação");
     expect(fs.readFileSync(path.join(base, "grade", "marca-horario.tsx"), "utf8")).toContain("Janela");
     expect(fs.readFileSync(path.join(base, "grade", "painel-bancada.tsx"), "utf8")).toContain("Bancada de não alocadas");

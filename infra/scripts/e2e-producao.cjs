@@ -130,15 +130,15 @@ async function principal() {
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "hidden", timeout: 10000 });
     await abrirGrade();
-    await page.getByRole("button", { name: "Otimizar agora", exact: true }).waitFor({ timeout: 20000 });
+    await page.getByRole("button", { name: "Gerar horários", exact: true }).waitFor({ timeout: 20000 });
     const criacao01 = page.waitForResponse(
       (resp) =>
         new URL(resp.url()).pathname === "/api/otimizacoes" && resp.request().method() === "POST",
       { timeout: 20000 },
     );
-    await page.getByRole("button", { name: "Otimizar agora", exact: true }).click();
+    await page.getByRole("button", { name: "Gerar horários", exact: true }).click();
     assert.equal((await criacao01).status(), 202);
-    await esperarGradeOtimizada("Otimização concluída e aplicada.");
+    await esperarGradeOtimizada("Seus horários estão prontos.");
     assert.ok(headersSse.length >= 1, "SSE real deveria ter sido aberto");
     assert.ok(
       headersSse.some((h) => (h["x-token-otimizacao"] ?? "").length > 10),
@@ -159,8 +159,8 @@ async function principal() {
     cenario02.cenarios[0].opcoesOtimizador.limiteTempoSegundos = 60;
     await importar(cenario02, "escola-media-parada.grade.json");
     await abrirGrade();
-    await page.getByRole("button", { name: "Otimizar agora", exact: true }).waitFor({ timeout: 20000 });
-    await page.getByRole("button", { name: "Otimizar agora", exact: true }).click();
+    await page.getByRole("button", { name: "Gerar horários", exact: true }).waitFor({ timeout: 20000 });
+    await page.getByRole("button", { name: "Gerar horários", exact: true }).click();
     await page.locator("[data-estado-otimizacao]").first().waitFor({ state: "visible", timeout: 15000 });
     await page.waitForFunction(
       () => Number(document.querySelector("[data-estado-otimizacao]")?.getAttribute("data-pontos") ?? "0") > 0,
@@ -173,9 +173,9 @@ async function principal() {
         resp.request().method() === "POST",
       { timeout: 20000 },
     );
-    await page.getByRole("button", { name: "Parar e Usar Melhor Grade", exact: true }).click();
+    await page.getByRole("button", { name: "Parar e usar o melhor resultado até aqui", exact: true }).click();
     await parada;
-    await esperarGradeOtimizada(/Otimização concluída e aplicada|Otimização parada/);
+    await esperarGradeOtimizada(/Seus horários estão prontos|Você pediu para parar/);
 
     // 4. Exportação local: PDF com brasão local e Excel.
     const linkExportar = page.locator('a[href^="/projeto/exportar"]:visible').first();

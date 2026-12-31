@@ -9,12 +9,15 @@ import { detalharBancada } from "../dominio/gradeAnalise";
 import { calcularProntidao } from "../dominio/prontidao";
 import { resumirSituacaoGrade, type EstadoSituacao } from "../dominio/situacao";
 import { contar, enumerar } from "../dominio/utilidades";
-import { LIMITE_EDICOES_BACKUP, useArmazenamentoProjeto, useCenarioAtivo } from "../estado/armazenamento";
+import { dadosParaConsulta, type HorariosPreservados } from "../dominio/versoes";
+import { LIMITE_EDICOES_BACKUP, useArmazenamentoProjeto, useVersaoEmUso } from "../estado/armazenamento";
 import { useInterfaceGrade } from "../estado/interface-grade";
 import { salvarBackup } from "../servicos/backup-projeto";
 import { useAcao } from "./acao";
 import { useEdicaoNoDialogo, type EditorProps } from "./edicao";
 import { rotaDaEtapa } from "./menu-projeto";
+import { EntradaGuia } from "./guiado/entrada";
+import { ROTA_GUIA } from "./guiado/navegacao";
 import { Botao, classeBotao } from "./ui/botao";
 import { Dialogo } from "./ui/dialogo";
 import { Campo, Entrada } from "./ui/entrada";
@@ -25,7 +28,7 @@ import { cn } from "./ui/utilitarios";
 const CHAVE_ADIADAS = "geratable:pendencias-adiadas";
 
 const ROTULO_ESTADO: Record<EstadoSituacao, string> = {
-  sem_grade: "Pronta para otimizar",
+  sem_grade: "Pronta para gerar horários",
   inviavel: "Cenário inviável",
   em_montagem: "Em montagem",
   completa: "Completa",
@@ -116,18 +119,47 @@ interface Proximo {
 
 export function InicioProjeto() {
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
-  const cenario = useCenarioAtivo();
-  if (!projeto || !cenario) return null;
-  return <Conteudo key={projeto.projeto.id} projeto={projeto} cenario={cenario} />;
+  const { emUso, adotado, historico } = useVersaoEmUso();
+  if (!projeto || !emUso) return null;
+  return (
+    <Conteudo
+      key={projeto.projeto.id}
+      projeto={projeto}
+      cenario={emUso}
+      adotado={!!adotado}
+      preservada={historico.find((h) => h.cenario.id === emUso.id)}
+    />
+  );
 }
 
-function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenario }) {
+interface ConteudoProps {
+  projeto: ProjetoGrade;
+  cenario: Cenario;
+  adotado: boolean;
+  preservada?: HorariosPreservados;
+}
+
+function Conteudo({ projeto, cenario, adotado, preservada }: ConteudoProps) {
   const edicoesSemBackup = useArmazenamentoProjeto((s) => s.edicoesSemBackup);
   const [adiadas, setAdiadas] = useState(() => lerAdiadas(projeto.projeto.id));
   const [editando, setEditando] = useState(false);
   const { executar } = useAcao();
 
-  const situacao = useMemo(() => resumirSituacaoGrade(projeto, cenario), [projeto, cenario]);
+  // A grade preservada tem a própria matriz. Os cadastros e o backup continuam no projeto atual.
+  const situacao = useMemo(
+    () => resumirSituacaoGrade(dadosParaConsulta(projeto, preservada), cenario),
+    [projeto, preservada, cenario],
+  );
+  const rotaGrade = preservada ? ROTA_GUIA : "/projeto/grade";
+  const abrirGrade = (idTurma?: string) => {
+    const estado = useArmazenamentoProjeto.getState();
+    if (preservada) {
+      void estado.navegar({ modo: "guiado", tela: "horarios", idConsulta: undefined, idTurma });
+      return;
+    }
+    if (estado.idCenarioAtivo !== cenario.id) estado.definirCenarioAtivo(cenario.id);
+    if (idTurma) useInterfaceGrade.getState().irPara("turma", idTurma);
+  };
   const etapas = useMemo(
     () => calcularProntidao(projeto).etapas.filter((etapa) => etapa.estado !== "verde"),
     [projeto],
@@ -136,6 +168,13 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
   const emPreparo = situacao.estado === "sem_grade" && bloqueio !== undefined;
 
   const proximo: Proximo = (() => {
+    if (preservada) {
+      return {
+        nome: "Consultar horários anteriores aos ajustes",
+        href: rotaGrade,
+        aoAbrir: () => abrirGrade(),
+      };
+    }
     if (emPreparo) {
       return {
         nome: `Completar ${bloqueio.titulo.toLocaleLowerCase("pt-BR")}`,
@@ -145,8 +184,9 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
     }
     if (situacao.estado === "sem_grade") {
       return {
-        nome: "Otimizar a grade",
+        nome: "Gerar horários",
         href: "/projeto/grade",
+        aoAbrir: () => abrirGrade(),
       };
     }
     if (situacao.estado === "inviavel") {
@@ -154,6 +194,7 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
         nome: "Resolver os conflitos",
         detalhe: "As regras e os dados atuais não admitem nenhuma grade",
         href: "/projeto/grade",
+        aoAbrir: () => abrirGrade(),
       };
     }
     if (situacao.estado === "em_montagem") {
@@ -162,7 +203,10 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
         etiqueta: "na bancada",
         detalhe: descreverPendentes(projeto, cenario),
         href: "/projeto/grade",
-        aoAbrir: () => useInterfaceGrade.setState({ painelAberto: "bancada" }),
+        aoAbrir: () => {
+          abrirGrade();
+          useInterfaceGrade.setState({ painelAberto: "bancada" });
+        },
       };
     }
     return {
@@ -206,6 +250,10 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
         </Botao>
       </div>
 
+      {situacao.estado === "sem_grade" && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-borda bg-painel p-3 text-sm">
+        <p>{etapas.length ? "Confira as pendências da escola passo a passo." : "Confira os dados da escola antes de gerar os horários."}</p>
+        <EntradaGuia revisao />
+      </div>}
       <div className="grid items-start gap-3 md:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3">
           <section
@@ -235,7 +283,7 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
                 </span>
                 <span className="flex max-w-full items-center gap-1.5 text-sm text-tinta-secundaria">
                   <GitCompareArrows aria-hidden="true" size={16} />
-                  <span className="min-w-0 truncate">{cenario.nome}</span>
+                  <span className="min-w-0 truncate">{adotado ? "Em uso · " : ""}{cenario.nome}</span>
                 </span>
               </div>
               <Anel percentual={situacao.percentual} />
@@ -317,7 +365,7 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
 
         <section aria-labelledby="titulo-turmas" className="overflow-hidden rounded-lg border border-borda bg-painel">
           <TopoCartao id="titulo-turmas" titulo="Turmas">
-            <Link href="/projeto/grade" prefetch={false} className={classeBotao("secundario", "sm")}>
+            <Link href={rotaGrade} prefetch={false} onClick={() => abrirGrade()} className={classeBotao("secundario", "sm")}>
               Ver a grade
               <ChevronRight aria-hidden="true" size={16} />
             </Link>
@@ -332,9 +380,9 @@ function Conteudo({ projeto, cenario }: { projeto: ProjetoGrade; cenario: Cenari
                 )}
               >
                 <Link
-                  href="/projeto/grade"
+                  href={rotaGrade}
                   prefetch={false}
-                  onClick={() => useInterfaceGrade.getState().irPara("turma", turma.idTurma)}
+                  onClick={() => abrirGrade(turma.idTurma)}
                   className={cn(CLASSE_LINHA, "min-h-12 flex-wrap justify-between gap-x-2 gap-y-1 py-2 pr-3")}
                 >
                   <span className="min-w-0 break-words text-[15px] font-semibold leading-snug text-tinta">

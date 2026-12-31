@@ -86,7 +86,7 @@ function SinalProntidao({ etapa }: { etapa: EtapaProntidao | undefined }) {
     <span className="ml-auto inline-flex" title={etapa.resumo}>
       <Icone aria-hidden="true" size={16} className={bloqueia ? "text-erro-texto" : "text-atencao-texto"} />
       <span className="sr-only">
-        {bloqueia ? "Impede a otimização" : "Pede atenção"}: {etapa.resumo}
+        {bloqueia ? "Impede gerar horários" : "Pede atenção"}: {etapa.resumo}
       </span>
     </span>
   );
@@ -153,7 +153,7 @@ function ConteudoMenu({ projeto, nomeCenario, rodape, aoNavegar, acaoTopo }: Men
       </nav>
       <div className="flex shrink-0 flex-col gap-0.5 border-t border-borda px-6 pb-4 pt-3">
         <p className="line-clamp-2 break-words text-sm font-semibold text-tinta">{projeto.projeto.nomeEscola}</p>
-        {nomeCenario ? <p className="truncate text-xs text-tinta-secundaria">{nomeCenario}</p> : null}
+        {nomeCenario ? <p className="truncate text-xs text-tinta-secundaria">Na grade · {nomeCenario}</p> : null}
         {rodape}
         <Link
           href="/"

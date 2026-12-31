@@ -219,7 +219,7 @@ export function sugerirSigla(nome: string, usadas: readonly string[] = []): stri
 }
 
 /** As disciplinas mais comuns, pela sigla. */
-const CATALOGO = {
+export const CATALOGO = {
   LP: { nome: "Língua Portuguesa", cargaCognitiva: "alta" },
   MAT: { nome: "Matemática", cargaCognitiva: "alta" },
   CIE: { nome: "Ciências", cargaCognitiva: "media" },

@@ -33,10 +33,10 @@ function responder(eventos: (() => Response)[], situacao: () => Response = () =>
 }
 
 /** Segura os eventos até o teste entregá-los. */
-function prenderEventos(): (resposta: Response) => void {
+function prenderEventos(situacao = "executando"): (resposta: Response) => void {
   let soltar: (resposta: Response) => void = () => undefined;
   const presos = new Promise<Response>((pronto) => (soltar = pronto));
-  responder([]);
+  responder([], () => json({ situacao }));
   const comum = servidor.getMockImplementation()!;
   servidor.mockImplementation((url, opcoes) => (String(url).endsWith("/eventos") ? presos : comum(url, opcoes)));
   return soltar;
@@ -69,6 +69,33 @@ afterEach(async () => {
 });
 
 describe("otimização", () => {
+  it("mantém a versão atual quando recebe outra e registra o fim por tempo mesmo com aulas pendentes", async () => {
+    const { useArmazenamentoProjeto, useAviso } = await modulos();
+    responder([() => sse(evento("concluido", { resultado }))]);
+    await estado.iniciarOtimizacao();
+    await depois();
+    const anterior = useArmazenamentoProjeto.getState().projetoAtivo!.cenarios[0]!;
+    const parcial = { ...resultado, alocacoes: resultado.alocacoes.slice(1) };
+    responder([() => sse(evento("tempo_esgotado", { resultado: parcial }))]);
+    await estado.iniciarOtimizacao();
+    await depois();
+    const { projetoAtivo, idCenarioAtivo, navegacao } = useArmazenamentoProjeto.getState();
+    expect(projetoAtivo!.cenarios[0]).toEqual(anterior);
+    expect(idCenarioAtivo).toBe(anterior.id);
+    expect(navegacao.idProposta).toBe(projetoAtivo!.cenarios.at(-1)!.id);
+    expect(navegacao.idProposta).not.toBe(idCenarioAtivo);
+    expect(projetoAtivo!.cenarios.at(-1)!.resultado!.alocacoes).toEqual(parcial.alocacoes);
+    expect(estado.useOtimizacao.getState()).toMatchObject({ fim: "tempo", situacao: "incompleta" });
+    expect(useAviso.getState().aviso?.tipo).toBe("atencao");
+  });
+
+  it("não envia um rascunho para a geração", async () => {
+    const { useArmazenamentoProjeto } = await modulos();
+    await useArmazenamentoProjeto.getState().iniciarRascunho();
+    await estado.iniciarOtimizacao();
+    expect(servidor).not.toHaveBeenCalled();
+  });
+
   it("volta do último evento quando a conexão cai, e aplica a grade no fim", async () => {
     responder([
       () => sse(`retry: 1\n\n${evento("na_fila", { posicaoFila: 1, tempoEstimadoEsperaSegundos: 30 })}${progresso(1)}`),
@@ -90,7 +117,7 @@ describe("otimização", () => {
     expect(useInterfaceGrade.getState().painelOtimizadorAberto).toBe(false);
     const aplicado = useArmazenamentoProjeto.getState().projetoAtivo!.cenarios[0]!.resultado!;
     expect(aplicado.alocacoes).toHaveLength(resultado.alocacoes.length);
-    expect(useAviso.getState().aviso).toMatchObject({ tipo: "sucesso", texto: "Otimização concluída e aplicada." });
+    expect(useAviso.getState().aviso).toMatchObject({ tipo: "sucesso", texto: "Seus horários estão prontos." });
     expect(guardado.getItem("geratable:otimizacao-ativa")).toBeNull();
   });
 
@@ -128,7 +155,7 @@ describe("otimização", () => {
     await depois();
     expect(useAviso.getState().aviso).toMatchObject({
       tipo: "sucesso",
-      texto: `${projeto.projeto.nomeEscola}: Otimização concluída e aplicada.`,
+      texto: `${projeto.projeto.nomeEscola}: Seus horários estão prontos.`,
     });
     expect((await obterProjetoLocal(dono))!.cenarios[0]!.resultado!.alocacoes).toHaveLength(resultado.alocacoes.length);
     const { projetoAtivo } = useArmazenamentoProjeto.getState();
@@ -144,7 +171,7 @@ describe("otimização", () => {
     const dono = await criarProjeto(useArmazenamentoProjeto.getState().projetoAtivo!);
     const chegada = guardarResultado(dono, projeto.cenarios[0]!.id, resultado);
     await criarProjeto(criarModeloFundamental());
-    expect(await chegada).toEqual({ ok: true, aviso: null });
+    expect(await chegada).toMatchObject({ ok: true, aviso: null, situacao: "completa", separada: false });
     expect((await obterProjetoLocal(dono))!.cenarios[0]!.resultado).toBeDefined();
   });
 
@@ -171,7 +198,7 @@ describe("otimização", () => {
     await depois();
     expect(useAviso.getState().aviso).toMatchObject({
       tipo: "atencao",
-      texto: expect.stringMatching(/^Otimização concluída e aplicada\. .+ da grade\.$/),
+      texto: expect.stringMatching(/.+ da grade\.$/),
     });
   });
 
@@ -200,6 +227,14 @@ describe("otimização", () => {
     expect(useAviso.getState().aviso).toBeNull();
   });
 
+  it("aguarda o prazo informado pelo servidor antes de enviar outro pedido", async () => {
+    servidor.mockResolvedValue(new Response("{}", { status: 429, headers: { "Retry-After": "30" } }));
+    await estado.iniciarOtimizacao();
+    expect(estado.useOtimizacao.getState().erro).toMatchObject({ motivo: "ocupado", esperaSegundos: 30 });
+    await estado.iniciarOtimizacao();
+    expect(servidor).toHaveBeenCalledTimes(1);
+  });
+
   it("recusada, mostra o erro e não deixa uma “Última otimização” para reabrir", async () => {
     servidor.mockResolvedValue(json({}, 500));
     await estado.iniciarOtimizacao();
@@ -208,6 +243,22 @@ describe("otimização", () => {
       origem: null,
       erro: { message: expect.stringContaining("erro interno") },
     });
+  });
+
+  it("cancela na fila sem gerar horários nem deixar pedido para retomar", async () => {
+    const { useArmazenamentoProjeto, useAviso } = await modulos();
+    const antes = useArmazenamentoProjeto.getState().projetoAtivo;
+    const soltar = prenderEventos("na_fila");
+    await estado.iniciarOtimizacao();
+    await vi.waitFor(() => expect(estado.useOtimizacao.getState().estado).toBe("enfileirada"));
+    await estado.pararOtimizacao();
+    await estado.pararOtimizacao();
+    expect(servidor.mock.calls.filter(([url]) => String(url).endsWith("/parar"))).toHaveLength(1);
+    soltar(sse(evento("cancelado", { codigoErro: "cancelado_na_fila" })));
+    await depois();
+    expect(useAviso.getState().aviso?.texto).toBe("Pedido cancelado na fila.");
+    expect(guardado.getItem("geratable:otimizacao-ativa")).toBeNull();
+    expect(useArmazenamentoProjeto.getState().projetoAtivo).toBe(antes);
   });
 
   it("parada, usa a melhor grade; sem nenhuma, diz que não encontrou", async () => {
@@ -222,9 +273,9 @@ describe("otimização", () => {
       expect(estado.useOtimizacao.getState().estado).toBe("cancelada");
       return (await modulos()).useAviso.getState().aviso?.texto;
     };
-    expect(await parar({})).toBe("A otimização parou antes de encontrar uma grade.");
+    expect(await parar({})).toBe("A geração parou sem uma proposta.");
     expect(await parar({ resultado: { ...resultado, status: "cancelado" } })).toBe(
-      "Otimização parada. A melhor grade encontrada foi aplicada.",
+      "Você pediu para parar. Guardamos a melhor proposta encontrada até aquele momento.",
     );
   });
 

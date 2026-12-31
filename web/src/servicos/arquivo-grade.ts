@@ -1,6 +1,6 @@
 // Arquivo portátil .grade.json: gravação direta com File System Access, onde o navegador a oferece, ou download.
 import { carregarProjetoGrade, type ErroContrato } from "../contratos/migracao";
-import type { ProjetoGrade } from "../contratos/projetoGrade";
+import { projetoGradeSchema, type ProjetoGrade } from "../contratos/projetoGrade";
 import { contar, nomeParaArquivo } from "../dominio/utilidades";
 import { baixarArquivoParaDispositivo } from "./compartilhamento";
 
@@ -54,6 +54,9 @@ export function lerProjetoGrade(texto: string): ProjetoGrade {
 }
 
 export function arquivoDoProjeto(projeto: ProjetoGrade): File {
+  if (!projetoGradeSchema.safeParse(projeto).success) {
+    throw new ErroArquivoGrade("Conclua os dados mínimos do projeto antes de salvar um backup.");
+  }
   const nome = `${nomeParaArquivo(projeto.projeto.nomeEscola)}.grade.json`;
   return new File([JSON.stringify(projeto, null, 2)], nome, { type: TIPO_GRADE });
 }

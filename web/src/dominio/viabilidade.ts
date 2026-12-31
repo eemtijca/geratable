@@ -603,7 +603,7 @@ function avaliarTroca(contexto: ContextoViabilidade, aula: Alocacao, destino: Sl
   const { dia, idTurno, indiceTempo } = aula;
   const aulas = [...levarBloco([aula], destino), ...levarBloco([ocupante], { dia, idTurno, indiceTempo })];
   const resultado = comparador(contexto, [aula.idEvento, ocupante.idEvento])(aulas);
-  return "custo" in resultado ? { aulas, idAlocacaoTroca: ocupante.id, deltaPontuacao: resultado.custo } : null;
+  return "custo" in resultado ? { aulas, idAlocacaoTroca: ocupante.id, deltaPontuacao: resultado.custo } : resultado;
 }
 
 /**
@@ -664,6 +664,7 @@ export function avaliarDestinos(
     }
     const podeTrocar = bloco.length === 1 && ficaNaSala && contexto.aulas.has(primeira.id);
     const troca = podeTrocar ? avaliarTroca(contexto, primeira, horario) : null;
+    if (troca && "motivo" in troca) return { ...bloqueado, motivo: troca.motivo };
     return troca ? { ...horario, chave, estado: "troca", ...troca } : { ...bloqueado, motivo };
   });
 }

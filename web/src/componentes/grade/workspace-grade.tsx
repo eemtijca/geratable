@@ -101,8 +101,8 @@ export function WorkspaceGrade() {
           <h2 className="text-base font-semibold text-tinta">
             {resultado ? "Nenhuma aula na grade" : "Nenhuma grade ainda"}
           </h2>
-          <p className="text-sm text-tinta-secundaria">O otimizador distribui as aulas da matriz conforme as regras.</p>
-          <BotaoOtimizar rotulo="Otimizar agora" />
+          <p className="text-sm text-tinta-secundaria">As aulas serão distribuídas conforme as condições e preferências da escola.</p>
+          <BotaoOtimizar rotulo="Gerar horários" />
         </section>
       ) : null}
     </div>
@@ -110,7 +110,7 @@ export function WorkspaceGrade() {
 }
 
 /** Um botão para as duas coisas que se faz com a otimização: iniciar e, enquanto ela roda, acompanhar. */
-function BotaoOtimizar({ rotulo = "Otimizar", className }: { rotulo?: string; className?: string }) {
+function BotaoOtimizar({ rotulo = "Gerar outra versão", className }: { rotulo?: string; className?: string }) {
   const emAndamento = useOtimizacao((s) => otimizacaoEmAndamento(s.estado));
   const Icone = emAndamento ? Activity : Play;
   return (
@@ -355,7 +355,7 @@ function BotaoUltimaOtimizacao({ projeto }: { projeto: ProjetoGrade }) {
   return (
     <Botao tamanho="sm" onClick={() => useInterfaceGrade.setState({ painelOtimizadorAberto: true })}>
       <Activity aria-hidden="true" size={14} />
-      Última otimização
+      Última geração
     </Botao>
   );
 }

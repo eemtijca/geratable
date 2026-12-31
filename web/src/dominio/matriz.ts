@@ -57,7 +57,7 @@ function salaPara(turma: Turma | undefined, requisito: RequisitoSala): Requisito
   return requisito.modo === "sala_base" && turma && !turma.idSalaBase ? { modo: "qualquer" } : requisito;
 }
 
-const A_DEFINIR = "Docente a definir";
+export const A_DEFINIR = "Docente a definir";
 
 /**
  * Evento novo já preenchido: igual ao que outra turma da mesma série tem na disciplina ou, sem um assim,

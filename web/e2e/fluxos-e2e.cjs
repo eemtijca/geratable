@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 const { PDFDocument } = require("pdf-lib");
 const ExcelJS = require("exceljs");
+const { fluxosGuiados } = require("./guiado.cjs");
 
 const BASE = (process.env.E2E_BASE_URL ?? "http://web:4173").replace(/\/+$/, "");
 const REPO = process.env.E2E_REPO ?? "/repo";
@@ -135,13 +136,13 @@ async function fecharPainelSeAberto(page) {
 }
 
 async function iniciarOtimizacao(page) {
-  await page.getByRole("button", { name: /^Otimizar( agora)?$/ }).click();
+  await page.getByRole("button", { name: /^Gerar (horários|outra versão)$/ }).click();
   await page.locator("[data-estado-otimizacao]").first().waitFor({ state: "visible", timeout: 15000 });
 }
 
 /** No fim, o aviso diz como a otimização terminou e o painel sai da frente da grade. */
 async function esperarGradeOtimizada(page, timeout) {
-  await page.getByText(/Otimização concluída e aplicada|Otimização parada/).first().waitFor({ timeout });
+  await page.getByText(/Seus horários estão prontos|Você pediu para parar/).first().waitFor({ timeout });
   await page.locator("[data-estado-otimizacao]").waitFor({ state: "hidden", timeout: 5000 });
   await esperarCardsDaGrade(page, 30000);
 }
@@ -414,8 +415,8 @@ async function fluxo02SseParada(page, _contexto, monitor) {
   const projeto = ajustarLimite(lerCenario("02_"), 90);
   await importarProjeto(page, projeto, "escola-media-sse.grade.json");
   await abrirGrade(page);
-  // Sem resultado, o workspace mostra o estado vazio com botão Otimizar.
-  await page.getByRole("button", { name: "Otimizar agora", exact: true }).waitFor({ timeout: 15000 });
+  // Sem resultado, o workspace mostra o estado vazio com botão Gerar horários.
+  await page.getByRole("button", { name: "Gerar horários", exact: true }).waitFor({ timeout: 15000 });
   await iniciarOtimizacao(page);
   await page.waitForFunction(
     () => Number(document.querySelector("[data-estado-otimizacao]")?.getAttribute("data-pontos") ?? "0") > 0,
@@ -431,7 +432,7 @@ async function fluxo02SseParada(page, _contexto, monitor) {
     (resp) => /\/api\/otimizacoes\/[^/]+\/parar$/.test(new URL(resp.url()).pathname) && resp.request().method() === "POST",
     { timeout: 15000 },
   );
-  const botaoParar = page.getByRole("button", { name: "Parar e Usar Melhor Grade", exact: true });
+  const botaoParar = page.getByRole("button", { name: "Parar e usar o melhor resultado até aqui", exact: true });
   await botaoParar.click();
   await parada;
   await esperarGradeOtimizada(page, 60000);
@@ -441,10 +442,13 @@ async function fluxo03IisCorrecao(page, _contexto, _monitor) {
   const projeto = ajustarLimite(lerCenario("06_"), 20);
   await importarProjeto(page, projeto, "escola-inviavel-iis.grade.json");
   await abrirGrade(page);
-  await page.getByRole("button", { name: "Otimizar agora", exact: true }).waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: "Gerar horários", exact: true }).waitFor({ timeout: 15000 });
   await iniciarOtimizacao(page);
-  const conflito = page.getByRole("heading", { name: "Regras em conflito" });
+  const titulo = "Estas condições não podem ser atendidas juntas.";
+  const conflito = page.getByRole("heading", { name: titulo });
   await conflito.waitFor({ timeout: 90000 });
+  assert.equal(await page.getByRole("heading", { name: titulo, includeHidden: true }).count(), 1);
+  assert.ok(await page.getByRole("main").getByRole("heading", { name: titulo }).isVisible());
   // A regra aparece com a frase da tela de Regras, e nunca com o identificador.
   await page.locator("li").filter({ hasText: /Ciências/ }).first().waitFor({ timeout: 10000 });
   assert.equal(await page.getByText(/iis_restricao|capacidade_sala/).count(), 0, "Identificador interno na tela");
@@ -533,7 +537,7 @@ async function fluxo06RetomadaMobile(page, _contexto, _monitor) {
       return fetchOriginal(entrada, init);
     };
   });
-  await page.getByRole("button", { name: "Otimizar agora", exact: true }).waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: "Gerar horários", exact: true }).waitFor({ timeout: 15000 });
   const criacao = page.waitForResponse(
     (resp) =>
       new URL(resp.url()).pathname === "/api/otimizacoes" && resp.request().method() === "POST",
@@ -1064,9 +1068,9 @@ async function fluxo08ModoAviaoOffline(page, contexto, monitor) {
   // Volta offline para a grade e tenta otimizar: mensagem clara, sem crash nem chamada à API.
   await irPeloMenu(page, "Grade");
   await esperarCardsDaGrade(page, 30000);
-  await page.getByRole("button", { name: "Otimizar", exact: true }).click();
+  await page.getByRole("button", { name: "Gerar outra versão", exact: true }).click();
   await page
-    .getByText(/precisa de conexão com o servidor\. Sem ela, a grade ainda pode ser editada à mão e exportada\./)
+    .getByText(/A geração precisa de conexão com o servidor\./)
     .first()
     .waitFor({ state: "visible", timeout: 15000 });
   assert.equal(
@@ -1667,6 +1671,7 @@ async function main() {
     ["fluxo14-encaixar-toque", celularPequeno, fluxo14EncaixarNoCelular],
     ["fluxo15-filtros", celular, fluxo15FiltrosSemControle],
     ["fluxo16-importar-duas-abas", celular, fluxo16ImportarNoProjetoQueMudou],
+    ...fluxosGuiados({ BASE, desktop, celularPequeno, importarProjeto, lerCenario, lerResultado, ajustarLimite, desabilitarFileSystemAccess }),
   ];
   const filtro = process.env.E2E_FILTRO ?? "";
   const resultados = [];

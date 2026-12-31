@@ -17,6 +17,8 @@ function criarSaidaFake(): string {
     "index.html": "<html>home</html>",
     "404.html": "404",
     "projeto/grade/index.html": "<html>grade</html>",
+    "projeto/preparacao/index.html": "<html>preparação</html>",
+    "projeto/preparacao/index.txt": "rsc-preparacao",
     "projeto/exportar/index.html": "<html>exportar</html>",
     "projeto/grade/index.txt": "rsc-grade",
     "_next/static/chunks/app.js": "console.log('app')",
@@ -118,6 +120,8 @@ describe("PWA e Service Worker determinístico", () => {
     const resultado = modulo.gerarServiceWorkerEm(dir);
     expect(resultado.precache).toContain("/");
     expect(resultado.precache).toContain("/projeto/grade/");
+    expect(resultado.precache).toContain("/projeto/preparacao/");
+    expect(resultado.precache).toContain("/projeto/preparacao/index.txt");
     expect(resultado.precache).toContain("/projeto/exportar/");
     expect(resultado.precache).toContain("/projeto/grade/index.txt");
     expect(resultado.precache).toContain("/_next/static/chunks/app.js");

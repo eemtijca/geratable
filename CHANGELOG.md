@@ -6,9 +6,13 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 
 ### Adicionado
 
+- **Modo guiado** com início em branco, preparação em seis fases, revisão de salas, organização semanal por turma e edição dos valores sugeridos. Rascunhos ficam no IndexedDB e viram projetos após validação. A preferência de modo fica fora do backup.
+- **Uso dos horários** com consulta por turma, troca validada de aulas, exportação de PDF ou Excel, comparação de versões e confirmação de adoção. O histórico local preserva os vínculos dos horários anteriores a uma mudança de calendário ou cadastro.
+- **Acompanhamento em linguagem escolar** nos dois modos. A tela informa o que a escola pode fazer em cada estado da geração e usa a conferência para explicar aulas sem horário, condições obrigatórias e preferências. Resultados incompletos exigem reconhecimento explícito.
+
 - **Produto Local-First completo para horários escolares:** cadastros de calendário/turnos, espaços, disciplinas, turmas e subgrupos, professores com disponibilidade, matriz curricular, modelos prontos e importação CSV/Excel em uma página, com conferência e desfazer.
 - **Grade interativa desktop e mobile:** quatro visões sincronizadas (Turma, Professor, Sala e Visão geral virtualizada), travas individuais e em lote, arrastar-e-soltar com mapa de viabilidade, lista de destinos por clique, toque ou teclado e, no celular, o dia em linha do tempo e a semana inteira na largura da tela.
-- **Início do projeto (`/projeto`):** quanto da matriz já tem horário, o próximo passo, as pendências, que podem ser adiadas até o dia seguinte, e as turmas com o que falta em cada uma. É a tela que abre ao entrar em um projeto.
+- **Início do Modo avançado** em `/projeto` com o próximo passo, as pendências que podem ser adiadas até o dia seguinte e as turmas com o que falta em cada uma.
 - **“Ver o que cabe”:** um horário livre lista as aulas da bancada que entram ali e o motivo das que não entram.
 - **Desfazer no próprio aviso:** o aviso de uma edição, da grade aos cadastros e à importação, traz o botão que a desfaz.
 - **Regras e cenários:** seis diretrizes globais, oito modelos de regra com prévia em português, persistência em IndexedDB, cenários criados do zero ou copiados de outro, perturbação mínima hierárquica e comparação.
@@ -42,13 +46,13 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 - **Textos da interface:** cada informação aparece uma vez por tela, as dicas que repetiam o rótulo saíram, o que é igual em todas as linhas foi para o título do grupo, a ajuda de primeiro uso fica nas telas vazias e o detalhe de uso raro fica recolhido. As regras e as fontes estão em `docs/identidade-visual-e-ux.md`.
 - **Matriz:** uma planilha no computador e uma linha por turma no celular, com o mesmo editor, em que turma e professor são um seletor cada e um segundo só aparece quando pedido. A aula nova copia a de outra turma da série, e escalar um professor sem a habilitação o habilita, com aviso.
 - **Regras:** um seletor por regra, de “Desligada” a “Obrigatória”, substitui o interruptor, os dois botões de rigor, a lista de prioridades e o campo de peso; o editor abre em um diálogo, onde a regra também é excluída, e a busca cobre o modelo e a prioridade no lugar dos filtros. A regra nova não vem com um professor, uma turma ou uma disciplina escolhidos: a frase mostra o que falta. Duplicar regra saiu, porque uma regra já aceita vários professores e turmas.
-- **Cenários:** o mesmo editor cria, copia e muda um cenário, e a cópia leva a grade e as travas juntas. “Abrir na grade” põe o cenário em uso, e é na Grade que se otimiza: “Usar cenário” e “Otimizar” saíram da lista.
+- **Cenários** permitem criar e copiar grades com suas travas. “Abrir na grade” seleciona um cenário para trabalhar no avançado e mantém a versão adotada pela escola.
 - **Regras em conflito:** cada item do conflito traz a própria saída: a regra obrigatória passa para a prioridade média, o limite do cadastro leva à página em que se muda e a trava se solta ali mesmo. Desligar uma regra fica em Regras.
 - **Auditoria:** os números são recalculados com as regras de agora, cada causa aparece uma vez com os horários embaixo, e as mensagens citam nomes e horários da escola em vez de identificadores.
 - **Alterações:** cada linha diz de onde a aula saiu e para onde foi, com o turno e a sala só quando mudaram, e leva até ela sem trocar a turma ou o professor em exibição quando a aula também é dele.
 - **Importação:** uma página no lugar de quatro etapas: escolher os arquivos, conferir e importar. A planilha cria os cadastros que cita e completa o que falta com os valores comuns; antes de gravar, a página diz quais foram, em quantas linhas, e o que a importação tira da grade. As linhas com erro ficam de fora sem impedir as outras. Num projeto existente, ela acrescenta e atualiza, e retirar o que não está nela é opcional e preserva o que está em uso. Identificadores internos e disciplinas exclusivas de uma sala deixam de ser lidos.
 - **Exportação:** cada layout mostra só as opções dele, e o nome da escola e o ano vêm do projeto. A célula da grade diz só o que o título da folha não disse, com a sala base da turma no título, e no relatório de auditoria só recebe texto de situação o docente fora da carga. No Excel, o uso das salas fica em `Resumo e Lotação`, no lugar da aba `Salas e Recursos`.
-- **Otimização:** o painel mostra a situação e a melhor grade até agora e sai da frente quando termina; o aviso diz como acabou, e só uma falha mantém o painel aberto. O gráfico aparece a partir da segunda grade encontrada, com o menor e o maior valor em cada eixo; antes disso, ficam só os números.
+- **Geração de horários** com parada disponível a partir da primeira proposta, orientação para corrigir conflitos e detalhes do cálculo recolhidos no Modo avançado.
 - **Folha da aula e destinos:** a trava é um interruptor que vale para o bloco inteiro, as linhas de turma, professor e sala levam à grade de cada um, e os destinos vêm dos mais simples para os que trocam aulas, com os bloqueados recolhidos. “Forçar” só aparece onde o bloco cabe, e as travas em lote, onde há o que travar ou destravar.
 - **Semana com mais de um turno:** os turnos em que há aula ficam na mesma tabela, um embaixo do outro.
 - **Avisos:** um por vez, ao pé da tela em qualquer página e largura; o convite de versão nova é um deles.
@@ -63,6 +67,12 @@ Todas as mudanças relevantes do GeraTable são registradas neste arquivo. O for
 
 ### Corrigido
 
+- O Início mostra a situação, as aulas pendentes e o próximo passo da versão em uso, mesmo ao consultar outra proposta. Os atalhos abrem a grade correspondente ou a consulta dos horários preservados.
+
+- **Cancelar pedido** libera a fila para uma nova solicitação antes de a geração começar.
+- O diagnóstico de conflitos aparece uma só vez ao fechar o painel de geração e voltar à grade.
+- **Cenários** distingue a versão em consulta da que a escola adotou. Copiar um cenário e exportar PDF ou Excel usam a versão adotada por padrão.
+- **Horários anteriores aos ajustes** ficam disponíveis para consulta e exportação. O Modo guiado explica quando é preciso gerar outra versão para trocar aulas e avisa ao salvar o backup que o histórico fica no navegador.
 - **Turma com duas aulas no mesmo horário:** trocar a turma de uma aula com a grade pronta podia deixar duas no mesmo tempo, e a auditoria continuava “Válida”. Agora os auditores em TypeScript, Python e C# apontam a turma e o horário.
 - **Bancada com várias aulas:** com mais de um bloco fora da grade, nenhum podia ser recolocado, porque a operação exigia a grade completa; agora cada aula volta quando o horário dela permite, e um evento de blocos rígidos pode ser encaixado e movido por partes.
 - **Destino de aula fora da grade:** o primeiro tempo do primeiro dia não aparece mais como livre para uma aula da bancada quando o professor, a turma ou a sala não podem usá-lo.

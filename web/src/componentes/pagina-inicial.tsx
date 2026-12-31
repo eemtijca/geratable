@@ -10,6 +10,7 @@ import {
   FileSpreadsheet,
   GraduationCap,
   Library,
+  Plus,
   Trash2,
   type LucideIcon,
 } from "lucide-react";
@@ -27,6 +28,7 @@ import {
   type HandleArquivoSessao,
 } from "../servicos/arquivo-grade";
 import { useAcao } from "./acao";
+import { entradaGuiada, ROTA_GUIA } from "./guiado/navegacao";
 import { MarcaGeraTable } from "./marca";
 import { IndicadorRede } from "./indicador-rede";
 import { Botao } from "./ui/botao";
@@ -80,6 +82,8 @@ export function PaginaInicial() {
   const router = useRouter();
   const carregado = useArmazenamentoProjeto((s) => s.carregado);
   const projetos = useArmazenamentoProjeto((s) => s.projetos);
+  const rascunhos = useArmazenamentoProjeto((s) => s.rascunhos);
+  const [descartar, setDescartar] = useState<{ id: string; nome: string } | null>(null);
   const [excluir, setExcluir] = useState<{ id: string; nome: string } | null>(null);
   const { ocupado, executar } = useAcao();
   const inputArquivo = useRef<HTMLInputElement | null>(null);
@@ -120,7 +124,19 @@ export function PaginaInicial() {
 
   const abrirProjeto = async (id: string) => {
     exigirLeitura(await useArmazenamentoProjeto.getState().abrirProjeto(id));
+    const { navegacao, navegar } = useArmazenamentoProjeto.getState();
+    if (navegacao.modo === "guiado") {
+      await navegar({ tela: entradaGuiada(), ajuste: undefined, idConsulta: undefined, idTurma: undefined, idProfessor: undefined });
+      return router.push(ROTA_GUIA);
+    }
     router.push("/projeto");
+  };
+
+  const preparar = async (id?: string) => {
+    const { iniciarRascunho, abrirRascunho } = useArmazenamentoProjeto.getState();
+    if (id) await abrirRascunho(id);
+    else await iniciarRascunho();
+    router.push(ROTA_GUIA);
   };
 
   const duplicar = async (id: string) => {
@@ -149,14 +165,42 @@ export function PaginaInicial() {
       </header>
 
       <main id="conteudo-principal" tabIndex={-1} className="mx-auto max-w-[1320px] px-4 py-6 outline-none">
-        <div className="mb-5">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+          <div>
           <h1 className="text-xl font-semibold tracking-tight text-tinta sm:text-2xl">Projetos</h1>
           <p className="mt-1 max-w-3xl text-sm text-tinta-secundaria">
             Ficam só neste navegador. Para levar um projeto a outro computador, salve o backup dele.
           </p>
+          </div>
+          <Botao variante="primario" className="min-h-11 transition-none max-sm:w-full" disabled={!carregado || ocupado}
+            onClick={() => void executar(() => preparar())}>
+            <Plus size={18} aria-hidden="true" /> Começar em branco
+          </Botao>
         </div>
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="grid min-w-0 gap-5">
+          {rascunhos.length > 0 && <section aria-labelledby="em-preparacao" className="grid gap-2">
+            <h2 id="em-preparacao" className="font-semibold text-tinta">Em preparação</h2>
+            <Lista rotulo="Em preparação">
+              {rascunhos.map(({ id, nome, atualizadoEm }) => (
+                <li key={id} className="flex flex-wrap items-center gap-2 p-3 text-sm">
+                  <div className="min-w-0 flex-auto">
+                    <p className="break-words font-semibold">{nome || "Escola sem nome"}</p>
+                    <p className="text-xs text-tinta-secundaria">Editado em {DATA_E_HORA.format(new Date(atualizadoEm))}</p>
+                  </div>
+                  <Botao className="min-h-11" disabled={ocupado} onClick={() => void executar(() => preparar(id))}>
+                    Continuar preparação
+                  </Botao>
+                  <Botao className="min-h-11" variante="discreto" onClick={() => setDescartar({ id, nome })}>
+                    <Trash2 size={15} aria-hidden="true" /> Excluir
+                  </Botao>
+                </li>
+              ))}
+            </Lista>
+            <p className="text-xs text-tinta-secundaria">Rascunhos ficam neste navegador. O backup fica disponível depois de validar os dados mínimos.</p>
+          </section>}
+          {rascunhos.length > 0 && projetos.length > 0 && <h2 className="font-semibold text-tinta">Projetos salvos</h2>}
           {!carregado ? (
             <div role="status" className="rounded-lg border border-borda bg-painel p-4">
               <div className="h-4 w-48 rounded-sm bg-secundaria" />
@@ -164,7 +208,8 @@ export function PaginaInicial() {
               <span className="sr-only">Carregando projetos…</span>
             </div>
           ) : projetos.length === 0 ? (
-            <EstadoVazio titulo="Nenhum projeto ainda" />
+            rascunhos.length === 0 && <EstadoVazio titulo="Nenhum projeto ainda"
+              descricao="Comece em branco para cadastrar a escola passo a passo no Modo guiado." />
           ) : (
             <Lista rotulo="Projetos">
               {projetos.map(({ id, nomeEscola, anoLetivo, turmas, professores, atualizadoEm }) => (
@@ -206,9 +251,10 @@ export function PaginaInicial() {
             </Lista>
           )}
 
+          </div>
           <section aria-labelledby="titulo-comecar" className="overflow-hidden rounded-lg border border-borda bg-painel">
             <h2 id="titulo-comecar" className="border-b border-borda px-4 py-3 text-sm font-semibold text-tinta">
-              Começar um projeto
+              Modelo pronto
             </h2>
             <ul className="divide-y divide-borda">
               {MODELOS.map(({ titulo, detalhe, criar }) => (
@@ -221,6 +267,9 @@ export function PaginaInicial() {
                   onClick={() => void executar(async () => void (await comecar(criar())))}
                 />
               ))}
+            </ul>
+            <h2 className="border-y border-borda px-4 py-3 text-sm font-semibold text-tinta">Outras formas de começar</h2>
+            <ul className="divide-y divide-borda">
               <Origem
                 Icone={FileSpreadsheet}
                 titulo="Importar planilha CSV ou Excel"
@@ -256,6 +305,16 @@ export function PaginaInicial() {
         </div>
       </main>
 
+      {descartar && (
+        <Dialogo titulo={`Excluir ${descartar.nome || "esta preparação"}?`} largura="sm" perigo confirmar="Excluir rascunho"
+          bloqueado={ocupado} aoFechar={() => setDescartar(null)}
+          aoConfirmar={() => void executar(async () => {
+            await useArmazenamentoProjeto.getState().excluirRascunho(descartar.id);
+            setDescartar(null);
+          })}>
+          <p className="text-sm">Um rascunho só existe neste navegador e ainda não tem backup portátil. A exclusão não pode ser desfeita.</p>
+        </Dialogo>
+      )}
       {excluir ? (
         <Dialogo
           aoFechar={() => setExcluir(null)}

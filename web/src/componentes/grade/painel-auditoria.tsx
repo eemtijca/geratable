@@ -69,12 +69,6 @@ export function PainelAuditoria({
             )}
           </ListaCurta>
         ) : null}
-        <dl className="flex flex-wrap gap-x-5 gap-y-2">
-          <Total rotulo="Custo total" valor={auditoria.custoTotal} />
-          {auditoria.penalidadeObrigatoria > 0 ? (
-            <Total rotulo="Das regras obrigatórias" valor={auditoria.penalidadeObrigatoria} />
-          ) : null}
-        </dl>
         {auditoria.violados.length > 0 ? (
           <ul className="flex flex-col gap-1.5">
             {auditoria.violados.map((item) => (
@@ -87,7 +81,7 @@ export function PainelAuditoria({
               >
                 <p className="break-words font-medium">{nomearViolado(item)}</p>
                 <p className="mt-0.5 tabular-nums">
-                  {contar(item.violacoes, "violação", "violações")}, custo {item.penalidade.toLocaleString("pt-BR")}
+                  {contar(item.violacoes, "ocorrência", "ocorrências")}
                 </p>
               </li>
             ))}
@@ -104,6 +98,13 @@ export function PainelAuditoria({
             </ul>
           </Recolhido>
         ) : null}
+        <Recolhido titulo="Detalhes do cálculo">
+          <dl className="flex flex-col gap-2 p-3">
+            <Total rotulo="Custo total" valor={auditoria.custoTotal} />
+            <Total rotulo="Das regras obrigatórias" valor={auditoria.penalidadeObrigatoria} />
+            {auditoria.violados.map((item) => <Total key={item.id} rotulo={item.titulo} valor={item.penalidade} />)}
+          </dl>
+        </Recolhido>
       </div>
     </PainelDaGrade>
   );
