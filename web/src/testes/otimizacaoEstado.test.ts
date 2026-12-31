@@ -5,7 +5,7 @@ import type { ProjetoGrade } from "../contratos/projetoGrade";
 import type { ResultadoOtimizacao } from "../contratos/resultado";
 import { criarModeloFundamental } from "../dominio/modelos";
 import { projetoComResultado } from "./auxiliaresGrade";
-import { armazenamentoFalso, json, sse } from "./auxiliaresOtimizacao";
+import { armazenamentoFalso, armazenamentoNegado, json, sse } from "./auxiliaresOtimizacao";
 
 type Estado = typeof import("../estado/otimizacao");
 let estado: Estado;
@@ -88,6 +88,18 @@ describe("otimização", () => {
     expect(aplicado.alocacoes).toHaveLength(resultado.alocacoes.length);
     expect(useAviso.getState().aviso).toMatchObject({ tipo: "sucesso", texto: "Otimização concluída e aplicada." });
     expect(guardado.getItem("geratable:otimizacao-ativa")).toBeNull();
+  });
+
+  it("aplica a grade mesmo quando o navegador nega o armazenamento da aba", async () => {
+    vi.stubGlobal("sessionStorage", armazenamentoNegado());
+    await expect(estado.retomarOtimizacao()).resolves.toBeUndefined();
+    responder([() => sse(progresso(1) + evento("concluido", { resultado }))]);
+    await estado.iniciarOtimizacao();
+    await depois();
+    expect(estado.useOtimizacao.getState()).toMatchObject({ estado: "concluida", erro: null });
+    const { useArmazenamentoProjeto } = await modulos();
+    const aplicado = useArmazenamentoProjeto.getState().projetoAtivo!.cenarios[0]!.resultado!;
+    expect(aplicado.alocacoes).toHaveLength(resultado.alocacoes.length);
   });
 
   it("recebe pela situação atual a grade que ficou pronta com a página fechada", async () => {

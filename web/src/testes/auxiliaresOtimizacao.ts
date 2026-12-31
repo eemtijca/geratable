@@ -36,3 +36,11 @@ export function armazenamentoFalso(): Pick<Storage, "getItem" | "setItem" | "rem
     removeItem: (chave) => void dados.delete(chave),
   };
 }
+
+/** O navegador que não deixa a página guardar nada na aba. */
+export function armazenamentoNegado(): ReturnType<typeof armazenamentoFalso> {
+  const negar = () => {
+    throw new DOMException("The operation is insecure.", "SecurityError");
+  };
+  return { getItem: negar, setItem: negar, removeItem: negar };
+}

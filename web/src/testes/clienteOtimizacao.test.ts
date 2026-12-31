@@ -11,7 +11,7 @@ import {
   pedirParada,
 } from "../servicos/cliente-otimizacao";
 import { ARQUIVOS_CENARIOS, lerProjetoCenario } from "./auxiliares";
-import { REFERENCIA, armazenamentoFalso, json, sse } from "./auxiliaresOtimizacao";
+import { REFERENCIA, armazenamentoFalso, armazenamentoNegado, json, sse } from "./auxiliaresOtimizacao";
 import { lerResultadoMotor } from "./auxiliaresGrade";
 
 const { signal } = new AbortController();
@@ -148,5 +148,16 @@ describe("referência da otimização em andamento", () => {
     expect(lerReferencia()).toEqual(REFERENCIA);
     esquecerReferencia();
     expect(lerReferencia()).toBeNull();
+  });
+
+  it("faz de conta que não há nenhuma quando o navegador nega o armazenamento ou o que está nele não se lê", () => {
+    vi.stubGlobal("sessionStorage", armazenamentoNegado());
+    expect(() => guardarReferencia(REFERENCIA)).not.toThrow();
+    expect(() => esquecerReferencia()).not.toThrow();
+    expect(lerReferencia()).toBeNull();
+    for (const guardado of ["{", "[]", JSON.stringify({ ...REFERENCIA, tokenAcesso: undefined })]) {
+      vi.stubGlobal("sessionStorage", { getItem: () => guardado });
+      expect(lerReferencia()).toBeNull();
+    }
   });
 });

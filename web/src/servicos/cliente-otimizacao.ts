@@ -194,16 +194,25 @@ function lerCampos(bloco: string): Partial<Record<string, string>> {
   return Object.fromEntries(bloco.split(/\r?\n/).map((linha) => linha.split(/: ?(.*)/s, 2)));
 }
 
+/** O navegador pode negar o armazenamento da aba. Sem ele, só não se volta à otimização depois de recarregar a página. */
+function tentar<T>(acesso: () => T): T | null {
+  try {
+    return acesso();
+  } catch {
+    return null;
+  }
+}
+
 /** Guarda a referência enquanto a aba existir, para o acompanhamento sobreviver a uma recarga da página. */
 export function guardarReferencia(referencia: ReferenciaOtimizacao): void {
-  sessionStorage.setItem(CHAVE_REFERENCIA, JSON.stringify(referencia));
+  tentar(() => sessionStorage.setItem(CHAVE_REFERENCIA, JSON.stringify(referencia)));
 }
 
 export function esquecerReferencia(): void {
-  sessionStorage.removeItem(CHAVE_REFERENCIA);
+  tentar(() => sessionStorage.removeItem(CHAVE_REFERENCIA));
 }
 
 /** A otimização que esta aba acompanhava. O servidor é quem diz se ainda a tem. */
 export function lerReferencia(): ReferenciaOtimizacao | null {
-  return referenciaSchema.safeParse(JSON.parse(sessionStorage.getItem(CHAVE_REFERENCIA) ?? "null")).data ?? null;
+  return tentar(() => referenciaSchema.parse(JSON.parse(sessionStorage.getItem(CHAVE_REFERENCIA) ?? "null")));
 }
