@@ -269,8 +269,12 @@ async function uso(page) {
   const dia = segunda.cenarios[1].resultado.alocacoes[0].dia;
   await botao(page, "Ajustar").click();
   await botao(page, "Dias e turnos").click();
-  const dias = page.getByRole("group", { name: "Dias letivos" }).getByRole("checkbox");
-  await dias.nth(dia - 1).click();
+  const retirado = page
+    .getByRole("group", { name: "Dias letivos" })
+    .getByRole("checkbox")
+    .nth(dia - 1);
+  const nomeDia = await retirado.evaluate((campo) => campo.labels[0].innerText.trim());
+  await retirado.click();
   await page.getByRole("dialog").getByRole("button", { name: "Retirar dia" }).click();
   await botao(page, "Projetos").click();
   await page
@@ -298,6 +302,24 @@ async function uso(page) {
       (await page.getByRole("heading", { level: 2, name: /Manhã/ }).count()) === 5,
     true,
   );
+
+  // A planilha reproduz a versão preservada. O backup deve continuar com o calendário ajustado.
+  await botao(page, "Modo avançado").click();
+  await page.waitForURL(/\/projeto\/grade\/?$/);
+  await page.goto(new URL("/projeto/cenarios/", page.url()).href);
+  await page.getByText(/A grade e a comparação usam os cadastros atuais/).waitFor();
+  await page.getByRole("link", { name: "Central de Exportação" }).click();
+  await page.getByText(/Estes horários usam os cadastros anteriores/).waitFor();
+  await page.getByRole("tab", { name: "Excel" }).click();
+  const livro = new ExcelJS.Workbook();
+  await livro.xlsx.load(await baixar(page, "Baixar Excel (.xlsx)"));
+  const aulas = livro.getWorksheet("Base Plana (Dados)");
+  assert.equal(aulas.rowCount - 1, segunda.cenarios[1].resultado.alocacoes.length);
+  assert.ok(aulas.getColumn(1).values.includes(nomeDia));
+  await page.getByRole("tab", { name: "Backup .grade.json" }).click();
+  await page.getByText(/horários anteriores aos ajustes ficam só neste navegador/).waitFor();
+  const portatil = JSON.parse(await baixar(page, "Salvar Backup (.grade.json)"));
+  assert.deepEqual(portatil, salvo);
 }
 
 async function salasERascunho(page, base) {

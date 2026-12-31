@@ -165,7 +165,7 @@ Quando há horários prontos, o guiado exibe a versão em uso, a data da última
 
 **Preparar outra versão** conserva a atual. A comparação informa quantas aulas mudaram e quantas permaneceram no mesmo horário. Em **Cenários**, abrir uma proposta na grade coloca a versão **Em consulta**. A etiqueta **Em uso** só muda depois da confirmação de adoção. Por padrão, um novo cenário copia a versão em uso e a Central de Exportação a seleciona para PDF e Excel. Escolher outra versão para exportar mantém a decisão da escola.
 
-Quando os horários em uso dependem de cadastros anteriores aos ajustes, a consulta local preserva os vínculos antigos e oferece exportação. Nesse caso, um novo cenário começa sem grade e a troca de aulas depende da adoção de uma nova versão. A ação de backup avisa que o histórico fica no navegador e o arquivo guarda o projeto atual.
+Quando os horários em uso dependem de cadastros anteriores aos ajustes, a consulta local preserva os vínculos antigos e oferece exportação. A grade e a tabela de comparação em **Cenários** usam os cadastros atuais. A tela identifica as versões preservadas e leva à **Central de Exportação** para consultar os horários anteriores. Nesse caso, um novo cenário começa sem grade e a troca de aulas depende da adoção de uma nova versão. A ação de backup avisa que o histórico fica no navegador e o arquivo guarda o projeto atual.
 
 ## 5. Modern Web Guidance aplicado
 

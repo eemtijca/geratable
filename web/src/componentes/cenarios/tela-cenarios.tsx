@@ -101,9 +101,25 @@ export function TelaCenarios() {
         </section>
       )}
 
+      {!!historico.length && (
+        <p className="text-sm text-tinta-secundaria">
+          A grade e a comparação usam os cadastros atuais. Para consultar os horários anteriores aos ajustes,
+          escolha a versão na{" "}
+          <Link
+            href="/projeto/exportar"
+            prefetch={false}
+            className="font-semibold text-marca-texto underline underline-offset-2"
+          >
+            Central de Exportação
+          </Link>
+          .
+        </p>
+      )}
+
       <Lista rotulo="Cenários do projeto">
         {cenarios.map((cenario) => {
           const { id, nome, situacao, resultado, travas } = cenario;
+          const temHistorico = historico.some((h) => h.cenario.id === id);
           return (
             <LinhaQueAbre
               key={id}
@@ -112,19 +128,18 @@ export function TelaCenarios() {
               aoAbrir={() => setAberto(cenario)}
               extra={
                 <>
-                  {id !== ativo.id && id !== emUso.id && !!resultado?.alocacoes.length &&
-                    !historico.some((h) => h.cenario.id === id) && (
-                      <Botao
-                        tamanho="sm"
-                        aria-label={`Conferir ${nome}`}
-                        onClick={() => {
-                          focarResumo.current = true;
-                          definirCenarioAtivo(id);
-                        }}
-                      >
-                        Conferir
-                      </Botao>
-                    )}
+                  {id !== ativo.id && id !== emUso.id && !!resultado?.alocacoes.length && !temHistorico && (
+                    <Botao
+                      tamanho="sm"
+                      aria-label={`Conferir ${nome}`}
+                      onClick={() => {
+                        focarResumo.current = true;
+                        definirCenarioAtivo(id);
+                      }}
+                    >
+                      Conferir
+                    </Botao>
+                  )}
                   <Link
                     href="/projeto/grade"
                     prefetch={false}
@@ -141,14 +156,14 @@ export function TelaCenarios() {
               <span className="flex flex-wrap gap-1.5">
                 {id === adotado?.id && <Etiqueta variante="marca" className="bg-painel">Em uso</Etiqueta>}
                 {id === ativo.id && id !== adotado?.id && <Etiqueta variante="info">Em consulta</Etiqueta>}
-                {id === emUso.id && preservado && <Etiqueta>Horários anteriores aos ajustes</Etiqueta>}
+                {temHistorico && <Etiqueta>Horários anteriores aos ajustes</Etiqueta>}
                 <Etiqueta variante={COR_SITUACAO[situacao]}>{ROTULOS_SITUACAO[situacao]}</Etiqueta>
                 {resultado ? (
                   <Etiqueta variante={resultado.status === "inviavel" ? "erro" : "valida"}>
                     {RESULTADOS[resultado.status]}
                   </Etiqueta>
                 ) : (
-                  <Etiqueta>Sem grade</Etiqueta>
+                  <Etiqueta>{temHistorico ? "Sem grade nos cadastros atuais" : "Sem grade"}</Etiqueta>
                 )}
                 {travas.length > 0 ? <Etiqueta>{contar(travas.length, "trava", "travas")}</Etiqueta> : null}
               </span>
