@@ -102,7 +102,8 @@ export async function iniciarOtimizacao(): Promise<void> {
     return;
   }
   useInterfaceGrade.setState({ painelOtimizadorAberto: true });
-  if (otimizacaoEmAndamento(useOtimizacao.getState().estado)) return;
+  const atual = useOtimizacao.getState();
+  if (otimizacaoEmAndamento(atual.estado) || (atual.erro?.tentarApos ?? 0) > Date.now()) return;
 
   const origem: OrigemOtimizacao = {
     idProjeto: projeto.projeto.id,
@@ -173,6 +174,7 @@ async function acompanhar(referencia: OtimizacaoAcompanhada): Promise<void> {
         return falhar(falha);
       }
       useOtimizacao.setState({ semContato: true });
+      if (falha.esperaSegundos) esperaMs = falha.esperaSegundos * 1000;
     }
     await new Promise((pronto) => setTimeout(pronto, esperaMs));
   }

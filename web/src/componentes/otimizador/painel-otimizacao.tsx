@@ -8,7 +8,7 @@ import { iniciarOtimizacao, otimizacaoEmAndamento, useOtimizacao } from "../../e
 import type { EventoOtimizacao } from "../../servicos/cliente-otimizacao";
 import { Botao } from "../ui/botao";
 import { Gaveta } from "../ui/gaveta";
-import { Acompanhamento } from "./acompanhamento";
+import { Acompanhamento, useEsperaGeracao } from "./acompanhamento";
 import type { PontoConvergencia } from "./grafico-convergencia";
 import { PainelConflitoIis } from "./painel-conflito-iis";
 import { ResumoDaProposta } from "./resultado";
@@ -83,6 +83,7 @@ function DetalhesCalculo() {
 }
 
 export function PainelOtimizacao() {
+  const espera = useEsperaGeracao();
   const aberto = useInterfaceGrade((s) => s.painelOtimizadorAberto);
   const { estado, origem, eventos, idDestino } = useOtimizacao();
   const projeto = useArmazenamentoProjeto((s) => s.projetoAtivo);
@@ -102,20 +103,24 @@ export function PainelOtimizacao() {
         data-estado-otimizacao={estado}
         data-pontos={eventos.filter(temLimite).length}
       >
-        <Acompanhamento />
+        <Acompanhamento espera={espera} />
         {projeto && destino && (
           <>
             {ativo !== destino.id && (
               <p className="text-sm">A versão em uso foi mantida. Confira a nova proposta antes de adotá-la.</p>
             )}
             {destino.resultado?.status === "inviavel" ? (
-              <PainelConflitoIis projeto={projeto} cenario={destino} />
+              <PainelConflitoIis projeto={projeto} cenario={destino} aoCorrigir={fechar} />
             ) : (
               <ResumoDaProposta projeto={projeto} cenario={destino} aoAdotar={fechar} />
             )}
           </>
         )}
-        {estado === "erro" && projeto && <Botao onClick={() => void iniciarOtimizacao()}>Tentar de novo</Botao>}
+        {estado === "erro" && projeto && (
+          <Botao disabled={!!espera} onClick={() => void iniciarOtimizacao()}>
+            Tentar de novo
+          </Botao>
+        )}
         <DetalhesCalculo />
       </div>
     </Gaveta>

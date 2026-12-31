@@ -7,6 +7,7 @@ import type { Cenario } from "../../contratos/cenarios";
 import type { ProjetoGrade } from "../../contratos/projetoGrade";
 import { lerConflito, relaxarRegra, soltarTravas, type Conflito, type LimiteEmConflito } from "../../dominio/iis";
 import { contar } from "../../dominio/utilidades";
+import { useArmazenamentoProjeto } from "../../estado/armazenamento";
 import { useInterfaceGrade } from "../../estado/interface-grade";
 import { gravar } from "../edicao";
 import { Botao } from "../ui/botao";
@@ -56,6 +57,12 @@ export function PainelConflitoIis({ projeto, cenario, rever, aoCorrigir }: {
   const conflito = useMemo(() => lerConflito(projeto, cenario), [projeto, cenario]);
   if (!conflito) return null;
   const { regras, limites } = conflito;
+  const corrigido = () => {
+    // A nova tentativa usa as travas da proposta corrigida. A escolha da versão em uso é separada.
+    const estado = useArmazenamentoProjeto.getState();
+    if (estado.idCenarioAtivo !== cenario.id) estado.definirCenarioAtivo(cenario.id);
+    aoCorrigir?.();
+  };
   return (
     <section aria-labelledby="titulo-conflito" className="mx-auto flex max-w-3xl flex-col gap-4">
       <div>
@@ -86,7 +93,7 @@ export function PainelConflitoIis({ projeto, cenario, rever, aoCorrigir }: {
                       gravar(
                         (rascunho) => relaxarRegra(rascunho, cenario.id, regra),
                         "A regra passou para prioridade média.",
-                      ) && aoCorrigir?.()
+                      ) && corrigido()
                     }
                   >
                     Passar para prioridade média
@@ -112,7 +119,7 @@ export function PainelConflitoIis({ projeto, cenario, rever, aoCorrigir }: {
                   gravar(
                     (rascunho) => soltarTravas(rascunho, cenario.id, travas),
                     `${contar(travas.length, "aula destravada", "aulas destravadas")}.`,
-                  ) && aoCorrigir?.()
+                  ) && corrigido()
                 }
               />
             ))}

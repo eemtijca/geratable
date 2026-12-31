@@ -322,12 +322,50 @@ function fluxosGuiados({
     await page.getByText(/Horários incompletos ·/).waitFor();
     assert.ok(!monitor.requisicoes.some((r) => r.url.includes("/api/otimizacoes")));
   };
+  const retomar = async (page, _contexto, monitor) => {
+    page.setDefaultTimeout(15000);
+    await importarProjeto(page, ajustarLimite(lerCenario("02_"), 90), "retomada-guiada.grade.json");
+    await botao(page, "Revisar no Modo guiado").click();
+    await botao(page, "Próximo passo · Revisão").click();
+    await botao(page, "Gerar horários").click();
+    await tela(page, "Gerando horários", 6);
+    const painel = page.locator("[data-estado-otimizacao]");
+    const desabilitado = botao(page, "Parar a geração");
+    await desabilitado.waitFor();
+    assert.equal(await desabilitado.isDisabled(), true);
+    const proposta = painel.getByText("Já temos horários possíveis.", { exact: true });
+    await proposta.waitFor({ timeout: 60000 });
+    assert.match(await painel.innerText(), /1 minuto e 30 segundos/);
+    assert.doesNotMatch(await painel.innerText(), /%|custo|folga|perturbação|milissegundos|\d+\s?ms\b/i);
+    assert.equal(await painel.locator("svg[role=img]").count(), 0);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await tela(page, "Gerando horários", 6);
+    await proposta.waitFor();
+    const parada = page.waitForResponse(
+      (resp) =>
+        /\/api\/otimizacoes\/[^/]+\/parar$/.test(new URL(resp.url()).pathname) &&
+        resp.request().method() === "POST",
+    );
+    await botao(page, "Parar e usar o melhor resultado até aqui").click();
+    assert.ok((await parada).ok());
+    await botao(page, "Ver horários").waitFor({ timeout: 60000 });
+    await page
+      .getByText(/Você pediu para parar/)
+      .first()
+      .waitFor();
+    assert.equal(
+      monitor.requisicoes.filter((r) => r.metodo === "POST" && r.url.endsWith("/api/otimizacoes")).length,
+      1,
+    );
+    assert.ok(monitor.headersSse.every((h) => h["x-token-otimizacao"]));
+  };
   return [
     ["fluxo17-guiado", desktop, caminho],
     ["fluxo17-guiado", celularPequeno, caminho],
     ["fluxo18-conflito-guiado", celularPequeno, conflito],
     ["fluxo19-salas-guiado", celularPequeno, (page) => salasERascunho(page, BASE)],
     ["fluxo20-parcial-guiado", celularPequeno, parcial],
+    ["fluxo21-retomada-guiado", celularPequeno, retomar],
   ];
 }
 

@@ -227,6 +227,14 @@ describe("otimização", () => {
     expect(useAviso.getState().aviso).toBeNull();
   });
 
+  it("aguarda o prazo informado pelo servidor antes de enviar outro pedido", async () => {
+    servidor.mockResolvedValue(new Response("{}", { status: 429, headers: { "Retry-After": "30" } }));
+    await estado.iniciarOtimizacao();
+    expect(estado.useOtimizacao.getState().erro).toMatchObject({ motivo: "ocupado", esperaSegundos: 30 });
+    await estado.iniciarOtimizacao();
+    expect(servidor).toHaveBeenCalledTimes(1);
+  });
+
   it("recusada, mostra o erro e não deixa uma “Última otimização” para reabrir", async () => {
     servidor.mockResolvedValue(json({}, 500));
     await estado.iniciarOtimizacao();

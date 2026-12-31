@@ -56,6 +56,7 @@ export class ErroOtimizacao extends Error {
   readonly problemas: readonly string[];
   /** Em quanto tempo o servidor aceita outro pedido. */
   readonly esperaSegundos: number | undefined;
+  readonly tentarApos: number | undefined;
 
   constructor(
     mensagem: string,
@@ -66,7 +67,10 @@ export class ErroOtimizacao extends Error {
     this.motivo = motivo;
     this.passageiro = passageiro;
     this.problemas = problemas;
-    this.esperaSegundos = esperaSegundos;
+    if (esperaSegundos && Number.isFinite(esperaSegundos) && esperaSegundos > 0) {
+      this.esperaSegundos = Math.ceil(esperaSegundos);
+      this.tentarApos = Date.now() + this.esperaSegundos * 1000;
+    }
   }
 }
 

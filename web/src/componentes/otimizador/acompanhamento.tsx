@@ -32,16 +32,41 @@ function TempoDecorrido({ desde }: { desde: number }) {
   );
 }
 
-export function Acompanhamento() {
+/** O prazo de espera vem do servidor. Voltar à aba não reinicia a contagem. */
+export function useEsperaGeracao() {
+  const erro = useOtimizacao((s) => (s.estado === "erro" ? s.erro : null));
+  const ate = erro?.tentarApos;
+  const [agora, atualizar] = useState(Date.now);
+  useEffect(() => {
+    if (!ate) return;
+    const relogio = window.setInterval(() => {
+      const instante = Date.now();
+      atualizar(instante);
+      if (instante >= ate) window.clearInterval(relogio);
+    }, 1000);
+    return () => window.clearInterval(relogio);
+  }, [ate]);
+  return ate && erro?.esperaSegundos
+    ? Math.min(erro.esperaSegundos, Math.max(0, Math.ceil((ate - agora) / 1000)))
+    : undefined;
+}
+
+export function Acompanhamento({ espera }: { espera?: number }) {
   const execucao = useOtimizacao();
   const { origem, estado, erro } = execucao;
-  const relato = apresentarGeracao(execucao, origem?.limiteSegundos ?? 180);
+  const relato = apresentarGeracao(
+    erro && espera !== undefined
+      ? { ...execucao, erro: { motivo: erro.motivo, esperaSegundos: espera } }
+      : execucao,
+    origem?.limiteSegundos ?? 180,
+  );
   return (
     <div className="grid gap-3 text-sm text-tinta-secundaria">
       <div role={estado === "erro" ? "alert" : "status"} aria-atomic="true">
         <p className="text-lg font-semibold text-tinta">{relato.titulo}</p>
-        <p className="mt-1">{relato.descricao}</p>
+        {espera === undefined && <p className="mt-1">{relato.descricao}</p>}
       </div>
+      {espera !== undefined && <p role={espera ? "timer" : "status"}>{relato.descricao}</p>}
       {relato.emCurso && origem && (
         <>
           <p>{relato.duracao}</p>

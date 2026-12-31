@@ -13,7 +13,7 @@ import { cenarioEmUso, useArmazenamentoProjeto, useCenarioAtivo } from "../../es
 import { iniciarOtimizacao, useOtimizacao } from "../../estado/otimizacao";
 import { gravar } from "../edicao";
 import { useOnline } from "../indicador-rede";
-import { Acompanhamento } from "../otimizador/acompanhamento";
+import { Acompanhamento, useEsperaGeracao } from "../otimizador/acompanhamento";
 import { Botao } from "../ui/botao";
 import { cn } from "../ui/utilitarios";
 import { ACAO, AJUDA, Alternativa, Marcacao, PAINEL, Prosseguir, SUBTITULO, useGuia } from "./base";
@@ -350,6 +350,7 @@ export function Revisao() {
 
 export function Geracao() {
   const { ir, dados, ocupado } = useGuia();
+  const espera = useEsperaGeracao();
   const execucao = useOtimizacao();
   const { origem, estado, idDestino } = execucao;
   const online = useOnline();
@@ -369,7 +370,7 @@ export function Geracao() {
             Não há geração em andamento para este projeto. Confira os dados salvos antes de tentar de novo.
           </p>
         ) : (
-          <Acompanhamento />
+          <Acompanhamento espera={espera} />
         )}
         {!relato.emCurso && !pronto && (
           <>
@@ -385,7 +386,7 @@ export function Geracao() {
         )}
       </section>
       {!relato.emCurso && !pronto && (
-        <Prosseguir bloqueado={!online} aoTocar={() => void iniciarOtimizacao()}>
+        <Prosseguir bloqueado={!online || !!espera} aoTocar={() => void iniciarOtimizacao()}>
           Tentar de novo
         </Prosseguir>
       )}

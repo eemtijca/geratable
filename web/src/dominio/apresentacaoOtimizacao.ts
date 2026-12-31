@@ -85,7 +85,11 @@ export function apresentarGeracao(
     const [titulo, ajuda] = FALHAS[motivo];
     return mensagem(
       titulo,
-      erro?.esperaSegundos ? `Tente de novo em ${tempoPorExtenso(erro.esperaSegundos)}.` : ajuda,
+      erro?.esperaSegundos
+        ? `Tente de novo em ${tempoPorExtenso(erro.esperaSegundos)}.`
+        : erro?.esperaSegundos === 0
+          ? "Você já pode tentar de novo."
+          : ajuda,
       motivo === "dados" || motivo === "tamanho" ? "Revisar preparação" : "Tentar de novo",
     );
   }
