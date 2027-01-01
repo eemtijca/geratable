@@ -20,7 +20,7 @@ Os comandos abaixo usam somente Docker e Git/`gh` no host. Substitua `$PWD` pelo
 ### Validação estrutural e governança
 
 ```bash
-docker run --rm -v "$PWD:/repo" -w /repo alpine/git sh .github/scripts/verificar-estrutura.sh
+docker run --rm --user "$(id -u):$(id -g)" --entrypoint sh -v "$PWD:/repo" -w /repo alpine/git .github/scripts/verificar-estrutura.sh
 docker run --rm -v "$PWD:/repo" -w /repo koalaman/shellcheck:stable \
   .github/scripts/verificar-estrutura.sh infra/scripts/*.sh web/e2e/executar-e2e.sh
 docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest -color

@@ -59,7 +59,7 @@ Guia técnico obrigatório para qualquer agente de IA ou pessoa que trabalhe no 
 - Exemplo de validação estrutural:
 
 ```bash
-docker run --rm -v "$PWD:/repo" -w /repo alpine/git sh .github/scripts/verificar-estrutura.sh
+docker run --rm --user "$(id -u):$(id -g)" --entrypoint sh -v "$PWD:/repo" -w /repo alpine/git .github/scripts/verificar-estrutura.sh
 ```
 
 ### GitHub exclusivamente via CLI
