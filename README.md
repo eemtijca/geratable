@@ -125,7 +125,7 @@ Todo build, lint, teste, formatação e validação local ocorre em contêineres
 Validação estrutural:
 
 ```bash
-docker run --rm -v "$PWD:/repo" -w /repo alpine/git sh .github/scripts/verificar-estrutura.sh
+docker run --rm --user "$(id -u):$(id -g)" --entrypoint sh -v "$PWD:/repo" -w /repo alpine/git .github/scripts/verificar-estrutura.sh
 ```
 
 Web (Node 24 + pnpm):
